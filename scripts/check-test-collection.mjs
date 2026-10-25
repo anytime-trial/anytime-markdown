@@ -62,36 +62,85 @@ export function parseCoverageRemainingPackages(actionYamlText) {
   return names ? names.split(/\s+/) : [];
 }
 
-/** `run` の値だけを取り出す。ブロック形式では次の同階層キーまでを含める。 */
+/**
+ * `run` の値だけを取り出す。ブロック形式では次の同階層キーまでを含める。
+ * シェルのコメント行は除く（`# jest は後で` のような記述を実行と数えない）。
+ */
 function runOfStep(step) {
   const lines = step.split('\n');
-  const index = lines.findIndex((line) => /^\s+run\s*:/.test(line));
+  const index = lines.findIndex((line) => /^\s*run\s*:/.test(line));
   if (index < 0) return '';
   const line = lines[index];
   const indent = line.match(/^\s*/)[0].length;
-  const value = [line.replace(/^\s+run\s*:\s*/, '')];
+  const value = [line.replace(/^\s*run\s*:\s*/, '')];
   for (const next of lines.slice(index + 1)) {
     if (next.trim() && next.match(/^\s*/)[0].length <= indent) break;
     value.push(next);
   }
-  return value.join('\n');
+  return value.filter((l) => !l.trim().startsWith('#')).join('\n');
 }
 
-/** CI の各 `- name:` ステップからテスト起動パッケージと共通アクション使用を読む。 */
+/** ステップの単一行キーの値を返す（引用符は外す）。無ければ undefined。 */
+function scalarOfStep(step, key) {
+  const m = step.match(new RegExp(`^\\s*${key}:\\s*(.*)$`, 'm'));
+  return m?.[1].trim().replace(/^['"]|['"]$/g, '');
+}
+
+/** `if: false` など、条件式を評価しなくても決して走らないと分かるステップか。 */
+function isNeverRun(step) {
+  const cond = scalarOfStep(step, 'if');
+  return cond === 'false' || /^\$\{\{\s*false\s*\}\}$/.test(cond ?? '');
+}
+
+/** jest を起動するコマンドか。`npm run test:e2e` のような別 script は数えない。 */
+const JEST_RUN_RE = /\bjest\b(?!\s+--(?:listTests|version)\b)|\bnpm\s+(?:run\s+)?test(?=\s|$|;|&|\|)/m;
+
+/**
+ * CI の各ステップからテスト起動パッケージと coverage-remaining の使用を読む。
+ *
+ * `if:` の条件式は評価しない（`false` リテラルだけ除く）。現状のテストステップは
+ * master 向け PR 限定であり、本ゲートが保証するのは「ci.yml のどこかで実行される」まで。
+ * develop の段階で回るかは保証しない。
+ */
 export function parseWorkflowTestPackages(workflowYamlText) {
-  const steps = workflowYamlText.split(/^\s*- name:\s*/m).slice(1);
+  const steps = workflowYamlText.split(/^\s*- (?=(?:name|uses|run|id):)/m).slice(1);
   const packages = new Set();
   let usesCoverageRemaining = false;
+  const coverageRemainingExclude = new Set();
   for (const step of steps) {
-    if (/^\s+uses:\s*['"]?\.\/\.github\/actions\/coverage-remaining(?:['"]|\s|$)/m.test(step)) {
+    if (isNeverRun(step)) continue;
+    if (/^\s*uses:\s*['"]?\.\/\.github\/actions\/coverage-remaining(?:['"]|\s|$)/m.test(step)) {
       usesCoverageRemaining = true;
+      for (const name of (scalarOfStep(step, 'exclude') ?? '').split(/\s+/).filter(Boolean)) {
+        coverageRemainingExclude.add(name);
+      }
     }
-    const directory = step.match(/^\s+working-directory:\s*['"]?packages\/([\w-]+)(?:['"]|\s|$)/m);
+    const directory = step.match(/^\s*working-directory:\s*['"]?packages\/([\w-]+)(?:['"]|\s|$)/m);
     if (!directory) continue;
     const run = runOfStep(step);
-    if (/\bjest\b|\bnpm\s+(?:run\s+)?test\b/.test(run)) packages.add(directory[1]);
+    if (JEST_RUN_RE.test(run)) packages.add(directory[1]);
   }
-  return { packages: [...packages].sort((a, b) => a.localeCompare(b)), usesCoverageRemaining };
+  return {
+    packages: [...packages].sort((a, b) => a.localeCompare(b)),
+    usesCoverageRemaining,
+    coverageRemainingExclude: [...coverageRemainingExclude].sort((a, b) => a.localeCompare(b)),
+  };
+}
+
+/**
+ * CI で実行されるパッケージの集合を返す。
+ *
+ * exclude は「個別ステップで実行済み」という申告にすぎない。個別ステップが消えて
+ * 申告だけ残る状態を通さないよう ALL から差し引き、個別ステップの検出に委ねる。
+ */
+export function resolveCiPackages(parsed, coverageRemainingAll) {
+  const ciPackages = new Set(parsed.packages);
+  if (!parsed.usesCoverageRemaining) return ciPackages;
+  const excluded = new Set(parsed.coverageRemainingExclude);
+  for (const name of coverageRemainingAll) {
+    if (!excluded.has(name)) ciPackages.add(name);
+  }
+  return ciPackages;
 }
 
 /** repo 相対テストパスの `packages/` 直下の名前を返す。 */
@@ -215,12 +264,13 @@ function main() {
 
   const problems = selectUncollected(actual, collected);
   const workflow = readFileSync(join(repoRoot, '.github/workflows/ci.yml'), 'utf8');
-  const { packages: workflowPackages, usesCoverageRemaining } = parseWorkflowTestPackages(workflow);
-  const ciPackages = new Set(workflowPackages);
-  if (usesCoverageRemaining) {
-    const action = readFileSync(join(repoRoot, '.github/actions/coverage-remaining/action.yml'), 'utf8');
-    for (const name of parseCoverageRemainingPackages(action)) ciPackages.add(name);
-  }
+  const parsed = parseWorkflowTestPackages(workflow);
+  const remaining = parsed.usesCoverageRemaining
+    ? parseCoverageRemainingPackages(
+        readFileSync(join(repoRoot, '.github/actions/coverage-remaining/action.yml'), 'utf8'),
+      )
+    : [];
+  const ciPackages = resolveCiPackages(parsed, remaining);
   const packagesWithTests = collected.map(packageOfTestPath).filter(Boolean);
   const packagesNotRunInCi = selectPackagesNotRunInCi(packagesWithTests, ciPackages);
 

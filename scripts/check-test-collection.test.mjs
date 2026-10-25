@@ -14,6 +14,7 @@ import {
   parseCoverageRemainingPackages,
   parseListTestsOutput,
   parseWorkflowTestPackages,
+  resolveCiPackages,
   selectPackagesNotRunInCi,
   selectUncollected,
 } from './check-test-collection.mjs';
@@ -56,11 +57,76 @@ test('CI は同じステップの run と working-directory がテスト起動�
   assert.deepEqual(parseWorkflowTestPackages(workflow), {
     packages: ['beta', 'delta', 'epsilon'],
     usesCoverageRemaining: true,
+    coverageRemainingExclude: [],
   });
   assert.deepEqual(parseWorkflowTestPackages('  - name: Other\n    run: npm run build'), {
     packages: [],
     usesCoverageRemaining: false,
+    coverageRemainingExclude: [],
   });
+});
+
+test('実行されない記述（コメント・別 script・--listTests・if: false）は数えない', () => {
+  const workflow = [
+    'steps:',
+    '  - name: Commented',
+    '    working-directory: packages/a',
+    '    run: |',
+    '      # npx jest は後で有効にする',
+    '      npm run build',
+    '  - name: E2E script',
+    '    run: npm run test:e2e',
+    '    working-directory: packages/b',
+    '  - name: List only',
+    '    run: npx jest --listTests',
+    '    working-directory: packages/c',
+    '  - name: Disabled',
+    '    if: false',
+    '    run: npx jest',
+    '    working-directory: packages/d',
+    '  - name: Disabled expr',
+    "    if: ${{ false }}",
+    '    run: npx jest',
+    '    working-directory: packages/e',
+  ].join('\n');
+  assert.deepEqual(parseWorkflowTestPackages(workflow).packages, []);
+});
+
+test('name を持たないステップも独立したステップとして読む', () => {
+  const workflow = [
+    'steps:',
+    '  - name: Build x',
+    '    run: npm run build',
+    '    working-directory: packages/x',
+    '  - run: npx jest',
+    '    working-directory: packages/y',
+    '  - uses: ./.github/actions/coverage-remaining',
+  ].join('\n');
+  assert.deepEqual(parseWorkflowTestPackages(workflow), {
+    packages: ['y'],
+    usesCoverageRemaining: true,
+    coverageRemainingExclude: [],
+  });
+});
+
+test('coverage-remaining の exclude を読み取る', () => {
+  const workflow = [
+    '  - name: Remaining',
+    '    uses: ./.github/actions/coverage-remaining',
+    '    with:',
+    '      exclude: cms-core database-core',
+  ].join('\n');
+  assert.deepEqual(parseWorkflowTestPackages(workflow).coverageRemainingExclude, ['cms-core', 'database-core']);
+});
+
+test('exclude したパッケージは個別ステップが無ければ CI 実行とみなさない', () => {
+  const parsed = { packages: ['a'], usesCoverageRemaining: true, coverageRemainingExclude: ['a', 'b'] };
+  assert.deepEqual([...resolveCiPackages(parsed, ['a', 'b', 'c'])].sort(), ['a', 'c']);
+});
+
+test('coverage-remaining を使わない workflow では ALL を加えない', () => {
+  const parsed = { packages: ['a'], usesCoverageRemaining: false, coverageRemainingExclude: [] };
+  assert.deepEqual([...resolveCiPackages(parsed, ['b'])], ['a']);
 });
 
 test('テストパスのパッケージを取り出し、CI 未実行分だけ昇順で返す', () => {

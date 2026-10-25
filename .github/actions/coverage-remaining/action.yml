@@ -60,7 +60,9 @@ runs:
               # VS Code 拡張は ~/.claude・~/.vscode-server 等の保護領域を扱う。
               # trail 拡張のステップと同じく HOME を使い捨てにし、万一テストが
               # 保護領域へ書き込んだら本物のユーザーデータを汚さずに CI を落とす。
+              # 前回実行の残骸を今回の副作用と誤検知しないよう空から作る（self-hosted 対策）。
               test_home="$RUNNER_TEMP/test-home-$p"
+              rm -rf "$test_home"
               mkdir -p "$test_home"
               (cd "packages/$p" && HOME="$test_home" NODE_OPTIONS=--experimental-vm-modules npx jest --maxWorkers="$MAX_WORKERS" --coverage --coverageReporters=lcov)
               if [ -e "$test_home/.claude" ] || [ -e "$test_home/.vscode-server" ]; then
