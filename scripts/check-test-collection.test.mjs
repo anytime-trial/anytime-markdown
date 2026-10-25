@@ -5,13 +5,81 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   ALLOWLIST,
+  CI_RUN_ALLOWLIST,
   collectTestFiles,
   findJestPackages,
   findPackageDirs,
   isAllowlisted,
+  packageOfTestPath,
+  parseCoverageRemainingPackages,
   parseListTestsOutput,
+  parseWorkflowTestPackages,
+  selectPackagesNotRunInCi,
   selectUncollected,
 } from './check-test-collection.mjs';
+
+test('coverage-remaining の ALL は行継続を展開してパッケージ名を返す', () => {
+  const action = 'run: |\n  ALL="alpha beta \\\n       gamma"\n  for p in $ALL; do\n    echo "$p"\n  done\n';
+  assert.deepEqual(parseCoverageRemainingPackages(action), ['alpha', 'beta', 'gamma']);
+  assert.deepEqual(parseCoverageRemainingPackages('ALL=""'), []);
+  assert.throws(() => parseCoverageRemainingPackages('run: echo no packages'), /ALL/);
+});
+
+test('CI は同じステップの run と working-directory がテスト起動するときだけ数える', () => {
+  const workflow = [
+    'steps:',
+    '  - name: Build alpha',
+    '    run: npm run build',
+    '    working-directory: packages/alpha',
+    '  - name: Test beta',
+    '    run: npx jest --coverage',
+    '    working-directory: packages/beta',
+    '  - name: Package gamma',
+    '    run: npm run package',
+    '    working-directory: packages/gamma',
+    '  - name: Test delta',
+    '    working-directory: packages/delta',
+    '    run: |',
+    '      npm run build',
+    '      npm run test -- --runInBand',
+    '  - name: Test epsilon',
+    '    run: npm test',
+    '    working-directory: packages/epsilon',
+    '  - name: Root test',
+    '    run: npm test',
+    '  - name: Build zeta',
+    '    run: echo done',
+    '    working-directory: packages/zeta',
+    '  - name: Remaining tests',
+    '    uses: ./.github/actions/coverage-remaining',
+  ].join('\n');
+  assert.deepEqual(parseWorkflowTestPackages(workflow), {
+    packages: ['beta', 'delta', 'epsilon'],
+    usesCoverageRemaining: true,
+  });
+  assert.deepEqual(parseWorkflowTestPackages('  - name: Other\n    run: npm run build'), {
+    packages: [],
+    usesCoverageRemaining: false,
+  });
+});
+
+test('テストパスのパッケージを取り出し、CI 未実行分だけ昇順で返す', () => {
+  assert.equal(packageOfTestPath('packages/alpha/src/a.test.ts'), 'alpha');
+  assert.equal(packageOfTestPath('scripts/a.test.mjs'), undefined);
+  assert.deepEqual(
+    selectPackagesNotRunInCi(['zeta', 'alpha', 'beta', 'alpha'], ['beta'], [
+      { name: 'zeta', reason: '別の CI ジョブで実行' },
+    ]),
+    ['alpha'],
+  );
+});
+
+test('CI_RUN_ALLOWLIST の各エントリは理由を持つ', () => {
+  for (const entry of CI_RUN_ALLOWLIST) {
+    assert.ok(entry.name.length > 0, 'name が空');
+    assert.ok(entry.reason && entry.reason.length > 0, `理由がない: ${entry.name}`);
+  }
+});
 
 test('収集済みのテストは漏れとして挙げない', () => {
   const actual = ['packages/a/src/__tests__/x.test.ts'];
