@@ -54,6 +54,17 @@ describe('mapFileToC4Elements', () => {
     ]);
   });
 
+  test('スラッシュ区切りのドライブ形式も対応付く', () => {
+    const file: C4Element = { id: 'file::packages/web-app/src/a.ts', type: 'file', name: 'a.ts' };
+    expect(mapFileToC4Elements('C:/dev/repo/packages/web-app/src/a.ts', buildC4ElementById([file]))).toHaveLength(1);
+  });
+
+  test('POSIX パス中の \\ は区切りとみなさない（ファイル名の一部として残す）', () => {
+    // 無条件に \ を / へ置換すると packages\web-app が packages/web-app に化けて誤って一致する。
+    const file: C4Element = { id: 'file::packages/web-app/src/a.ts', type: 'file', name: 'a.ts' };
+    expect(mapFileToC4Elements('/home/u/x\\packages\\web-app\\src\\a.ts', buildC4ElementById([file]))).toEqual([]);
+  });
+
   test('no match returns empty array', () => {
     expect(mapFileToC4Elements('src/unknown.ts', byId)).toEqual([]);
   });
