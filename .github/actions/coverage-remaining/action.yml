@@ -40,7 +40,13 @@ runs:
              markdown-eval-core review-agent ollama-core \
              chart-core code-analysis-core code-analysis-python \
              code-analysis-typescript markdown-catalog markdown-react-islands \
-             section-lock-core tickets-core"
+             section-lock-core tickets-core \
+             ui-core graph-viewer graph-react-islands spreadsheet-viewer \
+             tickets-viewer trace-viewer trace-agent-node cooccurrence-viewer \
+             trail-viewer vscode-common vscode-markdown-extension \
+             vscode-graph-extension vscode-database-extension"
+        # scripts/check-test-collection.mjs が「jest のテストを持つのに ci.yml から
+        # 実行されないパッケージ」を検出するため、ここへの追加漏れは CI で落ちる。
         for p in $ALL; do
           case " $EXCLUDE " in
             *" $p "*)
@@ -49,6 +55,25 @@ runs:
               ;;
           esac
           echo "::group::coverage $p"
-          (cd "packages/$p" && NODE_OPTIONS=--experimental-vm-modules npx jest --maxWorkers="$MAX_WORKERS" --coverage --coverageReporters=lcov)
+          case "$p" in
+            vscode-*)
+              # VS Code 拡張は ~/.claude・~/.vscode-server 等の保護領域を扱う。
+              # trail 拡張のステップと同じく HOME を使い捨てにし、万一テストが
+              # 保護領域へ書き込んだら本物のユーザーデータを汚さずに CI を落とす。
+              # 前回実行の残骸を今回の副作用と誤検知しないよう空から作る（self-hosted 対策）。
+              test_home="$RUNNER_TEMP/test-home-$p"
+              rm -rf "$test_home"
+              mkdir -p "$test_home"
+              (cd "packages/$p" && HOME="$test_home" NODE_OPTIONS=--experimental-vm-modules npx jest --maxWorkers="$MAX_WORKERS" --coverage --coverageReporters=lcov)
+              if [ -e "$test_home/.claude" ] || [ -e "$test_home/.vscode-server" ]; then
+                echo "::error::Protected-path side effect detected under isolated HOME ($p)"
+                find "$test_home" -maxdepth 3 -type f | head -20
+                exit 1
+              fi
+              ;;
+            *)
+              (cd "packages/$p" && NODE_OPTIONS=--experimental-vm-modules npx jest --maxWorkers="$MAX_WORKERS" --coverage --coverageReporters=lcov)
+              ;;
+          esac
           echo "::endgroup::"
         done
