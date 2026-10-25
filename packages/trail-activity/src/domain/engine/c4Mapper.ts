@@ -39,8 +39,11 @@ export function mapFileToC4Elements(
   // (`/anytime-markdown/packages/...`) で記録するため、`packages/`
   // 出現位置以降に正規化して相対化する。Strategy 1 の `file::` 完全一致と
   // Strategy 2 の `^packages/` fallback の両方で必要。
-  const pkgIdx = filePath.indexOf('packages/');
-  const normalizedPath = pkgIdx > 0 ? filePath.slice(pkgIdx) : filePath;
+  // POSIX のファイル名には \ を含められるため、ドライブ・UNC 形式だけを変換する。
+  const isWindowsPath = /^[A-Za-z]:[\\/]/.test(filePath) || filePath.startsWith('\\\\');
+  const pathWithSeparators = isWindowsPath ? filePath.replace(/\\/g, '/') : filePath;
+  const pkgIdx = pathWithSeparators.indexOf('packages/');
+  const normalizedPath = pkgIdx > 0 ? pathWithSeparators.slice(pkgIdx) : pathWithSeparators;
 
   const results: C4MappingResult[] = [];
   const seen = new Set<string>();
