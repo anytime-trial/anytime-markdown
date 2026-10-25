@@ -1038,6 +1038,23 @@ jobs:
       - name: Build vscode-common
         run: npm run build
         working-directory: packages/vscode-common
+      # パス変換・プロセス起動のテストを実 Windows で回す。表テストは platform を引数で
+      # 受けて Linux でも win32 の期待を試すが、path.sep・realpath・child_process の実挙動は
+      # Windows 上でしか確かめられない（Git Bash 形式 cwd の不具合は Linux CI を素通りした）。
+      # 全件ではなく該当テストだけに絞る（ネイティブモジュールを要するテストを巻き込まない）。
+      # claudeHookSetup と gitExecutable は POSIX 前提のテスト（/bin/bash 固定・chmod・
+      # `:` 区切りの PATH）を同じファイルに持つため、-t で Windows 向けの describe だけを選ぶ。
+      # win32-arm64 は x64 ランナー上のクロスビルドのため実行しない。
+      - name: Run path / process tests on Windows
+        if: matrix.target == 'win32-x64'
+        shell: bash
+        run: |
+          set -e
+          (cd packages/vscode-common && npx jest --maxWorkers=2 src/path/__tests__/isWithinDir.test.ts)
+          (cd packages/vscode-common && npx jest --maxWorkers=2 src/__tests__/claudeHookSetup.test.ts -t 'agent-status-report.mjs . Git Bash')
+          (cd packages/trail-db && npx jest --maxWorkers=2 src/__tests__/sessionMeta.osPathForms.test.ts)
+          (cd packages/trail-activity && npx jest --maxWorkers=2 src/domain/engine/__tests__/c4Mapper.test.ts)
+          (cd packages/trail-activity && npx jest --maxWorkers=2 src/__tests__/gitExecutable.test.ts -t '^findGitExecutable win32')
       - name: Build trail extension
         working-directory: packages/vscode-trail-extension
         env:
