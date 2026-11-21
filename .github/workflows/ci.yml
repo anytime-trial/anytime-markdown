@@ -416,6 +416,8 @@ jobs:
         with:
           exclude: cms-core database-core database-viewer
 
+      # PR 解析の「新規コード」は PR の差分で決まるため、ここでの projectVersion は
+      # daily-build（master のブランチ解析＝基準点を進める本体）と値を揃えるためのもの。
       - name: Resolve SonarCloud project version
         if: github.event_name == 'pull_request' && github.base_ref == 'master'
         id: sonar-version

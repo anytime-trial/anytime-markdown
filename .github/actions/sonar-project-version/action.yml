@@ -23,7 +23,9 @@ runs:
     - id: resolve
       shell: bash
       run: |
-        version="$(git log -1 --grep='^release:' --format='%cs-%h' HEAD || true)"
+        # --grep matches any line of the message, so re-check the subject itself;
+        # a commit merely quoting "release: ..." in its body must not move the baseline.
+        version="$(git log --grep='^release:' --format='%cs-%h %s' HEAD | awk '$2 ~ /^release:/ { print $1; exit }' || true)"
         if [ -z "$version" ]; then
           version="$(node -p "require('./package.json').version")"
           echo "::warning::No release commit found in history; falling back to package.json version $version"
