@@ -416,9 +416,16 @@ jobs:
         with:
           exclude: cms-core database-core database-viewer
 
+      - name: Resolve SonarCloud project version
+        if: github.event_name == 'pull_request' && github.base_ref == 'master'
+        id: sonar-version
+        uses: ./.github/actions/sonar-project-version
+
       - name: SonarCloud Scan
         if: github.event_name == 'pull_request' && github.base_ref == 'master'
         uses: SonarSource/sonarqube-scan-action@v6
+        with:
+          args: -Dsonar.projectVersion=${{ steps.sonar-version.outputs.version }}
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
 
