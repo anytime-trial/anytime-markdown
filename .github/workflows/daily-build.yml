@@ -250,8 +250,14 @@ jobs:
       - name: Run remaining package tests with coverage
         uses: ./.github/actions/coverage-remaining
 
+      - name: Resolve SonarCloud project version
+        id: sonar-version
+        uses: ./.github/actions/sonar-project-version
+
       - name: SonarCloud Scan
         uses: SonarSource/sonarqube-scan-action@v6
+        with:
+          args: -Dsonar.projectVersion=${{ steps.sonar-version.outputs.version }}
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
 
