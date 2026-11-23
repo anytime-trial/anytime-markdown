@@ -8,6 +8,7 @@
 import { setPlantUmlRenderer } from "@anytime-markdown/markdown-editor";
 
 import {
+  decodeSvgDataUrl,
   isPlantUmlExternal,
   resolvePlantUmlImageUrl,
   resolvePlantUmlLightUrl,
@@ -58,6 +59,24 @@ describe("resolvePlantUmlImageUrl", () => {
     expect(svg).not.toContain("<script");
     expect(svg).not.toContain("onload");
     expect(svg).toContain("<rect");
+  });
+
+  it("NBSP を含む SVG も XML として解析できる形で返す（&nbsp; にしない）", async () => {
+    setPlantUmlRenderer({
+      render: async () => '<svg xmlns="http://www.w3.org/2000/svg"><text>a&#160;b</text></svg>',
+    });
+    const svg = decode(await resolvePlantUmlImageUrl("A -> B : nbsp", false));
+    expect(svg).not.toContain("&nbsp;");
+    const doc = new DOMParser().parseFromString(svg, "image/svg+xml");
+    expect(doc.getElementsByTagName("parsererror")).toHaveLength(0);
+    expect(doc.documentElement.textContent).toBe("a\u00a0b");
+  });
+
+  it("decodeSvgDataUrl はローカル描画の data URL から SVG 本文を取り出し、それ以外は null", async () => {
+    setPlantUmlRenderer({ render: async () => SVG });
+    const url = await resolvePlantUmlImageUrl("A -> B : decode", false);
+    expect(decodeSvgDataUrl(url)).toContain("<rect");
+    expect(decodeSvgDataUrl("https://www.plantuml.com/plantuml/svg/x")).toBeNull();
   });
 
   it("同じコード・テーマの結果はキャッシュし、同時要求も 1 回にまとめる", async () => {

@@ -13,7 +13,7 @@ import {
 import { mountAnytimeChartPreview } from "../../utils/anytimeChartPreview";
 import { mountAnytimeDiagramPreview } from "../../utils/anytimeDiagramPreview";
 import { ensureMarkdownPreviewStyle, renderMarkdownPreviewHtml } from "../../utils/markdownPreview";
-import { getPlantUmlConsent, isPlantUmlExternal, resolvePlantUmlImageUrl } from "../../hooks/usePlantUmlRender";
+import { getPlantUmlConsent, isPlantUmlExternal, PLANTUML_LOCAL_DEBOUNCE_MS, resolvePlantUmlImageUrl } from "../../hooks/usePlantUmlRender";
 import { PLANTUML_CONSENT_KEY } from "@anytime-markdown/markdown-editor";
 import { extractDiagramAltText } from "../../utils/diagramAltText";
 import { createScreenmockPreview } from "../../vanilla/screenmockPreview";
@@ -112,33 +112,47 @@ function buildConsentAlert(requestRerender: () => void): HTMLElement {
   return alert;
 }
 
-function renderPlantUml(innerEl: HTMLElement, code: string, ctx: PreviewRenderContext, requestRerender: () => void): void {
+let plantUmlRenderSeq = 0;
+
+/**
+ * PlantUML を描画し、未完了の描画を無効にする cancel を返す。
+ * 結果は非同期で返るため、innerEl.dataset.plantumlRender のトークンが一致するときだけ反映する
+ * （後発の描画・言語切替・コードの空化・cancel のいずれでもトークンが変わり、古い結果は捨てられる）。
+ */
+function renderPlantUml(innerEl: HTMLElement, code: string, ctx: PreviewRenderContext, requestRerender: () => void): () => void {
   if (isPlantUmlExternal() && getPlantUmlConsent() !== "accepted") {
     innerEl.replaceChildren(buildConsentAlert(requestRerender));
-    return;
+    return () => {};
   }
-  // ローカル描画は非同期で返るため、後発の描画要求に追い越された結果は捨てる。
   const token = String(++plantUmlRenderSeq);
   innerEl.dataset.plantumlRender = token;
-  const showError = (err: unknown): void => {
-    if (innerEl.dataset.plantumlRender !== token) return;
-    innerEl.textContent = `PlantUML: ${err instanceof Error ? err.message : "encode error"}`;
+  const isCurrent = (): boolean => innerEl.dataset.plantumlRender === token;
+  const run = (): void => {
+    if (!isCurrent()) return;
+    resolvePlantUmlImageUrl(code, ctx.isDark)
+      .then((url) => {
+        if (!isCurrent()) return;
+        const img = document.createElement("img");
+        img.src = url;
+        img.alt = extractDiagramAltText(code, "plantuml");
+        img.referrerPolicy = "no-referrer";
+        img.dataset.diagram = "plantuml";
+        img.style.cssText = "max-width:100%;height:auto;";
+        innerEl.replaceChildren(img);
+      })
+      .catch((err: unknown) => {
+        if (!isCurrent()) return;
+        innerEl.textContent = `PlantUML: ${err instanceof Error ? err.message : "encode error"}`;
+      });
   };
-  resolvePlantUmlImageUrl(code, ctx.isDark)
-    .then((url) => {
-      if (innerEl.dataset.plantumlRender !== token) return;
-      const img = document.createElement("img");
-      img.src = url;
-      img.alt = extractDiagramAltText(code, "plantuml");
-      img.referrerPolicy = "no-referrer";
-      img.dataset.diagram = "plantuml";
-      img.style.cssText = "max-width:100%;height:auto;";
-      innerEl.replaceChildren(img);
-    })
-    .catch(showError);
+  // Web 描画は URL を作るだけで重くないため、従来どおり即時に描く。
+  const timer = isPlantUmlExternal() ? undefined : setTimeout(run, PLANTUML_LOCAL_DEBOUNCE_MS);
+  if (timer === undefined) run();
+  return () => {
+    clearTimeout(timer);
+    if (isCurrent()) delete innerEl.dataset.plantumlRender;
+  };
 }
-
-let plantUmlRenderSeq = 0;
 
 /**
  * anytime-graph フェンス（思考法ダイアグラム）を SVG プレビューとして描画する。
@@ -191,6 +205,8 @@ export function renderCodeBlockPreview(
   // 各 case が必要なものだけ再設定する。
   innerEl.removeAttribute("role");
   innerEl.removeAttribute("aria-label");
+  // 描画中の PlantUML の結果が、この呼び出しで描く内容を後から上書きしないよう無効にする。
+  delete innerEl.dataset.plantumlRender;
   innerEl.classList.toggle("rich-codeblock-markdown-preview", language === "markdown");
   if (!code.trim() && language !== "screenmock") {
     innerEl.replaceChildren();
@@ -215,8 +231,7 @@ export function renderCodeBlockPreview(
       return renderMermaid(innerEl, code, ctx);
     case "plantuml":
       innerEl.setAttribute("role", "img");
-      renderPlantUml(innerEl, code, ctx, requestRerender);
-      return () => {};
+      return renderPlantUml(innerEl, code, ctx, requestRerender);
     case "anytime-thinking-model":
       innerEl.setAttribute("role", "img");
       innerEl.setAttribute("aria-label", extractDiagramAltText(code, "anytime-thinking-model"));

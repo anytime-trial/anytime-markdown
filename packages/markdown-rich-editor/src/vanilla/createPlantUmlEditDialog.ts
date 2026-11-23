@@ -21,7 +21,7 @@ import {
   createDialogHeader,
   ensureStyle,
 } from "./dialogHelpers";
-import { getPlantUmlConsent, isPlantUmlExternal, resolvePlantUmlImageUrl } from "../hooks/usePlantUmlRender";
+import { getPlantUmlConsent, isPlantUmlExternal, PLANTUML_LOCAL_DEBOUNCE_MS, resolvePlantUmlImageUrl } from "../hooks/usePlantUmlRender";
 import { extractPlantUmlConfig, mergePlantUmlConfig } from "../utils/plantumlConfig";
 import { extractDiagramAltText } from "../utils/diagramAltText";
 import { captureDiagramPng, exportDiagramSource } from "./diagramCapture";
@@ -274,7 +274,17 @@ export function createPlantUmlEditDialog(opts: CreatePlantUmlEditDialogOptions):
 
   /** 非同期の描画結果が後発の要求に追い越されたら捨てるための通し番号。 */
   let renderSeq = 0;
+  let refreshTimer: ReturnType<typeof setTimeout> | undefined;
+  /** ローカル描画は 1 要求ごとに Java を起動するため、入力が落ち着くまで待ってから描く。 */
   function refreshPreview(): void {
+    clearTimeout(refreshTimer);
+    if (isPlantUmlExternal()) {
+      renderPreviewNow();
+      return;
+    }
+    refreshTimer = setTimeout(renderPreviewNow, PLANTUML_LOCAL_DEBOUNCE_MS);
+  }
+  function renderPreviewNow(): void {
     if (!imgEl) return;
     const seq = ++renderSeq;
     resolvePlantUmlImageUrl(state.getFsCode(), isDark)
@@ -308,6 +318,8 @@ export function createPlantUmlEditDialog(opts: CreatePlantUmlEditDialogOptions):
       refreshPreview();
     },
     destroy() {
+      clearTimeout(refreshTimer);
+      renderSeq++; // 描画中の結果を反映させない
       unsub();
       split.destroy();
       tabs.destroy();

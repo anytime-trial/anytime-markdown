@@ -57,6 +57,7 @@ jest.mock("../hooks/usePlantUmlRender", () => ({
   resolvePlantUmlImageUrl: jest.fn(async (_code: string, isDark: boolean) => `https://plantuml.example.com/svg/enc?dark=${isDark}`),
   getPlantUmlConsent: jest.fn(() => "accepted"),
   isPlantUmlExternal: jest.fn(() => true),
+  PLANTUML_LOCAL_DEBOUNCE_MS: 400,
 }));
 
 jest.mock("../utils/plantumlConfig", () => ({
@@ -85,6 +86,7 @@ function makeNode(text: string) {
 const makeEditor = () => ({ schema: { text: (s: string) => ({ text: s }) }, chain: () => ({ command: (fn: any) => { fn({ tr: { replaceWith: jest.fn(), delete: jest.fn() } }); return { run: jest.fn() }; } }) } as any);
 
 const t = (key: string) => key;
+const PLANTUML_LOCAL_DEBOUNCE_MS = 400;
 
 describe("createPlantUmlEditDialog", () => {
   beforeEach(() => {
@@ -131,7 +133,8 @@ describe("createPlantUmlEditDialog", () => {
     (isPlantUmlExternal as jest.Mock).mockReturnValueOnce(false);
     (resolvePlantUmlImageUrl as jest.Mock).mockResolvedValueOnce("data:image/svg+xml;charset=utf-8,%3Csvg%2F%3E");
     const handle = open();
-    await flush();
+    (isPlantUmlExternal as jest.Mock).mockReturnValue(false);
+    await new Promise((r) => setTimeout(r, PLANTUML_LOCAL_DEBOUNCE_MS + 20));
     expect(handle.el.querySelector(".am-pued-consent")).toBeNull();
     expect(handle.el.querySelector<HTMLImageElement>(".am-pued-preview-img")?.getAttribute("src")).toMatch(/^data:image\/svg\+xml/);
     handle.destroy();
@@ -147,6 +150,19 @@ describe("createPlantUmlEditDialog", () => {
     handle.refresh();
     await flush();
     expect(err?.hidden).toBe(true);
+    handle.destroy();
+  });
+
+  it("ローカル描画では連続した refresh を待ってから 1 回だけ描画する", async () => {
+    (isPlantUmlExternal as jest.Mock).mockReturnValue(false);
+    const handle = open();
+    (resolvePlantUmlImageUrl as jest.Mock).mockClear();
+    handle.refresh();
+    handle.refresh();
+    handle.refresh();
+    expect(resolvePlantUmlImageUrl).not.toHaveBeenCalled();
+    await new Promise((r) => setTimeout(r, PLANTUML_LOCAL_DEBOUNCE_MS + 20));
+    expect(resolvePlantUmlImageUrl).toHaveBeenCalledTimes(1);
     handle.destroy();
   });
 });

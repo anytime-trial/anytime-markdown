@@ -69,14 +69,34 @@ let localCacheOwner: PlantUmlRenderer | null = null;
 
 const SVG_DATA_URL_PREFIX = "data:image/svg+xml;charset=utf-8,";
 
+/**
+ * ローカル描画の要求を入力が落ち着くまで待たせる時間。ローカル描画は 1 要求ごとに Java を起動するため、
+ * 入力のたびに要求を積むと拡張ホストの待ち行列が膨らみ、最新の図がタイムアウトする。
+ */
+export const PLANTUML_LOCAL_DEBOUNCE_MS = 400;
+
 /** レンダラ未登録＝Web サーバーへ図のソースを送る描画方式か。外部送信の同意要否の判定に使う。 */
 export function isPlantUmlExternal(): boolean {
   return getPlantUmlRenderer() === null;
 }
 
 function toSanitizedSvgDataUrl(svg: string): string {
-  const clean = DOMPurify.sanitize(svg, { USE_PROFILES: { svg: true, svgFilters: true } });
-  return `${SVG_DATA_URL_PREFIX}${encodeURIComponent(clean)}`;
+  // 文字列で受け取ると DOMPurify は HTML として直列化し、U+00A0 を XML 未定義の &nbsp; にする。
+  // <img> は data URL を XML として読むため図全体が壊れる。DOM で受けて XMLSerializer で直列化する。
+  const fragment = DOMPurify.sanitize(svg, {
+    USE_PROFILES: { svg: true, svgFilters: true },
+    RETURN_DOM_FRAGMENT: true,
+  });
+  const svgEl = fragment.querySelector("svg");
+  if (!svgEl) throw new Error("PlantUML: SVG が出力されませんでした");
+  const serialized = new XMLSerializer().serializeToString(svgEl);
+  return `${SVG_DATA_URL_PREFIX}${encodeURIComponent(serialized)}`;
+}
+
+/** ローカル描画の data URL なら SVG 本文を返す。Web サーバー URL 等は null。 */
+export function decodeSvgDataUrl(url: string): string | null {
+  if (!url.startsWith(SVG_DATA_URL_PREFIX)) return null;
+  return decodeURIComponent(url.slice(SVG_DATA_URL_PREFIX.length));
 }
 
 function renderLocal(renderer: PlantUmlRenderer, key: string, source: string): Promise<string> {

@@ -7,7 +7,7 @@ import { CAPTURE_BG, FETCH_TIMEOUT, saveBlob } from "@anytime-markdown/markdown-
 import DOMPurify from "dompurify";
 
 import { enqueueRender } from "../hooks/useMermaidRender";
-import { buildPlantUmlImageUrl, resolvePlantUmlLightUrl } from "../hooks/usePlantUmlRender";
+import { buildPlantUmlImageUrl, decodeSvgDataUrl, resolvePlantUmlLightUrl } from "../hooks/usePlantUmlRender";
 import { extractDiagramAltText } from "../utils/diagramAltText";
 
 export { buildPlantUmlImageUrl, extractDiagramAltText };
@@ -132,6 +132,12 @@ export async function captureDiagramPng({
       await downloadSvgAsPng(captureSvg, diagramFileName);
     } else if (isPlantUml && plantUmlUrl) {
       const url = isDark ? await resolvePlantUmlLightUrl(code) : plantUmlUrl;
+      // ローカル描画は SVG を data URL で持つ。webview の CSP は fetch("data:...") を拒否するため取り出して使う。
+      const localSvg = decodeSvgDataUrl(url);
+      if (localSvg !== null) {
+        await downloadSvgAsPng(localSvg, diagramFileName);
+        return;
+      }
       try {
         const controller = new AbortController();
         const timerId = setTimeout(() => controller.abort(), FETCH_TIMEOUT);
@@ -139,9 +145,7 @@ export async function captureDiagramPng({
         clearTimeout(timerId);
         const svgText = await res.text();
         await downloadSvgAsPng(svgText, diagramFileName);
-      } catch (svgErr) {
-        // PNG 版の取得は Web サーバー URL（/svg/ → /png/）にだけ意味がある。ローカル描画の data URL は失敗を返す。
-        if (!url.startsWith("http")) throw svgErr;
+      } catch {
         try {
           const pngUrl = url.replace("/svg/", "/png/");
           const res2 = await fetch(pngUrl);
