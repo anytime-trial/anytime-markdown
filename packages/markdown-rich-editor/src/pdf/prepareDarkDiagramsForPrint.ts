@@ -5,15 +5,14 @@
  * markdown-core の usePdfExport へ `DarkDiagramPrintPreparer` として注入する (B-5)。
  */
 import {
-  buildPlantUmlUrl,
   type DarkDiagramPrintPreparer,
   MERMAID_RENDER_TIMEOUT,
 } from "@anytime-markdown/markdown-editor";
 import DOMPurify from "dompurify";
-import plantumlEncoder from "plantuml-encoder";
 import { renderThinkingDiagramSvg } from "@anytime-markdown/graph-core";
 
 import { sanitizeMermaidSvg } from "../hooks/useMermaidRender";
+import { resolvePlantUmlLightUrl } from "../hooks/usePlantUmlRender";
 import { GRAPH_SVG_SANITIZE_CONFIG } from "../utils/graphSvgSanitize";
 
 interface MermaidReplacement {
@@ -80,25 +79,26 @@ async function prerenderMermaidLight(): Promise<MermaidReplacement[]> {
 /** PlantUML ダイアグラムをライトテーマ URL に差し替える */
 async function replacePlantUmlLight(): Promise<Array<() => void>> {
   const restores: Array<() => void> = [];
-  const pumlImgs = document.querySelectorAll<HTMLImageElement>("[data-node-view-wrapper] img[src*='plantuml']");
+  // ローカル描画の図は data URL のため src で判別できない。描画時に付ける data-diagram でも拾う。
+  const pumlImgs = document.querySelectorAll<HTMLImageElement>(
+    "[data-node-view-wrapper] img[src*='plantuml'], [data-node-view-wrapper] img[data-diagram='plantuml']",
+  );
   const loadPromises: Promise<void>[] = [];
   for (const img of pumlImgs) {
     const originalSrc = img.src;
     const code = img.closest("[data-node-view-wrapper]")?.querySelector("code")?.textContent?.trim();
     if (!code) continue;
     try {
-      const startMatch = /@start(uml|mindmap|wbs|json|yaml)/.exec(code);
-      const src = startMatch ? code : `@startuml\n${code}\n@enduml`;
-      const encoded = plantumlEncoder.encode(src);
-      const newUrl = buildPlantUmlUrl(encoded);
+      const newUrl = await resolvePlantUmlLightUrl(code);
       loadPromises.push(new Promise<void>((resolve) => {
         img.onload = () => resolve();
         img.onerror = () => resolve();
         img.src = newUrl;
       }));
       restores.push(() => { img.src = originalSrc; });
-    } catch {
-      // エンコード失敗時はスキップ
+    } catch (err) {
+      // 1 枚の失敗で印刷全体を止めない。その図はダーク表示のまま印刷される。
+      console.error("[prepareDarkDiagramsForPrint] PlantUML light render failed", err);
     }
   }
   if (loadPromises.length > 0) await Promise.all(loadPromises);

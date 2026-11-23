@@ -13,7 +13,7 @@ import {
 import { mountAnytimeChartPreview } from "../../utils/anytimeChartPreview";
 import { mountAnytimeDiagramPreview } from "../../utils/anytimeDiagramPreview";
 import { ensureMarkdownPreviewStyle, renderMarkdownPreviewHtml } from "../../utils/markdownPreview";
-import { buildPlantUmlImageUrl, getPlantUmlConsent } from "../../hooks/usePlantUmlRender";
+import { getPlantUmlConsent, isPlantUmlExternal, resolvePlantUmlImageUrl } from "../../hooks/usePlantUmlRender";
 import { PLANTUML_CONSENT_KEY } from "@anytime-markdown/markdown-editor";
 import { extractDiagramAltText } from "../../utils/diagramAltText";
 import { createScreenmockPreview } from "../../vanilla/screenmockPreview";
@@ -23,7 +23,7 @@ import { createScreenmockPreview } from "../../vanilla/screenmockPreview";
  * 命令的に描画するためのオーケストレータ。React 非依存。
  *
  * mermaid / plantuml / katex / html はいずれも S1 で抽出した純関数 seam
- * （`requestMermaidRender` / `renderKatexHtml` / `buildPlantUmlImageUrl`）を用い、
+ * （`requestMermaidRender` / `renderKatexHtml` / `resolvePlantUmlImageUrl`）を用い、
  * 結果文字列を `innerEl.innerHTML` / `img.src` へ命令的に反映する。
  * plantuml の同意取得 UI は native ボタンで描画し、同意変更時に `requestRerender`
  * を呼んで再描画させる。
@@ -113,22 +113,32 @@ function buildConsentAlert(requestRerender: () => void): HTMLElement {
 }
 
 function renderPlantUml(innerEl: HTMLElement, code: string, ctx: PreviewRenderContext, requestRerender: () => void): void {
-  if (getPlantUmlConsent() !== "accepted") {
+  if (isPlantUmlExternal() && getPlantUmlConsent() !== "accepted") {
     innerEl.replaceChildren(buildConsentAlert(requestRerender));
     return;
   }
-  try {
-    const url = buildPlantUmlImageUrl(code, ctx.isDark);
-    const img = document.createElement("img");
-    img.src = url;
-    img.alt = extractDiagramAltText(code, "plantuml");
-    img.referrerPolicy = "no-referrer";
-    img.style.cssText = "max-width:100%;height:auto;";
-    innerEl.replaceChildren(img);
-  } catch (err) {
+  // ローカル描画は非同期で返るため、後発の描画要求に追い越された結果は捨てる。
+  const token = String(++plantUmlRenderSeq);
+  innerEl.dataset.plantumlRender = token;
+  const showError = (err: unknown): void => {
+    if (innerEl.dataset.plantumlRender !== token) return;
     innerEl.textContent = `PlantUML: ${err instanceof Error ? err.message : "encode error"}`;
-  }
+  };
+  resolvePlantUmlImageUrl(code, ctx.isDark)
+    .then((url) => {
+      if (innerEl.dataset.plantumlRender !== token) return;
+      const img = document.createElement("img");
+      img.src = url;
+      img.alt = extractDiagramAltText(code, "plantuml");
+      img.referrerPolicy = "no-referrer";
+      img.dataset.diagram = "plantuml";
+      img.style.cssText = "max-width:100%;height:auto;";
+      innerEl.replaceChildren(img);
+    })
+    .catch(showError);
 }
+
+let plantUmlRenderSeq = 0;
 
 /**
  * anytime-graph フェンス（思考法ダイアグラム）を SVG プレビューとして描画する。

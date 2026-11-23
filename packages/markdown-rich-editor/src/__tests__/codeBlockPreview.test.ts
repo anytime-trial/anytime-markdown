@@ -14,8 +14,9 @@ jest.mock("../hooks/useMermaidRender", () => ({
   SVG_SANITIZE_CONFIG: { USE_PROFILES: { svg: true, svgFilters: true, html: true } },
 }));
 jest.mock("../hooks/usePlantUmlRender", () => ({
-  buildPlantUmlImageUrl: jest.fn(() => "https://plantuml.example/svg/X"),
+  resolvePlantUmlImageUrl: jest.fn(async () => "https://plantuml.example/svg/X"),
   getPlantUmlConsent: jest.fn(() => "accepted"),
+  isPlantUmlExternal: jest.fn(() => true),
 }));
 jest.mock("@anytime-markdown/markdown-editor", () => ({
   PLANTUML_CONSENT_KEY: "plantuml-external-consent",
@@ -24,7 +25,7 @@ jest.mock("@anytime-markdown/markdown-editor", () => ({
 import { renderCodeBlockPreview } from "../components/codeblock/codeBlockPreview";
 import { renderKatexHtml } from "../hooks/useKatexRender";
 import { getCachedMermaidSvg, requestMermaidRender } from "../hooks/useMermaidRender";
-import { buildPlantUmlImageUrl, getPlantUmlConsent } from "../hooks/usePlantUmlRender";
+import { getPlantUmlConsent, isPlantUmlExternal, resolvePlantUmlImageUrl } from "../hooks/usePlantUmlRender";
 
 const ctx = { isDark: false, fontSize: 16, t: (k: string) => k };
 const flush = () => new Promise((r) => setTimeout(r, 0));
@@ -137,13 +138,51 @@ describe("renderCodeBlockPreview", () => {
     expect(el.textContent).toBe("Mermaid: syntax");
   });
 
-  it("plantuml accepted は img を描画する", () => {
+  it("plantuml accepted は img を描画する", async () => {
     (getPlantUmlConsent as jest.Mock).mockReturnValue("accepted");
     const el = inner();
     renderCodeBlockPreview(el, "plantuml", "@startuml\nA->B\n@enduml", ctx, () => {});
+    await flush();
     const img = el.querySelector("img");
     expect(img?.getAttribute("src")).toBe("https://plantuml.example/svg/X");
-    expect(buildPlantUmlImageUrl).toHaveBeenCalled();
+    expect(img?.dataset.diagram).toBe("plantuml");
+    expect(resolvePlantUmlImageUrl).toHaveBeenCalled();
+  });
+
+  it("plantuml ローカル描画では同意なしで img を描画する", async () => {
+    (getPlantUmlConsent as jest.Mock).mockReturnValue("pending");
+    (isPlantUmlExternal as jest.Mock).mockReturnValueOnce(false);
+    (resolvePlantUmlImageUrl as jest.Mock).mockResolvedValueOnce("data:image/svg+xml;charset=utf-8,%3Csvg%2F%3E");
+    const el = inner();
+    renderCodeBlockPreview(el, "plantuml", "@startuml\nA->B\n@enduml", ctx, () => {});
+    await flush();
+    expect(el.querySelector('[role="alert"]')).toBeNull();
+    expect(el.querySelector("img")?.getAttribute("src")).toMatch(/^data:image\/svg\+xml/);
+  });
+
+  it("plantuml ローカル描画の失敗はメッセージを表示する", async () => {
+    (isPlantUmlExternal as jest.Mock).mockReturnValueOnce(false);
+    (resolvePlantUmlImageUrl as jest.Mock).mockRejectedValueOnce(new Error("plantuml.jar が見つかりません"));
+    const el = inner();
+    renderCodeBlockPreview(el, "plantuml", "@startuml\nA->B\n@enduml", ctx, () => {});
+    await flush();
+    expect(el.textContent).toBe("PlantUML: plantuml.jar が見つかりません");
+    expect(el.querySelector("img")).toBeNull();
+  });
+
+  it("plantuml の古い描画結果は後発の描画を上書きしない", async () => {
+    (getPlantUmlConsent as jest.Mock).mockReturnValue("accepted");
+    let resolveOld: (v: string) => void = () => {};
+    (resolvePlantUmlImageUrl as jest.Mock)
+      .mockReturnValueOnce(new Promise<string>((r) => { resolveOld = r; }))
+      .mockResolvedValueOnce("https://plantuml.example/svg/NEW");
+    const el = inner();
+    renderCodeBlockPreview(el, "plantuml", "old", ctx, () => {});
+    renderCodeBlockPreview(el, "plantuml", "new", ctx, () => {});
+    await flush();
+    resolveOld("https://plantuml.example/svg/OLD");
+    await flush();
+    expect(el.querySelector("img")?.getAttribute("src")).toBe("https://plantuml.example/svg/NEW");
   });
 
   it("plantuml pending は同意 UI を描画し、accept で requestRerender を呼ぶ", () => {

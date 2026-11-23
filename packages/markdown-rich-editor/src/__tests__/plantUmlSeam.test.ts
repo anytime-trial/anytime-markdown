@@ -29,7 +29,9 @@ jest.mock("../utils/BoundedMap", () => ({
   }),
 }));
 
-import { buildPlantUmlImageUrl, getPlantUmlConsent } from "../hooks/usePlantUmlRender";
+import plantumlEncoder from "plantuml-encoder";
+
+import { buildPlantUmlImageUrl, buildPlantUmlLightUrl, getPlantUmlConsent } from "../hooks/usePlantUmlRender";
 
 describe("buildPlantUmlImageUrl", () => {
   it("空コードは空文字を返す", () => {
@@ -69,5 +71,23 @@ describe("getPlantUmlConsent", () => {
   it("不正値は pending にフォールバック", () => {
     sessionStorage.setItem("plantuml-external-consent", "garbage");
     expect(getPlantUmlConsent()).toBe("pending");
+  });
+});
+
+// diagramCapture から移設した回帰テスト: globalThis["plantumlEncoder"] 参照は常に undefined になり、
+// 未エンコードの生ソースが URL に埋め込まれていた。plantuml-encoder を直接 import して
+// encode した結果が URL に使われることを固定する。
+describe("buildPlantUmlLightUrl", () => {
+  beforeEach(() => (plantumlEncoder.encode as jest.Mock).mockClear());
+
+  it("plantuml-encoder で encode した結果を URL に使う", () => {
+    const url = buildPlantUmlLightUrl("@startuml\nAlice -> Bob\n@enduml");
+    expect(plantumlEncoder.encode).toHaveBeenCalledWith("@startuml\nAlice -> Bob\n@enduml");
+    expect(url).toBe("https://www.plantuml.com/plantuml/svg/ENCODED");
+  });
+
+  it("@start 指定が無い場合は @startuml でラップしてから encode する", () => {
+    buildPlantUmlLightUrl("Alice -> Bob");
+    expect(plantumlEncoder.encode).toHaveBeenCalledWith("@startuml\nAlice -> Bob\n@enduml");
   });
 });

@@ -80,6 +80,12 @@ export {
   PLANTUML_LIGHT_SKINPARAMS,
 } from "../../markdown-editor/src/utils/plantumlHelpers";
 export {
+  getPlantUmlRenderer,
+  setPlantUmlRenderer,
+  subscribePlantUmlRenderer,
+} from "../../markdown-editor/src/utils/plantUmlRendererProvider";
+export type { PlantUmlRenderer } from "../../markdown-editor/src/utils/plantUmlRendererProvider";
+export {
   EMBED_DATA_ATTR,
   installEmbedFenceRenderer,
 } from "../../markdown-editor/src/utils/embedFenceRenderer";

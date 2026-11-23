@@ -115,6 +115,12 @@ export {
   subscribeWebImportProvider,
 } from './webImport/webImportProvider';
 export { fetchAndConvert } from './webImport/importWebPage';
+export type { PlantUmlRenderer, PlantUmlRendererChangeListener } from './utils/plantUmlRendererProvider';
+export {
+  getPlantUmlRenderer,
+  setPlantUmlRenderer,
+  subscribePlantUmlRenderer,
+} from './utils/plantUmlRendererProvider';
 export type {
 ToolbarFileCapabilities,
 ToolbarFileHandlers, ToolbarModeHandlers,
