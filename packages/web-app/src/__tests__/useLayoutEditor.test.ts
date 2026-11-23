@@ -29,8 +29,8 @@ Object.defineProperty(globalThis, "crypto", {
 import { useLayoutEditor } from "../app/[locale]/docs/edit/useLayoutEditor";
 
 const mockFiles = [
-  { key: "docs/folder1/test.md", name: "test.md", lastModified: "2024-01-01", size: 100 },
-  { key: "docs/folder1/test2.md", name: "test2.md", lastModified: "2024-01-02", size: 200 },
+  { key: "docs/folder1/test.md", name: "folder1/test.md", lastModified: "2024-01-01", size: 100 },
+  { key: "docs/folder1/test2.md", name: "folder1/test2.md", lastModified: "2024-01-02", size: 200 },
 ];
 
 const mockCategories = [
@@ -463,6 +463,118 @@ describe("useLayoutEditor", () => {
 
     act(() => result.current.handleCancelOverwrite());
     expect(result.current.uploadConfirm).toBeNull();
+  });
+
+  const selectFiles = (result: { current: ReturnType<typeof useLayoutEditor> }, names: string[]) => {
+    const input = document.createElement("input");
+    const selected = names.map((name) => new File(["content"], name));
+    Object.defineProperty(input, "files", { value: selected });
+    act(() => result.current.handleFileUpload({ target: input } as React.ChangeEvent<HTMLInputElement>));
+    return input;
+  };
+
+  test("単体ファイル: ルート選択では folder を送らない", async () => {
+    const { result } = renderHook(() => useLayoutEditor());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    const input = selectFiles(result, ["new.md"]);
+    expect(input.value).toBe("");
+    expect(result.current.fileUploadFiles).toHaveLength(1);
+    act(() => { void result.current.handleFileUploadDestination(""); });
+    await waitFor(() => expect((global.fetch as jest.Mock).mock.calls.some(([url]) => url === "/api/docs/upload")).toBe(true));
+    const upload = (global.fetch as jest.Mock).mock.calls.find(([url]) => url === "/api/docs/upload");
+    expect(upload[1].body.get("file").name).toBe("new.md");
+    expect(upload[1].body.has("folder")).toBe(false);
+  });
+
+  test("単体ファイル: 既存フォルダに同名がなければ確認・削除なしでアップロード", async () => {
+    const { result } = renderHook(() => useLayoutEditor());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    selectFiles(result, ["new.md"]);
+    act(() => { void result.current.handleFileUploadDestination("folder1"); });
+    await waitFor(() => expect((global.fetch as jest.Mock).mock.calls.some(([url]) => url === "/api/docs/upload")).toBe(true));
+    expect(result.current.fileOverwriteConfirm).toBeNull();
+    const calls = (global.fetch as jest.Mock).mock.calls;
+    expect(calls.find(([url]) => url === "/api/docs/upload")[1].body.get("folder")).toBe("folder1");
+    expect(calls.some(([url]) => String(url).includes("/api/docs/delete"))).toBe(false);
+  });
+
+  test("単体ファイル: 同名だけ確認し承認時は削除せずアップロード", async () => {
+    const { result } = renderHook(() => useLayoutEditor());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    selectFiles(result, ["test.md", "new.md"]);
+    act(() => { void result.current.handleFileUploadDestination("folder1"); });
+    await waitFor(() => expect(result.current.fileOverwriteConfirm).not.toBeNull());
+    expect(result.current.fileOverwriteConfirm?.names).toEqual(["test.md"]);
+    expect((global.fetch as jest.Mock).mock.calls.some(([url]) => url === "/api/docs/upload")).toBe(false);
+    act(() => { void result.current.handleConfirmFileOverwrite(); });
+    await waitFor(() => expect((global.fetch as jest.Mock).mock.calls.filter(([url]) => url === "/api/docs/upload")).toHaveLength(2));
+    const calls = (global.fetch as jest.Mock).mock.calls;
+    expect(calls.filter(([url]) => url === "/api/docs/upload")).toHaveLength(2);
+    expect(calls.some(([url]) => String(url).includes("/api/docs/delete"))).toBe(false);
+  });
+
+  test("単体ファイル: 同名確認のキャンセルではアップロードしない", async () => {
+    const { result } = renderHook(() => useLayoutEditor());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    selectFiles(result, ["test.md"]);
+    act(() => { void result.current.handleFileUploadDestination("folder1"); });
+    await waitFor(() => expect(result.current.fileOverwriteConfirm).not.toBeNull());
+    act(() => result.current.handleCancelFileOverwrite());
+    expect(result.current.fileOverwriteConfirm).toBeNull();
+    expect((global.fetch as jest.Mock).mock.calls.some(([url]) => url === "/api/docs/upload")).toBe(false);
+  });
+
+  test.each(["HTTP error", "network error"])("単体ファイル: 一覧取得が %s でもアップロードする", async (failure) => {
+    const { result } = renderHook(() => useLayoutEditor());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    const originalFetch = global.fetch;
+    global.fetch = jest.fn((url: string, options?: RequestInit) => {
+      if (url === "/api/docs") {
+        return failure === "HTTP error"
+          ? Promise.resolve({ ok: false, status: 500 } as Response)
+          : Promise.reject(new Error("network error"));
+      }
+      return originalFetch(url, options);
+    }) as typeof fetch;
+    selectFiles(result, ["new.md"]);
+    act(() => { void result.current.handleFileUploadDestination(""); });
+    await waitFor(() => expect((originalFetch as jest.Mock).mock.calls.some(([url]) => url === "/api/docs/upload")).toBe(true));
+  });
+
+  test("単体ファイル: ルートの同名ファイルは確認する", async () => {
+    const { result } = renderHook(() => useLayoutEditor());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    const originalFetch = global.fetch;
+    global.fetch = jest.fn((url: string, options?: RequestInit) => url === "/api/docs"
+      ? Promise.resolve({ ok: true, json: () => Promise.resolve({ files: [{ key: "unrelated-key", name: "test.md" }] }) } as Response)
+      : originalFetch(url, options)) as typeof fetch;
+    selectFiles(result, ["test.md"]);
+    act(() => { void result.current.handleFileUploadDestination(""); });
+    await waitFor(() => expect(result.current.fileOverwriteConfirm?.names).toEqual(["test.md"]));
+  });
+
+  test("単体ファイル: uploading 中の選択を無視して input をクリアする", async () => {
+    const { result } = renderHook(() => useLayoutEditor());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    selectFiles(result, ["test.md"]);
+    expect(result.current.uploading).toBe(true);
+    const input = selectFiles(result, ["new.md"]);
+    expect(input.value).toBe("");
+    expect(result.current.fileUploadFiles?.map((file) => file.name)).toEqual(["test.md"]);
+  });
+
+  test("単体ファイル: 既存フォルダ一覧は重複なく名前順", async () => {
+    const originalFetch = global.fetch;
+    global.fetch = jest.fn((url: string, options?: RequestInit) => {
+      if (url === "/api/docs") return Promise.resolve({ ok: true, json: () => Promise.resolve({ files: [
+        { key: "unrelated-z", name: "z/b.md" }, { key: "unrelated-a", name: "a/a.md" },
+        { key: "unrelated-z2", name: "z/c.md" }, { key: "unrelated-root", name: "root.md" },
+      ] }) } as Response);
+      return originalFetch(url, options);
+    }) as typeof fetch;
+    const { result } = renderHook(() => useLayoutEditor());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.uploadFolders).toEqual(["a", "z"]);
   });
 
   test("setSiteDescription: サイト説明を更新する", async () => {

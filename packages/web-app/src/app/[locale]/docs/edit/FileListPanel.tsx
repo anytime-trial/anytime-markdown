@@ -27,7 +27,10 @@ import type { DocFile } from '../../../../types/layout';
 interface FileListPanelProps {
   files: DocFile[];
   fileInputRef: RefObject<HTMLInputElement | null>;
+  singleFileInputRef: RefObject<HTMLInputElement | null>;
   onUpload: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  onFileUpload: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  uploading: boolean;
   onDeleteFolderRequest: (folder: string, files: DocFile[]) => void;
   urlLinks: { url: string; displayName: string }[];
   onAddUrlLink: (url: string, displayName: string) => void;
@@ -38,7 +41,10 @@ interface FileListPanelProps {
 export default function FileListPanel({
   files,
   fileInputRef,
+  singleFileInputRef,
   onUpload,
+  onFileUpload,
+  uploading,
   onDeleteFolderRequest,
   urlLinks,
   onAddUrlLink,
@@ -80,17 +86,30 @@ export default function FileListPanel({
         <Typography variant="subtitle2" sx={{ fontWeight: 600, color: 'text.secondary' }}>
           {t('sitesFileList')}
         </Typography>
-        <Button
-          size="small"
-          startIcon={<UploadFileIcon />}
-          onClick={() => fileInputRef.current?.click()}
-          sx={{ textTransform: 'none', fontWeight: 600, fontSize: '0.8rem' }}
-        >
-          {t('docsUpload')}
-        </Button>
+        <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+          <Button
+            size="small"
+            disabled={uploading}
+            startIcon={<UploadFileIcon />}
+            onClick={() => fileInputRef.current?.click()}
+            sx={{ textTransform: 'none', fontWeight: 600, fontSize: '0.8rem' }}
+          >
+            {t('docsUpload')}
+          </Button>
+          <Button
+            size="small"
+            disabled={uploading}
+            startIcon={<UploadFileIcon />}
+            onClick={() => singleFileInputRef.current?.click()}
+            sx={{ textTransform: 'none', fontWeight: 600, fontSize: '0.8rem' }}
+          >
+            {t('docsUploadFile')}
+          </Button>
+        </Box>
       </Box>
       {/* @ts-expect-error webkitdirectory is not in React's type definitions */}
       <input ref={fileInputRef} type="file" webkitdirectory="" hidden onChange={onUpload} />
+      <input ref={singleFileInputRef} type="file" multiple accept=".md,.png,.jpg,.jpeg,.gif,.svg,.webp" hidden onChange={onFileUpload} />
       <Box sx={{ border: 1, borderColor: 'divider', borderRadius: 2, bgcolor: bgColor, maxHeight: 400, overflow: 'auto' }}>
         <List dense disablePadding>
           {[...folderGroups.entries()].map(([folder, folderFiles]) => (

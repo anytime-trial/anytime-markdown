@@ -16,6 +16,7 @@ import {
   IconButton,
   List,
   ListItem,
+  ListItemButton,
   ListItemText,
   Snackbar,
   TextField,
@@ -37,6 +38,7 @@ export default function EditBody() {
     siteDescription,
     setSiteDescription,
     loading,
+    uploading,
     snackbar,
     setSnackbar,
     editCategory,
@@ -46,9 +48,18 @@ export default function EditBody() {
     deleteTarget,
     setDeleteTarget,
     fileInputRef,
+    singleFileInputRef,
+    uploadFolders,
+    fileUploadFiles,
+    fileOverwriteConfirm,
     sensors,
     activeCategory,
     handleUpload,
+    handleFileUpload,
+    handleCancelFileUploadDestination,
+    handleFileUploadDestination,
+    handleConfirmFileOverwrite,
+    handleCancelFileOverwrite,
     uploadConfirm,
     handleConfirmOverwrite,
     handleCancelOverwrite,
@@ -137,7 +148,10 @@ export default function EditBody() {
           <FileListPanel
             files={files}
             fileInputRef={fileInputRef}
+            singleFileInputRef={singleFileInputRef}
             onUpload={handleUpload}
+            onFileUpload={handleFileUpload}
+            uploading={uploading}
             onDeleteFolderRequest={(folder, folderFiles) => setDeleteTarget({ kind: 'folder', folder, files: folderFiles })}
             urlLinks={urlLinks}
             onAddUrlLink={handleAddUrlLink}
@@ -182,6 +196,40 @@ export default function EditBody() {
           <Button onClick={handleDeleteFile} color="error" variant="contained">
             {t('docsDelete')}
           </Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog open={!!fileUploadFiles} onClose={handleCancelFileUploadDestination} aria-labelledby="upload-destination-dialog-title" fullWidth maxWidth="xs">
+        <DialogTitle id="upload-destination-dialog-title">{t('docsUploadDestination')}</DialogTitle>
+        <DialogContent>
+          <List>
+            <ListItem disablePadding>
+              <ListItemButton onClick={() => void handleFileUploadDestination('')}>
+                <ListItemText primary={t('docsUploadDestinationRoot')} />
+              </ListItemButton>
+            </ListItem>
+            {(uploadFolders ?? []).map((folder) => (
+              <ListItem key={folder} disablePadding>
+                <ListItemButton onClick={() => void handleFileUploadDestination(folder)}>
+                  <ListItemText primary={folder} />
+                </ListItemButton>
+              </ListItem>
+            ))}
+          </List>
+        </DialogContent>
+        <DialogActions><Button onClick={handleCancelFileUploadDestination}>{tCommon('cancel')}</Button></DialogActions>
+      </Dialog>
+
+      <Dialog open={!!fileOverwriteConfirm} onClose={handleCancelFileOverwrite} aria-labelledby="file-overwrite-dialog-title">
+        <DialogTitle id="file-overwrite-dialog-title">{t('docsUploadFile')}</DialogTitle>
+        <DialogContent>
+          <DialogContentText>
+            {fileOverwriteConfirm && t('docsUploadFileOverwrite', { names: fileOverwriteConfirm.names.join(', ') })}
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={handleCancelFileOverwrite}>{tCommon('cancel')}</Button>
+          <Button onClick={() => void handleConfirmFileOverwrite()} color="error" variant="contained">{t('docsUploadFileOverwriteConfirm')}</Button>
         </DialogActions>
       </Dialog>
 
