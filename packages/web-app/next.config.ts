@@ -20,6 +20,9 @@ const isCapacitorBuild = !isCloudflare && process.env.CAPACITOR_BUILD === 'true'
 
 const nextConfig: NextConfig = {
   devIndicators: false,
+  experimental: {
+    agentUpgrade: 'security',
+  },
   transpilePackages: [
     '@anytime-markdown/tickets-core',
     '@anytime-markdown/tickets-viewer',

@@ -99,7 +99,7 @@
     "diff": "8.0.3",
     "postcss": "8.5.25",
     "uuid": "^14.0.0",
-    "next": "16.4.3",
+    "next": "16.4.6",
     "@auth/core": "0.41.3",
     "next-auth": {
       "@auth/core": "0.41.3"
@@ -161,6 +161,6 @@
     "@emotion/styled": "11.14.0",
     "@xmldom/xmldom": "0.9.12",
     "ignore": "7.0.5",
-    "next": "16.4.3"
+    "next": "16.4.6"
   }
 }
