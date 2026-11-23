@@ -10,7 +10,7 @@ import {
 } from '@dnd-kit/core';
 import { arrayMove,sortableKeyboardCoordinates } from '@dnd-kit/sortable';
 import { useTranslations } from 'next-intl';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import type { DocFile, LayoutCategory, LayoutCategoryItem } from '../../../../types/layout';
 
@@ -49,14 +49,27 @@ export function useLayoutEditor() {
   const [categories, setCategories] = useState<LayoutCategory[]>([]);
   const [siteDescription, setSiteDescription] = useState('');
   const [loading, setLoading] = useState(true);
+  const [uploading, setUploading] = useState(false);
+  const uploadingRef = useRef(false);
+  const setUploadInProgress = useCallback((value: boolean) => {
+    uploadingRef.current = value;
+    setUploading(value);
+  }, []);
   const [snackbar, setSnackbar] = useState<{ message: string; severity: 'success' | 'error' } | null>(null);
   const [editCategory, setEditCategory] = useState<LayoutCategory | null>(null);
   const [editItems, setEditItems] = useState<LayoutCategoryItem[]>([]);
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget>(null);
   const [uploadConfirm, setUploadConfirm] = useState<{ folder: string; existingFiles: DocFile[]; newFiles: File[] } | null>(null);
+  const [fileUploadFiles, setFileUploadFiles] = useState<File[] | null>(null);
+  const [fileOverwriteConfirm, setFileOverwriteConfirm] = useState<{ folder: string; names: string[]; newFiles: File[] } | null>(null);
   const [urlLinks, setUrlLinks] = useState<{ url: string; displayName: string }[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const singleFileInputRef = useRef<HTMLInputElement>(null);
+  const uploadFolders = useMemo(() => Array.from(new Set(files.flatMap((file) => {
+    const slashIndex = file.name.indexOf('/');
+    return slashIndex > 0 ? [file.name.slice(0, slashIndex)] : [];
+  }))).sort((a, b) => a.localeCompare(b)), [files]);
   const editFormRef = useRef<{ title: string; description: string }>({
     title: '',
     description: '',
@@ -75,6 +88,13 @@ export function useLayoutEditor() {
       })
       .then((data) => setFiles(data.files));
   }, []);
+
+  /** 操作後の一覧再取得。失敗しても操作自体は完了しているため、ログのみ残して表示は前回の一覧を保つ */
+  const refreshFiles = useCallback(() => {
+    fetchFiles().catch((error: unknown) => {
+      console.warn('useLayoutEditor.refreshFiles: /api/docs の再取得に失敗', { error });
+    });
+  }, [fetchFiles]);
 
   useEffect(() => {
     let cancelled = false;
@@ -111,7 +131,7 @@ export function useLayoutEditor() {
     for (const file of filesToUpload) {
       const formData = new FormData();
       formData.append('file', file);
-      formData.append('folder', folder);
+      if (folder) formData.append('folder', folder);
 
       try {
         const res = await fetch('/api/docs/upload', { method: 'POST', body: formData });
@@ -126,11 +146,15 @@ export function useLayoutEditor() {
     } else {
       setSnackbar({ message: t('docsUploadSuccess'), severity: 'success' });
     }
-    void fetchFiles();
-  }, [t, fetchFiles]);
+    refreshFiles();
+  }, [t, refreshFiles]);
 
   const handleUpload = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
     const fileList = e.target.files;
+    if (uploadingRef.current) {
+      e.target.value = '';
+      return;
+    }
     if (!fileList || fileList.length === 0) return;
 
     const fileArray = Array.from(fileList);
@@ -145,56 +169,126 @@ export function useLayoutEditor() {
       return;
     }
 
+    setUploadInProgress(true);
+    let awaitingConfirmation = false;
     // S3 上に同名フォルダが存在するかチェック
     try {
-      const res = await fetch('/api/docs', { cache: 'no-store' });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = (await res.json()) as { files: DocFile[] };
-      const prefix = `docs/${folder}/`;
-      const existing = data.files.filter((f) => f.key.startsWith(prefix));
+      try {
+        const res = await fetch('/api/docs', { cache: 'no-store' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = (await res.json()) as { files: DocFile[] };
+        const prefix = `docs/${folder}/`;
+        const existing = data.files.filter((f) => f.key.startsWith(prefix));
 
-      if (existing.length > 0) {
-        // 上書き確認が必要
-        setUploadConfirm({ folder, existingFiles: existing, newFiles: fileArray });
-        if (fileInputRef.current) fileInputRef.current.value = '';
-        return;
+        if (existing.length > 0) {
+          // 上書き確認が必要
+          setUploadConfirm({ folder, existingFiles: existing, newFiles: fileArray });
+          awaitingConfirmation = true;
+          return;
+        }
+      } catch {
+        // チェック失敗時はそのままアップロードを試みる
       }
-    } catch {
-      // チェック失敗時はそのままアップロードを試みる
+      await uploadFiles(folder, fileArray);
+    } finally {
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      if (!awaitingConfirmation) setUploadInProgress(false);
     }
+  }, [t, uploadFiles, setUploadInProgress]);
 
-    await uploadFiles(folder, fileArray);
-    if (fileInputRef.current) fileInputRef.current.value = '';
-  }, [t, uploadFiles]);
+  const handleFileUpload = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+    const selected = Array.from(e.target.files ?? []);
+    e.target.value = '';
+    if (uploadingRef.current) return;
+    if (selected.length > 0) {
+      setUploadInProgress(true);
+      setFileUploadFiles(selected);
+    }
+  }, [setUploadInProgress]);
+
+  const handleCancelFileUploadDestination = useCallback(() => {
+    setFileUploadFiles(null);
+    setUploadInProgress(false);
+  }, [setUploadInProgress]);
+
+  const handleFileUploadDestination = useCallback(async (folder: string) => {
+    if (!fileUploadFiles) return;
+    const selected = fileUploadFiles;
+    setFileUploadFiles(null);
+    let awaitingConfirmation = false;
+    try {
+      try {
+        const res = await fetch('/api/docs', { cache: 'no-store' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = (await res.json()) as { files: DocFile[] };
+        const existingNames = new Set(data.files.map((file) => file.name));
+        const names = Array.from(new Set(selected.map((file) => file.name).filter((name) =>
+          existingNames.has(folder ? `${folder}/${name}` : name),
+        )));
+        if (names.length > 0) {
+          setFileOverwriteConfirm({ folder, names, newFiles: selected });
+          awaitingConfirmation = true;
+          return;
+        }
+      } catch (error: unknown) {
+        // 一覧取得失敗時も同名確認を省いてアップロードを試みる（フォルダアップロードと同じ扱い）。
+        console.warn('useLayoutEditor.handleFileUploadDestination: 同名確認の一覧取得に失敗', { folder, error });
+      }
+      await uploadFiles(folder, selected);
+    } finally {
+      if (!awaitingConfirmation) setUploadInProgress(false);
+    }
+  }, [fileUploadFiles, uploadFiles, setUploadInProgress]);
+
+  const handleConfirmFileOverwrite = useCallback(async () => {
+    if (!fileOverwriteConfirm) return;
+    const { folder, newFiles } = fileOverwriteConfirm;
+    setFileOverwriteConfirm(null);
+    try {
+      await uploadFiles(folder, newFiles);
+    } finally {
+      setUploadInProgress(false);
+    }
+  }, [fileOverwriteConfirm, uploadFiles, setUploadInProgress]);
+
+  const handleCancelFileOverwrite = useCallback(() => {
+    setFileOverwriteConfirm(null);
+    setUploadInProgress(false);
+  }, [setUploadInProgress]);
 
   /** 上書き確認後: 既存ファイルを削除してからアップロード */
   const handleConfirmOverwrite = useCallback(async () => {
     if (!uploadConfirm) return;
     const { folder, existingFiles, newFiles } = uploadConfirm;
 
-    // 既存ファイルを削除
-    await Promise.allSettled(
-      existingFiles.map((f) =>
-        fetch(`/api/docs/delete?key=${encodeURIComponent(f.key)}`, { method: 'DELETE' }),
-      ),
-    );
+    try {
+      // 既存ファイルを削除
+      await Promise.allSettled(
+        existingFiles.map((f) =>
+          fetch(`/api/docs/delete?key=${encodeURIComponent(f.key)}`, { method: 'DELETE' }),
+        ),
+      );
 
-    // カテゴリから既存ファイルの参照を除去
-    setCategories((prev) => {
-      let cats = prev;
-      for (const f of existingFiles) {
-        cats = cats.map((cat) => removeItemFromCategory(cat, f.key));
-      }
-      return cats;
-    });
+      // カテゴリから既存ファイルの参照を除去
+      setCategories((prev) => {
+        let cats = prev;
+        for (const f of existingFiles) {
+          cats = cats.map((cat) => removeItemFromCategory(cat, f.key));
+        }
+        return cats;
+      });
 
-    await uploadFiles(folder, newFiles);
-    setUploadConfirm(null);
-  }, [uploadConfirm, uploadFiles]);
+      await uploadFiles(folder, newFiles);
+    } finally {
+      setUploadConfirm(null);
+      setUploadInProgress(false);
+    }
+  }, [uploadConfirm, uploadFiles, setUploadInProgress]);
 
   const handleCancelOverwrite = useCallback(() => {
     setUploadConfirm(null);
-  }, []);
+    setUploadInProgress(false);
+  }, [setUploadInProgress]);
 
   const handleDeleteFile = useCallback(async () => {
     if (!deleteTarget) return;
@@ -225,13 +319,13 @@ export function useLayoutEditor() {
         }
         return cats;
       });
-      void fetchFiles();
+      refreshFiles();
     } catch {
       setSnackbar({ message: t('docsDeleteError'), severity: 'error' });
     }
 
     setDeleteTarget(null);
-  }, [deleteTarget, t, fetchFiles]);
+  }, [deleteTarget, t, refreshFiles]);
 
   const handleAddCategory = useCallback(() => {
     setCategories((prev) => [
@@ -389,6 +483,7 @@ export function useLayoutEditor() {
     siteDescription,
     setSiteDescription,
     loading,
+    uploading,
     snackbar,
     setSnackbar,
     editCategory,
@@ -398,9 +493,19 @@ export function useLayoutEditor() {
     deleteTarget,
     setDeleteTarget,
     fileInputRef,
+    singleFileInputRef,
+    uploadFolders,
+    fileUploadFiles,
+    setFileUploadFiles,
+    fileOverwriteConfirm,
     sensors,
     activeCategory,
     handleUpload,
+    handleFileUpload,
+    handleCancelFileUploadDestination,
+    handleFileUploadDestination,
+    handleConfirmFileOverwrite,
+    handleCancelFileOverwrite,
     uploadConfirm,
     handleConfirmOverwrite,
     handleCancelOverwrite,
