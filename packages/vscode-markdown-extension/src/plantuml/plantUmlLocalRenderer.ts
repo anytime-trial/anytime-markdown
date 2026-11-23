@@ -6,6 +6,9 @@
  * - jarPath / javaPath は machine スコープ設定からのみ受け取る（ワークスペース設定で
  *   任意の実行ファイルを指せないようにするのは呼び出し側＝package.json の scope の責務）。
  * - 返す SVG は webview 側で DOMPurify を通してから <img> の data URL として表示する。
+ * - PlantUML は ALLOWLIST プロファイルで動かす。既定の LEGACY はファイルも URL も無制限で、
+ *   !includeurl 等により同意なしの外部通信が起き得るため。ローカルファイルは文書フォルダと
+ *   ワークスペースフォルダだけを許可し、URL の許可リストは与えない（外部通信は常に拒否）。
  */
 import * as path from 'node:path';
 
@@ -48,8 +51,22 @@ export interface PlantUmlChildProcess {
 export type PlantUmlSpawn = (
   command: string,
   args: readonly string[],
-  options: { shell: false; windowsHide: true; stdio: ['pipe', 'pipe', 'pipe'] },
+  options: {
+    shell: false;
+    windowsHide: true;
+    stdio: ['pipe', 'pipe', 'pipe'];
+    cwd: string | undefined;
+    env: NodeJS.ProcessEnv;
+  },
 ) => PlantUmlChildProcess;
+
+/** 図を描く文書の場所。相対 !include の基準と、読み込みを許すフォルダを決める。 */
+export interface PlantUmlRenderScope {
+  /** 作業ディレクトリ（文書のフォルダ）。未保存の文書などで無いときは未指定。 */
+  readonly cwd?: string;
+  /** !include で読み込みを許すフォルダ。空ならローカルファイルを一切読ませない。 */
+  readonly allowedDirs: readonly string[];
+}
 
 export interface PlantUmlLocalRendererDeps {
   readonly spawn: PlantUmlSpawn;
@@ -57,8 +74,11 @@ export interface PlantUmlLocalRendererDeps {
   readonly isFile: (filePath: string) => boolean;
   readonly timeoutMs?: number;
   readonly maxConcurrency?: number;
+  /** 子プロセスへ引き継ぐ環境変数の元（既定は process.env）。 */
+  readonly env?: NodeJS.ProcessEnv;
 }
 
+const SECURITY_PROFILE_KEY = 'PLANTUML_SECURITY_PROFILE';
 export const PLANTUML_RENDER_TIMEOUT_MS = 15_000;
 export const PLANTUML_MAX_CONCURRENCY = 2;
 /** 異常に大きい出力でホストのメモリを使い切らないための上限。 */
@@ -75,7 +95,7 @@ export class PlantUmlLocalRenderer {
     this.maxConcurrency = deps.maxConcurrency ?? PLANTUML_MAX_CONCURRENCY;
   }
 
-  async render(source: string, settings: PlantUmlLocalSettings): Promise<string> {
+  async render(source: string, settings: PlantUmlLocalSettings, scope: PlantUmlRenderScope): Promise<string> {
     const jarPath = settings.jarPath.trim();
     if (!jarPath || !path.isAbsolute(jarPath) || !this.deps.isFile(jarPath)) {
       throw new PlantUmlRenderError('jar-not-found', jarPath);
@@ -83,7 +103,7 @@ export class PlantUmlLocalRenderer {
     const javaPath = settings.javaPath.trim() || 'java';
     await this.acquire();
     try {
-      return await this.runOnce(source, javaPath, jarPath);
+      return await this.runOnce(source, javaPath, jarPath, scope);
     } finally {
       this.release();
     }
@@ -106,7 +126,26 @@ export class PlantUmlLocalRenderer {
     this.running--;
   }
 
-  private runOnce(source: string, javaPath: string, jarPath: string): Promise<string> {
+  private buildLaunch(jarPath: string, scope: PlantUmlRenderScope): { args: string[]; env: NodeJS.ProcessEnv } {
+    const dirs = [...new Set(scope.allowedDirs.filter((d) => path.isAbsolute(d)))];
+    const args = ['-Djava.awt.headless=true', `-D${SECURITY_PROFILE_KEY}=ALLOWLIST`];
+    if (dirs.length > 0) {
+      const joined = dirs.join(path.delimiter);
+      args.push(`-Dplantuml.allowlist.path=${joined}`, `-Dplantuml.include.path=${joined}`);
+    }
+    args.push('-jar', jarPath, '-tsvg', '-pipe', '-charset', 'UTF-8');
+    // PlantUML は環境変数でも同じ設定を読む。利用者の環境で緩めた値が効かないよう上書き・除去する。
+    const env: NodeJS.ProcessEnv = { ...(this.deps.env ?? process.env) };
+    for (const key of Object.keys(env)) {
+      if (key.toLowerCase().startsWith('plantuml.allowlist') || key.toLowerCase() === 'plantuml.include.path') {
+        delete env[key];
+      }
+    }
+    env[SECURITY_PROFILE_KEY] = 'ALLOWLIST';
+    return { args, env };
+  }
+
+  private runOnce(source: string, javaPath: string, jarPath: string, scope: PlantUmlRenderScope): Promise<string> {
     return new Promise<string>((resolve, reject) => {
       let settled = false;
       const settle = (fn: () => void): void => {
@@ -116,11 +155,14 @@ export class PlantUmlLocalRenderer {
         fn();
       };
 
-      const child = this.deps.spawn(
-        javaPath,
-        ['-Djava.awt.headless=true', '-jar', jarPath, '-tsvg', '-pipe', '-charset', 'UTF-8'],
-        { shell: false, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] },
-      );
+      const { args, env } = this.buildLaunch(jarPath, scope);
+      const child = this.deps.spawn(javaPath, args, {
+        shell: false,
+        windowsHide: true,
+        stdio: ['pipe', 'pipe', 'pipe'],
+        cwd: scope.cwd && path.isAbsolute(scope.cwd) ? scope.cwd : undefined,
+        env,
+      });
 
       const timer = setTimeout(() => {
         settle(() => reject(new PlantUmlRenderError('timeout', '')));

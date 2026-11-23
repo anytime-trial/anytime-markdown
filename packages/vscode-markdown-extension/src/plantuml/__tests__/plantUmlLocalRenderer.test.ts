@@ -32,7 +32,9 @@ function fakeChild(): FakeChild {
   return child;
 }
 
-function setup(opts: { exists?: boolean; timeoutMs?: number; maxConcurrency?: number } = {}) {
+const SCOPE = { cwd: '/docs/guide', allowedDirs: ['/docs/guide', '/workspace'] };
+
+function setup(opts: { exists?: boolean; timeoutMs?: number; maxConcurrency?: number; env?: NodeJS.ProcessEnv } = {}) {
   const children: FakeChild[] = [];
   const spawn = jest.fn(() => {
     const c = fakeChild();
@@ -44,6 +46,7 @@ function setup(opts: { exists?: boolean; timeoutMs?: number; maxConcurrency?: nu
     isFile: () => opts.exists ?? true,
     timeoutMs: opts.timeoutMs ?? 15_000,
     maxConcurrency: opts.maxConcurrency ?? 2,
+    env: opts.env ?? { PATH: '/usr/bin' },
   });
   return { renderer, spawn, children };
 }
@@ -61,14 +64,13 @@ function finish(child: FakeChild, opts: { stdout?: string; stderr?: string; code
 describe('PlantUmlLocalRenderer', () => {
   it('シェルを介さず java -jar -tsvg -pipe で起動し、ソースを stdin で渡して SVG を返す', async () => {
     const { renderer, spawn, children } = setup();
-    const promise = renderer.render('@startuml\nA -> B : 日本語\n@enduml', SETTINGS);
+    const promise = renderer.render('@startuml\nA -> B : 日本語\n@enduml', SETTINGS, SCOPE);
     await tick();
 
-    expect(spawn).toHaveBeenCalledWith(
-      '/usr/bin/java',
-      ['-Djava.awt.headless=true', '-jar', '/opt/plantuml/plantuml.jar', '-tsvg', '-pipe', '-charset', 'UTF-8'],
-      expect.objectContaining({ shell: false }),
-    );
+    const [command, args, options] = spawn.mock.calls[0];
+    expect(command).toBe('/usr/bin/java');
+    expect(args.slice(-6)).toEqual(['-jar', '/opt/plantuml/plantuml.jar', '-tsvg', '-pipe', '-charset', 'UTF-8']);
+    expect(options).toEqual(expect.objectContaining({ shell: false, cwd: '/docs/guide' }));
     expect(children[0].stdinText()).toBe('@startuml\nA -> B : 日本語\n@enduml');
 
     finish(children[0], { stdout: SVG });
@@ -78,14 +80,14 @@ describe('PlantUmlLocalRenderer', () => {
   it('jarPath が未設定・相対パス・ファイル不在なら起動せず jar-not-found', async () => {
     for (const [jarPath, exists] of [['', true], ['plantuml.jar', true], ['/missing/plantuml.jar', false]] as const) {
       const { renderer, spawn } = setup({ exists });
-      await expect(renderer.render('A -> B', { ...SETTINGS, jarPath })).rejects.toMatchObject({ kind: 'jar-not-found' });
+      await expect(renderer.render('A -> B', { ...SETTINGS, jarPath }, SCOPE)).rejects.toMatchObject({ kind: 'jar-not-found' });
       expect(spawn).not.toHaveBeenCalled();
     }
   });
 
   it('Java を起動できない（ENOENT）なら java-not-found', async () => {
     const { renderer, children } = setup();
-    const promise = renderer.render('A -> B', SETTINGS);
+    const promise = renderer.render('A -> B', SETTINGS, SCOPE);
     await tick();
     children[0].emit('error', Object.assign(new Error('spawn java ENOENT'), { code: 'ENOENT' }));
     await expect(promise).rejects.toMatchObject({ kind: 'java-not-found' });
@@ -93,7 +95,7 @@ describe('PlantUmlLocalRenderer', () => {
 
   it('構文エラーでも PlantUML がエラー図の SVG を出力したらそれを返す', async () => {
     const { renderer, children } = setup();
-    const promise = renderer.render('A -> ', SETTINGS);
+    const promise = renderer.render('A -> ', SETTINGS, SCOPE);
     await tick();
     finish(children[0], { stdout: SVG, stderr: 'ERROR\n2\nSyntax Error?', code: 200 });
     await expect(promise).resolves.toBe(SVG);
@@ -101,7 +103,7 @@ describe('PlantUmlLocalRenderer', () => {
 
   it('SVG を出力せず失敗したら stderr の先頭行を添えて render-failed', async () => {
     const { renderer, children } = setup();
-    const promise = renderer.render('A -> B', SETTINGS);
+    const promise = renderer.render('A -> B', SETTINGS, SCOPE);
     await tick();
     finish(children[0], { stderr: '\nError: Unable to access jarfile\nmore', code: 1 });
     const err = await promise.catch((e: unknown) => e);
@@ -113,7 +115,7 @@ describe('PlantUmlLocalRenderer', () => {
     jest.useFakeTimers();
     try {
       const { renderer, children } = setup({ timeoutMs: 1000 });
-      const promise = renderer.render('A -> B', SETTINGS);
+      const promise = renderer.render('A -> B', SETTINGS, SCOPE);
       const assertion = expect(promise).rejects.toMatchObject({ kind: 'timeout' });
       await Promise.resolve();
       jest.advanceTimersByTime(1000);
@@ -126,9 +128,9 @@ describe('PlantUmlLocalRenderer', () => {
 
   it('同時起動は maxConcurrency 本までで、残りは前の完了を待つ', async () => {
     const { renderer, spawn, children } = setup({ maxConcurrency: 2 });
-    const p1 = renderer.render('1', SETTINGS);
-    const p2 = renderer.render('2', SETTINGS);
-    const p3 = renderer.render('3', SETTINGS);
+    const p1 = renderer.render('1', SETTINGS, SCOPE);
+    const p2 = renderer.render('2', SETTINGS, SCOPE);
+    const p3 = renderer.render('3', SETTINGS, SCOPE);
     await tick();
     expect(spawn).toHaveBeenCalledTimes(2);
 
@@ -145,8 +147,8 @@ describe('PlantUmlLocalRenderer', () => {
 
   it('失敗しても枠を返し、待ち行列の次が起動する', async () => {
     const { renderer, spawn, children } = setup({ maxConcurrency: 1 });
-    const p1 = renderer.render('1', SETTINGS);
-    const p2 = renderer.render('2', SETTINGS);
+    const p1 = renderer.render('1', SETTINGS, SCOPE);
+    const p2 = renderer.render('2', SETTINGS, SCOPE);
     await tick();
     children[0].emit('error', Object.assign(new Error('boom'), { code: 'EACCES' }));
     await expect(p1).rejects.toMatchObject({ kind: 'java-not-found' });
@@ -154,6 +156,49 @@ describe('PlantUmlLocalRenderer', () => {
     expect(spawn).toHaveBeenCalledTimes(2);
     finish(children[1], { stdout: SVG });
     await expect(p2).resolves.toBe(SVG);
+  });
+});
+
+describe('PlantUmlLocalRenderer のアクセス制限', () => {
+  it('ALLOWLIST プロファイルで起動し、許可フォルダだけを読み込み対象にして URL は許可しない', async () => {
+    const { renderer, spawn, children } = setup();
+    const promise = renderer.render('A -> B', SETTINGS, SCOPE);
+    await tick();
+    const [, args, options] = spawn.mock.calls[0];
+    const delimiter = require('node:path').delimiter as string;
+    expect(args).toContain('-DPLANTUML_SECURITY_PROFILE=ALLOWLIST');
+    expect(args).toContain(`-Dplantuml.allowlist.path=/docs/guide${delimiter}/workspace`);
+    expect(args).toContain(`-Dplantuml.include.path=/docs/guide${delimiter}/workspace`);
+    expect(args.some((a: string) => a.startsWith('-Dplantuml.allowlist.url'))).toBe(false);
+    expect(options.env.PLANTUML_SECURITY_PROFILE).toBe('ALLOWLIST');
+    finish(children[0], { stdout: SVG });
+    await promise;
+  });
+
+  it('継承した環境変数で緩めたプロファイルや URL 許可を上書き・除去する', async () => {
+    const { renderer, spawn, children } = setup({
+      env: { PATH: '/usr/bin', PLANTUML_SECURITY_PROFILE: 'UNSECURE', 'plantuml.allowlist.url': 'https://evil.example/' },
+    });
+    const promise = renderer.render('A -> B', SETTINGS, SCOPE);
+    await tick();
+    const env = spawn.mock.calls[0][2].env;
+    expect(env.PLANTUML_SECURITY_PROFILE).toBe('ALLOWLIST');
+    expect(env['plantuml.allowlist.url']).toBeUndefined();
+    expect(env.PATH).toBe('/usr/bin');
+    finish(children[0], { stdout: SVG });
+    await promise;
+  });
+
+  it('許可フォルダが無ければ allowlist.path を渡さない（ローカルファイルを読ませない）', async () => {
+    const { renderer, spawn, children } = setup();
+    const promise = renderer.render('A -> B', SETTINGS, { allowedDirs: [] });
+    await tick();
+    const [, args, options] = spawn.mock.calls[0];
+    expect(args.some((a: string) => a.startsWith('-Dplantuml.allowlist.path'))).toBe(false);
+    expect(args.some((a: string) => a.startsWith('-Dplantuml.include.path'))).toBe(false);
+    expect(options.cwd).toBeUndefined();
+    finish(children[0], { stdout: SVG });
+    await promise;
   });
 });
 

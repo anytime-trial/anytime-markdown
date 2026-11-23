@@ -21,7 +21,7 @@ import {
   type AgentEditTarget,
 } from '../utils/agentEditLedger';
 import { MarkdownLogger } from '../utils/MarkdownLogger';
-import { handleRenderPlantUmlMessage, plantUmlWebviewSettings } from '../plantuml/plantUmlHost';
+import { handleRenderPlantUmlMessage, notifyIfPlantUmlLocalSuppressed, plantUmlWebviewSettings } from '../plantuml/plantUmlHost';
 
 /** Claude editing=false 観測からロック解除を確定するまでの遅延 (ms)。 */
 const CLAUDE_UNLOCK_DELAY_MS = 3000;
@@ -229,6 +229,7 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
 
     const sendSettings = () => {
       if (disposed) { return; }
+      notifyIfPlantUmlLocalSuppressed();
       const config = vscode.workspace.getConfiguration('anytimeMarkdown');
       webviewPanel.webview.postMessage({
         type: 'setSettings',
@@ -1151,7 +1152,7 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
         case 'saveLinkedMd': await handleSaveLinkedMd(message); break;
         case 'fetchOembed': await handleFetchOembed(message); break;
         case 'fetchRss': await handleFetchRss(message); break;
-        case 'renderPlantUml': await handleRenderPlantUmlMessage(message, webviewPanel.webview, resolveLanguage()); break;
+        case 'renderPlantUml': await handleRenderPlantUmlMessage(message, webviewPanel.webview, resolveLanguage(), document.uri); break;
         case 'requestNoteGraphDocs': await sendNoteGraphDocs(); break;
         case 'noteGraphOpenDoc':
           if (typeof message.path === 'string') await openNoteGraphDoc(message.path);

@@ -4,6 +4,7 @@
  */
 import { spawn } from 'node:child_process';
 import * as fs from 'node:fs';
+import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { resolveLocale } from '@anytime-markdown/vscode-common';
 
@@ -13,6 +14,7 @@ import {
   PlantUmlLocalRenderer,
   type PlantUmlRendererMode,
   PlantUmlRenderError,
+  type PlantUmlRenderScope,
   resolvePlantUmlRendererMode,
 } from './plantUmlLocalRenderer';
 
@@ -27,12 +29,16 @@ const UI_TEXT = {
     selectJar: 'plantuml.jar を選択',
     disabled: 'PlantUML のローカル描画は無効です',
     untrusted: 'このワークスペースを信頼するまで、PlantUML のローカル描画は無効です。',
+    suppressed: '制限モードのため PlantUML のローカル描画を無効にし、Web サーバー描画（送信前に同意を確認）に切り替えています。',
+    manageTrust: 'ワークスペースを信頼する',
   },
   en: {
     openSettings: 'Open Settings',
     selectJar: 'Select plantuml.jar',
     disabled: 'PlantUML local rendering is disabled',
     untrusted: 'PlantUML local rendering is disabled until this workspace is trusted.',
+    suppressed: 'PlantUML local rendering is disabled in Restricted Mode; falling back to the web server (asks for consent before sending).',
+    manageTrust: 'Trust Workspace',
   },
 } as const;
 
@@ -61,6 +67,31 @@ export function readPlantUmlConfig(): PlantUmlHostConfig {
 export function plantUmlWebviewSettings(): { plantumlRenderer: PlantUmlRendererMode; plantumlRendererRevision: string } {
   const { mode, jarPath, javaPath } = readPlantUmlConfig();
   return { plantumlRenderer: mode, plantumlRendererRevision: `${jarPath}\n${javaPath}` };
+}
+
+/**
+ * 文書のフォルダを作業ディレクトリ（相対 !include の基準）にし、文書フォルダとワークスペースフォルダだけを
+ * 読み込み許可にする。file スキーム以外（未保存・リモート仮想 FS）はローカルファイルを読ませない。
+ */
+export function resolvePlantUmlRenderScope(documentUri: vscode.Uri): PlantUmlRenderScope {
+  const cwd = documentUri.scheme === 'file' ? path.dirname(documentUri.fsPath) : undefined;
+  const folders = (vscode.workspace.workspaceFolders ?? [])
+    .filter((f) => f.uri.scheme === 'file')
+    .map((f) => f.uri.fsPath);
+  return { cwd, allowedDirs: cwd ? [cwd, ...folders] : folders };
+}
+
+/** 設定は local なのに制限モードで抑止しているとき、理由をセッションで 1 回だけ知らせる。 */
+let suppressedNoticeShown = false;
+export function notifyIfPlantUmlLocalSuppressed(): void {
+  if (suppressedNoticeShown || vscode.workspace.isTrusted) {return;}
+  const configured = vscode.workspace.getConfiguration(SECTION).get<string>('renderer');
+  if (configured !== 'local') {return;}
+  suppressedNoticeShown = true;
+  const text = UI_TEXT[hostLocale()];
+  void vscode.window.showWarningMessage(text.suppressed, text.manageTrust).then((choice) => {
+    if (choice === text.manageTrust) {void vscode.commands.executeCommand('workbench.trust.manage');}
+  });
 }
 
 let sharedRenderer: PlantUmlLocalRenderer | null = null;
@@ -100,6 +131,7 @@ export async function handleRenderPlantUmlMessage(
   message: Record<string, unknown>,
   webview: vscode.Webview,
   locale: 'ja' | 'en',
+  documentUri: vscode.Uri,
 ): Promise<void> {
   const requestId = typeof message.requestId === 'string' ? message.requestId : '';
   const source = typeof message.source === 'string' ? message.source : '';
@@ -118,7 +150,7 @@ export async function handleRenderPlantUmlMessage(
     return;
   }
   try {
-    const svg = await getRenderer().render(source, config);
+    const svg = await getRenderer().render(source, config, resolvePlantUmlRenderScope(documentUri));
     reply({ svg });
   } catch (err) {
     const text = formatPlantUmlRenderError(err, locale);
