@@ -101,6 +101,10 @@
         "command": "anytime-markdown.reinstallSkills",
         "title": "%command.reinstallSkills%",
         "category": "Anytime Markdown"
+      },
+      {
+        "command": "anytime-markdown.selectPlantUmlJar",
+        "title": "%command.selectPlantUmlJar%"
       }
     ],
     "mcpServerDefinitionProviders": [
@@ -216,6 +220,32 @@
             "%configuration.themePreset.professional%"
           ],
           "description": "%configuration.themePreset.description%"
+        },
+        "anytimeMarkdown.plantuml.renderer": {
+          "type": "string",
+          "default": "server",
+          "enum": [
+            "server",
+            "local"
+          ],
+          "enumDescriptions": [
+            "%configuration.plantuml.renderer.server%",
+            "%configuration.plantuml.renderer.local%"
+          ],
+          "scope": "machine",
+          "description": "%configuration.plantuml.renderer.description%"
+        },
+        "anytimeMarkdown.plantuml.jarPath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "description": "%configuration.plantuml.jarPath.description%"
+        },
+        "anytimeMarkdown.plantuml.javaPath": {
+          "type": "string",
+          "default": "java",
+          "scope": "machine",
+          "description": "%configuration.plantuml.javaPath.description%"
         },
         "anytimeMarkdown.docsRoot": {
           "type": "string",

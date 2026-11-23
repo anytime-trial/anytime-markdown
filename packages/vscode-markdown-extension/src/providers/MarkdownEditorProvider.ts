@@ -21,6 +21,7 @@ import {
   type AgentEditTarget,
 } from '../utils/agentEditLedger';
 import { MarkdownLogger } from '../utils/MarkdownLogger';
+import { handleRenderPlantUmlMessage, plantUmlWebviewSettings } from '../plantuml/plantUmlHost';
 
 /** Claude editing=false 観測からロック解除を確定するまでの遅延 (ms)。 */
 const CLAUDE_UNLOCK_DELAY_MS = 3000;
@@ -237,6 +238,7 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
           language: resolveLanguage(),
           themeMode: resolveThemeMode(),
           themePreset: config.get<string>('themePreset', 'handwritten'),
+          ...plantUmlWebviewSettings(),
         },
       });
     };
@@ -373,6 +375,10 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
       if (e.affectsConfiguration('anytimeMarkdown')) {
         sendSettings();
       }
+    });
+    // 制限モードではローカル描画を無効にしているため、信頼された時点で描画方式を送り直す。
+    const trustGrantSubscription = vscode.workspace.onDidGrantWorkspaceTrust(() => {
+      sendSettings();
     });
 
     const themeChangeSubscription = vscode.window.onDidChangeActiveColorTheme(() => {
@@ -1145,6 +1151,7 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
         case 'saveLinkedMd': await handleSaveLinkedMd(message); break;
         case 'fetchOembed': await handleFetchOembed(message); break;
         case 'fetchRss': await handleFetchRss(message); break;
+        case 'renderPlantUml': await handleRenderPlantUmlMessage(message, webviewPanel.webview, resolveLanguage()); break;
         case 'requestNoteGraphDocs': await sendNoteGraphDocs(); break;
         case 'noteGraphOpenDoc':
           if (typeof message.path === 'string') await openNoteGraphDoc(message.path);
@@ -1183,6 +1190,7 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
       docChangeSubscription.dispose();
       saveSubscription.dispose();
       configChangeSubscription.dispose();
+      trustGrantSubscription.dispose();
       themeChangeSubscription.dispose();
       fileWatcher.dispose();
       clearInterval(pollInterval);

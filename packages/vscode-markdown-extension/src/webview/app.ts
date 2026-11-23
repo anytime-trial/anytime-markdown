@@ -16,6 +16,7 @@
 import {
   createMarkdownT,
   DEFAULT_SETTINGS,
+  setPlantUmlRenderer,
   setWebImportProvider,
   type EditorSettings,
   STORAGE_KEY_CONTENT,
@@ -41,6 +42,7 @@ import { isInternalLink } from './linkClick';
 import { createVsCodeEmbedProviders } from './vscodeEmbedProviders';
 import { applyWebviewTheme } from './webviewTheme';
 import { createWebImportBridgeProvider } from './webImportBridge';
+import { createPlantUmlBridge, createPlantUmlRendererSwitch, type PlantUmlRendererSettings } from './plantUmlBridge';
 import { createNoteGraphPanel, type NoteGraphPanelHandle } from '@anytime-markdown/graph-core';
 
 const vscode = getVsCodeApi();
@@ -508,13 +510,18 @@ function handleLoadHistoryContent(message: { content: string }): void {
   dispatchCustomEvent('vscode-set-content', message.content);
 }
 
+/** 設定の plantumlRenderer に合わせて PlantUML のローカル描画レンダラを登録・解除する。startApp で生成する。 */
+let applyPlantUmlRendererSettings: ((settings: PlantUmlRendererSettings) => boolean) | null = null;
+
 function handleSetSettings(s: {
   themeMode?: string;
   themePreset?: string;
   language?: string;
   fontSize?: number;
   measure?: string;
-}): void {
+} & PlantUmlRendererSettings): void {
+  // 描画方式が変わったら、表示中の PlantUML 図を新しい方式で描き直すため再 mount する。
+  let needsRemount = applyPlantUmlRendererSettings?.(s) ?? false;
   let themeChanged = false;
   if (s.themeMode === 'light' || s.themeMode === 'dark') {
     state.themeMode = s.themeMode;
@@ -557,9 +564,10 @@ function handleSetSettings(s: {
     if (state.locale !== s.language) {
       state.locale = s.language;
       // locale / t は orchestrator の mount 時固定（live patch 対象外）のため再 mount で反映する。
-      remountEditor();
+      needsRemount = true;
     }
   }
+  if (needsRemount) remountEditor();
 }
 
 function handleMessage(event: MessageEvent): void {
@@ -726,6 +734,10 @@ export function startApp(container: HTMLElement): void {
   // embed プレビュー（vanilla）の外部 fetch を拡張ホスト経由に注入（起動時に一度）
   setEmbedProviders(createVsCodeEmbedProviders());
   setWebImportProvider(createWebImportBridgeProvider((message) => vscode.postMessage(message)));
+  applyPlantUmlRendererSettings = createPlantUmlRendererSwitch(
+    createPlantUmlBridge((message) => vscode.postMessage(message)),
+    setPlantUmlRenderer,
+  );
   applyTheme();
   window.addEventListener('message', handleMessage);
   window.addEventListener('vscode-save-compare-file', (e: Event) => {
