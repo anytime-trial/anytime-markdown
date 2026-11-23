@@ -376,6 +376,13 @@ describe("EditBody - coverage", () => {
     expect(mockSetDeleteTarget).toHaveBeenCalledWith({ kind: "folder", folder: "f", files: folderFiles });
   });
 
+  it("FileListPanel onDeleteFileRequest triggers setDeleteTarget with file kind", () => {
+    render(<EditBody />);
+    const file = { key: "docs/guide.md", name: "guide.md" };
+    capturedFileListPanelProps.onDeleteFileRequest(file);
+    expect(mockSetDeleteTarget).toHaveBeenCalledWith({ kind: "file", file });
+  });
+
   it("Dialog onClose sets deleteTarget to null", () => {
     mockState = getDefaultState({
       deleteTarget: { kind: "file", file: { key: "x.md", name: "x.md" } },

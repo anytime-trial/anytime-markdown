@@ -2,6 +2,7 @@
 
 import { DEFAULT_DARK_BG, DEFAULT_LIGHT_BG } from '@anytime-markdown/markdown-editor';
 import AddIcon from '@mui/icons-material/Add';
+import ArticleIcon from '@mui/icons-material/Article';
 import DeleteIcon from '@mui/icons-material/Delete';
 import FolderIcon from '@mui/icons-material/Folder';
 import LinkIcon from '@mui/icons-material/Link';
@@ -32,6 +33,7 @@ interface FileListPanelProps {
   onFileUpload: (e: React.ChangeEvent<HTMLInputElement>) => void;
   uploading: boolean;
   onDeleteFolderRequest: (folder: string, files: DocFile[]) => void;
+  onDeleteFileRequest: (file: DocFile) => void;
   urlLinks: { url: string; displayName: string }[];
   onAddUrlLink: (url: string, displayName: string) => void;
   onDeleteUrlLink: (url: string) => void;
@@ -46,6 +48,7 @@ export default function FileListPanel({
   onFileUpload,
   uploading,
   onDeleteFolderRequest,
+  onDeleteFileRequest,
   urlLinks,
   onAddUrlLink,
   onDeleteUrlLink,
@@ -56,18 +59,23 @@ export default function FileListPanel({
   const [urlDraft, setUrlDraft] = useState('');
   const [nameDraft, setNameDraft] = useState('');
 
-  // フォルダごとにグルーピング（ルート直下は除外）
-  const folderGroups = useMemo(() => {
+  // フォルダごとにグルーピングし、ルート直下の Markdown は単体ファイルとして分ける。
+  // ルート直下の画像は Markdown から参照される素材で、カテゴリへ置く対象ではないため出さない
+  const { folderGroups, rootFiles } = useMemo(() => {
     const groups = new Map<string, DocFile[]>();
+    const roots: DocFile[] = [];
     for (const file of files) {
       const withoutPrefix = file.key.replace(/^docs\//, '');
       const slashIdx = withoutPrefix.indexOf('/');
-      const folder = slashIdx >= 0 ? withoutPrefix.slice(0, slashIdx) : '';
-      if (!folder) continue; // ルート直下のファイルは除外
+      if (slashIdx < 0) {
+        if (withoutPrefix.endsWith('.md')) roots.push(file);
+        continue;
+      }
+      const folder = withoutPrefix.slice(0, slashIdx);
       if (!groups.has(folder)) groups.set(folder, []);
       groups.get(folder)?.push(file);
     }
-    return groups;
+    return { folderGroups: groups, rootFiles: roots };
   }, [files]);
 
   const handleAdd = () => {
@@ -145,6 +153,39 @@ export default function FileListPanel({
                     </Typography>
                     <FolderLanguageBadges files={folderFiles} />
                   </Box>
+                }
+              />
+            </ListItem>
+          ))}
+          {rootFiles.map((file) => (
+            <ListItem
+              key={file.key}
+              draggable
+              onDragStart={(e) => {
+                e.dataTransfer.setData('application/x-doc-file', JSON.stringify({ key: file.key, name: file.name }));
+                e.dataTransfer.effectAllowed = 'copy';
+              }}
+              secondaryAction={
+                <IconButton
+                  edge="end"
+                  size="small"
+                  aria-label={t('docsDelete')}
+                  onClick={() => onDeleteFileRequest(file)}
+                  sx={{ color: 'text.secondary', '&:hover': { color: 'error.main' } }}
+                >
+                  <DeleteIcon fontSize="small" />
+                </IconButton>
+              }
+              sx={{ cursor: 'grab', '&:active': { cursor: 'grabbing' } }}
+            >
+              <ListItemIcon sx={{ minWidth: 36 }}>
+                <ArticleIcon fontSize="small" sx={{ color: 'text.secondary' }} />
+              </ListItemIcon>
+              <ListItemText
+                primary={
+                  <Typography sx={{ fontSize: '0.85rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {file.name}
+                  </Typography>
                 }
               />
             </ListItem>
