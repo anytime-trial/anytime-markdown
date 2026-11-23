@@ -26,16 +26,7 @@
 ## Trail DB
 
 - セッション・コミット・コードグラフの調査は `git log` / `*.jsonl` grep より Trail DB（`activity.db`）を優先する。
-- 保存先は `lep.json` の `database.storagePath`（既定 `.anytime/trail/db`）を `anytimeTrail.workspace.path` 起点で解決する。既定構成の実体は `<wsRoot>/.anytime/trail/db/activity.db`、同ディレクトリに `caravan-book.db`。`catalog.db` は `<wsRoot>/.anytime/markdown/` 配下。参照前に実在を確認する。
-
-  | 用途 | テーブル |
-  | --- | --- |
-  | セッション・メッセージ | `activity_messages`（`session_id` / `type` / `timestamp` / `skill` / `tool_calls`） |
-  | コミット調査 | `activity_session_commits` / `activity_commit_files` / `activity_message_commits` |
-  | コードグラフ構造探索 | `activity_current_code_graphs.graph_json`（丸読み禁止。影響範囲は `get_code_dependencies`） |
-
-- インポートラグ（数十分〜VS Code リロード）のため直近データは未取込の場合がある。
-- discovery 順序: (1) `get_important_files`（filter: central/dead/barrel/risky）→ (2) `get_code_dependencies`（影響範囲）/ `query_code_graph`（シンボル所在）/ `find_code_path`（接続経路）/ `get_cochange_partners`（共変更）→ Serena（本文）→ Read（編集箇所）。TrailDataServer 稼働が前提。
+- 保存先の解決・用途別テーブル・インポートラグ・discovery 順序は、Trail DB を使う時点で `.claude/docs/trail-db-reference.md` を Read する。
 - バグ修正・調査・提案 grounding の着手時に `search_caravan_book` へ対象ファイル名・シンボル名・概念名を照会し、過去の決定・不具合・レビュー指摘との接続を確認する。
 
 ## ドクトリン接地判断と What 承認の代行（D2）
@@ -59,7 +50,7 @@ What 承認が要る場面では、AskUserQuestion を出す前に mcp-trail `re
 
 ## プロジェクト固有スキル
 
-`.claude/skills/` の規約系スキルは description のトリガに応じて参照する: `anytime-doc-authoring`（ドキュメント執筆）/ `i18n-naming`（i18n キー）/ `screen-design`（UI）/ `sqlite-table-definition-trail-activity`（activity.db のテーブル定義）/ `anytime-trail-review`（レビュー書式）/ `vanilla-ui-conventions`（markdown-editor）/ `production-release`（リリース）。90 日発火ゼロのスキル（`deploy-cms-remote` / `supabase-schema-sync` / `prosemirror-conventions` / `weekly-research` / `daily-research`）は `.claude/skills-archive/` に退避してあり自動発火しない。該当作業ではパス指定で Read する（起動時文脈の圧縮。2026-09-26）。
+90 日発火ゼロのスキル（`deploy-cms-remote` / `supabase-schema-sync` / `prosemirror-conventions` / `weekly-research` / `daily-research`）は `.claude/skills-archive/` に退避してあり自動発火しない。該当作業ではパス指定で Read する（起動時文脈の圧縮。2026-09-26）。
 
 <!-- anytime-agent:dev-cycle-guidance v1 -->
 ## 開発基本スキル（anytime-agent 拡張が管理・手動編集しない）
