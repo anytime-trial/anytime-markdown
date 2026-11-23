@@ -153,6 +153,7 @@ export default function EditBody() {
             onFileUpload={handleFileUpload}
             uploading={uploading}
             onDeleteFolderRequest={(folder, folderFiles) => setDeleteTarget({ kind: 'folder', folder, files: folderFiles })}
+            onDeleteFileRequest={(file) => setDeleteTarget({ kind: 'file', file })}
             urlLinks={urlLinks}
             onAddUrlLink={handleAddUrlLink}
             onDeleteUrlLink={handleDeleteUrlLink}
