@@ -16,40 +16,17 @@ jest.mock("../hooks/useMermaidRender", () => ({
 
 jest.mock("../hooks/usePlantUmlRender", () => ({
   buildPlantUmlImageUrl: jest.fn((code: string, isDark: boolean) => `https://plantuml.example.com/svg/enc?dark=${isDark}`),
+  resolvePlantUmlLightUrl: jest.fn(async () => "https://plantuml.example.com/svg/light"),
+  decodeSvgDataUrl: (url: string) =>
+    url.startsWith("data:image/svg+xml;charset=utf-8,") ? decodeURIComponent(url.slice("data:image/svg+xml;charset=utf-8,".length)) : null,
 }));
 
 jest.mock("../utils/diagramAltText", () => ({
   extractDiagramAltText: (_code: string, type: string) => `${type} diagram`,
 }));
 
-const mockEncode = jest.fn((code: string) => `encoded(${code})`);
-jest.mock("plantuml-encoder", () => ({
-  __esModule: true,
-  default: { encode: mockEncode },
-}));
-
-import { captureDiagramPng, exportDiagramSource, buildPlantUmlLightUrl } from "../vanilla/diagramCapture";
+import { captureDiagramPng, exportDiagramSource } from "../vanilla/diagramCapture";
 import { saveBlob } from "@anytime-markdown/markdown-editor";
-
-describe("buildPlantUmlLightUrl", () => {
-  beforeEach(() => {
-    jest.clearAllMocks();
-  });
-
-  // 指摘1 回帰テスト: globalThis["plantumlEncoder"] 参照は常に undefined になり、
-  // 未エンコードの生ソースが URL に埋め込まれていた。plantuml-encoder を直接 import して
-  // encode した結果が URL に使われることを固定する。
-  it("plantuml-encoder を直接 import して encode した結果を URL に使う", () => {
-    const url = buildPlantUmlLightUrl("@startuml\nAlice -> Bob\n@enduml");
-    expect(mockEncode).toHaveBeenCalledWith("@startuml\nAlice -> Bob\n@enduml");
-    expect(url).toBe("https://plantuml.example.com/svg/encoded(@startuml\nAlice -> Bob\n@enduml)");
-  });
-
-  it("@start 指定が無い場合は @startuml でラップしてから encode する", () => {
-    buildPlantUmlLightUrl("Alice -> Bob");
-    expect(mockEncode).toHaveBeenCalledWith("@startuml\nAlice -> Bob\n@enduml");
-  });
-});
 
 describe("exportDiagramSource", () => {
   beforeEach(() => {
@@ -86,5 +63,36 @@ describe("captureDiagramPng", () => {
   it("mermaid + svg なし では何もしない", async () => {
     await captureDiagramPng({ isMermaid: true, isPlantUml: false, svg: undefined, plantUmlUrl: undefined, code: "graph", isDark: false });
     expect(saveBlob).not.toHaveBeenCalled();
+  });
+
+  // webview の CSP（connect-src 未指定）は fetch("data:...") を拒否する。ローカル描画の data URL は
+  // fetch せずに SVG 本文を取り出して画像化へ渡すことを固定する。
+  it("ローカル描画の data URL は fetch せずに SVG 本文から PNG 化する", async () => {
+    const fetchSpy = jest.fn();
+    (globalThis as { fetch?: unknown }).fetch = fetchSpy;
+    const loaded: string[] = [];
+    const orig = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "src")!;
+    Object.defineProperty(HTMLImageElement.prototype, "src", {
+      configurable: true,
+      get() { return orig.get!.call(this); },
+      set(v: string) {
+        loaded.push(v);
+        Promise.resolve().then(() => this.onerror?.call(this, new Event("error")));
+      },
+    });
+    const errSpy = jest.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="1" height="1"/></svg>';
+      await captureDiagramPng({
+        isMermaid: false, isPlantUml: true, svg: undefined,
+        plantUmlUrl: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`, code: "A -> B", isDark: false,
+      });
+      expect(fetchSpy).not.toHaveBeenCalled();
+      expect(loaded).toHaveLength(1);
+      expect(decodeURIComponent(loaded[0])).toContain("<rect");
+    } finally {
+      Object.defineProperty(HTMLImageElement.prototype, "src", orig);
+      errSpy.mockRestore();
+    }
   });
 });

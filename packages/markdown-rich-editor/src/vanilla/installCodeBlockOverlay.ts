@@ -54,7 +54,7 @@ import { parseBaseline } from "../components/codeblock/previewContracts";
 import { applyCodeBlockText } from "../components/codeblock/useCodeBlockEdit";
 import htmlSamples from "../constants/htmlSamples.json";
 import { getCachedMermaidSvg, requestMermaidRender } from "../hooks/useMermaidRender";
-import { buildPlantUmlImageUrl } from "../hooks/usePlantUmlRender";
+import { resolvePlantUmlImageUrl } from "../hooks/usePlantUmlRender";
 import DOMPurify from "dompurify";
 import { GRAPH_SVG_SANITIZE_CONFIG } from "../utils/graphSvgSanitize";
 import { renderAnytimeGraphPreviewHtml } from "./anytimeGraphPreview";
@@ -204,14 +204,19 @@ export function installCodeBlockOverlay(
         });
       });
     } else if (isPlantUmlNow()) {
-      void captureDiagramPng({
-        isMermaid: false,
-        isPlantUml: true,
-        svg: undefined,
-        plantUmlUrl: buildPlantUmlImageUrl(code, isDark()),
-        code,
-        isDark: isDark(),
-      });
+      const dark = isDark();
+      resolvePlantUmlImageUrl(code, dark)
+        .then((url) => captureDiagramPng({
+          isMermaid: false,
+          isPlantUml: true,
+          svg: undefined,
+          plantUmlUrl: url,
+          code,
+          isDark: dark,
+        }))
+        .catch((err: unknown) => {
+          console.error("[installCodeBlockOverlay] PlantUML export failed", err);
+        });
     }
   };
 
@@ -388,7 +393,6 @@ export function installCodeBlockOverlay(
       ...common,
       label: t("plantuml"),
       code,
-      plantUmlUrl: buildPlantUmlImageUrl(code, isDark()),
       onExport: doExport,
       onExportSource: doExportSource,
       exportSourceKey: "exportPuml",
@@ -396,7 +400,7 @@ export function installCodeBlockOverlay(
     activeDialog = handle;
     const baseUnsub = unsubscribeState;
     const renderUnsub = editState.subscribe(() => {
-      handle.updateUrl(buildPlantUmlImageUrl(editState.getFsCode(), isDark()));
+      handle.refresh();
     });
     unsubscribeState = () => {
       baseUnsub?.();

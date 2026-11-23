@@ -11,6 +11,7 @@ jest.mock("mermaid", () => ({
   default: { initialize: mockMermaidInit, render: mockMermaidRender },
 }));
 
+let mockPlantUmlRenderer: { render: jest.Mock } | null = null;
 const mockEncode = jest.fn((code: string) => `encoded_${code.length}`);
 jest.mock("plantuml-encoder", () => ({
   __esModule: true,
@@ -21,6 +22,7 @@ jest.mock(
   "@anytime-markdown/markdown-editor",
   () => ({
     buildPlantUmlUrl: (encoded: string) => `https://plantuml.test/svg/${encoded}`,
+    getPlantUmlRenderer: () => mockPlantUmlRenderer,
     MERMAID_RENDER_TIMEOUT: 5000,
   }),
   { virtual: true },
@@ -176,6 +178,31 @@ describe("prepareDarkDiagramsForPrint", () => {
       await prepareDarkDiagramsForPrint();
       expect(mockEncode).toHaveBeenCalledWith(expect.stringContaining("@startuml"));
     } finally {
+      restoreSrc();
+    }
+  });
+
+  it("ローカル描画の図（data URL）もライト版をローカルで描き直して差し替える", async () => {
+    const restoreSrc = patchImgSrcAutoLoad();
+    mockPlantUmlRenderer = { render: jest.fn().mockResolvedValue('<svg xmlns="http://www.w3.org/2000/svg"><rect/></svg>') };
+    try {
+      const wrapper = document.createElement("div");
+      wrapper.setAttribute("data-node-view-wrapper", "");
+      const img = document.createElement("img");
+      img.setAttribute("src", "data:image/svg+xml;charset=utf-8,%3Csvg%2F%3E");
+      img.dataset.diagram = "plantuml";
+      const code = document.createElement("code");
+      code.textContent = "Alice -> Bob : print";
+      wrapper.append(img, code);
+      document.body.appendChild(wrapper);
+
+      const { hasChanges } = await prepareDarkDiagramsForPrint();
+
+      expect(hasChanges).toBe(true);
+      expect(mockPlantUmlRenderer.render).toHaveBeenCalledWith("@startuml\nAlice -> Bob : print\n@enduml");
+      expect(mockEncode).not.toHaveBeenCalled();
+    } finally {
+      mockPlantUmlRenderer = null;
       restoreSrc();
     }
   });
