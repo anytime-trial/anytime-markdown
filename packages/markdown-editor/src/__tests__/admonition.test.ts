@@ -367,6 +367,26 @@ describe("AdmonitionBlockquote", () => {
       editor.destroy();
     });
 
+    test.each([
+      ["2 段落目がマーク付き", "> [!NOTE]\n> A\n>\n> [!NOTE] **a** *b* ~~c~~ B"],
+      ["注記の先頭段落が [!TYPE] で始まる", "> [!NOTE]\n> [!TIP] x"],
+      ["段落以外の子を含む引用", "> quote\n>\n> - item\n>\n> [!NOTE] B"],
+    ])("%s も文字列が変わらない", (_label, md) => {
+      const editor = createSaveLoadEditor(md);
+      expect(getMarkdownFromEditor(editor)).toBe(md);
+      editor.destroy();
+    });
+
+    test.each([
+      ["インラインリンクになり得る", "> A\n>\n> \\[!NOTE\\](foo) B"],
+      ["参照リンクになり得る", "> A\n>\n> \\[!NOTE\\]\\[x\\] B"],
+      ["参照リンク定義になり得る", "> A\n>\n> \\[!NOTE\\]: http://example.com"],
+    ])("直後が ( [ : のとき（%s）はエスケープを残す", (_label, md) => {
+      const editor = createSaveLoadEditor(md);
+      expect(getMarkdownFromEditor(editor)).toBe(md);
+      editor.destroy();
+    });
+
     test("段落の途中にある [!TYPE] は従来どおりエスケープする", () => {
       const editor = createSaveLoadEditor("> quote\n>\n> see [!NOTE] here");
       expect(getMarkdownFromEditor(editor)).toBe("> quote\n>\n> see \\[!NOTE\\] here");

@@ -105,9 +105,13 @@ function stripAdmonitionPrefix(blockquote: PMNode, stripLen: number): PMNode {
   return blockquote.type.create(blockquote.attrs, newChildren, blockquote.marks);
 }
 
-/** 段落出力の先頭（引用の `>` と改行の直後）でエスケープされた `\[!TYPE\]` */
+/**
+ * 段落出力の先頭（引用の `>` と改行の直後）でエスケープされた `\[!TYPE\]`。
+ * 直後が `(` `:` `\[`（esc が `[` をエスケープした形）のときはエスケープを外すとリンク・参照リンク定義として解釈され、
+ * 本文が変わるか段落ごと消えるため、対象から外してエスケープを残す。
+ */
 const ESCAPED_MARKER_AT_PARAGRAPH_START_RE =
-  /^([\s>]*)\\\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\\\]/i;
+  /^([\s>]*)\\\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\\\](?![(:]|\\\[)/i;
 
 /**
  * blockquote の子を描画する。2 段落目以降など注記ヘッダーにならない位置の段落が
