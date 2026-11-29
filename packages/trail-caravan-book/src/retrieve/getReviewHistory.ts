@@ -1,5 +1,6 @@
 import type { CaravanDbConnection } from '../db/connection/types';
 import type { CaravanLogger } from '../logger';
+import { sourceRef, type SourceRef } from './sourceRef';
 
 export type ReviewFindingSummary = {
   finding_id: string;
@@ -14,6 +15,8 @@ export type ReviewFindingSummary = {
   addressed_at: string | null;
   recorded_at: string;
   precedes_bug_entity_ids: string[];
+  /** 出典（FR-20）: 指摘 */
+  source: SourceRef;
 };
 
 export type ReviewHistoryEntry = {
@@ -26,6 +29,8 @@ export type ReviewHistoryEntry = {
   severity_overall: string;
   reviewed_at: string;
   findings: ReviewFindingSummary[];
+  /** 出典（FR-20）: レビュー */
+  source: SourceRef;
 };
 
 type QueryRows = ReturnType<CaravanDbConnection['exec']>;
@@ -73,6 +78,7 @@ function foldReviewRows(rows: QueryRows): {
         severity_overall: row[6] as string,
         reviewed_at: row[7] as string,
         findings: [],
+        source: sourceRef('review', reviewId),
       };
       reviewMap.set(reviewId, entry);
     }
@@ -93,6 +99,7 @@ function foldReviewRows(rows: QueryRows): {
       addressed_at: row[17] as string | null,
       recorded_at: row[18] as string,
       precedes_bug_entity_ids: [],
+      source: sourceRef('finding', findingId),
     });
   }
 

@@ -1,11 +1,22 @@
 import type { CaravanDbConnection } from '../db/connection/types';
 import type { CaravanLogger } from '../logger';
+import { capSources, sourceRef, type CappedSources, type SourceRef } from './sourceRef';
 
 export type ReviewTargetHint = {
   target_ref: string;
   priority: 'high' | 'medium' | 'low';
   reason: string;
-};
+} & CappedSources;
+
+/** 候補を組み立てる途中の形。出典は同じ理由で挙がった行から集め、最後に上限で切る（FR-20） */
+type HintDraft = Omit<ReviewTargetHint, 'sources' | 'sources_omitted'> & { refs: SourceRef[] };
+
+/** コードの記録の出典。コミットが分かればコミット、分からなければ記録そのもの */
+function codeFactSource(commitSha: unknown, factId: unknown): SourceRef {
+  return typeof commitSha === 'string' && commitSha !== ''
+    ? sourceRef('commit', commitSha)
+    : sourceRef('code_fact', String(factId));
+}
 
 type Priority = ReviewTargetHint['priority'];
 
@@ -29,27 +40,34 @@ export function listReviewTargetHints(input: {
   // 非整数・負値は枠計算（Math.floor(limit * ratio)）と slice を壊す。負値は枠が負に
   // なって配分が破綻し、変更前は slice(0, -n) が「末尾 n 件を落とした全件」を返していた。
   const limit = Math.max(0, Math.floor(requestedLimit));
-  const buckets: Record<Priority, ReviewTargetHint[]> = { high: [], medium: [], low: [] };
-  const seen = new Set<string>();
+  const buckets: Record<Priority, HintDraft[]> = { high: [], medium: [], low: [] };
+  const seen = new Map<string, HintDraft>();
 
-  function add(ref: string, priority: Priority, reason: string) {
-    if (!seen.has(ref)) {
-      seen.add(ref);
-      buckets[priority].push({ target_ref: ref, priority, reason });
+  // 同じファイルが先に別の理由で挙がっていれば、後の理由の出典は足さない（理由と出典を対応させる）
+  function add(ref: string, priority: Priority, reason: string, source: SourceRef) {
+    const existing = seen.get(ref);
+    if (existing === undefined) {
+      const draft: HintDraft = { target_ref: ref, priority, reason, refs: [source] };
+      seen.set(ref, draft);
+      buckets[priority].push(draft);
+    } else if (existing.reason === reason) {
+      existing.refs.push(source);
     }
   }
 
-  function addScalarRows(
+  /** 各行は [ファイル, 出典を作る値...]。toSource が行から出典を作る */
+  function addRows(
     sql: string,
     priority: Priority,
     reason: string,
     onError: string,
+    toSource: (row: readonly unknown[]) => SourceRef,
   ): void {
     try {
       const rows = db.exec(sql);
       for (const row of rows[0]?.values ?? []) {
         const ref = row[0] as string;
-        if (ref) add(ref, priority, reason);
+        if (ref) add(ref, priority, reason, toSource(row));
       }
     } catch (err) {
       logger.error(`[listReviewTargetHints] ${onError}: ${String(err)}`);
@@ -59,15 +77,15 @@ export function listReviewTargetHints(input: {
   // High: files from unresolved review_unfixed / recurring_review_finding drift events
   try {
     const driftRows = db.exec(
-      `SELECT DISTINCT detail_json FROM caravan_drift_events
+      `SELECT id, detail_json FROM caravan_drift_events
        WHERE drift_type IN ('review_unfixed', 'recurring_review_finding')
          AND resolved_at IS NULL`,
     );
     for (const row of driftRows[0]?.values ?? []) {
       try {
-        const detail = JSON.parse(row[0] as string);
+        const detail = JSON.parse(row[1] as string);
         const ref: string | undefined = detail.target_file_path ?? detail.grouping_value;
-        if (ref) add(ref, 'high', 'unresolved review finding drift');
+        if (ref) add(ref, 'high', 'unresolved review finding drift', sourceRef('drift', row[0] as string));
       } catch {
         /* skip malformed detail_json */
       }
@@ -79,39 +97,46 @@ export function listReviewTargetHints(input: {
   // High: files with regression fixes in the last 30 days
   // category を絞らないと通常の fix コミットまで high に入り、仕様（trail-caravan-book.ja.md §6.5.2
   // 「直近 30 日に regression fix が発生した file」）から外れて high が数百件に膨らむ。
-  addScalarRows(
-    `SELECT DISTINCT je.value
+  addRows(
+    `SELECT DISTINCT je.value, bf.commit_sha
      FROM caravan_bug_fixes bf, json_each(bf.affected_file_paths_json) je
      WHERE bf.category = 'regression'
-       AND bf.committed_at >= strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-30 days')`,
+       AND bf.committed_at >= strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-30 days')
+     ORDER BY bf.committed_at DESC`,
     'high',
     'regression fix in last 30 days',
     'bug query failed',
+    (row) => sourceRef('commit', row[1] as string),
   );
 
   // Medium: spec/code files changed in the last 7 days (caravan_code_facts)
-  addScalarRows(
-    `SELECT DISTINCT file_path FROM caravan_code_facts
+  // ファイル単位の上限（50）を保つため GROUP BY で 1 ファイル 1 行にし、出典は代表 1 件にする
+  addRows(
+    `SELECT file_path, MAX(commit_sha), MIN(id) FROM caravan_code_facts
      WHERE recorded_at >= strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-7 days')
+     GROUP BY file_path
      LIMIT 50`,
     'medium',
     'code changed in last 7 days',
     'code query failed',
+    (row) => codeFactSource(row[1], row[2]),
   );
 
   // Low: files without a review in the last 90 days
-  addScalarRows(
-    `SELECT DISTINCT je.value
+  addRows(
+    `SELECT je.value, MAX(cf.commit_sha), MIN(cf.id)
      FROM caravan_code_facts cf, json_each('["' || REPLACE(cf.file_path, ',', '","') || '"]') je
      WHERE cf.file_path NOT IN (
        SELECT DISTINCT rf.target_file_path FROM caravan_review_findings rf
        WHERE rf.recorded_at >= strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-90 days')
          AND rf.target_file_path IS NOT NULL
      )
+     GROUP BY je.value
      LIMIT 50`,
     'low',
     'no review in last 90 days',
     'unreviewed query failed',
+    (row) => codeFactSource(row[1], row[2]),
   );
 
   return selectWithinQuota(buckets, limit);
@@ -122,7 +147,7 @@ export function listReviewTargetHints(input: {
  * 候補が枠に満たない優先度があっても総数は `limit` を下回らない（候補総数が足りない場合を除く）。
  */
 function selectWithinQuota(
-  buckets: Record<Priority, ReviewTargetHint[]>,
+  buckets: Record<Priority, HintDraft[]>,
   limit: number,
 ): ReviewTargetHint[] {
   const taken: Record<Priority, number> = { high: 0, medium: 0, low: 0 };
@@ -142,5 +167,7 @@ function selectWithinQuota(
     total += extra;
   }
 
-  return PRIORITY_ORDER.flatMap((priority) => buckets[priority].slice(0, taken[priority]));
+  return PRIORITY_ORDER.flatMap((priority) =>
+    buckets[priority].slice(0, taken[priority]).map(({ refs, ...hint }) => ({ ...hint, ...capSources(refs) })),
+  );
 }

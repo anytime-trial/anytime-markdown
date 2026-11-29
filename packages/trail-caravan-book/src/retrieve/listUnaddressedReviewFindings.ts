@@ -1,5 +1,6 @@
 import type { CaravanDbConnection } from '../db/connection/types';
 import type { CaravanLogger } from '../logger';
+import { sourceRef, type SourceRef } from './sourceRef';
 
 export type UnaddressedReviewFinding = {
   finding_id: string;
@@ -14,6 +15,8 @@ export type UnaddressedReviewFinding = {
   /** 抽出元。'' = 書式準拠のパーサ、'llm:<model>' = LLM 再抽出（精度が劣る） */
   extracted_by: string;
   recorded_at: string;
+  /** 出典（FR-20）: 指摘 */
+  source: SourceRef;
 };
 
 export function listUnaddressedReviewFindings(input: {
@@ -80,5 +83,6 @@ export function listUnaddressedReviewFindings(input: {
     checklist_ref: row[8] as string | null,
     extracted_by: (row[9] as string | null) ?? '',
     recorded_at: row[10] as string,
+    source: sourceRef('finding', row[0] as string),
   }));
 }

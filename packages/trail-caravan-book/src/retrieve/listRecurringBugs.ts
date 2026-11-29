@@ -1,11 +1,14 @@
 import type { CaravanDbConnection } from '../db/connection/types';
 import type { CaravanLogger } from '../logger';
+import { capSources, sourceRef, type CappedSources, type SourceRef } from './sourceRef';
 
 export type BugFixSummary = {
   bug_fix_id: string;
   commit_sha: string;
   subject: string;
   committed_at: string;
+  /** 出典（FR-20）: 修正コミット */
+  source: SourceRef;
 };
 
 export type RecurringBugGroup = {
@@ -13,7 +16,7 @@ export type RecurringBugGroup = {
   grouping_value: string;
   bug_count: number;
   bugs: BugFixSummary[];
-};
+} & CappedSources;
 
 function toBugFixSummary(row: readonly unknown[]): BugFixSummary {
   return {
@@ -21,7 +24,13 @@ function toBugFixSummary(row: readonly unknown[]): BugFixSummary {
     commit_sha: row[1] as string,
     subject: row[2] as string,
     committed_at: row[3] as string,
+    source: sourceRef('commit', row[1] as string),
   };
+}
+
+/** グループの出典は構成する修正コミット（新しい順に最大 MAX_SOURCES 件。FR-20） */
+function toGroup(grouping: RecurringBugGroup['grouping'], value: string, bugs: BugFixSummary[]): RecurringBugGroup {
+  return { grouping, grouping_value: value, bug_count: bugs.length, bugs, ...capSources(bugs.map((b) => b.source)) };
 }
 
 function queryPackageBugs(
@@ -46,7 +55,7 @@ function queryPackageBugs(
     return null;
   }
   const bugs = (rows[0]?.values ?? []).map(toBugFixSummary);
-  return bugs.length >= minCount ? { grouping: 'package', grouping_value: pkg, bug_count: bugs.length, bugs } : null;
+  return bugs.length >= minCount ? toGroup('package', pkg, bugs) : null;
 }
 
 function queryFilePathBugs(
@@ -71,7 +80,7 @@ function queryFilePathBugs(
     return null;
   }
   const bugs = (rows[0]?.values ?? []).map(toBugFixSummary);
-  return bugs.length >= minCount ? { grouping: 'file_path', grouping_value: filePath, bug_count: bugs.length, bugs } : null;
+  return bugs.length >= minCount ? toGroup('file_path', filePath, bugs) : null;
 }
 
 function queryCausedByBugs(
@@ -121,7 +130,7 @@ function queryCausedByBugs(
     }
   }
   return bugs.length >= minCount
-    ? { grouping: 'caused_by', grouping_value: causedByEntityId, bug_count: bugs.length, bugs }
+    ? toGroup('caused_by', causedByEntityId, bugs)
     : null;
 }
 

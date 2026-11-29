@@ -1,5 +1,6 @@
 import type { CaravanDbConnection } from '../db/connection/types';
 import type { CaravanLogger } from '../logger';
+import { sourceRef, type SourceRef } from './sourceRef';
 
 export type CausedByRef = {
   entity_id: string;
@@ -17,6 +18,8 @@ export type BugHistoryEntry = {
   affected_file_paths: string[];
   introduced_commit_sha: string | null;
   caused_by: CausedByRef[];
+  /** 出典（FR-20）: 修正コミット */
+  source: SourceRef;
 };
 
 function queryByFilePath(
@@ -120,6 +123,7 @@ function buildEntries(
       affected_file_paths: affectedPaths,
       introduced_commit_sha: introducedSha,
       caused_by: causedBy,
+      source: sourceRef('commit', commitSha),
     });
   }
   return entries;
