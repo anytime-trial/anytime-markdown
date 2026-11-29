@@ -155,3 +155,10 @@ describe('trailGraphToCodeGraphInputs', () => {
     });
   });
 });
+
+it('marks test file nodes only with isTest', () => {
+  const trailGraph = makeTrailGraph([fileNode('packages/a/src/__tests__/foo.test.ts'), fileNode('packages/a/src/foo.ts')], []);
+  const { nodes } = trailGraphToCodeGraphInputs({ repoId: 'repo', repoRootPath: '/repo', trailGraph });
+  expect(nodes[0]).toHaveProperty('isTest', true);
+  expect(nodes[1]).not.toHaveProperty('isTest');
+});

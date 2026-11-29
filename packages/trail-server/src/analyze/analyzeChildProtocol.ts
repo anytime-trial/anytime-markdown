@@ -40,6 +40,7 @@ export interface DecisionComment {
  */
 export interface AnalyzeComputeResult {
   readonly graph: TrailGraph;
+  readonly testGraph?: TrailGraph;
   readonly scored: ScoredFunction[];
   readonly lineCountByFile: ReadonlyArray<readonly [string, number]>;
   readonly categoryByFile?: ReadonlyArray<readonly [string, FileCategory]>;

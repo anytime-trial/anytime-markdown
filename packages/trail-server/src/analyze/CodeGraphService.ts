@@ -250,6 +250,7 @@ export class CodeGraphService {
         repo: graph.getNodeAttribute(id, 'repo') as string,
         package: pkg,
         fileType: graph.getNodeAttribute(id, 'fileType') as 'code' | 'document',
+        ...(graph.getNodeAttribute(id, 'isTest') === true ? { isTest: true as const } : {}),
         community: graph.getNodeAttribute(id, 'community') as number,
         communityLabel: graph.getNodeAttribute(id, 'communityLabel') as string,
         x: graph.getNodeAttribute(id, 'x') as number,

@@ -487,3 +487,16 @@ describe('computeAndPersistFileAnalysis', () => {
     expect(row!.signals.noRecentChurn).toBe(false);
   });
 });
+
+it('test-only imports leave production in-degree zero and tests outside file analysis', async () => {
+  const production = { id: 'repo:src/foo', label: 'foo', repo: 'repo', package: 'src', fileType: 'code' as const, community: 0, communityLabel: 'c0', x: 0, y: 0, size: 0 };
+  const graph = makeMinimalCodeGraph({
+    nodes: [production, { ...production, id: 'repo:src/foo.test', isTest: true }],
+    edges: [{ source: 'repo:src/foo.test', target: production.id, confidence: 'EXTRACTED', confidence_score: 1, crossRepo: false }],
+  });
+  const db = makeMockDb({ getCurrentCodeGraph: jest.fn().mockReturnValue(graph) });
+  await computeAndPersistFileAnalysis({ analysisRoot: ANALYSIS_ROOT, repoName: REPO_NAME, trailDb: db as unknown as TrailDatabase, scored: [], lineCountByFile: new Map([['src/foo.ts', 12], ['src/foo.test.ts', 10]]) });
+  const rows = db.upsertCurrentFileAnalysis.mock.calls[0][0] as FileAnalysisRow[];
+  expect(rows).toHaveLength(1);
+  expect(rows[0]).toMatchObject({ filePath: 'src/foo.ts', totalInCount: 0, signals: { orphan: true } });
+});

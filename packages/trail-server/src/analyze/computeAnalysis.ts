@@ -9,6 +9,7 @@ import {
 } from '@anytime-markdown/code-analysis-python';
 import { mergeTrailGraphs } from '@anytime-markdown/code-analysis-core';
 import { rebaseTrailGraph } from '@anytime-markdown/code-analysis-core/model';
+import type { TrailGraph } from '@anytime-markdown/trail-activity';
 import type { ScoredFunction } from '@anytime-markdown/trail-activity/importance';
 import { computeImportance } from './computeImportance';
 import type { AnalyzeChildRequest, AnalyzeComputeResult, DecisionComment } from './analyzeChildProtocol';
@@ -82,6 +83,38 @@ async function scanDecisionCommentsSafely(
 }
 
 /**
+ * 本番グラフとテストグラフを同じ ID 対応で rebase する。
+ * テストグラフの辺は本番ノードを指すため、テストグラフだけを rebase すると
+ * 本番ノードの ID が変換されず、テスト→本番の辺が切れる。連結して 1 回 rebase し、
+ * rebaseTrailGraph が nodes / edges の順序を保つことを使って元の 2 つに切り分ける。
+ */
+export function rebaseWithTestGraph(
+  graph: TrailGraph,
+  testGraph: TrailGraph | undefined,
+  prefix: string,
+  projectRoot: string,
+): { graph: TrailGraph; testGraph: TrailGraph | undefined } {
+  if (!testGraph) return { graph: rebaseTrailGraph(graph, prefix, projectRoot), testGraph: undefined };
+  const merged = rebaseTrailGraph(
+    { ...graph, nodes: [...graph.nodes, ...testGraph.nodes], edges: [...graph.edges, ...testGraph.edges] },
+    prefix,
+    projectRoot,
+  );
+  return {
+    graph: {
+      nodes: merged.nodes.slice(0, graph.nodes.length),
+      edges: merged.edges.slice(0, graph.edges.length),
+      metadata: { ...graph.metadata, projectRoot },
+    },
+    testGraph: {
+      nodes: merged.nodes.slice(graph.nodes.length),
+      edges: merged.edges.slice(graph.edges.length),
+      metadata: { ...testGraph.metadata, projectRoot },
+    },
+  };
+}
+
+/**
  * TS 経路の純粋計算。analyzeWithProgram + importance + classify + Python マージを行い、
  * シリアライズ可能な AnalyzeComputeResult を返す。DB 書き込み・vscode 依存を含まないため
  * 子プロセス (analyzeChildEntry) からそのまま呼べる。
@@ -94,9 +127,10 @@ export async function computeAnalysis(
   const warnings: string[] = [];
   const exclude = loadAnalyzeExclude(req.excludeRoot ?? analysisRoot);
 
-  const { graph, program } = analyzeWithProgram({
+  const { graph, testGraph, program } = analyzeWithProgram({
     tsconfigPath,
     exclude,
+    collectTestGraph: true,
     onProgress: (phase) => onProgress?.(phase, 0),
   });
 
@@ -133,10 +167,16 @@ export async function computeAnalysis(
   const relativeTsRoot = path.relative(analysisRoot, path.dirname(tsconfigPath));
   const tsPrefix = relativeTsRoot.split(path.sep).join('/');
   let resultGraph = graph;
+  let resultTestGraph = testGraph;
   if (tsPrefix === '..' || tsPrefix.startsWith('../')) {
     warnings.push(`tsconfig root is outside analysis root; graph rebase skipped: ${tsPrefix}`);
   } else {
-    resultGraph = rebaseTrailGraph(graph, tsPrefix, analysisRoot);
+    ({ graph: resultGraph, testGraph: resultTestGraph } = rebaseWithTestGraph(
+      graph,
+      testGraph,
+      tsPrefix,
+      analysisRoot,
+    ));
   }
 
   const pythonFiles = discoverPythonFiles(analysisRoot, exclude);
@@ -153,6 +193,7 @@ export async function computeAnalysis(
 
   return {
     graph: resultGraph,
+    testGraph: resultTestGraph,
     scored: acc.scored,
     lineCountByFile: [...acc.lineCountByFile.entries()],
     categoryByFile: [...categoryByFile.entries()],

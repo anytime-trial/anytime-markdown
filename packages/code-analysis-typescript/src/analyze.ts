@@ -6,7 +6,7 @@ import type { FilterConfig } from '@anytime-markdown/code-analysis-core/filter';
 import { ProjectAnalyzer } from './analyzer/ProjectAnalyzer';
 import { SymbolExtractor } from './analyzer/SymbolExtractor';
 import { EdgeExtractor } from './analyzer/EdgeExtractor';
-import { applyFilter } from '@anytime-markdown/code-analysis-core/filter';
+import { applyFilter, extractTestGraph } from '@anytime-markdown/code-analysis-core/filter';
 
 export interface AnalyzeOptions {
   readonly tsconfigPath: string;
@@ -16,12 +16,15 @@ export interface AnalyzeOptions {
    */
   readonly exclude?: Ignore;
   readonly includeTests?: boolean;
+  /** コードグラフ用のテストノードと依存辺を別グラフとして収集する。 */
+  readonly collectTestGraph?: boolean;
   /** 進捗通知コールバック（フェーズ名を受け取る） */
   readonly onProgress?: (phase: string) => void;
 }
 
 export interface AnalyzeWithProgramResult {
   readonly graph: TrailGraph;
+  readonly testGraph?: TrailGraph;
   /**
    * 解析に使用した ts.Program。後段の ImportanceAnalyzer 等で再利用することで
    * 同一 tsconfig に対する Program の二重構築 (~数秒〜数十秒のコスト) を回避する。
@@ -67,7 +70,16 @@ export function analyzeWithProgram(options: AnalyzeOptions): AnalyzeWithProgramR
     },
   };
 
-  return { graph, program: analyzer.getProgram(), projectRoot: analyzer.getProjectRoot() };
+  let testGraph: TrailGraph | undefined;
+  if (options.collectTestGraph) {
+    const tests = extractTestGraph(rawNodes, rawEdges, filterConfig.exclude);
+    testGraph = {
+      ...tests,
+      metadata: { ...graph.metadata, fileCount: tests.nodes.filter(n => n.type === 'file').length },
+    };
+  }
+
+  return { graph, testGraph, program: analyzer.getProgram(), projectRoot: analyzer.getProjectRoot() };
 }
 
 export function analyze(options: AnalyzeOptions): TrailGraph {

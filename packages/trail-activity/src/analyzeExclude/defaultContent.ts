@@ -17,7 +17,6 @@ node_modules/
 .playwright-mcp/
 .serena/
 .vscode/
-__tests__/
 __mocks__/
 fixtures/
 demos/
