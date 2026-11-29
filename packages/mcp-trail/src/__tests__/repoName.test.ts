@@ -1,6 +1,6 @@
 import * as path from 'path';
 import BetterSqlite3, { type Database } from 'better-sqlite3';
-import { resolveRepoName } from '../repoName';
+import { resolveDefaultRepoName, resolveRepoName } from '../repoName';
 
 // Phase H-3: activity_current_code_graphs から repo_name 列を撤去し repo_id PK にしたため、resolveRepoName は
 // repos を JOIN して repo_name を引く。fixture も repos + repo_id スキーマで作る。
@@ -24,15 +24,16 @@ function createDb(rows: { repo_name: string }[] | null): Database {
 }
 
 describe('resolveRepoName', () => {
-  let savedEnv: NodeJS.ProcessEnv;
+  let savedRepoName: string | undefined;
 
   beforeEach(() => {
-    savedEnv = { ...process.env };
+    savedRepoName = process.env.TRAIL_REPO_NAME;
     delete process.env.TRAIL_REPO_NAME;
   });
 
   afterEach(() => {
-    process.env = { ...savedEnv };
+    if (savedRepoName === undefined) delete process.env.TRAIL_REPO_NAME;
+    else process.env.TRAIL_REPO_NAME = savedRepoName;
   });
 
   it('opts.repoName 指定 → それを返す', () => {
@@ -76,5 +77,42 @@ describe('resolveRepoName', () => {
     const db = createDb(null); // テーブルを作らない
     expect(resolveRepoName({ workspacePath: '/home/user/fallback-repo' }, db)).toBe('fallback-repo');
     db.close();
+  });
+});
+
+// HTTP 経路（TrailDataServer 経由）は DB を開かないため、DB 非依存の既定値解決を使う。
+// 2026-11-29: repoName 省略時に空文字が送られ get_important_files が 400 で失敗した不具合の回帰テスト。
+describe('resolveDefaultRepoName', () => {
+  let savedRepoName: string | undefined;
+
+  beforeEach(() => {
+    savedRepoName = process.env.TRAIL_REPO_NAME;
+    delete process.env.TRAIL_REPO_NAME;
+  });
+
+  afterEach(() => {
+    if (savedRepoName === undefined) delete process.env.TRAIL_REPO_NAME;
+    else process.env.TRAIL_REPO_NAME = savedRepoName;
+  });
+
+  it('opts.repoName 指定 → それを返す', () => {
+    expect(resolveDefaultRepoName({ repoName: 'explicit', workspacePath: '/w/ws' })).toBe('explicit');
+  });
+
+  it('空文字の opts.repoName は未指定として扱う', () => {
+    expect(resolveDefaultRepoName({ repoName: '', workspacePath: '/w/ws' })).toBe('ws');
+  });
+
+  it('TRAIL_REPO_NAME → workspacePath より優先する', () => {
+    process.env.TRAIL_REPO_NAME = 'from-env';
+    expect(resolveDefaultRepoName({ workspacePath: '/w/ws' })).toBe('from-env');
+  });
+
+  it('workspacePath の basename を返す', () => {
+    expect(resolveDefaultRepoName({ workspacePath: '/anytime-markdown' })).toBe('anytime-markdown');
+  });
+
+  it('workspacePath も無ければ cwd の basename を返す', () => {
+    expect(resolveDefaultRepoName({})).toBe(path.basename(process.cwd()));
   });
 });

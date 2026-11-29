@@ -12,6 +12,7 @@ import { analyzeCurrentCodeWithProgress } from './client.js';
 import { probeServerAlive } from './probe.js';
 import type { RouteOpts } from './router.js';
 import { route } from './router.js';
+import { resolveDefaultRepoName } from './repoName.js';
 import { DetectDriftInputSchema, handleDetectDrift } from './tools/detectDrift.js';
 import {
   capDependencies,
@@ -776,7 +777,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
     'get_code_dependencies',
     {
       description:
-        'Return the direct dependents (incoming) and dependencies (outgoing) of a code-graph node. Use to scope the blast radius of a change before editing, instead of grepping for imports. Returns { node, incoming, outgoing, incomingTotal, outgoingTotal, truncated } (depth 1; edges capped at `limit`, default 50). nodeId accepts a file path from get_important_files (e.g. packages/x/src/Foo.ts) or a raw node id (<repo>:<path-without-extension>); pass repoName so a file path can be resolved.',
+        'Return the direct dependents (incoming) and dependencies (outgoing) of a code-graph node. Use to scope the blast radius of a change before editing, instead of grepping for imports. Returns { node, incoming, outgoing, incomingTotal, outgoingTotal, truncated } (depth 1; edges capped at `limit`, default 50). nodeId accepts a file path from get_important_files (e.g. packages/x/src/Foo.ts) or a raw node id (<repo>:<path-without-extension>); file paths resolve against repoName (default: the workspace repo).',
       inputSchema: {
         nodeId: z.string().describe('Code-graph node id or file path to inspect'),
         limit: z.number().int().min(1).max(500).default(50).describe('Max incoming/outgoing edges each (default 50)'),
@@ -786,7 +787,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
     },
     async ({ nodeId, limit, repoName, serverUrl }) => {
       const opts = buildRouteOpts({ repoName, serverUrl }, options);
-      const resolvedId = repoName ? toCodeGraphNodeId(repoName, nodeId) : nodeId;
+      const resolvedId = toCodeGraphNodeId(resolveDefaultRepoName(opts), nodeId);
       const raw = (await route('get_code_dependencies', { nodeId: resolvedId }, opts)) as {
         node?: unknown;
         incoming?: unknown[];
@@ -901,7 +902,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
     'find_code_path',
     {
       description:
-        'Find a dependency path between two code-graph nodes. Returns { found, path, hops }. from/to accept a file path (e.g. packages/x/src/Foo.ts) or a raw node id; pass repoName so file paths resolve.',
+        'Find a dependency path between two code-graph nodes. Returns { found, path, hops }. from/to accept a file path (e.g. packages/x/src/Foo.ts) or a raw node id; file paths resolve against repoName (default: the workspace repo).',
       inputSchema: {
         from: z.string().describe('Start node id or file path'),
         to: z.string().describe('End node id or file path'),
@@ -911,8 +912,9 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
     },
     async ({ from, to, repoName, serverUrl }) => {
       const opts = buildRouteOpts({ repoName, serverUrl }, options);
-      const resolvedFrom = repoName ? toCodeGraphNodeId(repoName, from) : from;
-      const resolvedTo = repoName ? toCodeGraphNodeId(repoName, to) : to;
+      const repo = resolveDefaultRepoName(opts);
+      const resolvedFrom = toCodeGraphNodeId(repo, from);
+      const resolvedTo = toCodeGraphNodeId(repo, to);
       const result = await route('find_code_path', { from: resolvedFrom, to: resolvedTo }, opts);
       return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
     },

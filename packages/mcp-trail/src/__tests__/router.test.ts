@@ -280,6 +280,21 @@ describe('DISCOVERY tools: probe alive → HTTP', () => {
     await expect(route('get_code_dependencies', { nodeId: 'a.ts' }, BASE_OPTS))
       .rejects.toThrow(/TrailDataServer not running/);
   });
+
+  // 2026-11-29 回帰: repoName 省略時に repo= が空で送られ TrailDataServer が 400 を返していた。
+  test('repoName 省略時は workspacePath の basename を repo として送る', async () => {
+    const saved = process.env.TRAIL_REPO_NAME;
+    delete process.env.TRAIL_REPO_NAME;
+    try {
+      const spy = jest.spyOn(httpClient, 'getFileAnalysis')
+        .mockResolvedValue({ entries: [], elementMatrix: {} });
+      await route('get_important_files', {}, { serverUrl: SERVER_URL, workspacePath: '/x/anytime-markdown' });
+      expect(spy).toHaveBeenCalledWith(SERVER_URL, 'anytime-markdown');
+    } finally {
+      if (saved === undefined) delete process.env.TRAIL_REPO_NAME;
+      else process.env.TRAIL_REPO_NAME = saved;
+    }
+  });
 });
 
 // ---------------------------------------------------------------------------

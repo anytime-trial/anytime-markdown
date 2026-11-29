@@ -1,7 +1,7 @@
 import * as httpClient from './client';
 import { resolveDbPath } from './dbPath';
 import { probeServerAlive } from './probe';
-import { resolveRepoName } from './repoName';
+import { resolveDefaultRepoName, resolveRepoName } from './repoName';
 import { openTrailDb } from './sqlite/openDb';
 import * as readDirect from './sqlite/read';
 import * as writeDirect from './sqlite/write';
@@ -148,7 +148,7 @@ async function invokeHttp(
   opts: RouteOpts,
 ): Promise<unknown> {
   const { serverUrl } = opts;
-  const repoName = opts.repoName ?? '';
+  const repoName = resolveDefaultRepoName(opts);
   switch (toolName) {
     case 'get_c4_model':
       return httpClient.getC4Model(serverUrl, repoName);
