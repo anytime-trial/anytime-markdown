@@ -13,7 +13,8 @@ jest.mock('@anytime-markdown/trail-caravan-book/query', () => ({
     db: {},
     close: jest.fn(),
   }),
-  listUnaddressedReviewFindings: jest.fn().mockReturnValue([
+  truncationReasons: jest.requireActual('@anytime-markdown/trail-caravan-book/query').truncationReasons,
+  listUnaddressedReviewFindingsPage: jest.fn().mockReturnValue({ items: [
     {
       finding_id: 'rf-1',
       review_id: 'rv-1',
@@ -25,7 +26,7 @@ jest.mock('@anytime-markdown/trail-caravan-book/query', () => ({
       target_symbol: null,
       recorded_at: '2026-03-01T00:00:00.000Z',
     },
-  ]),
+  ], total: 1 }),
 }));
 
 describe('handleListUnaddressedReviewFindings', () => {
@@ -34,9 +35,9 @@ describe('handleListUnaddressedReviewFindings', () => {
   });
 
   test('calls listUnaddressedReviewFindings with correct filters (I21)', async () => {
-    const { listUnaddressedReviewFindings: mockFn } = jest.requireMock('@anytime-markdown/trail-caravan-book/query');
+    const { listUnaddressedReviewFindingsPage: mockFn } = jest.requireMock('@anytime-markdown/trail-caravan-book/query');
 
-    const result = await handleListUnaddressedReviewFindings({ severity: 'warn', daysSinceMin: 30 });
+    const { items: result } = await handleListUnaddressedReviewFindings({ severity: 'warn', daysSinceMin: 30 });
 
     expect(mockFn).toHaveBeenCalledWith(expect.objectContaining({
       severity: 'warn',
@@ -47,7 +48,7 @@ describe('handleListUnaddressedReviewFindings', () => {
   });
 
   test('passes file_path and category filters', async () => {
-    const { listUnaddressedReviewFindings: mockFn } = jest.requireMock('@anytime-markdown/trail-caravan-book/query');
+    const { listUnaddressedReviewFindingsPage: mockFn } = jest.requireMock('@anytime-markdown/trail-caravan-book/query');
 
     await handleListUnaddressedReviewFindings({ target_file_path: 'src/foo.ts', category: 'logic' });
 
@@ -59,7 +60,7 @@ describe('handleListUnaddressedReviewFindings', () => {
 
   // P1 (観点キー): checklist_ref フィルタも trail-caravan-book へ素通しされる
   test('passes checklist_ref filter', async () => {
-    const { listUnaddressedReviewFindings: mockFn } = jest.requireMock('@anytime-markdown/trail-caravan-book/query');
+    const { listUnaddressedReviewFindingsPage: mockFn } = jest.requireMock('@anytime-markdown/trail-caravan-book/query');
 
     await handleListUnaddressedReviewFindings({ checklist_ref: 'none' });
 

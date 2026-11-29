@@ -1,6 +1,7 @@
 import type { CaravanDbConnection } from '../db/connection/types';
 import type { CaravanLogger } from '../logger';
 import { sourceRef, type SourceRef } from './sourceRef';
+import { totalOf, type Page } from './page';
 
 export type CausedByRef = {
   entity_id: string;
@@ -35,32 +36,42 @@ function queryByFilePath(
   if (category != null) { fileConds.push('bf.category = ?'); fileParams.push(category); }
   fileParams.push(limit);
   const wherePart = fileConds.length > 0 ? 'AND ' + fileConds.join(' AND ') : '';
+  // DISTINCT の後で数えるため、総件数（末尾列）は外側で付ける
   return db.exec(
-      `SELECT DISTINCT bf.id, bf.commit_sha, bf.package, bf.category,
-              bf.subject_summary, bf.committed_at,
-              bf.affected_file_paths_json, bf.introduced_commit_sha, bf.bug_entity_id
-       FROM caravan_bug_fixes bf, json_each(bf.affected_file_paths_json)
-       WHERE json_each.value = ? ${wherePart}
-       ORDER BY bf.committed_at DESC
+      `SELECT *, COUNT(*) OVER () AS total FROM (
+         SELECT DISTINCT bf.id, bf.commit_sha, bf.package, bf.category,
+                bf.subject_summary, bf.committed_at,
+                bf.affected_file_paths_json, bf.introduced_commit_sha, bf.bug_entity_id
+         FROM caravan_bug_fixes bf, json_each(bf.affected_file_paths_json)
+         WHERE json_each.value = ? ${wherePart}
+       )
+       ORDER BY committed_at DESC
        LIMIT ?`,
       fileParams,
     );
 }
 
-export function getBugHistory(input: {
+export interface GetBugHistoryInput {
   db: CaravanDbConnection;
   package?: string;
   file_path?: string;
   category?: string;
   limit?: number;
   logger: CaravanLogger;
-}): BugHistoryEntry[] {
+}
+
+export function getBugHistory(input: GetBugHistoryInput): BugHistoryEntry[] {
+  return getBugHistoryPage(input).items;
+}
+
+/** getBugHistory に、上限で切る前の件数（total）を添える（FR-21） */
+export function getBugHistoryPage(input: GetBugHistoryInput): Page<BugHistoryEntry> {
   const { db, limit = 20, logger } = input;
 
   if (input.file_path != null) {
     // SQL 例外は投げる。空配列に畳むと「この file にバグ履歴なし」と読まれる（FR-23）
     const rows = queryByFilePath(db, input.file_path, input.package, input.category, limit);
-    return buildEntries(db, rows, logger);
+    return { items: buildEntries(db, rows, logger), total: totalOf(rows) };
   }
 
   const conditions: string[] = [];
@@ -74,7 +85,8 @@ export function getBugHistory(input: {
   const rows = db.exec(
       `SELECT bf.id, bf.commit_sha, bf.package, bf.category,
               bf.subject_summary, bf.committed_at,
-              bf.affected_file_paths_json, bf.introduced_commit_sha, bf.bug_entity_id
+              bf.affected_file_paths_json, bf.introduced_commit_sha, bf.bug_entity_id,
+              COUNT(*) OVER () AS total
        FROM caravan_bug_fixes bf
        ${wherePart}
        ORDER BY bf.committed_at DESC
@@ -82,7 +94,7 @@ export function getBugHistory(input: {
       params,
     );
 
-  return buildEntries(db, rows, logger);
+  return { items: buildEntries(db, rows, logger), total: totalOf(rows) };
 }
 
 function buildEntries(

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { workspacePathParam } from './workspaceParam';
-import { getBugCausality, openCaravanBookDb } from '@anytime-markdown/trail-caravan-book/query';
-import type { GetBugCausalityResult } from '@anytime-markdown/trail-caravan-book/query';
+import { getBugCausalityPage, openCaravanBookDb, truncationReasons } from '@anytime-markdown/trail-caravan-book/query';
+import type { GetBugCausalityResult, IncompleteReason } from '@anytime-markdown/trail-caravan-book/query';
 import { resolveCaravanDbPath } from '../dbPath';
 
 export const GetBugCausalityInputSchema = z.object({
@@ -14,15 +14,18 @@ export const GetBugCausalityInputSchema = z.object({
 
 export type GetBugCausalityToolInput = z.infer<typeof GetBugCausalityInputSchema>;
 
-export async function handleGetBugCausality(input: GetBugCausalityToolInput): Promise<GetBugCausalityResult> {
+export async function handleGetBugCausality(input: GetBugCausalityToolInput): Promise<GetBugCausalityResult & { incomplete?: IncompleteReason[] }> {
   const memHandle = await openCaravanBookDb(resolveCaravanDbPath({ workspacePath: input.workspacePath }));
   try {
-    return getBugCausality(memHandle.db, {
+    const { total, ...result } = getBugCausalityPage(memHandle.db, {
       query: input.query,
       commit_sha: input.commit_sha,
       file_path: input.file_path,
       limit: input.limit,
     });
+    // 打ち切ったときだけ incomplete を付ける（server 層が meta.incomplete へ移す。FR-21）
+    const incomplete = truncationReasons('bug_fixes', result.cards.length, total);
+    return incomplete.length > 0 ? { ...result, incomplete } : result;
   } finally {
     memHandle.close();
   }

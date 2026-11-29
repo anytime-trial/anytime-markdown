@@ -1,6 +1,7 @@
 import type { CaravanDbConnection } from '../db/connection/types';
 import type { CaravanLogger } from '../logger';
 import { capSources, sourceRef, type CappedSources, type SourceRef } from './sourceRef';
+import type { Page } from './page';
 
 export type ReviewTargetHint = {
   target_ref: string;
@@ -31,11 +32,21 @@ const QUOTA_RATIO: Record<Priority, number> = { high: 0.5, medium: 0.35, low: 0.
 // 格納されるため datetime() の 'YYYY-MM-DD HH:MM:SS' とは比較できない）。閾値にミリ秒が
 // 付かないため、境界の 1 秒内にあるミリ秒付きの行は文字列比較で「小さい」と判定され得る
 // （'.' < 'Z'）。日単位の窓では影響が無いため、既知の不精度として許容する。
-export function listReviewTargetHints(input: {
+export interface ListReviewTargetHintsInput {
   db: CaravanDbConnection;
   limit?: number;
   logger: CaravanLogger;
-}): ReviewTargetHint[] {
+}
+
+export function listReviewTargetHints(input: ListReviewTargetHintsInput): ReviewTargetHint[] {
+  return listReviewTargetHintsPage(input).items;
+}
+
+/**
+ * listReviewTargetHints に、上限で切る前の候補数（total）を添える（FR-21）。
+ * 各経路のクエリ自体も 50 件で頭打ちにしているため、total は候補の下限になり得る
+ */
+export function listReviewTargetHintsPage(input: ListReviewTargetHintsInput): Page<ReviewTargetHint> {
   const { db, limit: requestedLimit = 20, logger } = input;
   // 非整数・負値は枠計算（Math.floor(limit * ratio)）と slice を壊す。負値は枠が負に
   // なって配分が破綻し、変更前は slice(0, -n) が「末尾 n 件を落とした全件」を返していた。
@@ -139,7 +150,7 @@ export function listReviewTargetHints(input: {
     (row) => codeFactSource(row[1], row[2]),
   );
 
-  return selectWithinQuota(buckets, limit);
+  return { items: selectWithinQuota(buckets, limit), total: seen.size };
 }
 
 /**

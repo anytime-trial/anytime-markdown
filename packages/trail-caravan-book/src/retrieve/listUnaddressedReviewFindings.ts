@@ -1,6 +1,7 @@
 import type { CaravanDbConnection } from '../db/connection/types';
 import type { CaravanLogger } from '../logger';
 import { sourceRef, type SourceRef } from './sourceRef';
+import { totalOf, type Page } from './page';
 
 export type UnaddressedReviewFinding = {
   finding_id: string;
@@ -19,7 +20,7 @@ export type UnaddressedReviewFinding = {
   source: SourceRef;
 };
 
-export function listUnaddressedReviewFindings(input: {
+export interface ListUnaddressedReviewFindingsInput {
   db: CaravanDbConnection;
   severity?: string;
   daysSinceMin?: number;
@@ -29,7 +30,16 @@ export function listUnaddressedReviewFindings(input: {
   limit?: number;
   /** 現在は使わない（失敗は投げる）。既存の呼び出し側との互換のため受け取る */
   logger?: CaravanLogger;
-}): UnaddressedReviewFinding[] {
+}
+
+export function listUnaddressedReviewFindings(input: ListUnaddressedReviewFindingsInput): UnaddressedReviewFinding[] {
+  return listUnaddressedReviewFindingsPage(input).items;
+}
+
+/** listUnaddressedReviewFindings に、上限で切る前の件数（total）を添える（FR-21） */
+export function listUnaddressedReviewFindingsPage(
+  input: ListUnaddressedReviewFindingsInput,
+): Page<UnaddressedReviewFinding> {
   const { db, limit = 50 } = input;
 
   const conditions: string[] = ['rf.addressed_at IS NULL'];
@@ -63,7 +73,8 @@ export function listUnaddressedReviewFindings(input: {
       `SELECT rf.id, rf.review_id, rf.category, rf.severity,
               rf.finding_text, rf.suggestion_text,
               rf.target_file_path, rf.target_symbol, rf.checklist_ref,
-              rf.extracted_by, rf.recorded_at
+              rf.extracted_by, rf.recorded_at,
+              COUNT(*) OVER () AS total
        FROM caravan_review_findings rf
        WHERE ${where}
        ORDER BY rf.recorded_at ASC
@@ -71,7 +82,7 @@ export function listUnaddressedReviewFindings(input: {
       params,
     );
 
-  return (rows[0]?.values ?? []).map((row) => ({
+  const items = (rows[0]?.values ?? []).map((row) => ({
     finding_id: row[0] as string,
     review_id: row[1] as string,
     category: row[2] as string,
@@ -85,4 +96,5 @@ export function listUnaddressedReviewFindings(input: {
     recorded_at: row[10] as string,
     source: sourceRef('finding', row[0] as string),
   }));
+  return { items, total: totalOf(rows) };
 }

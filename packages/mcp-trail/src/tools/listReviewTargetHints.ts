@@ -1,8 +1,9 @@
 import { z } from 'zod';
 import { workspacePathParam } from './workspaceParam';
-import { listReviewTargetHints, openCaravanBookDb, noopLogger } from '@anytime-markdown/trail-caravan-book/query';
+import { listReviewTargetHintsPage, openCaravanBookDb, noopLogger } from '@anytime-markdown/trail-caravan-book/query';
 import type { ReviewTargetHint } from '@anytime-markdown/trail-caravan-book/query';
 import { resolveCaravanDbPath } from '../dbPath';
+import { toLimitedResponse, type LimitedResponse } from './limitedResponse';
 
 export const ListReviewTargetHintsInputSchema = z.object({
   workspacePath: workspacePathParam,
@@ -11,11 +12,11 @@ export const ListReviewTargetHintsInputSchema = z.object({
 
 export type ListReviewTargetHintsInput = z.infer<typeof ListReviewTargetHintsInputSchema>;
 
-export async function handleListReviewTargetHints(input: ListReviewTargetHintsInput): Promise<ReviewTargetHint[]> {
+export async function handleListReviewTargetHints(input: ListReviewTargetHintsInput): Promise<LimitedResponse<ReviewTargetHint>> {
   const memHandle = await openCaravanBookDb(resolveCaravanDbPath({ workspacePath: input.workspacePath }));
   const logger = { info: noopLogger.info, error: console.error };
   try {
-    return listReviewTargetHints({ db: memHandle.db, ...input, logger });
+    return toLimitedResponse(listReviewTargetHintsPage({ db: memHandle.db, ...input, logger }), 'review_targets');
   } finally {
     memHandle.close();
   }

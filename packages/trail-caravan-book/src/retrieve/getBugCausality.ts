@@ -1,5 +1,6 @@
 import type { CaravanDbConnection } from '../db/connection/types';
 import { sourceRef, type SourceRef } from './sourceRef';
+import { totalOf } from './page';
 
 /**
  * 因果カード取得（spec memory-core §7.6・proposal 20260809 U1b）。
@@ -195,9 +196,18 @@ function buildCard(db: CaravanDbConnection, row: readonly unknown[]): BugCausali
 }
 
 export function getBugCausality(db: CaravanDbConnection, input: GetBugCausalityInput): GetBugCausalityResult {
+  const { total: _total, ...result } = getBugCausalityPage(db, input);
+  return result;
+}
+
+/** getBugCausality に、上限で切る前の該当件数（total）を添える（FR-21） */
+export function getBugCausalityPage(
+  db: CaravanDbConnection,
+  input: GetBugCausalityInput,
+): GetBugCausalityResult & { readonly total: number } {
   const { conditions, params } = buildSearchConditions(input);
   if (conditions.length === 0) {
-    return { cards: [], matched: false };
+    return { cards: [], matched: false, total: 0 };
   }
 
   const limit = input.limit ?? DEFAULT_LIMIT;
@@ -205,7 +215,8 @@ export function getBugCausality(db: CaravanDbConnection, input: GetBugCausalityI
     `SELECT bf.id, bf.commit_sha, bf.bug_entity_id, bug.display_name, bf.package, bf.category,
             bf.subject_summary, bf.body_excerpt, bf.introduced_commit_sha,
             bf.root_cause_episode_id, ep.raw_excerpt, bf.committed_at,
-            bf.affected_file_paths_json
+            bf.affected_file_paths_json,
+            COUNT(*) OVER () AS total
        FROM caravan_bug_fixes bf
        JOIN caravan_entities bug ON bug.id = bf.bug_entity_id
        LEFT JOIN caravan_episodes ep ON ep.id = bf.root_cause_episode_id
@@ -220,5 +231,5 @@ export function getBugCausality(db: CaravanDbConnection, input: GetBugCausalityI
     cards.push(buildCard(db, row));
   }
 
-  return { cards, matched: cards.length > 0 };
+  return { cards, matched: cards.length > 0, total: totalOf(rows) };
 }

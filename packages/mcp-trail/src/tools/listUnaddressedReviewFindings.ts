@@ -1,8 +1,9 @@
 import { z } from 'zod';
 import { workspacePathParam } from './workspaceParam';
-import { listUnaddressedReviewFindings, openCaravanBookDb, noopLogger } from '@anytime-markdown/trail-caravan-book/query';
+import { listUnaddressedReviewFindingsPage, openCaravanBookDb, noopLogger } from '@anytime-markdown/trail-caravan-book/query';
 import type { UnaddressedReviewFinding } from '@anytime-markdown/trail-caravan-book/query';
 import { resolveCaravanDbPath } from '../dbPath';
+import { toLimitedResponse, type LimitedResponse } from './limitedResponse';
 
 export const ListUnaddressedReviewFindingsInputSchema = z.object({
   workspacePath: workspacePathParam,
@@ -18,11 +19,11 @@ export type ListUnaddressedReviewFindingsInput = z.infer<typeof ListUnaddressedR
 
 export async function handleListUnaddressedReviewFindings(
   input: ListUnaddressedReviewFindingsInput,
-): Promise<UnaddressedReviewFinding[]> {
+): Promise<LimitedResponse<UnaddressedReviewFinding>> {
   const memHandle = await openCaravanBookDb(resolveCaravanDbPath({ workspacePath: input.workspacePath }));
   const logger = { info: noopLogger.info, error: console.error };
   try {
-    return listUnaddressedReviewFindings({ db: memHandle.db, ...input, logger });
+    return toLimitedResponse(listUnaddressedReviewFindingsPage({ db: memHandle.db, ...input, logger }), 'review_findings');
   } finally {
     memHandle.close();
   }

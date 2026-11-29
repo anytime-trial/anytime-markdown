@@ -87,7 +87,7 @@ describe('R3: 解析の時点を meta に載せる', () => {
 
 describe('R2: 取込の時点を meta に載せ、incomplete を meta へ寄せる', () => {
   it('配列応答の get_bug_history は { items, meta } になり、依存スコープの時点が付く', async () => {
-    jest.spyOn(bugHistoryTool, 'handleGetBugHistory').mockResolvedValue([]);
+    jest.spyOn(bugHistoryTool, 'handleGetBugHistory').mockResolvedValue({ items: [] });
     const body = await call('get_bug_history', { workspacePath: ws });
     expect(body).toEqual({ items: [], meta: { asOf: BUG_AT, asOfSource: 'bug_history_incremental' } });
   });
@@ -97,10 +97,20 @@ describe('R2: 取込の時点を meta に載せ、incomplete を meta へ寄せ�
       const db = openBetterSqlite3(path.join(ws, '.anytime', 'trail', 'db', 'caravan-book.db'), { readonly: false });
       db.prepare("UPDATE caravan_pipeline_state SET last_processed_at = '2026-11-29T23:00:00.000Z' WHERE scope = 'bug_history_incremental'").run();
       db.close();
-      return [];
+      return { items: [] };
     });
     const body = await call('get_bug_history', { workspacePath: ws });
     expect(body['meta']).toEqual({ asOf: BUG_AT, asOfSource: 'bug_history_incremental' });
+  });
+
+  it('上限で打ち切った R2 の応答は、meta.incomplete に truncated_by_limit が載る（AC-11）', async () => {
+    const truncated = { kind: 'truncated_by_limit', unit: 'bug_fixes', returned: 1, total: 4 } as const;
+    jest.spyOn(bugHistoryTool, 'handleGetBugHistory').mockResolvedValue({ items: [], incomplete: [truncated] });
+    const body = await call('get_bug_history', { workspacePath: ws, limit: 1 });
+    expect(body).toEqual({
+      items: [],
+      meta: { asOf: BUG_AT, asOfSource: 'bug_history_incremental', incomplete: [truncated] },
+    });
   });
 
   it('search_caravan_book の incomplete はトップレベルから meta.incomplete へ移る', async () => {
