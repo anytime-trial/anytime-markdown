@@ -17,6 +17,8 @@ export interface AnalyzeChildRequest {
    * true（trail-caravan-book が trail-db 経由で読む）。release 解析では graph のみ使うため false。
    */
   readonly includeDecisionComments?: boolean;
+  /** current 解析のコードグラフ用。release 解析では不要なので false。 */
+  readonly collectTestGraph?: boolean;
 }
 
 /**

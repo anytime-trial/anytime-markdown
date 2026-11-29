@@ -85,7 +85,7 @@ export interface CodeGraph {
 }
 
 /** ファイル解析へ渡すため、テストノードとその接続辺を除く。 */
-export function withoutTestNodes(graph: CodeGraph): CodeGraph {
+export function withoutTestNodes<T extends Pick<CodeGraph, 'nodes' | 'edges'>>(graph: T): T {
   const testIds = new Set(graph.nodes.filter(node => node.isTest).map(node => node.id));
   return {
     ...graph,

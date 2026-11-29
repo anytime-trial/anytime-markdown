@@ -1,4 +1,4 @@
-import type { CodeGraphNode, StoredCodeGraph } from '../codeGraph';
+import { withoutTestNodes, type CodeGraphNode, type StoredCodeGraph } from '../codeGraph';
 import type { C4Model, C4Element, C4Relationship } from './types';
 
 /**
@@ -185,7 +185,8 @@ function buildRelationships(graph: StoredCodeGraph): C4Relationship[] {
   return relationships;
 }
 
-export function codeGraphToC4(graph: StoredCodeGraph): C4Model {
+export function codeGraphToC4(input: StoredCodeGraph): C4Model {
+  const graph = withoutTestNodes(input);
   // 異常入力（リポジトリ 0 件）でも例外を投げず空モデルを返す
   if (graph.repositories.length === 0 && graph.nodes.length === 0) {
     return { title: 'Project Analysis', level: 'code', elements: [], relationships: [] };

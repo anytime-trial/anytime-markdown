@@ -130,7 +130,7 @@ export async function computeAnalysis(
   const { graph, testGraph, program } = analyzeWithProgram({
     tsconfigPath,
     exclude,
-    collectTestGraph: true,
+    collectTestGraph: req.collectTestGraph === true,
     onProgress: (phase) => onProgress?.(phase, 0),
   });
 

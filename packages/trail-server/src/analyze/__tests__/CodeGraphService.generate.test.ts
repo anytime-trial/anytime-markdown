@@ -69,6 +69,35 @@ describe('CodeGraphService.generate()', () => {
     fs.rmSync(tmpDir, { recursive: true });
   });
 
+  it('keeps production communities unchanged and excludes tests from godNodes', async () => {
+    const paths = ['a.ts', 'b.ts', 'c.ts', 'd.ts'];
+    const file = (name: string) => ({ id: 'file::' + name, filePath: name, label: name, type: 'file' as const, line: 1 });
+    const edge = (a: string, b: string) => ({ source: 'file::' + a, target: 'file::' + b, type: 'import' as const });
+    const base: TrailGraph = {
+      nodes: paths.map(file), edges: [edge('a.ts', 'b.ts'), edge('c.ts', 'd.ts')],
+      metadata: { projectRoot: tmpDir, analyzedAt: '2026-11-29', fileCount: 4 },
+    };
+    const tests = ['bridge.test.ts', 'isolated.test.ts'];
+    const combined: TrailGraph = {
+      ...base, nodes: [...base.nodes, ...tests.map(file)],
+      edges: [...base.edges, ...paths.map(p => edge(tests[0], p))],
+    };
+    const generate = async (trail: TrailGraph) => (await new CodeGraphService({
+      repositories: [makeRepo({ path: tmpDir })], trailGraphProvider: () => ({ 'test-repo': trail }),
+    }).generate())[0];
+    const baseline = await generate(base);
+    const result = await generate(combined);
+    expect(result.nodes.filter(n => !n.isTest).map(n => [n.id, n.community, n.communityLabel]))
+      .toEqual(baseline.nodes.map(n => [n.id, n.community, n.communityLabel]));
+    const testNodes = result.nodes.filter(n => n.isTest);
+    expect(testNodes).toHaveLength(2);
+    expect(result.godNodes.some(id => testNodes.some(n => n.id === id))).toBe(false);
+    expect(testNodes.find(n => n.label === 'isolated.test')).toMatchObject({
+      community: Math.max(...baseline.nodes.map(n => n.community)) + 1, communityLabel: 'tests',
+    });
+    expect(result.edges).toHaveLength(combined.edges.length);
+  });
+
   it('単一リポジトリで per-repo の CodeGraph 配列（1 件）を返す', async () => {
     const db = makeTrailDbStub();
     const svc = new CodeGraphService({

@@ -17,6 +17,7 @@ import { classifyPythonFiles } from '@anytime-markdown/code-analysis-python';
 import type { Logger } from '../runtime/Logger';
 import type { CodeGraphService } from './CodeGraphService';
 import { recordBoundaryDrift } from './recordBoundaryDrift';
+import { isTestDirectoryExcluded } from './isTestDirectoryExcluded';
 export { findTsconfigCandidates, hasPythonFiles } from './analyzeUtils';
 export type { TsconfigCandidate } from './analyzeUtils';
 
@@ -146,6 +147,7 @@ async function analyzeTypeScriptBranch(
     // current 解析では decision comment を抽出して trail-db に永続化する
     // （trail-caravan-book が typescript を持たず trail-db 経由で読むため）。
     includeDecisionComments: true,
+    collectTestGraph: true,
   };
 
   // 重い TS 解析（program 構築・抽出・importance・classify）は child_process に隔離する。
@@ -456,7 +458,7 @@ export async function runAnalyzeCurrentCodePipeline(
   seedAnalyzeExcludeStep(analysisRoot, stepCtx);
   // 除外パターンは開いているワークスペース (excludeRoot) から読む。省略時は analysisRoot。
   const exclude = loadAnalyzeExclude(opts.excludeRoot ?? analysisRoot);
-  if (exclude.ignores('__tests__/x.test.ts')) {
+  if (isTestDirectoryExcluded(exclude)) {
     logger.info('analyze-exclude が __tests__/ を除外しているため、テストファイルはコードグラフに入りません。含めるには該当行を削除してください');
   }
 

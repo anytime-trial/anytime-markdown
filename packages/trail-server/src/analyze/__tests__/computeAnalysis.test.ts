@@ -15,6 +15,7 @@ describe('computeAnalysis', () => {
       analysisRoot: dir,
       tsconfigPath: path.join(dir, 'tsconfig.json'),
     });
+    expect(result.testGraph).toBeUndefined();
     expect(result.graph.nodes.length).toBeGreaterThan(0);
     expect(Array.isArray(result.lineCountByFile)).toBe(true); // Map ではなく entries 配列
     // structuredClone 可能（IPC で渡せる）こと

@@ -13,6 +13,7 @@ interface CodeGraphNode {
   readonly repo: string;
   readonly package: string;
   readonly fileType: 'code' | 'document';
+  readonly isTest?: true;
   readonly community: number;
   readonly communityLabel: string;
   readonly x: number;
@@ -246,7 +247,7 @@ export function fromTrailGraph(opts: {
   }
 
   const codeNodes = graph.nodes.filter(
-    (n: CodeGraphNode) => n.fileType === 'code'
+    (n: CodeGraphNode) => n.fileType === 'code' && !n.isTest
   );
 
   if (codeNodes.length === 0) {
