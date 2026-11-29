@@ -4,6 +4,8 @@
  * 出力書式は `scripts/gen-spec-index.mjs` から移設したものと 1 バイトも変えない。
  * 既存の全索引に対して再生成しても差分が出ないことが移設の受け入れ条件のため
  * （要件書 NFR-1）、行の組み立て順・空行・記号を安易に整形し直さない。
+ * 例外: 関連行は、既定型と他の型が混ざるときだけ既定型にも型名を付ける
+ * （型の取り違えに見える不具合の修正。formatRelated を参照）。
  */
 
 import { RELATION_TYPES, DEFAULT_RELATION_TYPE, type RelationType } from '../relations';
@@ -42,13 +44,19 @@ export function truncateExcerpt(text: string, max = 160): string {
   return oneLine.length > max ? oneLine.slice(0, max - 1).trimEnd() + '…' : oneLine;
 }
 
-/** related を `type→target` の短い列挙へ整形する。既定型は型名を省く。 */
+/**
+ * related を `type → target` の短い列挙へ整形する。既定型だけのときは型名を省く。
+ *
+ * 既定型と他の型が混ざるときは既定型にも型名を付ける。省いたままだと
+ * 「part-of → A; B」の B まで直前の型に見えるため。既定型だけの索引の書式は変えない。
+ */
 export function formatRelated(
   related: readonly { readonly to: string; readonly type: RelationType }[],
 ): string {
   if (!related.length) return '';
+  const omitDefaultType = related.every((r) => r.type === DEFAULT_RELATION_TYPE);
   return related
-    .map((r) => (r.type === DEFAULT_RELATION_TYPE ? r.to : `${r.type} → ${r.to}`))
+    .map((r) => (omitDefaultType ? r.to : `${r.type} → ${r.to}`))
     .join('; ');
 }
 
