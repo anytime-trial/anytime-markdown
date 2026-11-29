@@ -6,22 +6,17 @@ function genId(prefix: string): string {
 }
 
 /**
- * Phase E flip: c4_manual_* は repo_id NOT NULL PK へ移行した。repo_name から repo_id を
- * 解決する (未登録なら repos へ upsert してから返す・冪等)。trail-db の repoIdForName と同等の
- * 小ヘルパを mcp-trail 側に持つ (mcp-trail は TrailDatabase を経由せず直接 SQL を書くため)。
- * Phase H-2: c4_manual_* から repo_name 列を撤去した。INSERT 列から repo_name を除き、
- * UPDATE / DELETE の repo フィルタは resolveRepoId で解決した repo_id = ? で行う。
+ * repo_name から repo_id を引く。未登録の名前はエラーにし、activity_repos へ行を作らない（FR-10）。
+ * 以前は未登録なら upsert していたため、推測や誤記の名前が新しい repo として永続化され、
+ * 本来の repo の要約は更新されないまま残っていた。repo の登録はコード解析（TrailDataServer）の責務。
+ * Phase H-2: c4_manual_* から repo_name 列を撤去した。UPDATE / DELETE の repo フィルタは repo_id = ? で行う。
  */
-function resolveRepoId(db: Database, repoName: string): number {
-  run(
-    db,
-    `INSERT INTO activity_repos (repo_name, created_at)
-       VALUES (?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
-     ON CONFLICT(repo_name) DO NOTHING`,
-    [repoName],
-  );
+function requireRepoId(db: Database, repoName: string): number {
   const row = get<{ repo_id: number }>(db, 'SELECT repo_id FROM activity_repos WHERE repo_name = ?', [repoName]);
-  return Number(row?.repo_id ?? 0);
+  if (row === undefined) {
+    throw new Error(`Unknown repo: ${repoName} (not in activity_repos; pass an existing repoName or run code analysis first)`);
+  }
+  return Number(row.repo_id);
 }
 
 export function upsertCommunitySummariesDirect(
@@ -30,8 +25,8 @@ export function upsertCommunitySummariesDirect(
   rows: ReadonlyArray<{ communityId: number; name: string; summary: string }>,
 ): { updated: number } {
   // Phase H-3: activity_current_code_graph_communities から repo_name 列を撤去した。INSERT 列から repo_name を
-  // 除き、UPDATE / INSERT の repo フィルタ・PK は resolveRepoId で解決した repo_id = ? で行う。
-  const repoId = resolveRepoId(db, repoName);
+  // 除き、UPDATE / INSERT の repo フィルタ・PK は requireRepoId で解決した repo_id = ? で行う。
+  const repoId = requireRepoId(db, repoName);
   let updated = 0;
   for (const row of rows) {
     const result = run(
@@ -68,8 +63,8 @@ export function upsertCommunityMappingsDirect(
   }
 
   // Phase H-3: activity_current_code_graph_communities から repo_name 列を撤去した。INSERT 列から repo_name を
-  // 除き、UPDATE / INSERT の repo フィルタ・PK は resolveRepoId で解決した repo_id = ? で行う。
-  const repoId = resolveRepoId(db, repoName);
+  // 除き、UPDATE / INSERT の repo フィルタ・PK は requireRepoId で解決した repo_id = ? で行う。
+  const repoId = requireRepoId(db, repoName);
   let updated = 0;
   let inserted = 0;
   for (const row of rows) {
@@ -106,7 +101,7 @@ export function addElementDirect(
   },
 ): { id: string } {
   const elementId = genId('man');
-  const repoId = resolveRepoId(db, repoName);
+  const repoId = requireRepoId(db, repoName);
   run(
     db,
     `INSERT INTO activity_c4_manual_elements (repo_id, element_id, type, name, description, external, parent_id, service_type, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`,
@@ -151,7 +146,7 @@ export function updateElementDirect(
   if (sets.length === 0) return;
   sets.push("updated_at = datetime('now')");
   // Phase H-2: repo_name 列は撤去済。repo フィルタは repo_id = ? で行う。
-  const repoId = resolveRepoId(db, repoName);
+  const repoId = requireRepoId(db, repoName);
   run(
     db,
     `UPDATE activity_c4_manual_elements SET ${sets.join(', ')} WHERE repo_id = ? AND element_id = ?`,
@@ -161,7 +156,7 @@ export function updateElementDirect(
 
 export function removeElementDirect(db: Database, repoName: string, id: string): void {
   // Phase H-2: repo_name 列は撤去済。repo フィルタは repo_id = ? で行う。
-  const repoId = resolveRepoId(db, repoName);
+  const repoId = requireRepoId(db, repoName);
   run(
     db,
     `DELETE FROM activity_c4_manual_relationships WHERE repo_id = ? AND (from_id = ? OR to_id = ?)`,
@@ -176,7 +171,7 @@ export function addGroupDirect(
   body: { memberIds: ReadonlyArray<string>; label?: string },
 ): { id: string } {
   const groupId = genId('grp');
-  const repoId = resolveRepoId(db, repoName);
+  const repoId = requireRepoId(db, repoName);
   run(
     db,
     `INSERT INTO activity_c4_manual_groups (repo_id, group_id, member_ids, label, updated_at) VALUES (?, ?, ?, ?, datetime('now'))`,
@@ -204,7 +199,7 @@ export function updateGroupDirect(
   if (sets.length === 0) return;
   sets.push("updated_at = datetime('now')");
   // Phase H-2: repo_name 列は撤去済。repo フィルタは repo_id = ? で行う。
-  const repoId = resolveRepoId(db, repoName);
+  const repoId = requireRepoId(db, repoName);
   run(
     db,
     `UPDATE activity_c4_manual_groups SET ${sets.join(', ')} WHERE repo_id = ? AND group_id = ?`,
@@ -214,7 +209,7 @@ export function updateGroupDirect(
 
 export function removeGroupDirect(db: Database, repoName: string, id: string): void {
   // Phase H-2: repo_name 列は撤去済。repo フィルタは repo_id = ? で行う。
-  const repoId = resolveRepoId(db, repoName);
+  const repoId = requireRepoId(db, repoName);
   run(db, `DELETE FROM activity_c4_manual_groups WHERE repo_id = ? AND group_id = ?`, [repoId, id]);
 }
 
@@ -224,7 +219,7 @@ export function addRelationshipDirect(
   body: { fromId: string; toId: string; label?: string; technology?: string },
 ): { id: string } {
   const relId = genId('rel');
-  const repoId = resolveRepoId(db, repoName);
+  const repoId = requireRepoId(db, repoName);
   run(
     db,
     `INSERT INTO activity_c4_manual_relationships (repo_id, rel_id, from_id, to_id, label, technology, updated_at) VALUES (?, ?, ?, ?, ?, ?, datetime('now'))`,
@@ -235,6 +230,6 @@ export function addRelationshipDirect(
 
 export function removeRelationshipDirect(db: Database, repoName: string, id: string): void {
   // Phase H-2: repo_name 列は撤去済。repo フィルタは repo_id = ? で行う。
-  const repoId = resolveRepoId(db, repoName);
+  const repoId = requireRepoId(db, repoName);
   run(db, `DELETE FROM activity_c4_manual_relationships WHERE repo_id = ? AND rel_id = ?`, [repoId, id]);
 }

@@ -24,9 +24,10 @@ export function listUnaddressedReviewFindings(input: {
   category?: string;
   checklist_ref?: string;
   limit?: number;
-  logger: CaravanLogger;
+  /** 現在は使わない（失敗は投げる）。既存の呼び出し側との互換のため受け取る */
+  logger?: CaravanLogger;
 }): UnaddressedReviewFinding[] {
-  const { db, limit = 50, logger } = input;
+  const { db, limit = 50 } = input;
 
   const conditions: string[] = ['rf.addressed_at IS NULL'];
   const params: (string | number)[] = [];
@@ -54,9 +55,8 @@ export function listUnaddressedReviewFindings(input: {
   params.push(limit);
 
   const where = conditions.join(' AND ');
-  let rows: ReturnType<CaravanDbConnection['exec']>;
-  try {
-    rows = db.exec(
+  // SQL 例外は投げる。空配列に畳むと「未対処の指摘なし」と読まれ、ゲートが素通りする（FR-23）
+  const rows = db.exec(
       `SELECT rf.id, rf.review_id, rf.category, rf.severity,
               rf.finding_text, rf.suggestion_text,
               rf.target_file_path, rf.target_symbol, rf.checklist_ref,
@@ -67,12 +67,6 @@ export function listUnaddressedReviewFindings(input: {
        LIMIT ?`,
       params,
     );
-  } catch (err) {
-    logger.error(
-      `[listUnaddressedReviewFindings] query failed: ${String(err)}, Stack: ${err instanceof Error ? err.stack : ''}`,
-    );
-    return [];
-  }
 
   return (rows[0]?.values ?? []).map((row) => ({
     finding_id: row[0] as string,

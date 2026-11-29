@@ -11,6 +11,7 @@ import { isLowInformationEntity } from '../canonical/entityQuality';
 import { fetchCommunityNames } from '../retrieve/communitySummaries';
 import { tokenizeForFts5 } from './tokenizeForFts5';
 import { reciprocalRankFusion, type FusedItem, type RankSource } from './reciprocalRankFusion';
+import { readIngestErrors, toIncompleteField, truncateDetail, type IncompleteReason } from '../retrieve/incomplete';
 
 export interface HybridSearchInput extends SearchInput {
   /** BM25 で取得する候補数。default 30 */
@@ -52,6 +53,8 @@ export interface HybridSearchResult extends SearchResult {
   matched: boolean;
   /** 両アームとも確信できる一致が無く abstain した（spec §7.5） */
   no_confident_match?: true;
+  /** 縮退して返した理由（FR-23）。完全な応答では省く */
+  incomplete?: IncompleteReason[];
 }
 
 function tableExists(db: CaravanDbConnection, name: string): boolean {
@@ -111,12 +114,16 @@ function logPerf(ctx: Record<string, unknown>): void {
 
 /**
  * ベクトルアームを実行する。ollama 不通時は空配列へ縮退する（従来は検索全体が
- * 失敗し、embedding 基盤の無い環境で結果ゼロになっていた）。
+ * 失敗し、embedding 基盤の無い環境で結果ゼロになっていた）。縮退した事実は degraded で
+ * 呼び出し元へ返す（ログだけでは、意味検索で当たるはずの実体が無いことを消費者が知れない）。
  */
-async function vectorArmOrDegrade(opts: HybridSearchOptions, vecLimit: number): Promise<SearchEntity[]> {
+async function vectorArmOrDegrade(
+  opts: HybridSearchOptions,
+  vecLimit: number,
+): Promise<{ entities: SearchEntity[]; degraded?: IncompleteReason }> {
   const { db, ollama, embedModel, input } = opts;
   try {
-    return await vectorTopK({
+    const entities = await vectorTopK({
       db,
       ollama,
       embedModel,
@@ -127,13 +134,17 @@ async function vectorArmOrDegrade(opts: HybridSearchOptions, vecLimit: number): 
       },
       limit: vecLimit,
     });
+    return { entities };
   } catch (err) {
     const stack = err instanceof Error ? (err.stack ?? String(err)) : String(err);
     // eslint-disable-next-line no-console
     console.warn(
       `[${new Date().toISOString()}] [WARN] hybridSearchCaravanBook vector arm degraded to BM25-only: ${stack}`,
     );
-    return [];
+    return {
+      entities: [],
+      degraded: { kind: 'vector_arm_unavailable', detail: truncateDetail(err instanceof Error ? err.message : String(err)) },
+    };
   }
 }
 
@@ -206,8 +217,11 @@ export async function hybridSearchCaravanBook(opts: HybridSearchOptions): Promis
   });
   const tBm25 = nowMs();
 
-  // 2. Vector top-K（ollama 不通時は BM25 のみへ縮退）
-  const vecEntities = await vectorArmOrDegrade(opts, vecLimit);
+  // 2. Vector top-K（ollama 不通時は BM25 のみへ縮退し、理由を incomplete で申告する）
+  const { entities: vecEntities, degraded } = await vectorArmOrDegrade(opts, vecLimit);
+  const incomplete = toIncompleteField([...(degraded ? [degraded] : []), ...readIngestErrors(db)]);
+  const withIncomplete = <T extends object>(r: T): T & Pick<HybridSearchResult, 'incomplete'> =>
+    incomplete ? { ...r, incomplete } : r;
   const vecHits = vecEntities.map((e, i) => ({ id: e.id, rank: i }));
   const tVec = nowMs();
 
@@ -222,7 +236,7 @@ export async function hybridSearchCaravanBook(opts: HybridSearchOptions): Promis
       abstain: true,
       top_cosine: topCosine,
     });
-    return { entities: [], edges: [], episodes: [], matched: false, no_confident_match: true };
+    return withIncomplete({ entities: [], edges: [], episodes: [], matched: false, no_confident_match: true as const });
   }
 
   // 3. RRF（低情報エンティティ除外後に finalLimit へ切るため、ここでは切らない）
@@ -237,7 +251,7 @@ export async function hybridSearchCaravanBook(opts: HybridSearchOptions): Promis
     fused_count: fused.length,
   });
   if (fused.length === 0) {
-    return { entities: [], edges: [], episodes: [], matched: false };
+    return withIncomplete({ entities: [], edges: [], episodes: [], matched: false });
   }
 
   // 4. Hydrate + 低情報除外 + コミュニティ名の同梱
@@ -247,13 +261,13 @@ export async function hybridSearchCaravanBook(opts: HybridSearchOptions): Promis
   //    （従来は searchCaravanBook を再実行してベクトル検索を二重に走らせ、
   //    さらに edges を subject 側だけでフィルタして object 側の接続を落としていた）
   if ((input.hops ?? 1) === 0 || entities.length === 0) {
-    return { entities, edges: [], episodes: [], matched: entities.length > 0 };
+    return withIncomplete({ entities, edges: [], episodes: [], matched: entities.length > 0 });
   }
 
   const { edges, episodes } = fetchGraphContext(db, entities.map((e) => e.id), {
     maxEpisodesPerEntity: input.episodes_per_entity,
   });
-  return { entities, edges, episodes, matched: true };
+  return withIncomplete({ entities, edges, episodes, matched: true });
 }
 
 function hydrateEntities(db: CaravanDbConnection, ids: string[]): SearchEntity[] {

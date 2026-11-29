@@ -81,6 +81,15 @@ const commonParams = {
   serverUrl: z.string().optional().describe('TrailDataServer URL (default: http://localhost:19841)'),
 };
 
+/** 永続データへ書くツール用。repo 名を推測しない（FR-10）ため、既定値の説明を持たない */
+const writeParams = {
+  ...commonParams,
+  repoName: z
+    .string()
+    .optional()
+    .describe('Repository name to write to (required unless TRAIL_REPO_NAME is set; never guessed for writes; must already exist from code analysis)'),
+};
+
 function buildRouteOpts(args: { repoName?: string; serverUrl?: string }, options: McpTrailOptions): RouteOpts {
   return {
     serverUrl: args.serverUrl ?? options.serverUrl ?? 'http://localhost:19841',
@@ -253,7 +262,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
           }),
         )
         .describe('List of community summaries to upsert'),
-      ...commonParams,
+      ...writeParams,
     }, },
     async ({ summaries, repoName, serverUrl }) => {
       const opts = buildRouteOpts({ repoName, serverUrl }, options);
@@ -281,7 +290,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
           }),
         )
         .describe('List of community mapping batches to upsert'),
-      ...commonParams,
+      ...writeParams,
     }, },
     async ({ mappings, repoName, serverUrl }) => {
       const opts = buildRouteOpts({ repoName, serverUrl }, options);
@@ -680,7 +689,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
 
   server.registerTool(
     'search_caravan_book',
-    { description: 'Search the memory graph for entities, relationships, and conversation episodes related to the query', inputSchema: {
+    { description: 'Search the memory graph for entities, relationships, and conversation episodes related to the query. When `incomplete` is present the result is degraded (e.g. vector arm unavailable → lexical BM25 only, ingest pipeline in error), so an empty or sparse result does not mean "nothing recorded"', inputSchema: {
       query: SearchCaravanBookInputSchema.shape.query,
       entity_types: SearchCaravanBookInputSchema.shape.entity_types,
       source_type: SearchCaravanBookInputSchema.shape.source_type,
@@ -713,7 +722,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
 
   server.registerTool(
     'get_plan_context',
-    { description: 'Pack the past context relevant to files you are about to change — unaddressed review findings, recurring bugs, decisions, must-constraints and cochange partners — into one token-budgeted response (default 2000). Planning entry point; dropped items are reported in `truncated` (spec memory-core §7.7)', inputSchema: {
+    { description: 'Pack the past context relevant to files you are about to change — unaddressed review findings, recurring bugs, decisions, must-constraints and cochange partners — into one token-budgeted response (default 2000). Planning entry point; dropped items are reported in `truncated`; sections that could not be read (activity.db not attached, ingest pipeline in error) are listed in `incomplete` — an empty section is only "none" when `incomplete` is absent (spec memory-core §7.7)', inputSchema: {
       target_paths: GetPlanContextInputSchema.shape.target_paths,
       token_budget: GetPlanContextInputSchema.shape.token_budget,
       workspacePath: GetPlanContextInputSchema.shape.workspacePath,
