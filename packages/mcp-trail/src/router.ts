@@ -43,6 +43,14 @@ const DISCOVERY_TOOLS = new Set([
 
 const HTTP_ONLY_TOOLS = new Set([...ANALYZE_TOOLS, ...DISCOVERY_TOOLS]);
 
+/**
+ * TrailDataServer の HTTP 経路だけで動くツールか。HTTP 経路は repo を resolveDefaultRepoName で決め、
+ * 直読み経路は DB の解析済み repo から決める。応答の meta（K2）も同じ規則で repo を決めるために公開する。
+ */
+export function isHttpOnlyTool(toolName: string): boolean {
+  return HTTP_ONLY_TOOLS.has(toolName);
+}
+
 export async function route(
   toolName: string,
   args: Record<string, unknown>,

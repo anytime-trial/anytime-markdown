@@ -70,8 +70,8 @@ import {
   UpsertCaravanCommunitySummariesInputSchema,
 } from './tools/caravanCommunities.js';
 import { GetVerificationStatusInputSchema, handleGetVerificationStatus } from './tools/verificationStatus.js';
-import { attachMeta, type MetaToolName } from './meta/responseMeta.js';
-import { readResponseMeta, type MetaContext } from './meta/readResponseMeta.js';
+import { attachMeta, type ResponseMeta } from './meta/responseMeta.js';
+import { readResponseMeta } from './meta/readResponseMeta.js';
 
 export interface McpTrailOptions {
   serverUrl?: string;
@@ -104,9 +104,15 @@ function buildRouteOpts(args: { repoName?: string; serverUrl?: string }, options
 /**
  * R2・R3 の応答に共通の meta（元データの時点・不完全性）を付けて MCP の text 応答にする（FR-04・FR-23、提案 K2）。
  * R1・R4・R5 は対象外で、従来どおり JSON をそのまま返す。
+ *
+ * meta は各ハンドラが本体より先に readResponseMeta で読む。本体の後に読むと、その間に終わった取込・解析の
+ * 時点が載り、データを新しく見せてしまう。先に読めば、競合しても asOf は古く見える側（安全側）にだけずれる。
  */
-async function metaContent(tool: MetaToolName, value: unknown, ctx: MetaContext) {
-  const meta = await readResponseMeta(tool, ctx);
+/** R2・R3 のツール説明に足す、応答の meta の読み方（LLM が items と meta を取り違えないため） */
+const META_NOTE =
+  ' Response carries meta { asOf (source data time, UTC), asOfSource, incomplete? }; top-level arrays come as { items, meta }. A sparse result is only "none" when meta.incomplete is absent.';
+
+function metaContent(value: unknown, meta: ResponseMeta) {
   return { content: [{ type: 'text' as const, text: JSON.stringify(attachMeta(value, meta), null, 2) }] };
 }
 
@@ -118,19 +124,21 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
 
   server.registerTool(
     'get_c4_model',
-    { description: 'Get the current C4 architecture model including all elements and relationships', inputSchema: { ...commonParams } },
+    { description: 'Get the current C4 architecture model including all elements and relationships' + META_NOTE, inputSchema: { ...commonParams } },
     async ({ repoName, serverUrl }) => {
       const opts = buildRouteOpts({ repoName, serverUrl }, options);
+      const meta = await readResponseMeta('get_c4_model', { repoName: opts.repoName, workspacePath: opts.workspacePath });
       const result = await route('get_c4_model', { repoName }, opts);
-      return metaContent('get_c4_model', result, { repoName: opts.repoName, workspacePath: opts.workspacePath });
+      return metaContent(result, meta);
     },
   );
 
   server.registerTool(
     'list_elements',
-    { description: 'List all C4 elements with their IDs, types, and names. Useful for finding element IDs before adding relationships.', inputSchema: { ...commonParams } },
+    { description: 'List all C4 elements with their IDs, types, and names. Useful for finding element IDs before adding relationships.' + META_NOTE, inputSchema: { ...commonParams } },
     async ({ repoName, serverUrl }) => {
       const opts = buildRouteOpts({ repoName, serverUrl }, options);
+      const meta = await readResponseMeta('list_elements', { repoName: opts.repoName, workspacePath: opts.workspacePath });
       const payload = await route('get_c4_model', { repoName }, opts) as { model?: { elements?: unknown[] } };
       const elements = payload?.model?.elements ?? [];
       const summary = (elements as Array<{ id: string; type: string; name: string; external?: boolean; manual?: boolean }>)
@@ -141,17 +149,18 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
           ...(e.external ? { external: true } : {}),
           ...(e.manual ? { manual: true } : {}),
         }));
-      return metaContent('list_elements', summary, { repoName: opts.repoName, workspacePath: opts.workspacePath });
+      return metaContent(summary, meta);
     },
   );
 
   server.registerTool(
     'list_groups',
-    { description: 'List all manual C4 groups with their IDs and member element IDs.', inputSchema: { ...commonParams } },
+    { description: 'List all manual C4 groups with their IDs and member element IDs.' + META_NOTE, inputSchema: { ...commonParams } },
     async ({ repoName, serverUrl }) => {
       const opts = buildRouteOpts({ repoName, serverUrl }, options);
+      const meta = await readResponseMeta('list_groups', { repoName: opts.repoName, workspacePath: opts.workspacePath });
       const result = await route('list_groups', { repoName }, opts);
-      return metaContent('list_groups', result, { repoName: opts.repoName, workspacePath: opts.workspacePath });
+      return metaContent(result, meta);
     },
   );
 
@@ -223,7 +232,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
     'list_communities',
     {
       description:
-        'List code graph communities (communityId / label / name / summary / stableKey). mappingsJson (C4 role mappings, large) is omitted by default; pass includeMappings=true to include it (e.g. anytime-reverse-engineer cache lookup). stableKey is a content hash stable across re-analysis.',
+        'List code graph communities (communityId / label / name / summary / stableKey). mappingsJson (C4 role mappings, large) is omitted by default; pass includeMappings=true to include it (e.g. anytime-reverse-engineer cache lookup). stableKey is a content hash stable across re-analysis.' + META_NOTE,
       inputSchema: {
         includeMappings: z.boolean().default(false).describe('Include the large mappingsJson field (default false)'),
         ...commonParams,
@@ -231,9 +240,10 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
     },
     async ({ includeMappings, repoName, serverUrl }) => {
       const opts = buildRouteOpts({ repoName, serverUrl }, options);
+      const meta = await readResponseMeta('list_communities', { repoName: opts.repoName, workspacePath: opts.workspacePath });
       const raw = (await route('list_communities', { repoName }, opts)) as { communities?: RawCommunity[] };
       const result = projectCommunities(raw, includeMappings);
-      return metaContent('list_communities', result, { repoName: opts.repoName, workspacePath: opts.workspacePath });
+      return metaContent(result, meta);
     },
   );
 
@@ -241,7 +251,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
     'list_community_nodes',
     {
       description:
-        'List code graph nodes grouped by community, projected to { id, label, package }. Pass communityId to fetch one community (the full graph has ~1,900 nodes); nodeLimit caps nodes per community (adds nodeTotal when truncated). Returns empty array when no graph is stored.',
+        'List code graph nodes grouped by community, projected to { id, label, package }. Pass communityId to fetch one community (the full graph has ~1,900 nodes); nodeLimit caps nodes per community (adds nodeTotal when truncated). Returns empty array when no graph is stored.' + META_NOTE,
       inputSchema: {
         communityId: z.number().int().optional().describe('Restrict to a single community id'),
         nodeLimit: z.number().int().min(1).max(500).optional().describe('Max nodes per community'),
@@ -250,6 +260,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
     },
     async ({ communityId, nodeLimit, repoName, serverUrl }) => {
       const opts = buildRouteOpts({ repoName, serverUrl }, options);
+      const meta = await readResponseMeta('list_community_nodes', { repoName: opts.repoName, workspacePath: opts.workspacePath });
       const raw = (await route('list_community_nodes', { repoName }, opts)) as {
         communities?: Array<{ communityId: number; nodes: unknown[] }>;
       };
@@ -257,7 +268,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
         ...(communityId !== undefined ? { communityId } : {}),
         ...(nodeLimit !== undefined ? { nodeLimit } : {}),
       });
-      return metaContent('list_community_nodes', result, { repoName: opts.repoName, workspacePath: opts.workspacePath });
+      return metaContent(result, meta);
     },
   );
 
@@ -581,10 +592,11 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
 
   server.registerTool(
     'list_review_target_hints',
-    { description: 'List prioritized review target candidates based on drift events, recent bug fixes, and unreviewed files', inputSchema: { limit: ListReviewTargetHintsInputSchema.shape.limit, workspacePath: ListReviewTargetHintsInputSchema.shape.workspacePath } },
+    { description: 'List prioritized review target candidates based on drift events, recent bug fixes, and unreviewed files' + META_NOTE, inputSchema: { limit: ListReviewTargetHintsInputSchema.shape.limit, workspacePath: ListReviewTargetHintsInputSchema.shape.workspacePath } },
     async (args) => {
+      const meta = await readResponseMeta('list_review_target_hints', { workspacePath: args.workspacePath });
       const result = await handleListReviewTargetHints(args);
-      return metaContent('list_review_target_hints', result, { workspacePath: args.workspacePath });
+      return metaContent(result, meta);
     },
   );
 
@@ -594,7 +606,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
 
   server.registerTool(
     'list_recurring_bugs',
-    { description: 'List recurring bug groups filtered by package, file path, or root-cause entity within a time window', inputSchema: {
+    { description: 'List recurring bug groups filtered by package, file path, or root-cause entity within a time window' + META_NOTE, inputSchema: {
       package: ListRecurringBugsInputSchema.shape.package,
       file_path: ListRecurringBugsInputSchema.shape.file_path,
       caused_by_entity_id: ListRecurringBugsInputSchema.shape.caused_by_entity_id,
@@ -603,14 +615,15 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
       workspacePath: ListRecurringBugsInputSchema.shape.workspacePath,
     }, },
     async (args) => {
+      const meta = await readResponseMeta('list_recurring_bugs', { workspacePath: args.workspacePath });
       const result = await handleListRecurringBugs(args);
-      return metaContent('list_recurring_bugs', result, { workspacePath: args.workspacePath });
+      return metaContent(result, meta);
     },
   );
 
   server.registerTool(
     'get_bug_history',
-    { description: 'Retrieve bug fix history with affected file paths and root-cause entity references', inputSchema: {
+    { description: 'Retrieve bug fix history with affected file paths and root-cause entity references' + META_NOTE, inputSchema: {
       package: GetBugHistoryInputSchema.shape.package,
       file_path: GetBugHistoryInputSchema.shape.file_path,
       category: GetBugHistoryInputSchema.shape.category,
@@ -618,8 +631,9 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
       workspacePath: GetBugHistoryInputSchema.shape.workspacePath,
     }, },
     async (args) => {
+      const meta = await readResponseMeta('get_bug_history', { workspacePath: args.workspacePath });
       const result = await handleGetBugHistory(args);
-      return metaContent('get_bug_history', result, { workspacePath: args.workspacePath });
+      return metaContent(result, meta);
     },
   );
 
@@ -629,7 +643,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
 
   server.registerTool(
     'list_unaddressed_review_findings',
-    { description: 'List review findings that have not yet been addressed, with optional severity/age/category filters', inputSchema: {
+    { description: 'List review findings that have not yet been addressed, with optional severity/age/category filters' + META_NOTE, inputSchema: {
       severity: ListUnaddressedReviewFindingsInputSchema.shape.severity,
       daysSinceMin: ListUnaddressedReviewFindingsInputSchema.shape.daysSinceMin,
       target_file_path: ListUnaddressedReviewFindingsInputSchema.shape.target_file_path,
@@ -639,14 +653,15 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
       workspacePath: ListUnaddressedReviewFindingsInputSchema.shape.workspacePath,
     }, },
     async (args) => {
+      const meta = await readResponseMeta('list_unaddressed_review_findings', { workspacePath: args.workspacePath });
       const result = await handleListUnaddressedReviewFindings(args);
-      return metaContent('list_unaddressed_review_findings', result, { workspacePath: args.workspacePath });
+      return metaContent(result, meta);
     },
   );
 
   server.registerTool(
     'get_review_history',
-    { description: 'Retrieve review history with findings, optionally including linked bug entities via precedes edges', inputSchema: {
+    { description: 'Retrieve review history with findings, optionally including linked bug entities via precedes edges' + META_NOTE, inputSchema: {
       target_file_path: GetReviewHistoryInputSchema.shape.target_file_path,
       package: GetReviewHistoryInputSchema.shape.package,
       category: GetReviewHistoryInputSchema.shape.category,
@@ -655,8 +670,9 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
       workspacePath: GetReviewHistoryInputSchema.shape.workspacePath,
     }, },
     async (args) => {
+      const meta = await readResponseMeta('get_review_history', { workspacePath: args.workspacePath });
       const result = await handleGetReviewHistory(args);
-      return metaContent('get_review_history', result, { workspacePath: args.workspacePath });
+      return metaContent(result, meta);
     },
   );
 
@@ -700,7 +716,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
 
   server.registerTool(
     'search_caravan_book',
-    { description: 'Search the memory graph for entities, relationships, and conversation episodes related to the query. When `meta.incomplete` is present the result is degraded (e.g. vector arm unavailable → lexical BM25 only, ingest pipeline in error), so an empty or sparse result does not mean "nothing recorded"', inputSchema: {
+    { description: 'Search the memory graph for entities, relationships, and conversation episodes related to the query. When `meta.incomplete` is present the result is degraded (e.g. vector arm unavailable → lexical BM25 only, ingest pipeline in error), so an empty or sparse result does not mean "nothing recorded"' + META_NOTE, inputSchema: {
       query: SearchCaravanBookInputSchema.shape.query,
       entity_types: SearchCaravanBookInputSchema.shape.entity_types,
       source_type: SearchCaravanBookInputSchema.shape.source_type,
@@ -711,14 +727,15 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
       workspacePath: SearchCaravanBookInputSchema.shape.workspacePath,
     }, },
     async (args) => {
+      const meta = await readResponseMeta('search_caravan_book', { workspacePath: args.workspacePath });
       const result = await handleSearchCaravanBook(args);
-      return metaContent('search_caravan_book', result, { workspacePath: args.workspacePath });
+      return metaContent(result, meta);
     },
   );
 
   server.registerTool(
     'get_bug_causality',
-    { description: 'Return causality cards for bug fixes (symptom → root cause from commit body → introduced commit (inferred) → precursor review findings → recurrence → related decisions). Retro-analysis entry point; resolve by commit_sha, file_path or symptom keywords (spec memory-core §7.6)', inputSchema: {
+    { description: 'Return causality cards for bug fixes (symptom → root cause from commit body → introduced commit (inferred) → precursor review findings → recurrence → related decisions). Retro-analysis entry point; resolve by commit_sha, file_path or symptom keywords (spec memory-core §7.6)' + META_NOTE, inputSchema: {
       query: GetBugCausalityInputSchema.shape.query,
       commit_sha: GetBugCausalityInputSchema.shape.commit_sha,
       file_path: GetBugCausalityInputSchema.shape.file_path,
@@ -726,27 +743,29 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
       workspacePath: GetBugCausalityInputSchema.shape.workspacePath,
     }, },
     async (args) => {
+      const meta = await readResponseMeta('get_bug_causality', { workspacePath: args.workspacePath });
       const result = await handleGetBugCausality(args);
-      return metaContent('get_bug_causality', result, { workspacePath: args.workspacePath });
+      return metaContent(result, meta);
     },
   );
 
   server.registerTool(
     'get_plan_context',
-    { description: 'Pack the past context relevant to files you are about to change — unaddressed review findings, recurring bugs, decisions, must-constraints and cochange partners — into one token-budgeted response (default 2000). Planning entry point; dropped items are reported in `truncated`; sections that could not be read (activity.db not attached, ingest pipeline in error) are listed in `meta.incomplete` — an empty section is only "none" when `meta.incomplete` is absent (spec memory-core §7.7)', inputSchema: {
+    { description: 'Pack the past context relevant to files you are about to change — unaddressed review findings, recurring bugs, decisions, must-constraints and cochange partners — into one token-budgeted response (default 2000). Planning entry point; dropped items are reported in `truncated`; sections that could not be read (activity.db not attached, ingest pipeline in error) are listed in `meta.incomplete` — an empty section is only "none" when `meta.incomplete` is absent (spec memory-core §7.7)' + META_NOTE, inputSchema: {
       target_paths: GetPlanContextInputSchema.shape.target_paths,
       token_budget: GetPlanContextInputSchema.shape.token_budget,
       workspacePath: GetPlanContextInputSchema.shape.workspacePath,
     }, },
     async (args) => {
+      const meta = await readResponseMeta('get_plan_context', { workspacePath: args.workspacePath });
       const result = await handleGetPlanContext(args);
-      return metaContent('get_plan_context', result, { workspacePath: args.workspacePath });
+      return metaContent(result, meta);
     },
   );
 
   server.registerTool(
     'list_caravan_communities',
-    { description: 'List knowledge-graph (caravan-book) Louvain communities of the current layout with stable_key, member count and representative members. Use before assigning names/summaries (T-22 staged assignment; default min_size 10)', inputSchema: {
+    { description: 'List knowledge-graph (caravan-book) Louvain communities of the current layout with stable_key, member count and representative members. Use before assigning names/summaries (T-22 staged assignment; default min_size 10)' + META_NOTE, inputSchema: {
       min_size: ListCaravanCommunitiesInputSchema.shape.min_size,
       unsummarized_only: ListCaravanCommunitiesInputSchema.shape.unsummarized_only,
       sample_size: ListCaravanCommunitiesInputSchema.shape.sample_size,
@@ -754,8 +773,9 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
       workspacePath: ListCaravanCommunitiesInputSchema.shape.workspacePath,
     }, },
     async (args) => {
+      const meta = await readResponseMeta('list_caravan_communities', { workspacePath: args.workspacePath });
       const result = await handleListCaravanCommunities(args);
-      return metaContent('list_caravan_communities', result, { workspacePath: args.workspacePath });
+      return metaContent(result, meta);
     },
   );
 
@@ -797,7 +817,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
     'get_code_dependencies',
     {
       description:
-        'Return the direct dependents (incoming) and dependencies (outgoing) of a code-graph node. Use to scope the blast radius of a change before editing, instead of grepping for imports. Returns { node, incoming, outgoing, incomingTotal, outgoingTotal, truncated } (depth 1; edges capped at `limit`, default 50). nodeId accepts a file path from get_important_files (e.g. packages/x/src/Foo.ts) or a raw node id (<repo>:<path-without-extension>); file paths resolve against repoName (default: the workspace repo).',
+        'Return the direct dependents (incoming) and dependencies (outgoing) of a code-graph node. Use to scope the blast radius of a change before editing, instead of grepping for imports. Returns { node, incoming, outgoing, incomingTotal, outgoingTotal, truncated } (depth 1; edges capped at `limit`, default 50). nodeId accepts a file path from get_important_files (e.g. packages/x/src/Foo.ts) or a raw node id (<repo>:<path-without-extension>); file paths resolve against repoName (default: the workspace repo).' + META_NOTE,
       inputSchema: {
         nodeId: z.string().describe('Code-graph node id or file path to inspect'),
         limit: z.number().int().min(1).max(500).default(50).describe('Max incoming/outgoing edges each (default 50)'),
@@ -807,6 +827,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
     },
     async ({ nodeId, limit, repoName, serverUrl }) => {
       const opts = buildRouteOpts({ repoName, serverUrl }, options);
+      const meta = await readResponseMeta('get_code_dependencies', { repoName: opts.repoName, workspacePath: opts.workspacePath });
       const resolvedId = toCodeGraphNodeId(resolveDefaultRepoName(opts), nodeId);
       const raw = (await route('get_code_dependencies', { nodeId: resolvedId }, opts)) as {
         node?: unknown;
@@ -814,7 +835,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
         outgoing?: unknown[];
       };
       const result = capDependencies(raw, limit);
-      return metaContent('get_code_dependencies', result, { repoName: opts.repoName, workspacePath: opts.workspacePath });
+      return metaContent(result, meta);
     },
   );
 
@@ -822,7 +843,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
     'get_important_files',
     {
       description:
-        'List the most important files to read first, ranked by precomputed graph signals. Use at the start of discovery to decide where to look, instead of reading files blindly. Returns up to `limit` rows of { rank, filePath, importanceScore, centralityScore, signals(object flags), reason }. filter: central|dead|barrel|risky (default = importance). limit default 10.',
+        'List the most important files to read first, ranked by precomputed graph signals. Use at the start of discovery to decide where to look, instead of reading files blindly. Returns { items, meta } where items is up to `limit` rows of { rank, filePath, importanceScore, centralityScore, signals(object flags), reason }. filter: central|dead|barrel|risky (default = importance). limit default 10.' + META_NOTE,
       inputSchema: {
         limit: z.number().int().min(1).max(100).default(10).describe('Max rows (default 10)'),
         filter: z
@@ -839,13 +860,14 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
     },
     async ({ limit, filter, detail, repoName, serverUrl }) => {
       const opts = buildRouteOpts({ repoName, serverUrl }, options);
+      const meta = await readResponseMeta('get_important_files', { repoName: opts.repoName, workspacePath: opts.workspacePath });
       const raw = (await route('get_important_files', {}, opts)) as { entries: FileAnalysisEntry[] };
       const rows = selectImportantFiles(raw.entries ?? [], {
         limit,
         ...(filter ? { filter: filter as ImportantFilesFilter } : {}),
       });
       const out = detail === 'summary' ? toSummaryRows(rows) : rows;
-      return metaContent('get_important_files', out, { repoName: opts.repoName, workspacePath: opts.workspacePath });
+      return metaContent(out, meta);
     },
   );
 
@@ -893,7 +915,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
     'query_code_graph',
     {
       description:
-        'Search the code graph for nodes whose id/label matches a keyword, ranked by importance. Use to LOCATE where a symbol/file lives. For dependency expansion use get_code_dependencies / find_code_path instead. Returns: summary (default) → { nodes, nodeTotal, truncated }; full → { nodes, edges, nodeTotal, edgeTotal, truncated }. detail=summary (default) returns matched nodes only (no edges); detail=full adds the induced edges among returned nodes. depth>0 expands neighbors (default 0 = matches only); nodes capped at `limit` (default 30).',
+        'Search the code graph for nodes whose id/label matches a keyword, ranked by importance. Use to LOCATE where a symbol/file lives. For dependency expansion use get_code_dependencies / find_code_path instead. Returns: summary (default) → { nodes, nodeTotal, truncated }; full → { nodes, edges, nodeTotal, edgeTotal, truncated }. detail=summary (default) returns matched nodes only (no edges); detail=full adds the induced edges among returned nodes. depth>0 expands neighbors (default 0 = matches only); nodes capped at `limit` (default 30).' + META_NOTE,
       inputSchema: {
         q: z.string().describe('Keyword to match against node id/label'),
         detail: z.enum(['summary', 'full']).default('summary').describe('summary = nodes only; full = include induced edges'),
@@ -905,6 +927,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
     },
     async ({ q, detail, depth, limit, repoName, serverUrl }) => {
       const opts = buildRouteOpts({ repoName, serverUrl }, options);
+      const meta = await readResponseMeta('query_code_graph', { repoName: opts.repoName, workspacePath: opts.workspacePath });
       const raw = (await route('query_code_graph', { q, depth }, opts)) as {
         nodes?: string[];
         edges?: Array<{ source: string; target: string }>;
@@ -914,7 +937,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
         detail === 'full'
           ? capped
           : { nodes: capped.nodes, nodeTotal: capped.nodeTotal, truncated: capped.truncated };
-      return metaContent('query_code_graph', result, { repoName: opts.repoName, workspacePath: opts.workspacePath });
+      return metaContent(result, meta);
     },
   );
 
@@ -922,7 +945,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
     'find_code_path',
     {
       description:
-        'Find a dependency path between two code-graph nodes. Returns { found, path, hops }. from/to accept a file path (e.g. packages/x/src/Foo.ts) or a raw node id; file paths resolve against repoName (default: the workspace repo).',
+        'Find a dependency path between two code-graph nodes. Returns { found, path, hops }. from/to accept a file path (e.g. packages/x/src/Foo.ts) or a raw node id; file paths resolve against repoName (default: the workspace repo).' + META_NOTE,
       inputSchema: {
         from: z.string().describe('Start node id or file path'),
         to: z.string().describe('End node id or file path'),
@@ -932,11 +955,12 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
     },
     async ({ from, to, repoName, serverUrl }) => {
       const opts = buildRouteOpts({ repoName, serverUrl }, options);
+      const meta = await readResponseMeta('find_code_path', { repoName: opts.repoName, workspacePath: opts.workspacePath });
       const repo = resolveDefaultRepoName(opts);
       const resolvedFrom = toCodeGraphNodeId(repo, from);
       const resolvedTo = toCodeGraphNodeId(repo, to);
       const result = await route('find_code_path', { from: resolvedFrom, to: resolvedTo }, opts);
-      return metaContent('find_code_path', result, { repoName: opts.repoName, workspacePath: opts.workspacePath });
+      return metaContent(result, meta);
     },
   );
 
@@ -944,7 +968,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
     'get_cochange_partners',
     {
       description:
-        'List files that historically change together with the given file (git temporal coupling). Use to find related files a change should touch, that the import graph misses. Returns up to top_n { partner, jaccard } sorted by jaccard. file is a repo-relative path (e.g. packages/x/src/Foo.ts).',
+        'List files that historically change together with the given file (git temporal coupling). Use to find related files a change should touch, that the import graph misses. Returns { items, meta } where items is up to top_n { partner, jaccard } sorted by jaccard. file is a repo-relative path (e.g. packages/x/src/Foo.ts).' + META_NOTE,
       inputSchema: {
         file: z.string().describe('Repo-relative file path'),
         top_n: z.number().int().min(1).max(100).default(10).describe('Max partners (default 10)'),
@@ -955,11 +979,12 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
     },
     async ({ file, top_n, windowDays, repoName, serverUrl }) => {
       const opts = buildRouteOpts({ repoName, serverUrl }, options);
+      const meta = await readResponseMeta('get_cochange_partners', { repoName: opts.repoName, workspacePath: opts.workspacePath });
       const raw = (await route('get_cochange_partners', { opts: { windowDays, topK: 500 } }, opts)) as {
         edges?: Array<{ source: string; target: string; jaccard?: number }>;
       };
       const result = filterCochangePartners(raw, file, top_n);
-      return metaContent('get_cochange_partners', result, { repoName: opts.repoName, workspacePath: opts.workspacePath });
+      return metaContent(result, meta);
     },
   );
 

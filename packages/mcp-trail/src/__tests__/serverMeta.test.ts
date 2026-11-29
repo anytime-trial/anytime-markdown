@@ -92,6 +92,17 @@ describe('R2: 取込の時点を meta に載せ、incomplete を meta へ寄せ�
     expect(body).toEqual({ items: [], meta: { asOf: BUG_AT, asOfSource: 'bug_history_incremental' } });
   });
 
+  it('meta は本体より先に読む: 本体の取得中に取込が進んでも、asOf は本体が読んだ時点より新しくならない', async () => {
+    jest.spyOn(bugHistoryTool, 'handleGetBugHistory').mockImplementation(async () => {
+      const db = openBetterSqlite3(path.join(ws, '.anytime', 'trail', 'db', 'caravan-book.db'), { readonly: false });
+      db.prepare("UPDATE caravan_pipeline_state SET last_processed_at = '2026-11-29T23:00:00.000Z' WHERE scope = 'bug_history_incremental'").run();
+      db.close();
+      return [];
+    });
+    const body = await call('get_bug_history', { workspacePath: ws });
+    expect(body['meta']).toEqual({ asOf: BUG_AT, asOfSource: 'bug_history_incremental' });
+  });
+
   it('search_caravan_book の incomplete はトップレベルから meta.incomplete へ移る', async () => {
     const vector = { kind: 'vector_arm_unavailable', detail: 'ollama down' };
     jest.spyOn(searchTool, 'handleSearchCaravanBook').mockResolvedValue({

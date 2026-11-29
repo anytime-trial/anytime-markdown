@@ -41,6 +41,10 @@ describe('attachMeta', () => {
     expect(out).toEqual({ meta: { ...META, incomplete: [vector, stopped] } });
   });
 
+  it('想定外の形の incomplete は捨てずに元の位置へ残す（申告を失わない）', () => {
+    expect(attachMeta({ a: 1, incomplete: { kind: 'x' } }, META)).toEqual({ a: 1, incomplete: { kind: 'x' }, meta: META });
+  });
+
   it('理由が 1 件も無ければ meta.incomplete を省く', () => {
     expect(attachMeta({ a: 1, incomplete: undefined }, { ...META, incomplete: [] })).toEqual({ a: 1, meta: META });
   });

@@ -1,9 +1,10 @@
 import type { Database } from 'better-sqlite3';
 import { ingestErrorsFromRows, oldestIngest, type PipelineStateRow } from '@anytime-markdown/trail-caravan-book/query';
 import { resolveCaravanDbPath, resolveDbPath } from '../dbPath';
-import { resolveRepoName } from '../repoName';
+import { resolveDefaultRepoName, resolveRepoName } from '../repoName';
+import { isHttpOnlyTool } from '../router';
 import { openCaravanDb, openTrailDb } from '../sqlite/openDb';
-import { all, get } from '../sqlite/sqlJsUtil';
+import { all, get, tableExists } from '../sqlite/sqlJsUtil';
 import { META_SOURCES, type AsOfSourceKind, type MetaToolName, type ResponseMeta } from './responseMeta';
 
 export interface MetaContext {
@@ -18,10 +19,6 @@ function unavailable(source: AsOfSourceKind, asOfSource: string, detail: string)
 
 function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
-}
-
-function tableExists(db: Database, name: string): boolean {
-  return get(db, "SELECT 1 AS ok FROM sqlite_master WHERE type = 'table' AND name = ?", [name]) !== undefined;
 }
 
 function readPipelineRows(db: Database): PipelineStateRow[] {
@@ -62,10 +59,19 @@ function ingestMeta(db: Database, scopes: readonly string[]): ResponseMeta {
   return errors.length > 0 ? { ...oldest, incomplete: errors } : oldest;
 }
 
+/**
+ * ツール本体と同じ規則で対象 repo を決める。規則がずれると、本体と別の repo の時点を返すか、
+ * 本体は完全なのに meta だけが失敗する（解析済み repo が複数ある既定構成で起きる）。
+ */
+function resolveToolRepo(tool: MetaToolName, ctx: MetaContext, db: Database): string {
+  const opts = { repoName: ctx.repoName, workspacePath: ctx.workspacePath };
+  return isHttpOnlyTool(tool) ? resolveDefaultRepoName(opts) : resolveRepoName(opts, db);
+}
+
 const REPO_ID_SQL = 'SELECT repo_id FROM activity_repos WHERE repo_name = ?';
 
-function codeGraphMeta(db: Database, ctx: MetaContext): ResponseMeta {
-  const repoName = resolveRepoName({ repoName: ctx.repoName, workspacePath: ctx.workspacePath }, db);
+function codeGraphMeta(db: Database, tool: MetaToolName, ctx: MetaContext): ResponseMeta {
+  const repoName = resolveToolRepo(tool, ctx, db);
   const row = get<{ generated_at: string | null }>(
     db,
     `SELECT generated_at FROM activity_current_code_graphs WHERE repo_id = (${REPO_ID_SQL})`,
@@ -75,8 +81,8 @@ function codeGraphMeta(db: Database, ctx: MetaContext): ResponseMeta {
   return { asOf: row.generated_at, asOfSource: 'code_graph' };
 }
 
-function sessionCommitsMeta(db: Database, ctx: MetaContext): ResponseMeta {
-  const repoName = resolveRepoName({ repoName: ctx.repoName, workspacePath: ctx.workspacePath }, db);
+function sessionCommitsMeta(db: Database, tool: MetaToolName, ctx: MetaContext): ResponseMeta {
+  const repoName = resolveToolRepo(tool, ctx, db);
   const row = get<{ at: string | null }>(
     db,
     `SELECT MAX(committed_at) AS at FROM activity_session_commits WHERE repo_id = (${REPO_ID_SQL}) AND committed_at != ''`,
@@ -107,9 +113,9 @@ export async function readResponseMeta(tool: MetaToolName, ctx: MetaContext): Pr
       case 'ingest':
         return await withCaravanDb(ctx, (db) => ingestMeta(db, source.scopes));
       case 'code_graph':
-        return await withTrailDb(ctx, (db) => codeGraphMeta(db, ctx));
+        return await withTrailDb(ctx, (db) => codeGraphMeta(db, tool, ctx));
       case 'session_commits':
-        return await withTrailDb(ctx, (db) => sessionCommitsMeta(db, ctx));
+        return await withTrailDb(ctx, (db) => sessionCommitsMeta(db, tool, ctx));
       case 'caravan_layout':
         return await withCaravanDb(ctx, caravanLayoutMeta);
       default: {

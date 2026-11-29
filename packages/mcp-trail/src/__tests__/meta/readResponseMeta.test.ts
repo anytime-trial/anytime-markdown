@@ -14,7 +14,7 @@ function dbDir(): string {
   return path.join(ws, '.anytime', 'trail', 'db');
 }
 
-function writeActivityDb(opts: { generatedAt?: string | null; committedAt?: string[] } = {}): void {
+function writeActivityDb(opts: { generatedAt?: string | null; generatedAtB?: string; committedAt?: string[] } = {}): void {
   const db = openBetterSqlite3(path.join(dbDir(), 'activity.db'), { readonly: false });
   db.exec(`
     CREATE TABLE activity_repos (repo_id INTEGER PRIMARY KEY, repo_name TEXT NOT NULL);
@@ -24,6 +24,9 @@ function writeActivityDb(opts: { generatedAt?: string | null; committedAt?: stri
   `);
   if (opts.generatedAt !== undefined) {
     db.prepare('INSERT INTO activity_current_code_graphs VALUES (1, ?, ?, ?)').run('{}', opts.generatedAt, opts.generatedAt);
+  }
+  if (opts.generatedAtB !== undefined) {
+    db.prepare('INSERT INTO activity_current_code_graphs VALUES (2, ?, ?, ?)').run('{}', opts.generatedAtB, opts.generatedAtB);
   }
   for (const [i, at] of (opts.committedAt ?? []).entries()) {
     db.prepare('INSERT INTO activity_session_commits VALUES (?, ?, ?, 1)').run(`s${i}`, `c${i}`, at);
@@ -43,13 +46,19 @@ function writeCaravanDb(rows: Array<[string, string, string, string]>, layoutAt?
   db.close();
 }
 
+const savedRepoEnv = process.env.TRAIL_REPO_NAME;
+
 beforeEach(() => {
-  ws = fs.mkdtempSync(path.join(os.tmpdir(), 'mcp-trail-meta-'));
+  delete process.env.TRAIL_REPO_NAME;
+  // workspace の basename を repo 名にする（HTTP 経路のツール本体は basename で repo を決める）
+  ws = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'mcp-trail-meta-')), 'repo-a');
   fs.mkdirSync(dbDir(), { recursive: true });
 });
 
 afterEach(() => {
-  fs.rmSync(ws, { recursive: true, force: true });
+  fs.rmSync(path.dirname(ws), { recursive: true, force: true });
+  if (savedRepoEnv === undefined) delete process.env.TRAIL_REPO_NAME;
+  else process.env.TRAIL_REPO_NAME = savedRepoEnv;
 });
 
 describe('readResponseMeta: R2（取込の時点）', () => {
@@ -97,6 +106,28 @@ describe('readResponseMeta: R3（解析の時点）', () => {
     writeActivityDb({ generatedAt: '2026-09-30T02:39:50.811Z' });
     const meta = await readResponseMeta('get_code_dependencies', { workspacePath: ws, repoName: 'repo-a' });
     expect(meta).toEqual({ asOf: '2026-09-30T02:39:50.811Z', asOfSource: 'code_graph' });
+  });
+
+  it('repoName 省略時、HTTP 経路のツールは本体と同じく workspace の basename で repo を決める（解析済み repo が複数でも）', async () => {
+    writeActivityDb({ generatedAt: '2026-09-30T02:39:50.811Z', generatedAtB: '2026-08-02T08:20:45.925Z' });
+    for (const tool of ['get_code_dependencies', 'get_important_files', 'query_code_graph', 'find_code_path'] as const) {
+      expect(await readResponseMeta(tool, { workspacePath: ws })).toEqual({ asOf: '2026-09-30T02:39:50.811Z', asOfSource: 'code_graph' });
+    }
+  });
+
+  it('repoName 省略時、共変更も workspace の basename の repo のコミットを見る', async () => {
+    writeActivityDb({ generatedAt: '2026-09-30T02:39:50.811Z', generatedAtB: '2026-08-02T08:20:45.925Z', committedAt: ['2026-11-29T10:42:29.000Z'] });
+    expect(await readResponseMeta('get_cochange_partners', { workspacePath: ws })).toEqual({
+      asOf: '2026-11-29T10:42:29.000Z',
+      asOfSource: 'session_commits',
+    });
+  });
+
+  it('repoName 省略時、直読み経路のツールは本体と同じく DB から repo を決め、複数なら asOf: null と理由を返す', async () => {
+    writeActivityDb({ generatedAt: '2026-09-30T02:39:50.811Z', generatedAtB: '2026-08-02T08:20:45.925Z' });
+    const meta = await readResponseMeta('get_c4_model', { workspacePath: ws });
+    expect(meta.asOf).toBeNull();
+    expect(meta.incomplete).toEqual([expect.objectContaining({ kind: 'as_of_unavailable', detail: expect.stringContaining('Multiple repos') })]);
   });
 
   it('未解析の repo は asOf: null と理由を返す', async () => {
