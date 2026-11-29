@@ -43,6 +43,7 @@ export type {
 // 計画コンテキスト（U2b）
 export { getPlanContext, packPlanContext, collectPlanContext, estimateTokens } from '../retrieve/getPlanContext';
 export type { GetPlanContextInput, PlanContextResult, PlanContextSections } from '../retrieve/getPlanContext';
+export type { IncompleteReason } from '../retrieve/incomplete';
 
 // バグ履歴
 export { getBugCausality } from '../retrieve/getBugCausality';

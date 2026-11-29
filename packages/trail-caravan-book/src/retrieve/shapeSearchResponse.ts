@@ -1,6 +1,7 @@
 import type { CaravanDbConnection } from '../db/connection/types';
 import type { SearchEdge, SearchEpisode } from './searchCaravanBook';
 import type { HybridSearchResult } from '../rag/hybridSearchCaravanBook';
+import type { IncompleteReason } from './incomplete';
 
 /**
  * 検索応答の段階開示（spec memory-core §7.5・proposal 20260809 U2a）。
@@ -53,6 +54,8 @@ export interface ShapedSearchResult {
   entities: ShapedEntity[];
   edges: SearchEdge[] | AggregatedEdge[];
   episodes: ShapedEpisode[];
+  /** 縮退して返した理由（FR-23）。完全な応答では省く */
+  incomplete?: IncompleteReason[];
 }
 
 function truncate(text: string, max: number): string {
@@ -117,10 +120,11 @@ export function shapeSearchResponse(
   detail: SearchDetail,
   aliases?: Map<string, string[]>,
 ): ShapedSearchResult {
-  const base: Pick<ShapedSearchResult, 'matched' | 'no_confident_match' | 'detail'> = {
+  const base: Pick<ShapedSearchResult, 'matched' | 'no_confident_match' | 'detail' | 'incomplete'> = {
     matched: result.matched,
     ...(result.no_confident_match === true ? { no_confident_match: true as const } : {}),
     detail,
+    ...(result.incomplete !== undefined ? { incomplete: result.incomplete } : {}),
   };
 
   if (detail === 'compact') {

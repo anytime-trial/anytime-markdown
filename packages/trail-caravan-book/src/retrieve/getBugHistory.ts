@@ -25,16 +25,14 @@ function queryByFilePath(
   pkg: string | undefined,
   category: string | undefined,
   limit: number,
-  logger: CaravanLogger,
-): ReturnType<CaravanDbConnection['exec']> | null {
+): ReturnType<CaravanDbConnection['exec']> {
   const fileConds: string[] = [];
   const fileParams: (string | number)[] = [filePath];
   if (pkg != null) { fileConds.push('bf.package = ?'); fileParams.push(pkg); }
   if (category != null) { fileConds.push('bf.category = ?'); fileParams.push(category); }
   fileParams.push(limit);
   const wherePart = fileConds.length > 0 ? 'AND ' + fileConds.join(' AND ') : '';
-  try {
-    return db.exec(
+  return db.exec(
       `SELECT DISTINCT bf.id, bf.commit_sha, bf.package, bf.category,
               bf.subject_summary, bf.committed_at,
               bf.affected_file_paths_json, bf.introduced_commit_sha, bf.bug_entity_id
@@ -44,10 +42,6 @@ function queryByFilePath(
        LIMIT ?`,
       fileParams,
     );
-  } catch (err) {
-    logger.error(`[getBugHistory] file_path query failed: ${String(err)}, Stack: ${err instanceof Error ? err.stack : ''}`);
-    return null;
-  }
 }
 
 export function getBugHistory(input: {
@@ -61,8 +55,9 @@ export function getBugHistory(input: {
   const { db, limit = 20, logger } = input;
 
   if (input.file_path != null) {
-    const rows = queryByFilePath(db, input.file_path, input.package, input.category, limit, logger);
-    return rows === null ? [] : buildEntries(db, rows, logger);
+    // SQL 例外は投げる。空配列に畳むと「この file にバグ履歴なし」と読まれる（FR-23）
+    const rows = queryByFilePath(db, input.file_path, input.package, input.category, limit);
+    return buildEntries(db, rows, logger);
   }
 
   const conditions: string[] = [];
@@ -73,9 +68,7 @@ export function getBugHistory(input: {
 
   const wherePart = conditions.length > 0 ? 'WHERE ' + conditions.join(' AND ') : '';
 
-  let rows: ReturnType<CaravanDbConnection['exec']>;
-  try {
-    rows = db.exec(
+  const rows = db.exec(
       `SELECT bf.id, bf.commit_sha, bf.package, bf.category,
               bf.subject_summary, bf.committed_at,
               bf.affected_file_paths_json, bf.introduced_commit_sha, bf.bug_entity_id
@@ -85,10 +78,6 @@ export function getBugHistory(input: {
        LIMIT ?`,
       params,
     );
-  } catch (err) {
-    logger.error(`[getBugHistory] query failed: ${String(err)}, Stack: ${err instanceof Error ? err.stack : ''}`);
-    return [];
-  }
 
   return buildEntries(db, rows, logger);
 }
@@ -113,11 +102,13 @@ function buildEntries(
     let affectedPaths: string[] = [];
     try {
       affectedPaths = JSON.parse(pathsJson);
-    } catch {
+    } catch (err) {
+      // 行単位の破損は他の行を返すために縮退する。全体の失敗ではないためログに残して続ける
+      logger.error(`[getBugHistory] affected_file_paths_json parse failed bug_fix=${bugFixId}: ${String(err)}`);
       affectedPaths = [];
     }
 
-    const causedBy = fetchCausedBy(db, bugEntityId, logger);
+    const causedBy = fetchCausedBy(db, bugEntityId);
 
     entries.push({
       bug_fix_id: bugFixId,
@@ -134,10 +125,9 @@ function buildEntries(
   return entries;
 }
 
-function fetchCausedBy(db: CaravanDbConnection, bugEntityId: string, logger: CaravanLogger): CausedByRef[] {
-  let rows: ReturnType<CaravanDbConnection['exec']>;
-  try {
-    rows = db.exec(
+/** caused_by を引く。失敗は投げる（空にすると「原因の記録なし」と読まれる） */
+function fetchCausedBy(db: CaravanDbConnection, bugEntityId: string): CausedByRef[] {
+  const rows = db.exec(
       `SELECT me.object_entity_id, ent.display_name, me.confidence_label
        FROM caravan_edges me
        JOIN caravan_entities ent ON ent.id = me.object_entity_id
@@ -147,10 +137,6 @@ function fetchCausedBy(db: CaravanDbConnection, bugEntityId: string, logger: Car
          AND me.confidence_label != 'AMBIGUOUS'`,
       [bugEntityId],
     );
-  } catch (err) {
-    logger.error(`[getBugHistory] caused_by fetch failed entity=${bugEntityId}: ${String(err)}`);
-    return [];
-  }
   return (rows[0]?.values ?? []).map((row) => ({
     entity_id: row[0] as string,
     display_name: row[1] as string,

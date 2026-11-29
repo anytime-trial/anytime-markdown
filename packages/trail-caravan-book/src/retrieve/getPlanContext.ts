@@ -1,4 +1,5 @@
 import type { CaravanDbConnection } from '../db/connection/types';
+import { isTrailDbAttached, readIngestErrors, toIncompleteField, type IncompleteReason } from './incomplete';
 
 /**
  * 計画コンテキストパック（spec memory-core §7.7・proposal 20260809 U2b）。
@@ -57,6 +58,8 @@ export interface PlanContextSections {
 
 export interface PlanContextResult extends PlanContextSections {
   truncated: { [section: string]: number };
+  /** 縮退して返した理由（FR-23）。truncated は予算・上限で落とした件数、こちらは取得できなかった理由。完全な応答では省く */
+  incomplete?: IncompleteReason[];
 }
 
 export const DEFAULT_TOKEN_BUDGET = 2000;
@@ -174,7 +177,7 @@ function collectFileEntityIds(db: CaravanDbConnection, targetPaths: string[]): s
 export function collectPlanContext(
   db: CaravanDbConnection,
   targetPaths: string[],
-): { sections: PlanContextSections; capDrops: SectionCapDrops } {
+): { sections: PlanContextSections; capDrops: SectionCapDrops; incomplete: IncompleteReason[] } {
   const capDrops: SectionCapDrops = {};
   const noteCapDrop = (section: keyof PlanContextSections, total: number, kept: number) => {
     if (total > kept) capDrops[section] = total - kept;
@@ -306,9 +309,17 @@ export function collectPlanContext(
     );
   }
 
-  // 5. 共変更（attach 済み trail スキーマ。無い環境では空で縮退）
+  // 5. 共変更（attach 済み trail スキーマ）。未接続なら空で縮退し、理由を incomplete で申告する。
+  //    接続済みで SQL が失敗した場合は投げる（以前はすべての例外を「未接続」とみなして空にしていた）
   let cochangePartners: PlanCochangePartner[] = [];
-  try {
+  const incomplete: IncompleteReason[] = [];
+  if (!isTrailDbAttached(db)) {
+    incomplete.push({
+      kind: 'trail_db_unavailable',
+      sections: ['cochange_partners'],
+      detail: 'activity.db is not attached',
+    });
+  } else {
     const coWhere = `(${scalarPathMatch('f1.file_path', targetPaths.length)})`;
     const coRows = db.exec(
       `SELECT f2.file_path, COUNT(DISTINCT f2.commit_hash) AS c
@@ -338,13 +349,8 @@ export function collectPlanContext(
       ),
       cochangePartners.length,
     );
-  } catch (err) {
-    // trail 未 attach（単体 open の環境）。共変更は空で縮退し、他セクションは返す
-    // eslint-disable-next-line no-console
-    console.warn(
-      `[${new Date().toISOString()}] [WARN] getPlanContext: cochange degraded (trail not attached): ${String(err)}`,
-    );
   }
+  incomplete.push(...readIngestErrors(db));
 
   return {
     sections: {
@@ -355,6 +361,7 @@ export function collectPlanContext(
       cochange_partners: cochangePartners,
     },
     capDrops,
+    incomplete,
   };
 }
 
@@ -369,6 +376,8 @@ export function getPlanContext(db: CaravanDbConnection, input: GetPlanContextInp
       truncated: {},
     };
   }
-  const { sections, capDrops } = collectPlanContext(db, input.target_paths);
-  return packPlanContext(sections, input.token_budget ?? DEFAULT_TOKEN_BUDGET, capDrops);
+  const { sections, capDrops, incomplete } = collectPlanContext(db, input.target_paths);
+  const packed = packPlanContext(sections, input.token_budget ?? DEFAULT_TOKEN_BUDGET, capDrops);
+  const incompleteField = toIncompleteField(incomplete);
+  return incompleteField ? { ...packed, incomplete: incompleteField } : packed;
 }

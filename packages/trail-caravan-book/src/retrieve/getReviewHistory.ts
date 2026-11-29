@@ -99,11 +99,10 @@ function foldReviewRows(rows: QueryRows): {
   return { reviewMap, findingEntityIds };
 }
 
-/** 各指摘に precedes（後続バグ）の entity id を載せる。取得失敗した指摘は空のまま進む。 */
+/** 各指摘に precedes（後続バグ）の entity id を載せる。取得の失敗は投げる（空にすると「後続バグなし」と読まれる）。 */
 function attachPrecedesBugs(
   db: CaravanDbConnection,
   args: { reviewMap: ReadonlyMap<string, ReviewHistoryEntry>; findingEntityIds: ReadonlyMap<string, string> },
-  logger: CaravanLogger,
 ): void {
   // Build a flat index of finding_id → finding object across all review entries
   const findingById = new Map<string, ReviewFindingSummary>();
@@ -114,17 +113,11 @@ function attachPrecedesBugs(
   }
 
   for (const [findingId, entityId] of args.findingEntityIds) {
-    let edgeRows: QueryRows;
-    try {
-      edgeRows = db.exec(
+    const edgeRows: QueryRows = db.exec(
         `SELECT object_entity_id FROM caravan_edges
          WHERE subject_entity_id = ? AND predicate = 'precedes' AND valid_to IS NULL`,
         [entityId],
       );
-    } catch (err) {
-      logger.error(`[getReviewHistory] precedes fetch failed entity=${entityId}: ${String(err)}`);
-      continue;
-    }
     const bugEntityIds = (edgeRows[0]?.values ?? []).map((r) => r[0] as string);
     if (bugEntityIds.length === 0) continue;
     const f = findingById.get(findingId);
@@ -141,12 +134,11 @@ export function getReviewHistory(input: {
   limit?: number;
   logger: CaravanLogger;
 }): ReviewHistoryEntry[] {
-  const { db, limit = 20, include_precedes_bugs = false, logger } = input;
+  const { db, limit = 20, include_precedes_bugs = false } = input;
   const { where, params } = buildHistoryQuery(input, limit);
 
-  let rows: QueryRows;
-  try {
-    rows = db.exec(
+  // SQL 例外は投げる。空配列に畳むと「このファイルへのレビュー指摘なし」と読まれる（FR-23）
+  const rows: QueryRows = db.exec(
       `SELECT r.id, r.source_kind, r.source_ref, r.target_kind,
               r.title, r.reviewer, r.severity_overall, r.reviewed_at,
               rf.id, rf.finding_index, rf.category, rf.severity,
@@ -161,17 +153,11 @@ export function getReviewHistory(input: {
        LIMIT ?`,
       params,
     );
-  } catch (err) {
-    logger.error(
-      `[getReviewHistory] query failed: ${String(err)}, Stack: ${err instanceof Error ? err.stack : ''}`,
-    );
-    return [];
-  }
 
   const { reviewMap, findingEntityIds } = foldReviewRows(rows);
 
   if (include_precedes_bugs && findingEntityIds.size > 0) {
-    attachPrecedesBugs(db, { reviewMap, findingEntityIds }, logger);
+    attachPrecedesBugs(db, { reviewMap, findingEntityIds });
   }
 
   return Array.from(reviewMap.values());
