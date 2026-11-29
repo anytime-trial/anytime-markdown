@@ -4,6 +4,8 @@
  * 出力書式は `scripts/gen-spec-index.mjs` から移設したものと 1 バイトも変えない。
  * 既存の全索引に対して再生成しても差分が出ないことが移設の受け入れ条件のため
  * （要件書 NFR-1）、行の組み立て順・空行・記号を安易に整形し直さない。
+ * 例外: 関連行は、既定型と他の型が混ざるときだけ既定型にも型名を付ける
+ * （型の取り違えに見える不具合の修正。formatRelated を参照）。
  */
 
 import { RELATION_TYPES, DEFAULT_RELATION_TYPE, type RelationType } from '../relations';
