@@ -42,13 +42,19 @@ export function truncateExcerpt(text: string, max = 160): string {
   return oneLine.length > max ? oneLine.slice(0, max - 1).trimEnd() + '…' : oneLine;
 }
 
-/** related を `type→target` の短い列挙へ整形する。既定型は型名を省く。 */
+/**
+ * related を `type → target` の短い列挙へ整形する。既定型だけのときは型名を省く。
+ *
+ * 既定型と他の型が混ざるときは既定型にも型名を付ける。省いたままだと
+ * 「part-of → A; B」の B まで直前の型に見えるため。既定型だけの索引の書式は変えない。
+ */
 export function formatRelated(
   related: readonly { readonly to: string; readonly type: RelationType }[],
 ): string {
   if (!related.length) return '';
+  const omitDefaultType = related.every((r) => r.type === DEFAULT_RELATION_TYPE);
   return related
-    .map((r) => (r.type === DEFAULT_RELATION_TYPE ? r.to : `${r.type} → ${r.to}`))
+    .map((r) => (omitDefaultType ? r.to : `${r.type} → ${r.to}`))
     .join('; ');
 }
 
