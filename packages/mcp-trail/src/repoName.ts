@@ -28,7 +28,7 @@ export function resolveDefaultRepoName(opts: RepoNameOpts): string {
 }
 
 /**
- * 永続データへ書き込む HTTP 経路用。推測（workspace の basename）を許さず、引数か TRAIL_REPO_NAME を要求する。
+ * 永続データへ書き込む経路用（HTTP・直書きの両方）。推測（workspace の basename・DB の単一 repo）を許さず、引数か TRAIL_REPO_NAME を要求する。
  * 推測値で書くと、basename が repo 名と食い違う構成で別名の repo へ黙って書き込むため。
  */
 export function requireExplicitRepoName(opts: RepoNameOpts): string {

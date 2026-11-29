@@ -140,6 +140,39 @@ describe('WRITE tools: probe dead → SQLite direct', () => {
     jest.spyOn(probe, 'probeServerAlive').mockResolvedValue(false);
   });
 
+  // FR-10 / AC-03: 直書き経路も HTTP 経路と同じく、推測した repo 名で書かない。
+  // 以前は resolveRepoName が DB の単一 repo やワークスペースの basename まで推測していた。
+  describe('repoName も TRAIL_REPO_NAME も無い場合', () => {
+    const saved = process.env.TRAIL_REPO_NAME;
+    beforeEach(() => { delete process.env.TRAIL_REPO_NAME; });
+    afterEach(() => {
+      if (saved === undefined) delete process.env.TRAIL_REPO_NAME;
+      else process.env.TRAIL_REPO_NAME = saved;
+    });
+
+    test.each([
+      ['upsert_community_summaries', { summaries: [] }, false],
+      ['upsert_community_mappings', { mappings: [] }, false],
+      ['upsert_community_summaries', { summaries: [] }, true],
+    ])('%s（forceDirect=%s）は DB を開かずエラーにする', async (tool, args, forceDirect) => {
+      const sumSpy = jest.spyOn(writeDirect, 'upsertCommunitySummariesDirect').mockReturnValue({ updated: 0 });
+      const mapSpy = jest.spyOn(writeDirect, 'upsertCommunityMappingsDirect').mockReturnValue({ updated: 0, inserted: 0 });
+      await expect(route(tool, args, { serverUrl: SERVER_URL, workspacePath: '/x/guess', forceDirect }))
+        .rejects.toThrow(/repoName is required/);
+      expect(openDbMod.openTrailDb).not.toHaveBeenCalled();
+      expect(repoNameMod.resolveRepoName).not.toHaveBeenCalled();
+      expect(sumSpy).not.toHaveBeenCalled();
+      expect(mapSpy).not.toHaveBeenCalled();
+    });
+
+    test('TRAIL_REPO_NAME があればそれで直書きする', async () => {
+      process.env.TRAIL_REPO_NAME = 'env-repo';
+      const spy = jest.spyOn(writeDirect, 'upsertCommunitySummariesDirect').mockReturnValue({ updated: 0 });
+      await route('upsert_community_summaries', { summaries: [] }, { serverUrl: SERVER_URL, workspacePath: '/x/guess' });
+      expect(spy).toHaveBeenCalledWith(mockDb, 'env-repo', []);
+    });
+  });
+
   test('upsert_community_summaries → writeDirect.upsertCommunitySummariesDirect', async () => {
     const spy = jest.spyOn(writeDirect, 'upsertCommunitySummariesDirect').mockReturnValue({ updated: 1 });
     const summaries = [{ communityId: 2, name: 'n', summary: 's' }];

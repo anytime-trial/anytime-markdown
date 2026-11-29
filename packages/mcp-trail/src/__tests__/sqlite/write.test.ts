@@ -14,7 +14,7 @@ import {
 } from '../../sqlite/write';
 
 // Phase H-3: activity_current_code_graph_communities から repo_name 列を撤去し repo_id PK にしたため、
-// fixture も repo_id PK スキーマで作る。write の resolveRepoId が repos へ 'test-repo' を upsert する。
+// fixture も repo_id PK スキーマで作る。書込は既存 repo にだけ行う（FR-10）ため、'test-repo' を先に登録しておく。
 function createTestDb(includeMappingsJson = false): Database {
   const db = new BetterSqlite3(':memory:');
   const communitySchema = includeMappingsJson
@@ -77,11 +77,31 @@ function createTestDb(includeMappingsJson = false): Database {
       updated_at TEXT,
       PRIMARY KEY (repo_id, group_id)
     );
+    INSERT INTO activity_repos (repo_id, repo_name, created_at) VALUES (1, 'test-repo', '2026-01-01T00:00:00.000Z');
   `);
   return db;
 }
 
 const REPO = 'test-repo';
+
+// FR-10: 書き込みは明示された既存の対象にだけ行う。未知の名前で activity_repos に行を作らない
+// （推測や誤記の名前が新しい repo として永続化され、本来の repo の要約が更新されないまま残るため）。
+describe('未登録の repo 名への書込', () => {
+  let db: Database;
+  beforeEach(() => { db = createTestDb(true); });
+  afterEach(() => { db.close(); });
+
+  test.each([
+    ['upsertCommunitySummariesDirect', (d: Database) => upsertCommunitySummariesDirect(d, 'guessed-repo', [{ communityId: 1, name: 'n', summary: 's' }])],
+    ['upsertCommunityMappingsDirect', (d: Database) => upsertCommunityMappingsDirect(d, 'guessed-repo', [{ communityId: 1, mappings: [] }])],
+    ['addElementDirect', (d: Database) => addElementDirect(d, 'guessed-repo', { type: 'container', name: 'x', external: false, parentId: null })],
+  ])('%s はエラーにし、repo 行もデータ行も作らない', (_name, write) => {
+    expect(() => write(db)).toThrow(/Unknown repo: guessed-repo/);
+    expect(all(db, "SELECT 1 FROM activity_repos WHERE repo_name = 'guessed-repo'")).toHaveLength(0);
+    expect(all(db, 'SELECT 1 FROM activity_current_code_graph_communities')).toHaveLength(0);
+    expect(all(db, 'SELECT 1 FROM activity_c4_manual_elements')).toHaveLength(0);
+  });
+});
 
 describe('upsertCommunitySummariesDirect', () => {
   let db: Database;

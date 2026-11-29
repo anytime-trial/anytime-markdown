@@ -109,13 +109,11 @@ async function invokeDirectWrite(
   args: Record<string, unknown>,
   opts: RouteOpts,
 ): Promise<unknown> {
+  // HTTP 経路と同じく推測を許さない（FR-10）。DB を開く前に検査し、対象不明のまま書込ロックを取らない
+  const repoName = requireExplicitRepoName(opts);
   const dbPath = resolveDbPath({ workspacePath: opts.workspacePath });
   const opened = await openTrailDb(dbPath, 'readwrite');
   try {
-    const repoName = resolveRepoName(
-      { repoName: opts.repoName, workspacePath: opts.workspacePath },
-      opened.db,
-    );
     let result: unknown;
     switch (toolName) {
       case 'upsert_community_summaries':
