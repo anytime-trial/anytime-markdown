@@ -20,10 +20,23 @@ function workspaceBasename(opts: RepoNameOpts): string {
  * 優先順位: 引数 → TRAIL_REPO_NAME → workspacePath（無ければ cwd）の basename。
  * HTTP 経路で DB の単一 repo 推定を行わないのは、サーバー稼働中に DB を開くと拡張側の書込と競合し得るため。
  * workspacePath も TRAIL_REPO_NAME も無い構成（cwd の basename が repo 名と異なる worktree 等）では
- * 推定がずれ得るが、従来は空文字で全エンドポイントが 400/404 だったため、失敗の範囲は広がらない。
+ * 推定がずれ得る。読み取り系では従来も空文字で 400/404 だったため失敗の範囲は広がらない。
+ * 書込系は推測を許さないため requireExplicitRepoName を使う。
  */
 export function resolveDefaultRepoName(opts: RepoNameOpts): string {
   return explicitRepoName(opts) ?? workspaceBasename(opts);
+}
+
+/**
+ * 永続データへ書き込む HTTP 経路用。推測（workspace の basename）を許さず、引数か TRAIL_REPO_NAME を要求する。
+ * 推測値で書くと、basename が repo 名と食い違う構成で別名の repo へ黙って書き込むため。
+ */
+export function requireExplicitRepoName(opts: RepoNameOpts): string {
+  const explicit = explicitRepoName(opts);
+  if (!explicit) {
+    throw new Error('repoName is required for write tools (pass repoName or set TRAIL_REPO_NAME)');
+  }
+  return explicit;
 }
 
 export function resolveRepoName(opts: RepoNameOpts, db: Database): string {

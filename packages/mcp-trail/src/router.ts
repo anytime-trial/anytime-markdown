@@ -1,7 +1,7 @@
 import * as httpClient from './client';
 import { resolveDbPath } from './dbPath';
 import { probeServerAlive } from './probe';
-import { resolveDefaultRepoName, resolveRepoName } from './repoName';
+import { requireExplicitRepoName, resolveDefaultRepoName, resolveRepoName } from './repoName';
 import { openTrailDb } from './sqlite/openDb';
 import * as readDirect from './sqlite/read';
 import * as writeDirect from './sqlite/write';
@@ -171,13 +171,13 @@ async function invokeHttp(
     case 'upsert_community_summaries':
       return httpClient.upsertCommunitySummaries(
         serverUrl,
-        repoName,
+        requireExplicitRepoName(opts),
         (args as { summaries: Parameters<typeof httpClient.upsertCommunitySummaries>[2] }).summaries,
       );
     case 'upsert_community_mappings':
       return httpClient.upsertCommunityMappings(
         serverUrl,
-        repoName,
+        requireExplicitRepoName(opts),
         (args as { mappings: Parameters<typeof httpClient.upsertCommunityMappings>[2] }).mappings,
       );
     case 'analyze_current_code':
