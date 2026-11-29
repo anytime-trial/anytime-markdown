@@ -81,6 +81,15 @@ const commonParams = {
   serverUrl: z.string().optional().describe('TrailDataServer URL (default: http://localhost:19841)'),
 };
 
+/** 永続データへ書くツール用。repo 名を推測しない（FR-10）ため、既定値の説明を持たない */
+const writeParams = {
+  ...commonParams,
+  repoName: z
+    .string()
+    .optional()
+    .describe('Repository name to write to (required unless TRAIL_REPO_NAME is set; never guessed for writes; must already exist from code analysis)'),
+};
+
 function buildRouteOpts(args: { repoName?: string; serverUrl?: string }, options: McpTrailOptions): RouteOpts {
   return {
     serverUrl: args.serverUrl ?? options.serverUrl ?? 'http://localhost:19841',
@@ -253,7 +262,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
           }),
         )
         .describe('List of community summaries to upsert'),
-      ...commonParams,
+      ...writeParams,
     }, },
     async ({ summaries, repoName, serverUrl }) => {
       const opts = buildRouteOpts({ repoName, serverUrl }, options);
@@ -281,7 +290,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
           }),
         )
         .describe('List of community mapping batches to upsert'),
-      ...commonParams,
+      ...writeParams,
     }, },
     async ({ mappings, repoName, serverUrl }) => {
       const opts = buildRouteOpts({ repoName, serverUrl }, options);

@@ -24,7 +24,8 @@ export function listUnaddressedReviewFindings(input: {
   category?: string;
   checklist_ref?: string;
   limit?: number;
-  logger: CaravanLogger;
+  /** 現在は使わない（失敗は投げる）。既存の呼び出し側との互換のため受け取る */
+  logger?: CaravanLogger;
 }): UnaddressedReviewFinding[] {
   const { db, limit = 50 } = input;
 

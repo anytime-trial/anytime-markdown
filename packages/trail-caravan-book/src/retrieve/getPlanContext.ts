@@ -1,5 +1,5 @@
 import type { CaravanDbConnection } from '../db/connection/types';
-import { isTrailDbAttached, readIngestErrors, toIncompleteField, type IncompleteReason } from './incomplete';
+import { isTrailDbAttached, readIngestErrors, toIncompleteField, truncateDetail, type IncompleteReason } from './incomplete';
 
 /**
  * 計画コンテキストパック（spec memory-core §7.7・proposal 20260809 U2b）。
@@ -174,6 +174,44 @@ function collectFileEntityIds(db: CaravanDbConnection, targetPaths: string[]): s
   return (rows[0]?.values ?? []).map((r) => r[0] as string);
 }
 
+/** 共変更の相手を引く（attach 済み trail スキーマ前提）。SQL の失敗は投げ、呼び出し側が section_failed にする */
+function collectCochangePartners(
+  db: CaravanDbConnection,
+  targetPaths: string[],
+  noteCapDrop: (section: keyof PlanContextSections, total: number, kept: number) => void,
+): PlanCochangePartner[] {
+  const coWhere = `(${scalarPathMatch('f1.file_path', targetPaths.length)})`;
+  const coRows = db.exec(
+    `SELECT f2.file_path, COUNT(DISTINCT f2.commit_hash) AS c
+       FROM trail.activity_commit_files f1
+       JOIN trail.activity_commit_files f2
+         ON f2.commit_hash = f1.commit_hash AND f2.repo_id = f1.repo_id AND f2.file_path != f1.file_path
+      WHERE ${coWhere}
+      GROUP BY f2.file_path
+      ORDER BY c DESC
+      LIMIT ${SECTION_CAPS.cochange_partners}`,
+    jsonPathParams(targetPaths),
+  );
+  const partners = (coRows[0]?.values ?? []).map((r) => ({
+    file_path: r[0] as string,
+    count: Number(r[1]),
+  }));
+  noteCapDrop(
+    'cochange_partners',
+    countScalar(
+      db,
+      `SELECT COUNT(DISTINCT f2.file_path)
+         FROM trail.activity_commit_files f1
+         JOIN trail.activity_commit_files f2
+           ON f2.commit_hash = f1.commit_hash AND f2.repo_id = f1.repo_id AND f2.file_path != f1.file_path
+        WHERE ${coWhere}`,
+      jsonPathParams(targetPaths),
+    ),
+    partners.length,
+  );
+  return partners;
+}
+
 export function collectPlanContext(
   db: CaravanDbConnection,
   targetPaths: string[],
@@ -309,8 +347,9 @@ export function collectPlanContext(
     );
   }
 
-  // 5. 共変更（attach 済み trail スキーマ）。未接続なら空で縮退し、理由を incomplete で申告する。
-  //    接続済みで SQL が失敗した場合は投げる（以前はすべての例外を「未接続」とみなして空にしていた）
+  // 5. 共変更（attach 済み trail スキーマ）。未接続なら trail_db_unavailable、接続済みで SQL が
+  //    失敗したら section_failed を incomplete に載せ、他セクションは返す（計画の補助なので全体は落とさない）。
+  //    以前はどちらも区別せずに空にし、何も申告していなかった
   let cochangePartners: PlanCochangePartner[] = [];
   const incomplete: IncompleteReason[] = [];
   if (!isTrailDbAttached(db)) {
@@ -320,35 +359,22 @@ export function collectPlanContext(
       detail: 'activity.db is not attached',
     });
   } else {
-    const coWhere = `(${scalarPathMatch('f1.file_path', targetPaths.length)})`;
-    const coRows = db.exec(
-      `SELECT f2.file_path, COUNT(DISTINCT f2.commit_hash) AS c
-         FROM trail.activity_commit_files f1
-         JOIN trail.activity_commit_files f2
-           ON f2.commit_hash = f1.commit_hash AND f2.repo_id = f1.repo_id AND f2.file_path != f1.file_path
-        WHERE ${coWhere}
-        GROUP BY f2.file_path
-        ORDER BY c DESC
-        LIMIT ${SECTION_CAPS.cochange_partners}`,
-      jsonPathParams(targetPaths),
-    );
-    cochangePartners = (coRows[0]?.values ?? []).map((r) => ({
-      file_path: r[0] as string,
-      count: Number(r[1]),
-    }));
-    noteCapDrop(
-      'cochange_partners',
-      countScalar(
-        db,
-        `SELECT COUNT(DISTINCT f2.file_path)
-           FROM trail.activity_commit_files f1
-           JOIN trail.activity_commit_files f2
-             ON f2.commit_hash = f1.commit_hash AND f2.repo_id = f1.repo_id AND f2.file_path != f1.file_path
-          WHERE ${coWhere}`,
-        jsonPathParams(targetPaths),
-      ),
-      cochangePartners.length,
-    );
+    try {
+      cochangePartners = collectCochangePartners(db, targetPaths, noteCapDrop);
+    } catch (err) {
+      cochangePartners = [];
+      // eslint-disable-next-line no-console
+      console.warn(
+        `[${new Date().toISOString()}] [WARN] getPlanContext: cochange query failed: ${
+          err instanceof Error ? (err.stack ?? err.message) : String(err)
+        }`,
+      );
+      incomplete.push({
+        kind: 'section_failed',
+        sections: ['cochange_partners'],
+        detail: truncateDetail(err instanceof Error ? err.message : String(err)),
+      });
+    }
   }
   incomplete.push(...readIngestErrors(db));
 

@@ -12,6 +12,8 @@ export type IncompleteReason =
   | { readonly kind: 'vector_arm_unavailable'; readonly detail: string }
   /** activity.db が接続されておらず、それに依存するセクションを空で返した */
   | { readonly kind: 'trail_db_unavailable'; readonly sections: readonly string[]; readonly detail: string }
+  /** 補助セクションの取得が失敗し、そのセクションだけを空で返した（他セクションは信用できる） */
+  | { readonly kind: 'section_failed'; readonly sections: readonly string[]; readonly detail: string }
   /** 取込パイプラインが止まっており、last_processed_at より後のデータが入っていない可能性がある */
   | {
       readonly kind: 'ingest_error';
@@ -20,6 +22,13 @@ export type IncompleteReason =
       readonly last_processed_at: string;
       readonly detail: string;
     };
+
+/** detail の上限。DB の error_detail や例外文は長いことがあり、token_budget 付き応答を押し広げるため切る */
+export const INCOMPLETE_DETAIL_MAX_CHARS = 200;
+
+export function truncateDetail(text: string): string {
+  return text.length > INCOMPLETE_DETAIL_MAX_CHARS ? `${text.slice(0, INCOMPLETE_DETAIL_MAX_CHARS)}…` : text;
+}
 
 function tableExists(db: CaravanDbConnection, name: string): boolean {
   const r = db.exec(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?`, [name]);
@@ -43,7 +52,7 @@ export function readIngestErrors(db: CaravanDbConnection): IncompleteReason[] {
     scope: r[0] as string,
     status: r[1] as 'error' | 'quarantine',
     last_processed_at: r[2] as string,
-    detail: r[3] as string,
+    detail: truncateDetail(r[3] as string),
   }));
 }
 

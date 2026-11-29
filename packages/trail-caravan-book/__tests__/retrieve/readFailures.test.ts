@@ -16,6 +16,7 @@ import { getBugHistory } from '../../src/retrieve/getBugHistory';
 import { getReviewHistory } from '../../src/retrieve/getReviewHistory';
 import { listUnaddressedReviewFindings } from '../../src/retrieve/listUnaddressedReviewFindings';
 import { getPlanContext } from '../../src/retrieve/getPlanContext';
+import { readIngestErrors, INCOMPLETE_DETAIL_MAX_CHARS } from '../../src/retrieve/incomplete';
 import { shapeSearchResponse } from '../../src/retrieve/shapeSearchResponse';
 import { hybridSearchCaravanBook } from '../../src/rag/hybridSearchCaravanBook';
 import { upsertEntityFts } from '../../src/rag/ftsSync';
@@ -180,15 +181,97 @@ describe('縮退は incomplete で申告する', () => {
     }
   });
 
-  test('getPlanContext は activity.db 接続済みで SQL が失敗したら例外を投げる', () => {
+  test('getPlanContext は activity.db 接続済みで共変更の SQL が失敗したら section_failed を載せ、他セクションは返す', () => {
+    db.run(
+      `INSERT INTO caravan_bug_fixes
+         (id, commit_sha, bug_entity_id, package, category, subject_summary,
+          affected_file_paths_json, committed_at, recorded_at, workspace)
+       VALUES ('bf1', 'sha1', 'e1', 'web-app', 'logic', 'crash', '["src/a.ts"]', ?, ?, 'test-repo')`,
+      [TS, TS],
+    );
     const trailHandle = BetterSqlite3CaravanDb.openInCaravan();
     // activity_commit_files が無い trail を接続する（スキーマ不整合の代理）
     trailHandle.run('CREATE TABLE placeholder (id INTEGER)');
     attachTrailDbFromHandle(db, trailHandle);
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
     try {
-      expect(() => getPlanContext(db, { target_paths: ['src/a.ts'] })).toThrow(/activity_commit_files/);
+      const result = getPlanContext(db, { target_paths: ['src/a.ts'] });
+      expect(result.recurring_bugs).toHaveLength(1);
+      expect(result.cochange_partners).toEqual([]);
+      expect(result.incomplete).toEqual([
+        expect.objectContaining({
+          kind: 'section_failed',
+          sections: ['cochange_partners'],
+          detail: expect.stringContaining('activity_commit_files'),
+        }),
+      ]);
     } finally {
+      warn.mockRestore();
       trailHandle.close();
+    }
+  });
+
+  test('getPlanContext にも ingest_error を載せる', () => {
+    db.run(
+      `INSERT INTO caravan_pipeline_state (scope, status, last_processed_at, error_detail)
+       VALUES ('bug_history_incremental', 'quarantine', ?, 'x')
+       ON CONFLICT(scope) DO UPDATE SET status = excluded.status, last_processed_at = excluded.last_processed_at,
+         error_detail = excluded.error_detail`,
+      [TS],
+    );
+    const result = getPlanContext(db, { target_paths: ['src/a.ts'] });
+    expect(result.incomplete).toContainEqual({
+      kind: 'ingest_error',
+      scope: 'bug_history_incremental',
+      status: 'quarantine',
+      last_processed_at: TS,
+      detail: 'x',
+    });
+  });
+});
+
+describe('readIngestErrors', () => {
+  function memDb(): BetterSqlite3CaravanDb {
+    return BetterSqlite3CaravanDb.openInCaravan();
+  }
+
+  test('caravan_pipeline_state が無い DB では空を返す', () => {
+    const db = memDb();
+    try {
+      expect(readIngestErrors(db)).toEqual([]);
+    } finally {
+      db.close();
+    }
+  });
+
+  test('idle / running は載せず、error と quarantine だけを scope 順に返す。detail は上限で切る', () => {
+    const db = memDb();
+    try {
+      db.run(`CREATE TABLE caravan_pipeline_state (
+        scope TEXT PRIMARY KEY, last_processed_at TEXT NOT NULL DEFAULT '', last_cursor TEXT,
+        status TEXT NOT NULL DEFAULT 'idle', error_detail TEXT NOT NULL DEFAULT ''
+      )`);
+      const long = 'e'.repeat(INCOMPLETE_DETAIL_MAX_CHARS + 50);
+      for (const [scope, status, detail] of [
+        ['spec_incremental', 'idle', ''],
+        ['drift', 'running', ''],
+        ['review_incremental', 'quarantine', 'q'],
+        ['code_incremental', 'error', long],
+      ]) {
+        db.run(
+          `INSERT INTO caravan_pipeline_state (scope, status, last_processed_at, error_detail) VALUES (?, ?, ?, ?)`,
+          [scope, status, TS, detail],
+        );
+      }
+      const reasons = readIngestErrors(db);
+      expect(reasons.map((r) => (r.kind === 'ingest_error' ? [r.scope, r.status] : null))).toEqual([
+        ['code_incremental', 'error'],
+        ['review_incremental', 'quarantine'],
+      ]);
+      const first = reasons[0];
+      expect(first.kind === 'ingest_error' && first.detail.length).toBe(INCOMPLETE_DETAIL_MAX_CHARS + 1);
+    } finally {
+      db.close();
     }
   });
 });

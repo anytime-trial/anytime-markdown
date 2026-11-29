@@ -132,7 +132,8 @@ export function getReviewHistory(input: {
   category?: string;
   include_precedes_bugs?: boolean;
   limit?: number;
-  logger: CaravanLogger;
+  /** 現在は使わない（失敗は投げる）。既存の呼び出し側との互換のため受け取る */
+  logger?: CaravanLogger;
 }): ReviewHistoryEntry[] {
   const { db, limit = 20, include_precedes_bugs = false } = input;
   const { where, params } = buildHistoryQuery(input, limit);

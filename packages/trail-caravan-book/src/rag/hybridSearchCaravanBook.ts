@@ -11,7 +11,7 @@ import { isLowInformationEntity } from '../canonical/entityQuality';
 import { fetchCommunityNames } from '../retrieve/communitySummaries';
 import { tokenizeForFts5 } from './tokenizeForFts5';
 import { reciprocalRankFusion, type FusedItem, type RankSource } from './reciprocalRankFusion';
-import { readIngestErrors, toIncompleteField, type IncompleteReason } from '../retrieve/incomplete';
+import { readIngestErrors, toIncompleteField, truncateDetail, type IncompleteReason } from '../retrieve/incomplete';
 
 export interface HybridSearchInput extends SearchInput {
   /** BM25 で取得する候補数。default 30 */
@@ -143,7 +143,7 @@ async function vectorArmOrDegrade(
     );
     return {
       entities: [],
-      degraded: { kind: 'vector_arm_unavailable', detail: err instanceof Error ? err.message : String(err) },
+      degraded: { kind: 'vector_arm_unavailable', detail: truncateDetail(err instanceof Error ? err.message : String(err)) },
     };
   }
 }
