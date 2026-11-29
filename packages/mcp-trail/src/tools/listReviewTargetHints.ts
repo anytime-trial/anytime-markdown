@@ -7,7 +7,7 @@ import { toLimitedResponse, type LimitedResponse } from './limitedResponse';
 
 export const ListReviewTargetHintsInputSchema = z.object({
   workspacePath: workspacePathParam,
-  limit: z.number().optional().describe('Max results (default 20)'),
+  limit: z.number().int().positive().optional().describe('Max results (default 20)'),
 });
 
 export type ListReviewTargetHintsInput = z.infer<typeof ListReviewTargetHintsInputSchema>;

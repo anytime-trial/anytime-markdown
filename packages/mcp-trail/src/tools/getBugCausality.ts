@@ -9,7 +9,7 @@ export const GetBugCausalityInputSchema = z.object({
   query: z.string().optional().describe('Symptom keywords matched against fix subjects and Bug names (AND of tokens)'),
   commit_sha: z.string().optional().describe('Fix commit SHA (prefix match)'),
   file_path: z.string().optional().describe('File path matched against the affected files of each fix'),
-  limit: z.number().optional().describe('Max causality cards (default 3)'),
+  limit: z.number().int().positive().optional().describe('Max causality cards (default 3)'),
 });
 
 export type GetBugCausalityToolInput = z.infer<typeof GetBugCausalityInputSchema>;

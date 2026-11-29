@@ -99,6 +99,22 @@ describe('*Page は上限で切る前の総件数を返す', () => {
     const page = listReviewTargetHintsPage({ db: handle.db, limit: 1, logger });
     expect(page.items).toHaveLength(1);
     expect(page.total).toBeGreaterThan(1);
+    expect(page.total_is_lower_bound).toBeUndefined();
+  });
+
+  it('list_review_target_hints は経路ごとの上限で頭打ちになったら、総数が下限であることを示す', () => {
+    for (let i = 0; i < 51; i++) {
+      handle.db.run(
+        `INSERT INTO caravan_code_facts (id, repo_name, file_path, fact_type, fact_value, recorded_at)
+         VALUES (?, 'test-repo', ?, 'exports', 'x', ?)`,
+        [`cf${i}`, `packages/many/f${i}.ts`, NOW],
+      );
+    }
+    const page = listReviewTargetHintsPage({ db: handle.db, limit: 500, logger });
+    expect(page.total_is_lower_bound).toBe(true);
+    expect(truncationReasons('review_targets', page.items.length, page.total, { totalIsLowerBound: true })).toEqual([
+      { kind: 'truncated_by_limit', unit: 'review_targets', returned: page.items.length, total: page.total, total_is_lower_bound: true },
+    ]);
   });
 });
 

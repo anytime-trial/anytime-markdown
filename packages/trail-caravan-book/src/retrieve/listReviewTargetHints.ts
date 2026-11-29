@@ -26,6 +26,9 @@ const PRIORITY_ORDER: readonly Priority[] = ['high', 'medium', 'low'];
 // 優先度ごとの枠の比率。high 候補（未対処レビュー指摘 + 直近 30 日の regression fix）は
 // 実 DB で数百件に達するため、素直に上から詰めると medium / low が一度も返らない。
 // 呼び出し側からは「該当なし」と区別が付かないので、優先度ごとに枠を割り当てる。
+/** 1 経路（直近の変更・未レビュー）から読む候補ファイルの上限。全ファイルを走査しないための頭打ち */
+const ROUTE_CAP = 50;
+
 const QUOTA_RATIO: Record<Priority, number> = { high: 0.5, medium: 0.35, low: 0.15 };
 
 // 時刻比較は strftime('%Y-%m-%dT%H:%M:%SZ', ...) で ISO 8601 の閾値を作る（列は T/Z 付きで
@@ -46,7 +49,9 @@ export function listReviewTargetHints(input: ListReviewTargetHintsInput): Review
  * listReviewTargetHints に、上限で切る前の候補数（total）を添える（FR-21）。
  * 各経路のクエリ自体も 50 件で頭打ちにしているため、total は候補の下限になり得る
  */
-export function listReviewTargetHintsPage(input: ListReviewTargetHintsInput): Page<ReviewTargetHint> {
+export function listReviewTargetHintsPage(
+  input: ListReviewTargetHintsInput,
+): Page<ReviewTargetHint> & { readonly total_is_lower_bound?: true } {
   const { db, limit: requestedLimit = 20, logger } = input;
   // 非整数・負値は枠計算（Math.floor(limit * ratio)）と slice を壊す。負値は枠が負に
   // なって配分が破綻し、変更前は slice(0, -n) が「末尾 n 件を落とした全件」を返していた。
@@ -66,17 +71,26 @@ export function listReviewTargetHintsPage(input: ListReviewTargetHintsInput): Pa
     }
   }
 
-  /** 各行は [ファイル, 出典を作る値...]。toSource が行から出典を作る */
+  // 経路ごとの上限で頭打ちになったか。頭打ちなら total は候補の下限でしかない（FR-23）
+  let routeCapped = false;
+
+  /**
+   * 各行は [ファイル, 出典を作る値...]。toSource が行から出典を作る。
+   * routeCap を渡した経路は ROUTE_CAP + 1 行を読み、上限を超えたかを検出してから ROUTE_CAP 行だけ使う
+   */
   function addRows(
     sql: string,
     priority: Priority,
     reason: string,
     onError: string,
     toSource: (row: readonly unknown[]) => SourceRef,
+    routeCap?: number,
   ): void {
     try {
       const rows = db.exec(sql);
-      for (const row of rows[0]?.values ?? []) {
+      const values = rows[0]?.values ?? [];
+      if (routeCap !== undefined && values.length > routeCap) routeCapped = true;
+      for (const row of routeCap === undefined ? values : values.slice(0, routeCap)) {
         const ref = row[0] as string;
         if (ref) add(ref, priority, reason, toSource(row));
       }
@@ -90,7 +104,8 @@ export function listReviewTargetHintsPage(input: ListReviewTargetHintsInput): Pa
     const driftRows = db.exec(
       `SELECT id, detail_json FROM caravan_drift_events
        WHERE drift_type IN ('review_unfixed', 'recurring_review_finding')
-         AND resolved_at IS NULL`,
+         AND resolved_at IS NULL
+       ORDER BY detected_at DESC, id`,
     );
     for (const row of driftRows[0]?.values ?? []) {
       try {
@@ -126,11 +141,12 @@ export function listReviewTargetHintsPage(input: ListReviewTargetHintsInput): Pa
     `SELECT file_path, MAX(commit_sha), MIN(id) FROM caravan_code_facts
      WHERE recorded_at >= strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-7 days')
      GROUP BY file_path
-     LIMIT 50`,
+     LIMIT ${ROUTE_CAP + 1}`,
     'medium',
     'code changed in last 7 days',
     'code query failed',
     (row) => codeFactSource(row[1], row[2]),
+    ROUTE_CAP,
   );
 
   // Low: files without a review in the last 90 days
@@ -143,14 +159,16 @@ export function listReviewTargetHintsPage(input: ListReviewTargetHintsInput): Pa
          AND rf.target_file_path IS NOT NULL
      )
      GROUP BY je.value
-     LIMIT 50`,
+     LIMIT ${ROUTE_CAP + 1}`,
     'low',
     'no review in last 90 days',
     'unreviewed query failed',
     (row) => codeFactSource(row[1], row[2]),
+    ROUTE_CAP,
   );
 
-  return { items: selectWithinQuota(buckets, limit), total: seen.size };
+  const items = selectWithinQuota(buckets, limit);
+  return routeCapped ? { items, total: seen.size, total_is_lower_bound: true } : { items, total: seen.size };
 }
 
 /**

@@ -12,7 +12,7 @@ export const ListUnaddressedReviewFindingsInputSchema = z.object({
   target_file_path: z.string().optional().describe('Filter by file path'),
   category: z.string().optional().describe('Filter by category'),
   checklist_ref: z.string().optional().describe("Filter by checklist ref ('§14' etc., or 'none' = チェックリスト該当章なし)"),
-  limit: z.number().optional().describe('Max results (default 50)'),
+  limit: z.number().int().positive().optional().describe('Max results (default 50)'),
 });
 
 export type ListUnaddressedReviewFindingsInput = z.infer<typeof ListUnaddressedReviewFindingsInputSchema>;

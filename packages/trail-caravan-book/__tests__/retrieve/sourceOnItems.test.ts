@@ -94,6 +94,17 @@ describe('R2 の各項目に出典がある（AC-09）', () => {
     expect([...(hint?.sources ?? [])].sort()).toEqual(['commit:sha1', 'commit:sha2']);
   });
 
+  it('list_review_target_hints: 同じファイルが別の理由でも挙がったら、先に挙がった理由の出典だけを残す', () => {
+    handle.db.run(
+      `INSERT INTO caravan_code_facts (id, repo_name, file_path, fact_type, fact_value, commit_sha, recorded_at)
+       VALUES ('cf-auth', 'test-repo', ?, 'exports', 'x', 'sha-code', ?)`,
+      [FILE, NOW],
+    );
+    const hint = listReviewTargetHints({ db: handle.db, logger }).find((h) => h.target_ref === FILE);
+    expect(hint?.reason).toBe('regression fix in last 30 days');
+    expect(hint?.sources).not.toContain('commit:sha-code');
+  });
+
   it('get_bug_causality: カードは修正コミット', () => {
     const { cards } = getBugCausality(handle.db, { commit_sha: 'sha1' });
     expect(cards.map((c) => c.source)).toEqual(['commit:sha1']);

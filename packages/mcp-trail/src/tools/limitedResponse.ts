@@ -11,10 +11,12 @@ export interface LimitedResponse<T> {
 }
 
 export function toLimitedResponse<T>(
-  page: { readonly items: T[]; readonly total: number },
+  page: { readonly items: T[]; readonly total: number; readonly total_is_lower_bound?: true },
   unit: string,
   returned: number = page.items.length,
 ): LimitedResponse<T> {
-  const incomplete = truncationReasons(unit, returned, page.total);
+  const incomplete = truncationReasons(unit, returned, page.total, {
+    totalIsLowerBound: page.total_is_lower_bound === true,
+  });
   return incomplete.length > 0 ? { items: page.items, incomplete } : { items: page.items };
 }

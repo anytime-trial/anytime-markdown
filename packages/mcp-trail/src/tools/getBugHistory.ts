@@ -10,7 +10,7 @@ export const GetBugHistoryInputSchema = z.object({
   package: z.string().optional().describe('Filter by package name'),
   file_path: z.string().optional().describe('Filter by file path'),
   category: z.string().optional().describe('Filter by bug category'),
-  limit: z.number().optional().describe('Max results (default 20)'),
+  limit: z.number().int().positive().optional().describe('Max results (default 20)'),
 });
 
 export type GetBugHistoryInput = z.infer<typeof GetBugHistoryInputSchema>;

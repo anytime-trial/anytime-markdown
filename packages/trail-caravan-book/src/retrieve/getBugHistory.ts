@@ -7,6 +7,8 @@ export type CausedByRef = {
   entity_id: string;
   display_name: string;
   confidence_label: string;
+  /** 出典（FR-20）: 原因のエンティティ */
+  source: SourceRef;
 };
 
 export type BugHistoryEntry = {
@@ -157,5 +159,6 @@ function fetchCausedBy(db: CaravanDbConnection, bugEntityId: string): CausedByRe
     entity_id: row[0] as string,
     display_name: row[1] as string,
     confidence_label: row[2] as string,
+    source: sourceRef('entity', row[0] as string),
   }));
 }
