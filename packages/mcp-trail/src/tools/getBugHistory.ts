@@ -1,24 +1,25 @@
 import { z } from 'zod';
 import { workspacePathParam } from './workspaceParam';
-import { getBugHistory, openCaravanBookDb, noopLogger } from '@anytime-markdown/trail-caravan-book/query';
+import { getBugHistoryPage, openCaravanBookDb, noopLogger } from '@anytime-markdown/trail-caravan-book/query';
 import type { BugHistoryEntry } from '@anytime-markdown/trail-caravan-book/query';
 import { resolveCaravanDbPath } from '../dbPath';
+import { toLimitedResponse, type LimitedResponse } from './limitedResponse';
 
 export const GetBugHistoryInputSchema = z.object({
   workspacePath: workspacePathParam,
   package: z.string().optional().describe('Filter by package name'),
   file_path: z.string().optional().describe('Filter by file path'),
   category: z.string().optional().describe('Filter by bug category'),
-  limit: z.number().optional().describe('Max results (default 20)'),
+  limit: z.number().int().positive().optional().describe('Max results (default 20)'),
 });
 
 export type GetBugHistoryInput = z.infer<typeof GetBugHistoryInputSchema>;
 
-export async function handleGetBugHistory(input: GetBugHistoryInput): Promise<BugHistoryEntry[]> {
+export async function handleGetBugHistory(input: GetBugHistoryInput): Promise<LimitedResponse<BugHistoryEntry>> {
   const memHandle = await openCaravanBookDb(resolveCaravanDbPath({ workspacePath: input.workspacePath }));
   const logger = { info: noopLogger.info, error: console.error };
   try {
-    return getBugHistory({ db: memHandle.db, ...input, logger });
+    return toLimitedResponse(getBugHistoryPage({ db: memHandle.db, ...input, logger }), 'bug_fixes');
   } finally {
     memHandle.close();
   }

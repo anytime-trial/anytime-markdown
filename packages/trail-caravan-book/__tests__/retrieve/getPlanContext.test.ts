@@ -155,8 +155,15 @@ describe('getPlanContext (integration)', () => {
       subject: 'packages/web-app/src/auth.ts',
       predicate: 'must',
       object: '入力検証',
+      source: 'edge:ed2',
     });
-    expect(result.cochange_partners[0]).toEqual({ file_path: 'packages/web-app/src/login.ts', count: 2 });
+    expect(result.cochange_partners[0]).toMatchObject({ file_path: 'packages/web-app/src/login.ts', count: 2 });
+
+    // FR-20: 各セクションの項目に出典がある。集約した項目は構成要素の出典を並べる
+    expect(result.unaddressed_findings[0].source).toBe('finding:rf1');
+    expect(result.recurring_bugs[0].sources).toEqual(['commit:sha1']);
+    expect(result.decisions[0].source).toBe('entity:dec1');
+    expect([...result.cochange_partners[0].sources].sort()).toEqual(['commit:c1', 'commit:c2']);
     expect(result.truncated).toEqual({});
 
     close();

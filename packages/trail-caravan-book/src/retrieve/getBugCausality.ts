@@ -1,4 +1,6 @@
 import type { CaravanDbConnection } from '../db/connection/types';
+import { sourceRef, type SourceRef } from './sourceRef';
+import { totalOf } from './page';
 
 /**
  * 因果カード取得（spec memory-core §7.6・proposal 20260809 U1b）。
@@ -21,10 +23,13 @@ export interface BugCausalityCard {
   affected_files: string[];
   fix_commit: { sha: string; subject: string; why: string | null };
   introduced_commit: { sha: string; inferred: true } | null;
-  root_cause_episode: { id: string; excerpt: string } | null;
-  precursor_findings: Array<{ id: string; excerpt: string }>;
+  root_cause_episode: { id: string; excerpt: string; source: SourceRef } | null;
+  /** id は caravan_entities の ReviewFinding（caravan_review_findings の id ではない）ため、出典の種別は entity */
+  precursor_findings: Array<{ id: string; excerpt: string; source: SourceRef }>;
   recurrence: { same_file_bug_count: number; same_category_count: number };
-  related_decisions: Array<{ id: string; display_name: string }>;
+  related_decisions: Array<{ id: string; display_name: string; source: SourceRef }>;
+  /** 出典（FR-20）: 修正コミット */
+  source: SourceRef;
 }
 
 export interface GetBugCausalityResult {
@@ -121,6 +126,7 @@ function loadPrecursorFindings(db: CaravanDbConnection, bugEntityId: string): Bu
   return (findingRows[0]?.values ?? []).map((f) => ({
     id: f[0] as string,
     excerpt: truncate((f[1] as string) ?? '', EXCERPT_MAX_CHARS),
+    source: sourceRef('entity', f[0] as string),
   }));
 }
 
@@ -139,6 +145,7 @@ function loadRelatedDecisions(db: CaravanDbConnection, bugEntityId: string): Bug
   return (decisionRows[0]?.values ?? []).map((d) => ({
     id: d[0] as string,
     display_name: truncate((d[1] as string) ?? '', EXCERPT_MAX_CHARS),
+    source: sourceRef('entity', d[0] as string),
   }));
 }
 
@@ -178,17 +185,29 @@ function buildCard(db: CaravanDbConnection, row: readonly unknown[]): BugCausali
     },
     introduced_commit: introducedSha === null || introducedSha === '' ? null : { sha: introducedSha, inferred: true },
     root_cause_episode:
-      episodeId === null ? null : { id: episodeId, excerpt: truncate(episodeExcerpt, EXCERPT_MAX_CHARS) },
+      episodeId === null
+        ? null
+        : { id: episodeId, excerpt: truncate(episodeExcerpt, EXCERPT_MAX_CHARS), source: sourceRef('episode', episodeId) },
     precursor_findings: precursorFindings,
     recurrence: { same_file_bug_count: sameFileBugCount, same_category_count: sameCategoryCount },
     related_decisions: loadRelatedDecisions(db, bugEntityId),
+    source: sourceRef('commit', commitSha),
   };
 }
 
 export function getBugCausality(db: CaravanDbConnection, input: GetBugCausalityInput): GetBugCausalityResult {
+  const { total: _total, ...result } = getBugCausalityPage(db, input);
+  return result;
+}
+
+/** getBugCausality に、上限で切る前の該当件数（total）を添える（FR-21） */
+export function getBugCausalityPage(
+  db: CaravanDbConnection,
+  input: GetBugCausalityInput,
+): GetBugCausalityResult & { readonly total: number } {
   const { conditions, params } = buildSearchConditions(input);
   if (conditions.length === 0) {
-    return { cards: [], matched: false };
+    return { cards: [], matched: false, total: 0 };
   }
 
   const limit = input.limit ?? DEFAULT_LIMIT;
@@ -196,7 +215,8 @@ export function getBugCausality(db: CaravanDbConnection, input: GetBugCausalityI
     `SELECT bf.id, bf.commit_sha, bf.bug_entity_id, bug.display_name, bf.package, bf.category,
             bf.subject_summary, bf.body_excerpt, bf.introduced_commit_sha,
             bf.root_cause_episode_id, ep.raw_excerpt, bf.committed_at,
-            bf.affected_file_paths_json
+            bf.affected_file_paths_json,
+            COUNT(*) OVER () AS total
        FROM caravan_bug_fixes bf
        JOIN caravan_entities bug ON bug.id = bf.bug_entity_id
        LEFT JOIN caravan_episodes ep ON ep.id = bf.root_cause_episode_id
@@ -211,5 +231,5 @@ export function getBugCausality(db: CaravanDbConnection, input: GetBugCausalityI
     cards.push(buildCard(db, row));
   }
 
-  return { cards, matched: cards.length > 0 };
+  return { cards, matched: cards.length > 0, total: totalOf(rows) };
 }

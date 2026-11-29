@@ -81,9 +81,10 @@ export class BetterSqlite3CaravanDb implements CaravanDbConnection {
       this.lastRunChanges = Number(result.changes);
       return [];
     }
-    const rows = stmt.all(...(toBindArgs(params) as unknown[])) as Record<string, SqlValue>[];
+    // raw: 行を列名のオブジェクトでなく位置の配列で受ける。列名で組み立てると、JOIN で同名の列
+    // （r.id と rf.id など）を返したときに後の列の値で前の列が上書きされる（sql.js の exec は位置で返す）
+    const values = stmt.raw(true).all(...(toBindArgs(params) as unknown[])) as SqlValue[][];
     const columns = stmt.columns().map((c) => c.name);
-    const values = rows.map((row) => columns.map((c) => (row[c] === undefined ? null : row[c])));
     return [{ columns, values }];
   }
 

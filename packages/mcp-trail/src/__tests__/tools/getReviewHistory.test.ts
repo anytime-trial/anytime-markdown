@@ -13,7 +13,8 @@ jest.mock('@anytime-markdown/trail-caravan-book/query', () => ({
     db: {},
     close: jest.fn(),
   }),
-  getReviewHistory: jest.fn().mockReturnValue([
+  truncationReasons: jest.requireActual('@anytime-markdown/trail-caravan-book/query').truncationReasons,
+  getReviewHistoryPage: jest.fn().mockReturnValue({ items: [
     {
       review_id: 'rv-1',
       source_kind: 'review_doc',
@@ -40,7 +41,7 @@ jest.mock('@anytime-markdown/trail-caravan-book/query', () => ({
         },
       ],
     },
-  ]),
+  ], total: 1, returned: 1 }),
 }));
 
 describe('handleGetReviewHistory', () => {
@@ -49,9 +50,9 @@ describe('handleGetReviewHistory', () => {
   });
 
   test('calls getReviewHistory with correct filters', async () => {
-    const { getReviewHistory: mockFn } = jest.requireMock('@anytime-markdown/trail-caravan-book/query');
+    const { getReviewHistoryPage: mockFn } = jest.requireMock('@anytime-markdown/trail-caravan-book/query');
 
-    const result = await handleGetReviewHistory({ target_file_path: 'src/foo.ts' });
+    const { items: result } = await handleGetReviewHistory({ target_file_path: 'src/foo.ts' });
 
     expect(mockFn).toHaveBeenCalledWith(expect.objectContaining({
       target_file_path: 'src/foo.ts',
@@ -62,7 +63,7 @@ describe('handleGetReviewHistory', () => {
   });
 
   test('passes include_precedes_bugs flag', async () => {
-    const { getReviewHistory: mockFn } = jest.requireMock('@anytime-markdown/trail-caravan-book/query');
+    const { getReviewHistoryPage: mockFn } = jest.requireMock('@anytime-markdown/trail-caravan-book/query');
 
     await handleGetReviewHistory({ include_precedes_bugs: true });
 

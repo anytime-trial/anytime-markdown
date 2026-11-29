@@ -1,5 +1,7 @@
 import type { CaravanDbConnection } from '../db/connection/types';
 import type { CaravanLogger } from '../logger';
+import { sourceRef, type SourceRef } from './sourceRef';
+import { totalOf, type Page } from './page';
 
 export type ReviewFindingSummary = {
   finding_id: string;
@@ -14,6 +16,8 @@ export type ReviewFindingSummary = {
   addressed_at: string | null;
   recorded_at: string;
   precedes_bug_entity_ids: string[];
+  /** 出典（FR-20）: 指摘 */
+  source: SourceRef;
 };
 
 export type ReviewHistoryEntry = {
@@ -26,6 +30,8 @@ export type ReviewHistoryEntry = {
   severity_overall: string;
   reviewed_at: string;
   findings: ReviewFindingSummary[];
+  /** 出典（FR-20）: レビュー */
+  source: SourceRef;
 };
 
 type QueryRows = ReturnType<CaravanDbConnection['exec']>;
@@ -73,6 +79,7 @@ function foldReviewRows(rows: QueryRows): {
         severity_overall: row[6] as string,
         reviewed_at: row[7] as string,
         findings: [],
+        source: sourceRef('review', reviewId),
       };
       reviewMap.set(reviewId, entry);
     }
@@ -93,6 +100,7 @@ function foldReviewRows(rows: QueryRows): {
       addressed_at: row[17] as string | null,
       recorded_at: row[18] as string,
       precedes_bug_entity_ids: [],
+      source: sourceRef('finding', findingId),
     });
   }
 
@@ -125,7 +133,7 @@ function attachPrecedesBugs(
   }
 }
 
-export function getReviewHistory(input: {
+export interface GetReviewHistoryInput {
   db: CaravanDbConnection;
   target_file_path?: string;
   package?: string;
@@ -134,7 +142,17 @@ export function getReviewHistory(input: {
   limit?: number;
   /** 現在は使わない（失敗は投げる）。既存の呼び出し側との互換のため受け取る */
   logger?: CaravanLogger;
-}): ReviewHistoryEntry[] {
+}
+
+/** 上限はレビューでなく指摘の行に掛かるため、returned と total は指摘の行数で数える */
+export type ReviewHistoryPage = Page<ReviewHistoryEntry> & { readonly returned: number };
+
+export function getReviewHistory(input: GetReviewHistoryInput): ReviewHistoryEntry[] {
+  return getReviewHistoryPage(input).items;
+}
+
+/** getReviewHistory に、上限で切る前の指摘の行数（total）を添える（FR-21） */
+export function getReviewHistoryPage(input: GetReviewHistoryInput): ReviewHistoryPage {
   const { db, limit = 20, include_precedes_bugs = false } = input;
   const { where, params } = buildHistoryQuery(input, limit);
 
@@ -146,7 +164,8 @@ export function getReviewHistory(input: {
               rf.finding_text, rf.suggestion_text,
               rf.target_file_path, rf.target_symbol,
               rf.addressed_commit_sha, rf.addressed_at, rf.recorded_at,
-              rf.finding_entity_id
+              rf.finding_entity_id,
+              COUNT(*) OVER () AS total
        FROM caravan_reviews r
        JOIN caravan_review_findings rf ON rf.review_id = r.id
        ${where}
@@ -161,5 +180,5 @@ export function getReviewHistory(input: {
     attachPrecedesBugs(db, { reviewMap, findingEntityIds });
   }
 
-  return Array.from(reviewMap.values());
+  return { items: Array.from(reviewMap.values()), returned: rows[0]?.values.length ?? 0, total: totalOf(rows) };
 }
