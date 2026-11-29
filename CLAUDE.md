@@ -26,6 +26,7 @@
 ## Trail DB
 
 - セッション・コミット・コードグラフの調査は `git log` / `*.jsonl` grep より Trail DB（`activity.db`）を優先する。
+- 影響範囲・呼び出し元・所在の調査に入る時点で、Bash の grep より先に ToolSearch `select:mcp__mcp-trail__get_important_files,mcp__mcp-trail__get_code_dependencies,mcp__mcp-trail__query_code_graph,mcp__mcp-trail__find_code_path,mcp__mcp-trail__get_cochange_partners,mcp__mcp-trail__search_caravan_book` でスキーマをロードして使う（deferred のため未ロードでは呼べない）。TrailDataServer 未起動のエラーなら Serena → grep へフォールバックする。
 - 保存先の解決・用途別テーブル・インポートラグ・discovery 順序は、Trail DB を使う時点で `.claude/docs/trail-db-reference.md` を Read する。
 - バグ修正・調査・提案 grounding の着手時に `search_caravan_book` へ対象ファイル名・シンボル名・概念名を照会し、過去の決定・不具合・レビュー指摘との接続を確認する。
 
