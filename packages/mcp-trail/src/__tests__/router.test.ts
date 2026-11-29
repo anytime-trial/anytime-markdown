@@ -98,6 +98,37 @@ describe('WRITE tools: probe alive → HTTP', () => {
     await route('upsert_community_mappings', { mappings }, BASE_OPTS);
     expect(spy).toHaveBeenCalledWith(SERVER_URL, MOCK_REPO, mappings);
   });
+
+  // 永続データへの書込は、workspace の basename による推測 repo 名で行わない（別名 repo への誤書込を防ぐ）。
+  describe('repoName も TRAIL_REPO_NAME も無い場合', () => {
+    const saved = process.env.TRAIL_REPO_NAME;
+    beforeEach(() => { delete process.env.TRAIL_REPO_NAME; });
+    afterEach(() => {
+      if (saved === undefined) delete process.env.TRAIL_REPO_NAME;
+      else process.env.TRAIL_REPO_NAME = saved;
+    });
+
+    test('upsert_community_summaries は送信せずエラーにする', async () => {
+      const spy = jest.spyOn(httpClient, 'upsertCommunitySummaries').mockResolvedValue({ updated: 0 });
+      await expect(route('upsert_community_summaries', { summaries: [] }, { serverUrl: SERVER_URL, workspacePath: '/x/guess' }))
+        .rejects.toThrow(/repoName is required/);
+      expect(spy).not.toHaveBeenCalled();
+    });
+
+    test('upsert_community_mappings は送信せずエラーにする', async () => {
+      const spy = jest.spyOn(httpClient, 'upsertCommunityMappings').mockResolvedValue({ updated: 0, inserted: 0 });
+      await expect(route('upsert_community_mappings', { mappings: [] }, { serverUrl: SERVER_URL, workspacePath: '/x/guess' }))
+        .rejects.toThrow(/repoName is required/);
+      expect(spy).not.toHaveBeenCalled();
+    });
+
+    test('TRAIL_REPO_NAME があればそれで書き込む', async () => {
+      process.env.TRAIL_REPO_NAME = 'env-repo';
+      const spy = jest.spyOn(httpClient, 'upsertCommunitySummaries').mockResolvedValue({ updated: 0 });
+      await route('upsert_community_summaries', { summaries: [] }, { serverUrl: SERVER_URL, workspacePath: '/x/guess' });
+      expect(spy).toHaveBeenCalledWith(SERVER_URL, 'env-repo', []);
+    });
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -279,6 +310,21 @@ describe('DISCOVERY tools: probe alive → HTTP', () => {
     jest.spyOn(probe, 'probeServerAlive').mockResolvedValue(false);
     await expect(route('get_code_dependencies', { nodeId: 'a.ts' }, BASE_OPTS))
       .rejects.toThrow(/TrailDataServer not running/);
+  });
+
+  // 2026-11-29 回帰: repoName 省略時に repo= が空で送られ TrailDataServer が 400 を返していた。
+  test('repoName 省略時は workspacePath の basename を repo として送る', async () => {
+    const saved = process.env.TRAIL_REPO_NAME;
+    delete process.env.TRAIL_REPO_NAME;
+    try {
+      const spy = jest.spyOn(httpClient, 'getFileAnalysis')
+        .mockResolvedValue({ entries: [], elementMatrix: {} });
+      await route('get_important_files', {}, { serverUrl: SERVER_URL, workspacePath: '/x/anytime-markdown' });
+      expect(spy).toHaveBeenCalledWith(SERVER_URL, 'anytime-markdown');
+    } finally {
+      if (saved === undefined) delete process.env.TRAIL_REPO_NAME;
+      else process.env.TRAIL_REPO_NAME = saved;
+    }
   });
 });
 

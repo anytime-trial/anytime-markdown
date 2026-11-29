@@ -1,7 +1,7 @@
 import * as httpClient from './client';
 import { resolveDbPath } from './dbPath';
 import { probeServerAlive } from './probe';
-import { resolveRepoName } from './repoName';
+import { requireExplicitRepoName, resolveDefaultRepoName, resolveRepoName } from './repoName';
 import { openTrailDb } from './sqlite/openDb';
 import * as readDirect from './sqlite/read';
 import * as writeDirect from './sqlite/write';
@@ -148,7 +148,7 @@ async function invokeHttp(
   opts: RouteOpts,
 ): Promise<unknown> {
   const { serverUrl } = opts;
-  const repoName = opts.repoName ?? '';
+  const repoName = resolveDefaultRepoName(opts);
   switch (toolName) {
     case 'get_c4_model':
       return httpClient.getC4Model(serverUrl, repoName);
@@ -171,13 +171,13 @@ async function invokeHttp(
     case 'upsert_community_summaries':
       return httpClient.upsertCommunitySummaries(
         serverUrl,
-        repoName,
+        requireExplicitRepoName(opts),
         (args as { summaries: Parameters<typeof httpClient.upsertCommunitySummaries>[2] }).summaries,
       );
     case 'upsert_community_mappings':
       return httpClient.upsertCommunityMappings(
         serverUrl,
-        repoName,
+        requireExplicitRepoName(opts),
         (args as { mappings: Parameters<typeof httpClient.upsertCommunityMappings>[2] }).mappings,
       );
     case 'analyze_current_code':

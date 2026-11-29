@@ -1,6 +1,6 @@
 # CLAUDE.md（anytime-markdown プロジェクト固有）
 
-更新日: 2026-09-26
+更新日: 2026-11-29
 
 > 汎用の作業スタイル・Git・サブエージェント・応答ルールは `~/.claude/CLAUDE.md`（global）、ツール中立規約（リポジトリ構成・出力先・モノレポ・Git 基本）は `AGENTS.md`（重複時はそちらが優先）。本ファイルは Claude 固有の補足のみ。根拠・経緯・実測値は `.claude/docs/claude-md-rationale.md`（常時ロードしない）に置き、本文へ戻さない。
 
@@ -26,6 +26,7 @@
 ## Trail DB
 
 - セッション・コミット・コードグラフの調査は `git log` / `*.jsonl` grep より Trail DB（`activity.db`）を優先する。
+- 影響範囲・呼び出し元・所在の調査は、Bash の grep より先に Trail グラフ系ツールを使う。deferred のため未ロードでは呼べず、ロードする ToolSearch 文字列とフォールバック順は `.claude/docs/trail-db-reference.md` の discovery 節にある。
 - 保存先の解決・用途別テーブル・インポートラグ・discovery 順序は、Trail DB を使う時点で `.claude/docs/trail-db-reference.md` を Read する。
 - バグ修正・調査・提案 grounding の着手時に `search_caravan_book` へ対象ファイル名・シンボル名・概念名を照会し、過去の決定・不具合・レビュー指摘との接続を確認する。
 
