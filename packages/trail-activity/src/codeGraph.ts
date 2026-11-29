@@ -41,6 +41,8 @@ export interface CodeGraphNode {
   readonly repo: string;
   readonly package: string;
   readonly fileType: 'code' | 'document';
+  /** テストファイル由来のノード。FR-30。旧グラフは未付与 */
+  readonly isTest?: true;
   readonly community: number;
   readonly communityLabel: string;
   readonly x: number;
@@ -80,6 +82,16 @@ export interface CodeGraph {
    * /build-code-graph スキル経由で生成。VS Code 拡張の Generate Code Graph 単独では未生成。
    */
   readonly communitySummaries?: Record<number, CommunitySummary>;
+}
+
+/** ファイル解析へ渡すため、テストノードとその接続辺を除く。 */
+export function withoutTestNodes<T extends Pick<CodeGraph, 'nodes' | 'edges'>>(graph: T): T {
+  const testIds = new Set(graph.nodes.filter(node => node.isTest).map(node => node.id));
+  return {
+    ...graph,
+    nodes: graph.nodes.filter(node => !node.isTest),
+    edges: graph.edges.filter(edge => !testIds.has(edge.source) && !testIds.has(edge.target)),
+  };
 }
 
 export interface CodeGraphQueryResult {

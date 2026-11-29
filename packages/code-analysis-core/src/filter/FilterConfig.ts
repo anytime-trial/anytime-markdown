@@ -14,9 +14,11 @@ export interface FilterConfig {
 const JS_TEST_PATTERN = /\.(?:test|spec)\.[jt]sx?$/;
 const PY_TEST_PATTERN = /(?:^|\/)(?:test_[^/]+|[^/]+_test)\.pyi?$/;
 
-function isTestPath(filePath: string): boolean {
-  return JS_TEST_PATTERN.test(filePath) || PY_TEST_PATTERN.test(filePath);
+export function isTestPath(filePath: string): boolean {
+  return /(?:^|\/)__tests__\//.test(filePath) || JS_TEST_PATTERN.test(filePath) || PY_TEST_PATTERN.test(filePath);
 }
+
+export { extractTestGraph } from './extractTestGraph';
 
 export function applyFilter(
   nodes: readonly TrailNode[],

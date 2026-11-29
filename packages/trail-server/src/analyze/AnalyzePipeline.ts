@@ -17,6 +17,7 @@ import { classifyPythonFiles } from '@anytime-markdown/code-analysis-python';
 import type { Logger } from '../runtime/Logger';
 import type { CodeGraphService } from './CodeGraphService';
 import { recordBoundaryDrift } from './recordBoundaryDrift';
+import { isTestDirectoryExcluded } from './isTestDirectoryExcluded';
 export { findTsconfigCandidates, hasPythonFiles } from './analyzeUtils';
 export type { TsconfigCandidate } from './analyzeUtils';
 
@@ -109,6 +110,8 @@ export interface AnalyzeCurrentResult {
 interface AnalyzeBranchResult {
   /** activity_current_graphs に保存した TrailGraph（fileCount/nodeCount/edgeCount に使う）。null=保存不可。 */
   readonly graph: TrailGraph | null;
+  /** コードグラフ生成にのみ追加するテストグラフ。 */
+  readonly testGraph?: TrailGraph;
   readonly scored: readonly ScoredFunction[];
   readonly lineCountByFile: ReadonlyMap<string, number>;
   readonly categoryByFile?: ReadonlyMap<string, FileCategory>;
@@ -144,6 +147,7 @@ async function analyzeTypeScriptBranch(
     // current 解析では decision comment を抽出して trail-db に永続化する
     // （trail-caravan-book が typescript を持たず trail-db 経由で読むため）。
     includeDecisionComments: true,
+    collectTestGraph: true,
   };
 
   // 重い TS 解析（program 構築・抽出・importance・classify）は child_process に隔離する。
@@ -193,6 +197,7 @@ async function analyzeTypeScriptBranch(
 
   return {
     graph: computed.graph,
+    testGraph: computed.testGraph,
     scored: computed.scored,
     lineCountByFile: new Map(computed.lineCountByFile),
     categoryByFile: computed.categoryByFile ? new Map(computed.categoryByFile) : undefined,
@@ -453,6 +458,9 @@ export async function runAnalyzeCurrentCodePipeline(
   seedAnalyzeExcludeStep(analysisRoot, stepCtx);
   // 除外パターンは開いているワークスペース (excludeRoot) から読む。省略時は analysisRoot。
   const exclude = loadAnalyzeExclude(opts.excludeRoot ?? analysisRoot);
+  if (isTestDirectoryExcluded(exclude)) {
+    logger.info('analyze-exclude が __tests__/ を除外しているため、テストファイルはコードグラフに入りません。含めるには該当行を削除してください');
+  }
 
   // commitId は両ブランチ共通（getHeadCommit は git 非リポでは警告のみ）。
   const commitId = resolveHeadCommit(analysisRoot, stepCtx);
@@ -470,7 +478,16 @@ export async function runAnalyzeCurrentCodePipeline(
   // ここで model-updated を通知する。
   callbacks.notifyModelUpdated();
 
-  const codeGraphGenerated = await generateCodeGraph({ codeGraphService, repoName, analysisRoot, trailGraph: graph, callbacks, onProgress, logger, warnings });
+  let codeGraphInput = graph;
+  if (graph && branch.testGraph) {
+    const nodes = [...new Map([...graph.nodes, ...branch.testGraph.nodes].map(node => [node.id, node])).values()];
+    codeGraphInput = {
+      nodes,
+      edges: [...graph.edges, ...branch.testGraph.edges],
+      metadata: { ...graph.metadata, fileCount: nodes.filter(node => node.type === 'file').length },
+    };
+  }
+  const codeGraphGenerated = await generateCodeGraph({ codeGraphService, repoName, analysisRoot, trailGraph: codeGraphInput, callbacks, onProgress, logger, warnings });
 
   // コードグラフ保存後にのみ意味を持つ（community 付与済みノードが要る）ため、
   // generateCodeGraph の直後に置く。fail-open は recordBoundaryDrift 側が担う。

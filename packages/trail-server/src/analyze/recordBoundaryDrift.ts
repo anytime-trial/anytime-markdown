@@ -40,7 +40,8 @@ export interface RecordBoundaryDriftArgs {
  * @returns 実際に挿入した行数。判定を実行しなかった場合（グラフ無し）と失敗時は null。
  */
 export function recordBoundaryDrift(args: RecordBoundaryDriftArgs): number | null {
-  const { repoName, graph, trailDb, logger, warnings } = args;
+  const { repoName, trailDb, logger, warnings } = args;
+  const graph = args.graph && { ...args.graph, nodes: args.graph.nodes.filter(node => !node.isTest) };
   const thresholds = args.thresholds ?? DEFAULT_BOUNDARY_DRIFT_THRESHOLDS;
 
   if (!graph || graph.nodes.length === 0) {
