@@ -1,4 +1,5 @@
 import type { CaravanDbConnection } from '../db/connection/types';
+import { tableExists } from '../db/tableExists';
 
 /**
  * 応答が不完全である理由（mcp-trail 要件 FR-23）。
@@ -30,30 +31,79 @@ export function truncateDetail(text: string): string {
   return text.length > INCOMPLETE_DETAIL_MAX_CHARS ? `${text.slice(0, INCOMPLETE_DETAIL_MAX_CHARS)}…` : text;
 }
 
-function tableExists(db: CaravanDbConnection, name: string): boolean {
-  const r = db.exec(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?`, [name]);
-  return (r[0]?.values.length ?? 0) > 0;
+/** caravan_pipeline_state の 1 行。読み手の DB ドライバ（sql.js 互換 / better-sqlite3）に依らず同じ形で扱う */
+export interface PipelineStateRow {
+  readonly scope: string;
+  readonly status: string;
+  readonly last_processed_at: string;
+  readonly error_detail: string;
+}
+
+/** 元データの時点（FR-04）。asOfSource はその時点を持つ取込スコープ */
+export interface IngestAsOf {
+  readonly asOf: string;
+  readonly asOfSource: string;
+}
+
+function isStoppedStatus(status: string): status is 'error' | 'quarantine' {
+  return status === 'error' || status === 'quarantine';
 }
 
 /**
- * error / quarantine で止まっている取込スコープを返す。
- * caravan_pipeline_state が無い DB（取込を一度も走らせていない）は、止まっている取込も無いため空を返す。
+ * error / quarantine で止まっている取込を理由にする。scopes を渡せばそのスコープだけに絞る
+ * （ツールが依存しないスコープの停止は、そのツールの応答を不完全にしない）。
  */
-export function readIngestErrors(db: CaravanDbConnection): IncompleteReason[] {
+export function ingestErrorsFromRows(
+  rows: readonly PipelineStateRow[],
+  scopes?: readonly string[],
+): IncompleteReason[] {
+  return rows.flatMap((r): IncompleteReason[] => {
+    if (!isStoppedStatus(r.status) || (scopes !== undefined && !scopes.includes(r.scope))) return [];
+    return [{
+      kind: 'ingest_error',
+      scope: r.scope,
+      status: r.status,
+      last_processed_at: r.last_processed_at,
+      detail: truncateDetail(r.error_detail),
+    }];
+  });
+}
+
+/**
+ * 依存スコープのうち最も古い最終取込日時を返す。新しいスコープの時点を返すと、
+ * 古いデータを新しいものとして読ませてしまうため最古を採る。
+ * 一度も処理していない（last_processed_at が空の）スコープは、使われていないスコープと区別できないため比較から外す。
+ */
+export function oldestIngest(rows: readonly PipelineStateRow[], scopes: readonly string[]): IngestAsOf | null {
+  let oldest: { ms: number; row: PipelineStateRow } | null = null;
+  for (const row of rows) {
+    if (!scopes.includes(row.scope) || row.last_processed_at === '') continue;
+    const ms = Date.parse(row.last_processed_at);
+    if (Number.isNaN(ms)) continue;
+    if (oldest === null || ms < oldest.ms) oldest = { ms, row };
+  }
+  return oldest === null ? null : { asOf: oldest.row.last_processed_at, asOfSource: oldest.row.scope };
+}
+
+/** caravan_pipeline_state の全行。テーブルが無い DB（取込を一度も走らせていない）は空を返す */
+export function readPipelineState(db: CaravanDbConnection): PipelineStateRow[] {
   if (!tableExists(db, 'caravan_pipeline_state')) return [];
   const rows = db.exec(
-    `SELECT scope, status, last_processed_at, error_detail
+    `SELECT scope, status, COALESCE(last_processed_at, ''), COALESCE(error_detail, '')
        FROM caravan_pipeline_state
-      WHERE status IN ('error', 'quarantine')
       ORDER BY scope`,
   );
   return (rows[0]?.values ?? []).map((r) => ({
-    kind: 'ingest_error' as const,
-    scope: r[0] as string,
-    status: r[1] as 'error' | 'quarantine',
-    last_processed_at: r[2] as string,
-    detail: truncateDetail(r[3] as string),
+    scope: String(r[0]),
+    status: String(r[1]),
+    last_processed_at: String(r[2]),
+    error_detail: String(r[3]),
   }));
+}
+
+/** error / quarantine で止まっている取込スコープを返す */
+export function readIngestErrors(db: CaravanDbConnection): IncompleteReason[] {
+  return ingestErrorsFromRows(readPipelineState(db));
 }
 
 /** 理由が 1 件も無ければ undefined（応答からフィールドごと省く。NFR-02 の応答量を増やさない） */

@@ -1,4 +1,5 @@
 import type { CaravanDbConnection } from '../db/connection/types';
+import { tableExists } from '../db/tableExists';
 import type { OllamaClient } from '@anytime-markdown/agent-core';
 import {
   fetchGraphContext,
@@ -55,14 +56,6 @@ export interface HybridSearchResult extends SearchResult {
   no_confident_match?: true;
   /** 縮退して返した理由（FR-23）。完全な応答では省く */
   incomplete?: IncompleteReason[];
-}
-
-function tableExists(db: CaravanDbConnection, name: string): boolean {
-  const r = db.exec(
-    `SELECT 1 FROM sqlite_master WHERE type IN ('table', 'view') AND name = ?`,
-    [name],
-  );
-  return (r[0]?.values.length ?? 0) > 0;
 }
 
 function bm25Search(

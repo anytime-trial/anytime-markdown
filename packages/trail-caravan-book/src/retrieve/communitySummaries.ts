@@ -8,6 +8,7 @@
  */
 import { computeStableKey } from '@anytime-markdown/trail-activity/codeGraph';
 import type { CaravanDbConnection } from '../db/connection/types';
+import { tableExists } from '../db/tableExists';
 import { isLowInformationEntity } from '../canonical/entityQuality';
 
 export interface CommunitySampleMember {
@@ -39,11 +40,6 @@ export interface ListCommunitiesOptions {
 
 const DEFAULT_MIN_SIZE = 10;
 const DEFAULT_SAMPLE_SIZE = 8;
-
-function tableExists(db: CaravanDbConnection, name: string): boolean {
-  const rows = db.exec(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?`, [name]);
-  return (rows[0]?.values.length ?? 0) > 0;
-}
 
 /** 現行の graph_version（layout が空なら null）。 */
 function currentGraphVersion(db: CaravanDbConnection): string | null {

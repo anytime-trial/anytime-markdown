@@ -70,6 +70,8 @@ import {
   UpsertCaravanCommunitySummariesInputSchema,
 } from './tools/caravanCommunities.js';
 import { GetVerificationStatusInputSchema, handleGetVerificationStatus } from './tools/verificationStatus.js';
+import { attachMeta, type MetaToolName } from './meta/responseMeta.js';
+import { readResponseMeta, type MetaContext } from './meta/readResponseMeta.js';
 
 export interface McpTrailOptions {
   serverUrl?: string;
@@ -99,6 +101,15 @@ function buildRouteOpts(args: { repoName?: string; serverUrl?: string }, options
   };
 }
 
+/**
+ * R2・R3 の応答に共通の meta（元データの時点・不完全性）を付けて MCP の text 応答にする（FR-04・FR-23、提案 K2）。
+ * R1・R4・R5 は対象外で、従来どおり JSON をそのまま返す。
+ */
+async function metaContent(tool: MetaToolName, value: unknown, ctx: MetaContext) {
+  const meta = await readResponseMeta(tool, ctx);
+  return { content: [{ type: 'text' as const, text: JSON.stringify(attachMeta(value, meta), null, 2) }] };
+}
+
 export function createMcpServer(options: McpTrailOptions = {}): McpServer {
   const server = new McpServer({
     name: 'mcp-trail',
@@ -111,7 +122,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
     async ({ repoName, serverUrl }) => {
       const opts = buildRouteOpts({ repoName, serverUrl }, options);
       const result = await route('get_c4_model', { repoName }, opts);
-      return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
+      return metaContent('get_c4_model', result, { repoName: opts.repoName, workspacePath: opts.workspacePath });
     },
   );
 
@@ -130,7 +141,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
           ...(e.external ? { external: true } : {}),
           ...(e.manual ? { manual: true } : {}),
         }));
-      return { content: [{ type: 'text' as const, text: JSON.stringify(summary, null, 2) }] };
+      return metaContent('list_elements', summary, { repoName: opts.repoName, workspacePath: opts.workspacePath });
     },
   );
 
@@ -140,7 +151,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
     async ({ repoName, serverUrl }) => {
       const opts = buildRouteOpts({ repoName, serverUrl }, options);
       const result = await route('list_groups', { repoName }, opts);
-      return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
+      return metaContent('list_groups', result, { repoName: opts.repoName, workspacePath: opts.workspacePath });
     },
   );
 
@@ -222,7 +233,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
       const opts = buildRouteOpts({ repoName, serverUrl }, options);
       const raw = (await route('list_communities', { repoName }, opts)) as { communities?: RawCommunity[] };
       const result = projectCommunities(raw, includeMappings);
-      return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
+      return metaContent('list_communities', result, { repoName: opts.repoName, workspacePath: opts.workspacePath });
     },
   );
 
@@ -246,7 +257,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
         ...(communityId !== undefined ? { communityId } : {}),
         ...(nodeLimit !== undefined ? { nodeLimit } : {}),
       });
-      return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
+      return metaContent('list_community_nodes', result, { repoName: opts.repoName, workspacePath: opts.workspacePath });
     },
   );
 
@@ -573,7 +584,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
     { description: 'List prioritized review target candidates based on drift events, recent bug fixes, and unreviewed files', inputSchema: { limit: ListReviewTargetHintsInputSchema.shape.limit, workspacePath: ListReviewTargetHintsInputSchema.shape.workspacePath } },
     async (args) => {
       const result = await handleListReviewTargetHints(args);
-      return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
+      return metaContent('list_review_target_hints', result, { workspacePath: args.workspacePath });
     },
   );
 
@@ -593,7 +604,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
     }, },
     async (args) => {
       const result = await handleListRecurringBugs(args);
-      return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
+      return metaContent('list_recurring_bugs', result, { workspacePath: args.workspacePath });
     },
   );
 
@@ -608,7 +619,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
     }, },
     async (args) => {
       const result = await handleGetBugHistory(args);
-      return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
+      return metaContent('get_bug_history', result, { workspacePath: args.workspacePath });
     },
   );
 
@@ -629,7 +640,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
     }, },
     async (args) => {
       const result = await handleListUnaddressedReviewFindings(args);
-      return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
+      return metaContent('list_unaddressed_review_findings', result, { workspacePath: args.workspacePath });
     },
   );
 
@@ -645,7 +656,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
     }, },
     async (args) => {
       const result = await handleGetReviewHistory(args);
-      return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
+      return metaContent('get_review_history', result, { workspacePath: args.workspacePath });
     },
   );
 
@@ -689,7 +700,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
 
   server.registerTool(
     'search_caravan_book',
-    { description: 'Search the memory graph for entities, relationships, and conversation episodes related to the query. When `incomplete` is present the result is degraded (e.g. vector arm unavailable → lexical BM25 only, ingest pipeline in error), so an empty or sparse result does not mean "nothing recorded"', inputSchema: {
+    { description: 'Search the memory graph for entities, relationships, and conversation episodes related to the query. When `meta.incomplete` is present the result is degraded (e.g. vector arm unavailable → lexical BM25 only, ingest pipeline in error), so an empty or sparse result does not mean "nothing recorded"', inputSchema: {
       query: SearchCaravanBookInputSchema.shape.query,
       entity_types: SearchCaravanBookInputSchema.shape.entity_types,
       source_type: SearchCaravanBookInputSchema.shape.source_type,
@@ -701,7 +712,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
     }, },
     async (args) => {
       const result = await handleSearchCaravanBook(args);
-      return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
+      return metaContent('search_caravan_book', result, { workspacePath: args.workspacePath });
     },
   );
 
@@ -716,20 +727,20 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
     }, },
     async (args) => {
       const result = await handleGetBugCausality(args);
-      return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
+      return metaContent('get_bug_causality', result, { workspacePath: args.workspacePath });
     },
   );
 
   server.registerTool(
     'get_plan_context',
-    { description: 'Pack the past context relevant to files you are about to change — unaddressed review findings, recurring bugs, decisions, must-constraints and cochange partners — into one token-budgeted response (default 2000). Planning entry point; dropped items are reported in `truncated`; sections that could not be read (activity.db not attached, ingest pipeline in error) are listed in `incomplete` — an empty section is only "none" when `incomplete` is absent (spec memory-core §7.7)', inputSchema: {
+    { description: 'Pack the past context relevant to files you are about to change — unaddressed review findings, recurring bugs, decisions, must-constraints and cochange partners — into one token-budgeted response (default 2000). Planning entry point; dropped items are reported in `truncated`; sections that could not be read (activity.db not attached, ingest pipeline in error) are listed in `meta.incomplete` — an empty section is only "none" when `meta.incomplete` is absent (spec memory-core §7.7)', inputSchema: {
       target_paths: GetPlanContextInputSchema.shape.target_paths,
       token_budget: GetPlanContextInputSchema.shape.token_budget,
       workspacePath: GetPlanContextInputSchema.shape.workspacePath,
     }, },
     async (args) => {
       const result = await handleGetPlanContext(args);
-      return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
+      return metaContent('get_plan_context', result, { workspacePath: args.workspacePath });
     },
   );
 
@@ -744,7 +755,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
     }, },
     async (args) => {
       const result = await handleListCaravanCommunities(args);
-      return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
+      return metaContent('list_caravan_communities', result, { workspacePath: args.workspacePath });
     },
   );
 
@@ -803,7 +814,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
         outgoing?: unknown[];
       };
       const result = capDependencies(raw, limit);
-      return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
+      return metaContent('get_code_dependencies', result, { repoName: opts.repoName, workspacePath: opts.workspacePath });
     },
   );
 
@@ -834,7 +845,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
         ...(filter ? { filter: filter as ImportantFilesFilter } : {}),
       });
       const out = detail === 'summary' ? toSummaryRows(rows) : rows;
-      return { content: [{ type: 'text' as const, text: JSON.stringify(out, null, 2) }] };
+      return metaContent('get_important_files', out, { repoName: opts.repoName, workspacePath: opts.workspacePath });
     },
   );
 
@@ -903,7 +914,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
         detail === 'full'
           ? capped
           : { nodes: capped.nodes, nodeTotal: capped.nodeTotal, truncated: capped.truncated };
-      return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
+      return metaContent('query_code_graph', result, { repoName: opts.repoName, workspacePath: opts.workspacePath });
     },
   );
 
@@ -925,7 +936,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
       const resolvedFrom = toCodeGraphNodeId(repo, from);
       const resolvedTo = toCodeGraphNodeId(repo, to);
       const result = await route('find_code_path', { from: resolvedFrom, to: resolvedTo }, opts);
-      return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
+      return metaContent('find_code_path', result, { repoName: opts.repoName, workspacePath: opts.workspacePath });
     },
   );
 
@@ -948,7 +959,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
         edges?: Array<{ source: string; target: string; jaccard?: number }>;
       };
       const result = filterCochangePartners(raw, file, top_n);
-      return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
+      return metaContent('get_cochange_partners', result, { repoName: opts.repoName, workspacePath: opts.workspacePath });
     },
   );
 
