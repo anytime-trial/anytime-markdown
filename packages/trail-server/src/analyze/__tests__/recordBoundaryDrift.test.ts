@@ -188,3 +188,19 @@ describe('recordBoundaryDrift', () => {
     expect(recordBoundaryDriftWarnings.mock.calls[0][2]).toEqual([]);
   });
 });
+
+it('excludes tests from detection, stable keys and node counts', () => {
+  const { db, recordBoundaryDriftWarnings: save } = makeDb();
+  const { logger } = makeLogger();
+  const run = (nodes: readonly CodeGraphNode[]) => recordBoundaryDrift({
+    repoName: 'test-repo', graph: makeGraph(nodes), trailDb: db, logger, warnings: [],
+  });
+  run(SPANNING_NODES);
+  const baseline = save.mock.calls[0];
+  run([...SPANNING_NODES, { ...makeNode('test', 'test-only', 1), isTest: true }]);
+  expect(save.mock.calls[1]).toEqual(baseline);
+  save.mockClear();
+  run([makeNode('a', 'a', 1), ...['b', 'c'].map(id => ({ ...makeNode(id, id, 1), isTest: true as const }))]);
+  expect(save.mock.calls[0][2]).toEqual([]);
+  expect(save.mock.calls[0][4]).toBe(1);
+});

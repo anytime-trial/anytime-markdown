@@ -17,7 +17,8 @@ jest.mock('../../dbPath', () => ({
 jest.mock('@anytime-markdown/trail-caravan-book/query', () => ({
   noopLogger: { info: () => {}, error: () => {}, warn: () => {} },
   openCaravanBookDb: jest.fn().mockResolvedValue({ db: {}, close: jest.fn() }),
-  listReviewTargetHints: jest.fn().mockReturnValue([]),
+  truncationReasons: jest.requireActual('@anytime-markdown/trail-caravan-book/query').truncationReasons,
+  listReviewTargetHintsPage: jest.fn().mockReturnValue({ items: [], total: 0 }),
 }));
 
 describe('workspacePath の受け渡し', () => {

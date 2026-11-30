@@ -19,7 +19,9 @@ env:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    # Playwright 1.60 は Ubuntu 26.04 の chromium に未対応で、ubuntu-latest が 26.04 に当たると
+    # `playwright install` が落ちる（2026-11-30 PR #189 で発生）。Playwright を 26.04 対応版へ上げるまで固定する。
+    runs-on: ubuntu-24.04
     # e2e 前の工程（VSIX 5 本のビルドなど）約 12 分 + e2e 約 19 分（2026-10-03 実測）。30 分では e2e 途中で
     # cancel され、cancel は notify-on-failure の if: failure() に掛からず Issue にも残らない。
     # 値は scripts/daily-build-workflow.test.mjs が実測比 1.4 倍以上で固定する。
@@ -250,8 +252,14 @@ jobs:
       - name: Run remaining package tests with coverage
         uses: ./.github/actions/coverage-remaining
 
+      - name: Resolve SonarCloud project version
+        id: sonar-version
+        uses: ./.github/actions/sonar-project-version
+
       - name: SonarCloud Scan
         uses: SonarSource/sonarqube-scan-action@v6
+        with:
+          args: -Dsonar.projectVersion=${{ steps.sonar-version.outputs.version }}
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
 

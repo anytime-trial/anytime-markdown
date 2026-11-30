@@ -2,7 +2,7 @@
   "name": "anytime-markdown",
   "displayName": "%displayName%",
   "description": "%description%",
-  "version": "1.26.4",
+  "version": "1.27.0",
   "license": "MIT",
   "publisher": "anytime-trial",
   "repository": {
@@ -101,6 +101,10 @@
         "command": "anytime-markdown.reinstallSkills",
         "title": "%command.reinstallSkills%",
         "category": "Anytime Markdown"
+      },
+      {
+        "command": "anytime-markdown.selectPlantUmlJar",
+        "title": "%command.selectPlantUmlJar%"
       }
     ],
     "mcpServerDefinitionProviders": [
@@ -216,6 +220,32 @@
             "%configuration.themePreset.professional%"
           ],
           "description": "%configuration.themePreset.description%"
+        },
+        "anytimeMarkdown.plantuml.renderer": {
+          "type": "string",
+          "default": "server",
+          "enum": [
+            "server",
+            "local"
+          ],
+          "enumDescriptions": [
+            "%configuration.plantuml.renderer.server%",
+            "%configuration.plantuml.renderer.local%"
+          ],
+          "scope": "machine",
+          "description": "%configuration.plantuml.renderer.description%"
+        },
+        "anytimeMarkdown.plantuml.jarPath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "description": "%configuration.plantuml.jarPath.description%"
+        },
+        "anytimeMarkdown.plantuml.javaPath": {
+          "type": "string",
+          "default": "java",
+          "scope": "machine",
+          "description": "%configuration.plantuml.javaPath.description%"
         },
         "anytimeMarkdown.docsRoot": {
           "type": "string",
@@ -354,7 +384,7 @@
     "style-loader": "4.0.0",
     "ts-loader": "9.6.2",
     "typescript": "6.0.3",
-    "typescript-eslint": "8.61.0",
+    "typescript-eslint": "8.74.0",
     "webpack": "5.104.1",
     "webpack-cli": "6.0.1"
   },

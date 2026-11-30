@@ -6,6 +6,23 @@
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-11-30
+
+### 修正
+
+- 「KB スナップショットの復元」と起動時バックアップを、SQLite のオンラインバックアップ API 経由に替えた。デーモンや他のウィンドウが activity.db を開いたままでも、復元で DB が壊れない。4 GB ほどの DB では、復元中に拡張とデーモンの処理が数十秒止まることがある。
+- caravan-book.db のバックアップを SQLite 経由で取るようにした。ファイルとして直接読むと、同じプロセスが持つ SQLite のロックが外れ、DB が壊れることがあった。
+- caravan-book.db への書込が失敗し続けても気づけなかった。失敗を時刻付きで stderr へ出す（同じエラーの連続は 1 回にまとめる）。
+
+### Trail Core (trail-activity / trail-server / trail-viewer)
+
+- MCP（mcp-trail）: 主要な取得ツールの応答に、元データの時点と不完全性を示す `meta`（`asOf` / `incomplete`）を付けた。上限で打ち切った件数と、各項目の出典 `source` も返す。
+- MCP（mcp-trail）: repo 名を推測して別の repo へ書き込まないようにした。書込系は `repoName` か `TRAIL_REPO_NAME` の明示を要求する。グラフ系ツールで `repoName` を省くと失敗していた不具合も直した。
+- MCP（mcp-trail）: 読み取りの失敗を空の結果として返さず、エラーにするか `incomplete` で申告する。
+- MCP（mcp-trail）: `get_review_history` の `review_id` に、レビューでなく指摘の ID が入っていた。
+- コードグラフにテストファイルと、テストを起点にした依存辺を含めた。クラスタリング・重要度などの派生結果からはテストを除く。
+- Windows 形式のパスで、ファイルが C4 の要素に対応付かなかった。
+
 ## [1.8.5] - 2026-10-25
 
 ### 変更

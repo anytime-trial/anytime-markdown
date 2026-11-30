@@ -21,8 +21,7 @@ import {
   createDialogHeader,
   ensureStyle,
 } from "./dialogHelpers";
-import { buildPlantUmlImageUrl } from "../hooks/usePlantUmlRender";
-import { getPlantUmlConsent } from "../hooks/usePlantUmlRender";
+import { getPlantUmlConsent, isPlantUmlExternal, PLANTUML_LOCAL_DEBOUNCE_MS, resolvePlantUmlImageUrl } from "../hooks/usePlantUmlRender";
 import { extractPlantUmlConfig, mergePlantUmlConfig } from "../utils/plantumlConfig";
 import { extractDiagramAltText } from "../utils/diagramAltText";
 import { captureDiagramPng, exportDiagramSource } from "./diagramCapture";
@@ -33,7 +32,6 @@ type DiagramSample = SampleItem & { enabled?: boolean };
 export interface CreatePlantUmlEditDialogOptions {
   label: string;
   code: string;
-  plantUmlUrl: string | undefined;
   isDark: boolean;
   editorBg: string;
   fontSize: number;
@@ -49,7 +47,8 @@ export interface CreatePlantUmlEditDialogOptions {
 
 export interface PlantUmlEditDialogHandle {
   el: HTMLElement;
-  updateUrl: (url: string) => void;
+  /** 編集中のソースからプレビューを描き直す（ローカル描画時は非同期）。 */
+  refresh: () => void;
   destroy: () => void;
 }
 
@@ -59,6 +58,7 @@ function ensureDialogStyle(): void {
   ensureStyle(STYLE_ID, `
 .am-pued-tabs-row{display:flex;align-items:center;border-bottom:1px solid var(--am-color-divider);flex-shrink:0;}
 .am-pued-preview-img{max-width:100%;height:auto;display:block;}
+.am-pued-preview-error{padding:8px 12px;font-size:13px;color:var(--am-color-error-main);white-space:pre-wrap;}
 .am-pued-consent{padding:24px;display:flex;flex-direction:column;gap:12px;align-items:flex-start;}
 .am-pued-consent-text{font-size:14px;}
 .am-pued-consent-btn{padding:6px 16px;border-radius:4px;cursor:pointer;border:1px solid var(--am-color-primary-main);background:var(--am-color-primary-main);color:#fff;font-size:13px;}
@@ -198,12 +198,14 @@ export function createPlantUmlEditDialog(opts: CreatePlantUmlEditDialogOptions):
   }
 
   // ---- 右: 同意フロー OR ZoomToolbar + img ----
-  let consent = getPlantUmlConsent();
+  // ローカル描画は外部送信しないため、同意を求めない。
+  let consent = isPlantUmlExternal() ? getPlantUmlConsent() : "accepted";
   const rightContent = document.createElement("div");
   rightContent.style.cssText = "display:flex;flex-direction:column;flex:1 1 auto;overflow:hidden;";
   split.right.appendChild(rightContent);
 
   let imgEl: HTMLImageElement | null = null;
+  let errorEl: HTMLElement | null = null;
   let zvHandle: ReturnType<typeof createZoomablePreview> | null = null;
   let ztHandle: ReturnType<typeof createZoomToolbar> | null = null;
 
@@ -214,8 +216,10 @@ export function createPlantUmlEditDialog(opts: CreatePlantUmlEditDialogOptions):
     let handleExportSource: (() => void) | undefined;
     if (opts.onExport) {
       handleExport = () => {
-        const url = buildPlantUmlImageUrl(state.getFsCode(), isDark);
-        void captureDiagramPng({ isMermaid: false, isPlantUml: true, svg: undefined, plantUmlUrl: url, code: state.getFsCode(), isDark });
+        const code = state.getFsCode();
+        resolvePlantUmlImageUrl(code, isDark)
+          .then((url) => captureDiagramPng({ isMermaid: false, isPlantUml: true, svg: undefined, plantUmlUrl: url, code, isDark }))
+          .catch(showPreviewError);
       };
     }
     if (opts.onExportSource) {
@@ -230,6 +234,12 @@ export function createPlantUmlEditDialog(opts: CreatePlantUmlEditDialogOptions):
     imgEl.referrerPolicy = "no-referrer";
     imgEl.alt = extractDiagramAltText(opts.code, "plantuml");
     imgEl.style.transform = `scale(${fontSize / 16})`;
+
+    errorEl = document.createElement("div");
+    errorEl.className = "am-pued-preview-error";
+    errorEl.setAttribute("role", "alert");
+    errorEl.hidden = true;
+    rightContent.appendChild(errorEl);
 
     zvHandle = createZoomablePreview({ zp, isDark, children: imgEl });
     rightContent.appendChild(zvHandle.el);
@@ -256,10 +266,37 @@ export function createPlantUmlEditDialog(opts: CreatePlantUmlEditDialogOptions):
     rightContent.appendChild(panel);
   }
 
+  function showPreviewError(err: unknown): void {
+    if (!errorEl) return;
+    errorEl.textContent = `PlantUML: ${err instanceof Error ? err.message : String(err)}`;
+    errorEl.hidden = false;
+  }
+
+  /** 非同期の描画結果が後発の要求に追い越されたら捨てるための通し番号。 */
+  let renderSeq = 0;
+  let refreshTimer: ReturnType<typeof setTimeout> | undefined;
+  /** ローカル描画は 1 要求ごとに Java を起動するため、入力が落ち着くまで待ってから描く。 */
   function refreshPreview(): void {
+    clearTimeout(refreshTimer);
+    if (isPlantUmlExternal()) {
+      renderPreviewNow();
+      return;
+    }
+    refreshTimer = setTimeout(renderPreviewNow, PLANTUML_LOCAL_DEBOUNCE_MS);
+  }
+  function renderPreviewNow(): void {
     if (!imgEl) return;
-    const url = buildPlantUmlImageUrl(state.getFsCode(), isDark);
-    if (url) imgEl.src = url;
+    const seq = ++renderSeq;
+    resolvePlantUmlImageUrl(state.getFsCode(), isDark)
+      .then((url) => {
+        if (seq !== renderSeq || !imgEl) return;
+        if (errorEl) errorEl.hidden = true;
+        if (url) imgEl.src = url;
+      })
+      .catch((err: unknown) => {
+        if (seq !== renderSeq) return;
+        showPreviewError(err);
+      });
   }
 
   if (consent === "accepted") {
@@ -277,10 +314,12 @@ export function createPlantUmlEditDialog(opts: CreatePlantUmlEditDialogOptions):
 
   return {
     el: dlg.el,
-    updateUrl(url) {
-      if (imgEl && url) imgEl.src = url;
+    refresh() {
+      refreshPreview();
     },
     destroy() {
+      clearTimeout(refreshTimer);
+      renderSeq++; // 描画中の結果を反映させない
       unsub();
       split.destroy();
       tabs.destroy();

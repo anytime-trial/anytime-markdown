@@ -13,7 +13,8 @@ jest.mock('@anytime-markdown/trail-caravan-book/query', () => ({
     db: {},
     close: jest.fn(),
   }),
-  getBugHistory: jest.fn().mockReturnValue([
+  truncationReasons: jest.requireActual('@anytime-markdown/trail-caravan-book/query').truncationReasons,
+  getBugHistoryPage: jest.fn().mockReturnValue({ items: [
     {
       bug_fix_id: 'bf-1',
       commit_sha: 'sha1',
@@ -25,7 +26,7 @@ jest.mock('@anytime-markdown/trail-caravan-book/query', () => ({
       introduced_commit_sha: 'sha0',
       caused_by: [{ entity_id: 'ent-1', display_name: 'FooModule', confidence_label: 'HIGH' }],
     },
-  ]),
+  ], total: 1 }),
 }));
 
 describe('handleGetBugHistory', () => {
@@ -34,9 +35,9 @@ describe('handleGetBugHistory', () => {
   });
 
   test('calls getBugHistory with correct input', async () => {
-    const { getBugHistory: mockFn } = jest.requireMock('@anytime-markdown/trail-caravan-book/query');
+    const { getBugHistoryPage: mockFn } = jest.requireMock('@anytime-markdown/trail-caravan-book/query');
 
-    const result = await handleGetBugHistory({ package: 'web-app', limit: 5 });
+    const { items: result } = await handleGetBugHistory({ package: 'web-app', limit: 5 });
 
     expect(mockFn).toHaveBeenCalledWith(expect.objectContaining({
       package: 'web-app',
@@ -46,8 +47,23 @@ describe('handleGetBugHistory', () => {
     expect(result[0].bug_fix_id).toBe('bf-1');
   });
 
+  // FR-21・AC-11: 上限で打ち切ったら件数を申告する。打ち切っていなければ incomplete を付けない
+  test('総件数が返した件数を上回れば truncated_by_limit を incomplete に載せる', async () => {
+    const { getBugHistoryPage: mockFn } = jest.requireMock('@anytime-markdown/trail-caravan-book/query');
+    mockFn.mockReturnValueOnce({ items: [{ bug_fix_id: 'bf-1' }], total: 5 });
+
+    const res = await handleGetBugHistory({ limit: 1 });
+
+    expect(res.incomplete).toEqual([{ kind: 'truncated_by_limit', unit: 'bug_fixes', returned: 1, total: 5 }]);
+  });
+
+  test('打ち切っていなければ incomplete を付けない', async () => {
+    const res = await handleGetBugHistory({});
+    expect(res).not.toHaveProperty('incomplete');
+  });
+
   test('passes file_path and category filters', async () => {
-    const { getBugHistory: mockFn } = jest.requireMock('@anytime-markdown/trail-caravan-book/query');
+    const { getBugHistoryPage: mockFn } = jest.requireMock('@anytime-markdown/trail-caravan-book/query');
 
     await handleGetBugHistory({ file_path: 'src/foo.ts', category: 'logic' });
 

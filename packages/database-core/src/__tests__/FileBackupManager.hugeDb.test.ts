@@ -125,7 +125,7 @@ describe('FileBackupManager — 巨大 DB と失敗時の世代保護', () => {
     expect(fs.existsSync(`${dbPath}.bak.1.gz`)).toBe(false);
   });
 
-  it('非圧縮世代も listBackups に現れ、復元できる（見えない世代を作らない）', () => {
+  it('非圧縮世代も listBackups に現れ、復元できる（見えない世代を作らない）', async () => {
     const manager = new FileBackupManager(dbPath, 1, 0);
     (manager as unknown as { maxGzipBytes: number }).maxGzipBytes = 1;
     manager.maybeRotate();
@@ -135,7 +135,7 @@ describe('FileBackupManager — 巨大 DB と失敗時の世代保護', () => {
     expect(listed.map((e) => e.path)).toContain(`${dbPath}.bak.1`);
 
     fs.writeFileSync(dbPath, 'CORRUPTED');
-    const result = manager.restoreFromBackup(1);
+    const result = await manager.restoreFromBackup(1);
 
     expect(result.restoredFrom).toBe(`${dbPath}.bak.1`);
     expect(fs.readFileSync(dbPath, 'utf8')).toBe('CURRENT-DB-CONTENT');

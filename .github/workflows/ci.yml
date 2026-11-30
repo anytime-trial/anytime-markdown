@@ -23,7 +23,9 @@ env:
 
 jobs:
   ci:
-    runs-on: ubuntu-latest
+    # Playwright 1.60 は Ubuntu 26.04 の chromium に未対応で、ubuntu-latest が 26.04 に当たると
+    # `playwright install` が落ちる（2026-11-30 PR #189 で発生）。Playwright を 26.04 対応版へ上げるまで固定する。
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
       contents: read
@@ -113,7 +115,9 @@ jobs:
       # byte 一致しているか検証する。手動複製ゆえ canonical 更新時の追随漏れを検出する。
       # 併せて check-test-collection.mjs が「テストファイルが存在するのに、どの jest 設定
       # にも収集されていない」状態を検出する。収集漏れは失敗でなく「スイートが起動しない」
-      # 形で沈黙し、総数が減るだけなのでサマリでは気づけない。
+      # 形で沈黙し、総数が減るだけなのでサマリでは気づけない。同スクリプトは「jest の
+      # テストを持つのに本ファイル（coverage-remaining の ALL を含む）から実行されない
+      # パッケージ」も検出する。
       - name: Check bundled skills are in sync
         if: github.event_name == 'pull_request' || github.ref == 'refs/heads/develop'
         run: npm run check-skills
@@ -414,9 +418,18 @@ jobs:
         with:
           exclude: cms-core database-core database-viewer
 
+      # PR 解析の「新規コード」は PR の差分で決まるため、ここでの projectVersion は
+      # daily-build（master のブランチ解析＝基準点を進める本体）と値を揃えるためのもの。
+      - name: Resolve SonarCloud project version
+        if: github.event_name == 'pull_request' && github.base_ref == 'master'
+        id: sonar-version
+        uses: ./.github/actions/sonar-project-version
+
       - name: SonarCloud Scan
         if: github.event_name == 'pull_request' && github.base_ref == 'master'
         uses: SonarSource/sonarqube-scan-action@v6
+        with:
+          args: -Dsonar.projectVersion=${{ steps.sonar-version.outputs.version }}
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
 
@@ -1036,6 +1049,23 @@ jobs:
       - name: Build vscode-common
         run: npm run build
         working-directory: packages/vscode-common
+      # パス変換・プロセス起動のテストを実 Windows で回す。表テストは platform を引数で
+      # 受けて Linux でも win32 の期待を試すが、path.sep・realpath・child_process の実挙動は
+      # Windows 上でしか確かめられない（Git Bash 形式 cwd の不具合は Linux CI を素通りした）。
+      # 全件ではなく該当テストだけに絞る（ネイティブモジュールを要するテストを巻き込まない）。
+      # claudeHookSetup と gitExecutable は POSIX 前提のテスト（/bin/bash 固定・chmod・
+      # `:` 区切りの PATH）を同じファイルに持つため、-t で Windows 向けの describe だけを選ぶ。
+      # win32-arm64 は x64 ランナー上のクロスビルドのため実行しない。
+      - name: Run path / process tests on Windows
+        if: matrix.target == 'win32-x64'
+        shell: bash
+        run: |
+          set -e
+          (cd packages/vscode-common && npx jest --maxWorkers=2 src/path/__tests__/isWithinDir.test.ts)
+          (cd packages/vscode-common && npx jest --maxWorkers=2 src/__tests__/claudeHookSetup.test.ts -t 'agent-status-report.mjs . Git Bash')
+          (cd packages/trail-db && npx jest --maxWorkers=2 src/__tests__/sessionMeta.osPathForms.test.ts)
+          (cd packages/trail-activity && npx jest --maxWorkers=2 src/domain/engine/__tests__/c4Mapper.test.ts)
+          (cd packages/trail-activity && npx jest --maxWorkers=2 src/__tests__/gitExecutable.test.ts -t '^findGitExecutable win32')
       - name: Build trail extension
         working-directory: packages/vscode-trail-extension
         env:

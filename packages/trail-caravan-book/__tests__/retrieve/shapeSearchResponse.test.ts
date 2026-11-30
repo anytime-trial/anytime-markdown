@@ -51,6 +51,8 @@ describe('aggregateEdges', () => {
       object_name: '事実抽出',
       count: 3,
       last_valid_from: '2026-08-03T00:00:00.000Z',
+      // FR-20: 畳んだ辺の出典を新しい順に並べる
+      sources: ['edge:e2', 'edge:e3', 'edge:e1'],
     });
     expect(aggregated[1].predicate).toBe('uses');
   });

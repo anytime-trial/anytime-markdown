@@ -1,5 +1,7 @@
 import type { CaravanDbConnection } from '../db/connection/types';
 import type { CaravanLogger } from '../logger';
+import { sourceRef, type SourceRef } from './sourceRef';
+import { totalOf, type Page } from './page';
 
 export type UnaddressedReviewFinding = {
   finding_id: string;
@@ -14,9 +16,11 @@ export type UnaddressedReviewFinding = {
   /** 抽出元。'' = 書式準拠のパーサ、'llm:<model>' = LLM 再抽出（精度が劣る） */
   extracted_by: string;
   recorded_at: string;
+  /** 出典（FR-20）: 指摘 */
+  source: SourceRef;
 };
 
-export function listUnaddressedReviewFindings(input: {
+export interface ListUnaddressedReviewFindingsInput {
   db: CaravanDbConnection;
   severity?: string;
   daysSinceMin?: number;
@@ -24,9 +28,19 @@ export function listUnaddressedReviewFindings(input: {
   category?: string;
   checklist_ref?: string;
   limit?: number;
-  logger: CaravanLogger;
-}): UnaddressedReviewFinding[] {
-  const { db, limit = 50, logger } = input;
+  /** 現在は使わない（失敗は投げる）。既存の呼び出し側との互換のため受け取る */
+  logger?: CaravanLogger;
+}
+
+export function listUnaddressedReviewFindings(input: ListUnaddressedReviewFindingsInput): UnaddressedReviewFinding[] {
+  return listUnaddressedReviewFindingsPage(input).items;
+}
+
+/** listUnaddressedReviewFindings に、上限で切る前の件数（total）を添える（FR-21） */
+export function listUnaddressedReviewFindingsPage(
+  input: ListUnaddressedReviewFindingsInput,
+): Page<UnaddressedReviewFinding> {
+  const { db, limit = 50 } = input;
 
   const conditions: string[] = ['rf.addressed_at IS NULL'];
   const params: (string | number)[] = [];
@@ -54,27 +68,21 @@ export function listUnaddressedReviewFindings(input: {
   params.push(limit);
 
   const where = conditions.join(' AND ');
-  let rows: ReturnType<CaravanDbConnection['exec']>;
-  try {
-    rows = db.exec(
+  // SQL 例外は投げる。空配列に畳むと「未対処の指摘なし」と読まれ、ゲートが素通りする（FR-23）
+  const rows = db.exec(
       `SELECT rf.id, rf.review_id, rf.category, rf.severity,
               rf.finding_text, rf.suggestion_text,
               rf.target_file_path, rf.target_symbol, rf.checklist_ref,
-              rf.extracted_by, rf.recorded_at
+              rf.extracted_by, rf.recorded_at,
+              COUNT(*) OVER () AS total
        FROM caravan_review_findings rf
        WHERE ${where}
        ORDER BY rf.recorded_at ASC
        LIMIT ?`,
       params,
     );
-  } catch (err) {
-    logger.error(
-      `[listUnaddressedReviewFindings] query failed: ${String(err)}, Stack: ${err instanceof Error ? err.stack : ''}`,
-    );
-    return [];
-  }
 
-  return (rows[0]?.values ?? []).map((row) => ({
+  const items = (rows[0]?.values ?? []).map((row) => ({
     finding_id: row[0] as string,
     review_id: row[1] as string,
     category: row[2] as string,
@@ -86,5 +94,7 @@ export function listUnaddressedReviewFindings(input: {
     checklist_ref: row[8] as string | null,
     extracted_by: (row[9] as string | null) ?? '',
     recorded_at: row[10] as string,
+    source: sourceRef('finding', row[0] as string),
   }));
+  return { items, total: totalOf(rows) };
 }

@@ -147,3 +147,15 @@ describe('codeGraphToC4', () => {
     expect(model.level).toBe('code');
   });
 });
+
+it('excludes test files and incident edges from elements and relationships', () => {
+  const graph: StoredCodeGraph = {
+    generatedAt: '2026-11-29', repositories: [{ id: 'r1', label: 'repo', path: '/tmp' }],
+    nodes: [makeNode('prod', 'a', 0)], edges: [], godNodes: [],
+  };
+  const withTests: StoredCodeGraph = {
+    ...graph, nodes: [...graph.nodes, { ...makeNode('test-file', 'tests', 1), isTest: true }],
+    edges: [makeEdge('test-file', 'prod'), makeEdge('prod', 'test-file')],
+  };
+  expect(codeGraphToC4(withTests)).toEqual(codeGraphToC4(graph));
+});

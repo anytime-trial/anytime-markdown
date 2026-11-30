@@ -97,7 +97,7 @@ describe('FileTrailStorage', () => {
   });
 
   describe('listBackups / restoreFromBackup pass-through', () => {
-    it('listBackups returns entries when backups exist', () => {
+    it('listBackups returns entries when backups exist', async () => {
       fs.writeFileSync(dbPath, Buffer.from('A'));
       new FileTrailStorage(dbPath, 1, 0).maybeRotateBackup();
 
@@ -106,17 +106,17 @@ describe('FileTrailStorage', () => {
       expect(entries[0].generation).toBe(1);
     });
 
-    it('restoreFromBackup throws when generation does not exist', () => {
-      expect(() => new FileTrailStorage(dbPath).restoreFromBackup(1)).toThrow(/Backup not found/);
+    it('restoreFromBackup throws when generation does not exist', async () => {
+      await expect(new FileTrailStorage(dbPath).restoreFromBackup(1)).rejects.toThrow(/Backup not found/);
     });
 
-    it('restoreFromBackup writes back decompressed content', () => {
+    it('restoreFromBackup writes back decompressed content', async () => {
       fs.writeFileSync(dbPath, Buffer.from('original'));
       const storage = new FileTrailStorage(dbPath);
       storage.maybeRotateBackup();
       storage.save(Buffer.from('corrupted'));
 
-      const result = new FileTrailStorage(dbPath).restoreFromBackup(1);
+      const result = await new FileTrailStorage(dbPath).restoreFromBackup(1);
       expect(fs.readFileSync(dbPath).toString()).toBe('original');
       expect(result.restoredFrom).toBe(`${dbPath}.bak.1.gz`);
       expect(result.safetyCopy).not.toBeNull();

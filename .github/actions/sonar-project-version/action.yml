@@ -1,0 +1,34 @@
+name: 'SonarCloud project version'
+description: >-
+  Resolve sonar.projectVersion from the most recent release commit
+  (subject "release: ...") reachable from HEAD, formatted as
+  "<commit date>-<short sha>". SonarCloud's "previous_version" new-code
+  definition only moves when this value changes, so tying it to the release
+  commit makes "new code" mean "changed since the last release" for every
+  package, not only those whose package.json version was bumped. Without it the
+  baseline stayed at the first analysis (2026-03-20) and the new-code gates
+  measured eight months of changes. Shared by ci.yml and daily-build.yml so the
+  two workflows cannot drift. Requires a checkout with history
+  (fetch-depth: 0); on a shallow clone it falls back to the root package.json
+  version.
+
+outputs:
+  version:
+    description: 'Value to pass as -Dsonar.projectVersion.'
+    value: ${{ steps.resolve.outputs.version }}
+
+runs:
+  using: 'composite'
+  steps:
+    - id: resolve
+      shell: bash
+      run: |
+        # --grep matches any line of the message, so re-check the subject itself;
+        # a commit merely quoting "release: ..." in its body must not move the baseline.
+        version="$(git log --grep='^release:' --format='%cs-%h %s' HEAD | awk '$2 ~ /^release:/ { print $1; exit }' || true)"
+        if [ -z "$version" ]; then
+          version="$(node -p "require('./package.json').version")"
+          echo "::warning::No release commit found in history; falling back to package.json version $version"
+        fi
+        echo "sonar.projectVersion=$version"
+        echo "version=$version" >> "$GITHUB_OUTPUT"

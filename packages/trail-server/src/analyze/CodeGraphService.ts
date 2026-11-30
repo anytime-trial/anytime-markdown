@@ -11,6 +11,7 @@ import type { TrailDatabase } from '@anytime-markdown/trail-db';
 import type { CodeGraph, CodeGraphEdge, CodeGraphNode, CodeGraphRepository } from './CodeGraph.types';
 import { GraphBuilder } from './GraphBuilder';
 import { GraphClusterer } from './GraphClusterer';
+import { assignTestCommunities } from './assignTestCommunities';
 import { GraphDetector } from './GraphDetector';
 import { GraphLayout } from './GraphLayout';
 import { resolveLayers } from './moduleLayer';
@@ -216,7 +217,15 @@ export class CodeGraphService {
     onProgress?.('クラスタリング中', 75);
     const clusterer = new GraphClusterer();
     const c4Elements = this.config.c4ElementsProvider?.();
-    const { communities, labels } = clusterer.cluster(graph, c4Elements);
+    const productionGraph = graph.copy();
+    const testIds = graph.nodes().filter(id => graph.getNodeAttribute(id, 'isTest') === true);
+    for (const id of testIds) productionGraph.dropNode(id);
+    const production = clusterer.cluster(productionGraph, c4Elements);
+    const testEdges: { source: string; target: string }[] = [];
+    graph.forEachDirectedEdge((_edge, _attrs, source, target) => testEdges.push({ source, target }));
+    const tests = assignTestCommunities(testIds, testEdges, production.communities);
+    const communities = { ...production.communities, ...tests.communities };
+    const labels = { ...production.labels, ...tests.labels };
     graph.forEachNode((node) => {
       const cid = communities[node] ?? 0;
       graph.setNodeAttribute(node, 'community', cid);
@@ -230,6 +239,7 @@ export class CodeGraphService {
     onProgress?.('god nodes 計算中', 92);
     const godNodes = graph
       .nodes()
+      .filter(id => graph.getNodeAttribute(id, 'isTest') !== true)
       .sort(
         (a, b) =>
           (graph.getNodeAttribute(b, 'size') as number) -
@@ -250,6 +260,7 @@ export class CodeGraphService {
         repo: graph.getNodeAttribute(id, 'repo') as string,
         package: pkg,
         fileType: graph.getNodeAttribute(id, 'fileType') as 'code' | 'document',
+        ...(graph.getNodeAttribute(id, 'isTest') === true ? { isTest: true as const } : {}),
         community: graph.getNodeAttribute(id, 'community') as number,
         communityLabel: graph.getNodeAttribute(id, 'communityLabel') as string,
         x: graph.getNodeAttribute(id, 'x') as number,

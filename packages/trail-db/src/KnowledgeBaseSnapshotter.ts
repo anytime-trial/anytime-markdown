@@ -2,7 +2,7 @@
 // whole-file で世代退避する Pre-write Snapshot の実体。
 // 起動時バックアップ（.bak.N.gz・FileTrailStorage）とは独立した世代系列（.kb.N.gz）を持つ。
 
-import { FileBackupManager } from '@anytime-markdown/database-core/FileBackupManager';
+import { FileBackupManager, type FileBackupManagerOptions } from '@anytime-markdown/database-core/FileBackupManager';
 import type {
   IKnowledgeBaseSnapshotter,
   KnowledgeBaseSnapshotEntry,
@@ -21,16 +21,22 @@ export const KB_SNAPSHOT_DEBOUNCE_MINUTES = 10;
 export class FileKnowledgeBaseSnapshotter implements IKnowledgeBaseSnapshotter {
   private readonly manager: FileBackupManager;
 
+  /**
+   * @param options.snapshot   一貫コピーの書き出し関数。KB スナップショットは DB を開いたまま走るため、
+   *                           本番では必ず SQLite 経由の関数を渡す（TrailDatabase が渡す）。
+   * @param options.onlineCopy 復元で使う SQLite 経由のページコピー。本番では必ず渡す（TrailDatabase が渡す）。
+   */
   constructor(
     dbPath: string,
     private readonly logger: DbLogger,
+    options: Pick<FileBackupManagerOptions, 'snapshot' | 'onlineCopy'> = {},
   ) {
     this.manager = new FileBackupManager(
       dbPath,
       KB_SNAPSHOT_GENERATIONS,
       KB_SNAPSHOT_DEBOUNCE_MINUTES / (24 * 60), // 最新世代の mtime 間隔判定によるデバウンス
       assertNotProductionWriteDuringTests,
-      { suffix: '.kb', latchPerInstance: false },
+      { suffix: '.kb', latchPerInstance: false, snapshot: options.snapshot, onlineCopy: options.onlineCopy },
     );
   }
 
@@ -55,7 +61,7 @@ export class FileKnowledgeBaseSnapshotter implements IKnowledgeBaseSnapshotter {
     return this.manager.listBackups();
   }
 
-  restoreSnapshot(generation: number): { restoredFrom: string; safetyCopy: string | null } {
+  restoreSnapshot(generation: number): Promise<{ restoredFrom: string; safetyCopy: string | null }> {
     // 復元失敗は throw（呼び出し側がエラーメッセージを表示する）
     return this.manager.restoreFromBackup(generation);
   }

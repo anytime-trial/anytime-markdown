@@ -331,4 +331,66 @@ describe("AdmonitionBlockquote", () => {
       editorSet.destroy();
     });
   });
+
+  describe("引用ブロック途中の [!TYPE] 段落を保存で変えない", () => {
+    // GitHub では引用ブロックの 2 段落目以降の [!TYPE] は注記でなく本文の文字列。
+    // エスケープしても表示は同じだが、保存のたびに元の文字列が \[!TYPE\] に変わっていた。
+    test.each([
+      ["注記の 2 段落目", "> [!NOTE]\n> A\n>\n> [!NOTE] B"],
+      ["注記の 2 段落目（別タイプ）", "> [!WARNING]\n> A\n>\n> [!TIP] B"],
+      ["通常の引用の 2 段落目", "> quote\n>\n> [!CAUTION] B"],
+      ["入れ子の引用の 2 段落目", "> outer\n>\n> > inner\n> >\n> > [!IMPORTANT] B"],
+    ])("%s", (_label, md) => {
+      const editor = createSaveLoadEditor(md);
+      expect(getMarkdownFromEditor(editor)).toBe(md);
+      editor.destroy();
+    });
+
+    test("保存を繰り返しても文字列が変わらない", () => {
+      const md = "> [!NOTE]\n> A\n>\n> [!NOTE] B";
+      const first = createSaveLoadEditor(md);
+      const saved = getMarkdownFromEditor(first);
+      first.destroy();
+      const second = createSaveLoadEditor(saved);
+      expect(getMarkdownFromEditor(second)).toBe(md);
+      second.destroy();
+    });
+
+    test("2 段落目の [!TYPE] は注記にならず本文として残る", () => {
+      const editor = createSaveLoadEditor("> [!NOTE]\n> A\n>\n> [!TIP] B");
+      const blockquotes: (string | null)[] = [];
+      editor.state.doc.descendants((node) => {
+        if (node.type.name === "blockquote") blockquotes.push(node.attrs.admonitionType as string | null);
+      });
+      expect(blockquotes).toEqual(["note"]);
+      expect(editor.state.doc.textContent).toContain("[!TIP] B");
+      editor.destroy();
+    });
+
+    test.each([
+      ["2 段落目がマーク付き", "> [!NOTE]\n> A\n>\n> [!NOTE] **a** *b* ~~c~~ B"],
+      ["注記の先頭段落が [!TYPE] で始まる", "> [!NOTE]\n> [!TIP] x"],
+      ["段落以外の子を含む引用", "> quote\n>\n> - item\n>\n> [!NOTE] B"],
+    ])("%s も文字列が変わらない", (_label, md) => {
+      const editor = createSaveLoadEditor(md);
+      expect(getMarkdownFromEditor(editor)).toBe(md);
+      editor.destroy();
+    });
+
+    test.each([
+      ["インラインリンクになり得る", "> A\n>\n> \\[!NOTE\\](foo) B"],
+      ["参照リンクになり得る", "> A\n>\n> \\[!NOTE\\]\\[x\\] B"],
+      ["参照リンク定義になり得る", "> A\n>\n> \\[!NOTE\\]: http://example.com"],
+    ])("直後が ( [ : のとき（%s）はエスケープを残す", (_label, md) => {
+      const editor = createSaveLoadEditor(md);
+      expect(getMarkdownFromEditor(editor)).toBe(md);
+      editor.destroy();
+    });
+
+    test("段落の途中にある [!TYPE] は従来どおりエスケープする", () => {
+      const editor = createSaveLoadEditor("> quote\n>\n> see [!NOTE] here");
+      expect(getMarkdownFromEditor(editor)).toBe("> quote\n>\n> see \\[!NOTE\\] here");
+      editor.destroy();
+    });
+  });
 });

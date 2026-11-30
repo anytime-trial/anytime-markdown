@@ -2,6 +2,7 @@
 
 import { DEFAULT_DARK_BG, DEFAULT_LIGHT_BG } from '@anytime-markdown/markdown-editor';
 import AddIcon from '@mui/icons-material/Add';
+import ArticleIcon from '@mui/icons-material/Article';
 import DeleteIcon from '@mui/icons-material/Delete';
 import FolderIcon from '@mui/icons-material/Folder';
 import LinkIcon from '@mui/icons-material/Link';
@@ -27,8 +28,12 @@ import type { DocFile } from '../../../../types/layout';
 interface FileListPanelProps {
   files: DocFile[];
   fileInputRef: RefObject<HTMLInputElement | null>;
+  singleFileInputRef: RefObject<HTMLInputElement | null>;
   onUpload: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  onFileUpload: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  uploading: boolean;
   onDeleteFolderRequest: (folder: string, files: DocFile[]) => void;
+  onDeleteFileRequest: (file: DocFile) => void;
   urlLinks: { url: string; displayName: string }[];
   onAddUrlLink: (url: string, displayName: string) => void;
   onDeleteUrlLink: (url: string) => void;
@@ -38,8 +43,12 @@ interface FileListPanelProps {
 export default function FileListPanel({
   files,
   fileInputRef,
+  singleFileInputRef,
   onUpload,
+  onFileUpload,
+  uploading,
   onDeleteFolderRequest,
+  onDeleteFileRequest,
   urlLinks,
   onAddUrlLink,
   onDeleteUrlLink,
@@ -50,18 +59,23 @@ export default function FileListPanel({
   const [urlDraft, setUrlDraft] = useState('');
   const [nameDraft, setNameDraft] = useState('');
 
-  // フォルダごとにグルーピング（ルート直下は除外）
-  const folderGroups = useMemo(() => {
+  // フォルダごとにグルーピングし、ルート直下の Markdown は単体ファイルとして分ける。
+  // ルート直下の画像は Markdown から参照される素材で、カテゴリへ置く対象ではないため出さない
+  const { folderGroups, rootFiles } = useMemo(() => {
     const groups = new Map<string, DocFile[]>();
+    const roots: DocFile[] = [];
     for (const file of files) {
       const withoutPrefix = file.key.replace(/^docs\//, '');
       const slashIdx = withoutPrefix.indexOf('/');
-      const folder = slashIdx >= 0 ? withoutPrefix.slice(0, slashIdx) : '';
-      if (!folder) continue; // ルート直下のファイルは除外
+      if (slashIdx < 0) {
+        if (withoutPrefix.endsWith('.md')) roots.push(file);
+        continue;
+      }
+      const folder = withoutPrefix.slice(0, slashIdx);
       if (!groups.has(folder)) groups.set(folder, []);
       groups.get(folder)?.push(file);
     }
-    return groups;
+    return { folderGroups: groups, rootFiles: roots };
   }, [files]);
 
   const handleAdd = () => {
@@ -80,17 +94,30 @@ export default function FileListPanel({
         <Typography variant="subtitle2" sx={{ fontWeight: 600, color: 'text.secondary' }}>
           {t('sitesFileList')}
         </Typography>
-        <Button
-          size="small"
-          startIcon={<UploadFileIcon />}
-          onClick={() => fileInputRef.current?.click()}
-          sx={{ textTransform: 'none', fontWeight: 600, fontSize: '0.8rem' }}
-        >
-          {t('docsUpload')}
-        </Button>
+        <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+          <Button
+            size="small"
+            disabled={uploading}
+            startIcon={<UploadFileIcon />}
+            onClick={() => fileInputRef.current?.click()}
+            sx={{ textTransform: 'none', fontWeight: 600, fontSize: '0.8rem' }}
+          >
+            {t('docsUpload')}
+          </Button>
+          <Button
+            size="small"
+            disabled={uploading}
+            startIcon={<UploadFileIcon />}
+            onClick={() => singleFileInputRef.current?.click()}
+            sx={{ textTransform: 'none', fontWeight: 600, fontSize: '0.8rem' }}
+          >
+            {t('docsUploadFile')}
+          </Button>
+        </Box>
       </Box>
       {/* @ts-expect-error webkitdirectory is not in React's type definitions */}
       <input ref={fileInputRef} type="file" webkitdirectory="" hidden onChange={onUpload} />
+      <input ref={singleFileInputRef} type="file" multiple accept=".md,.png,.jpg,.jpeg,.gif,.svg,.webp" hidden onChange={onFileUpload} />
       <Box sx={{ border: 1, borderColor: 'divider', borderRadius: 2, bgcolor: bgColor, maxHeight: 400, overflow: 'auto' }}>
         <List dense disablePadding>
           {[...folderGroups.entries()].map(([folder, folderFiles]) => (
@@ -126,6 +153,39 @@ export default function FileListPanel({
                     </Typography>
                     <FolderLanguageBadges files={folderFiles} />
                   </Box>
+                }
+              />
+            </ListItem>
+          ))}
+          {rootFiles.map((file) => (
+            <ListItem
+              key={file.key}
+              draggable
+              onDragStart={(e) => {
+                e.dataTransfer.setData('application/x-doc-file', JSON.stringify({ key: file.key, name: file.name }));
+                e.dataTransfer.effectAllowed = 'copy';
+              }}
+              secondaryAction={
+                <IconButton
+                  edge="end"
+                  size="small"
+                  aria-label={t('docsDelete')}
+                  onClick={() => onDeleteFileRequest(file)}
+                  sx={{ color: 'text.secondary', '&:hover': { color: 'error.main' } }}
+                >
+                  <DeleteIcon fontSize="small" />
+                </IconButton>
+              }
+              sx={{ cursor: 'grab', '&:active': { cursor: 'grabbing' } }}
+            >
+              <ListItemIcon sx={{ minWidth: 36 }}>
+                <ArticleIcon fontSize="small" sx={{ color: 'text.secondary' }} />
+              </ListItemIcon>
+              <ListItemText
+                primary={
+                  <Typography sx={{ fontSize: '0.85rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {file.name}
+                  </Typography>
                 }
               />
             </ListItem>

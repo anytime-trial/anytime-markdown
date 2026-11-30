@@ -19,7 +19,8 @@ export interface IKnowledgeBaseSnapshotter {
 
   /**
    * 指定世代から復元する。現在のファイルは restore-safety copy として退避される。
-   * @throws 指定世代が存在しない場合
+   * 開いている接続があっても壊さないよう、実装は SQLite 経由で書き戻す（fs で上書きしない）。
+   * @throws 指定世代が存在しない場合（Promise の reject）
    */
-  restoreSnapshot(generation: number): { restoredFrom: string; safetyCopy: string | null };
+  restoreSnapshot(generation: number): Promise<{ restoredFrom: string; safetyCopy: string | null }>;
 }

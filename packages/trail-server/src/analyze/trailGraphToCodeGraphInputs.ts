@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { isTestPath } from '@anytime-markdown/code-analysis-core/filter';
 
 import type { TrailGraph } from '@anytime-markdown/trail-activity';
 
@@ -102,6 +103,7 @@ function makeCodeNode(
     repo: repoId,
     package: segments[1] ?? repoId,
     fileType,
+    ...(isTestPath(relPath) ? { isTest: true as const } : {}),
   };
 }
 

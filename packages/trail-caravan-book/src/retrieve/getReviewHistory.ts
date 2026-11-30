@@ -1,5 +1,7 @@
 import type { CaravanDbConnection } from '../db/connection/types';
 import type { CaravanLogger } from '../logger';
+import { sourceRef, type SourceRef } from './sourceRef';
+import { totalOf, type Page } from './page';
 
 export type ReviewFindingSummary = {
   finding_id: string;
@@ -14,6 +16,8 @@ export type ReviewFindingSummary = {
   addressed_at: string | null;
   recorded_at: string;
   precedes_bug_entity_ids: string[];
+  /** 出典（FR-20）: 指摘 */
+  source: SourceRef;
 };
 
 export type ReviewHistoryEntry = {
@@ -26,6 +30,8 @@ export type ReviewHistoryEntry = {
   severity_overall: string;
   reviewed_at: string;
   findings: ReviewFindingSummary[];
+  /** 出典（FR-20）: レビュー */
+  source: SourceRef;
 };
 
 type QueryRows = ReturnType<CaravanDbConnection['exec']>;
@@ -73,6 +79,7 @@ function foldReviewRows(rows: QueryRows): {
         severity_overall: row[6] as string,
         reviewed_at: row[7] as string,
         findings: [],
+        source: sourceRef('review', reviewId),
       };
       reviewMap.set(reviewId, entry);
     }
@@ -93,17 +100,17 @@ function foldReviewRows(rows: QueryRows): {
       addressed_at: row[17] as string | null,
       recorded_at: row[18] as string,
       precedes_bug_entity_ids: [],
+      source: sourceRef('finding', findingId),
     });
   }
 
   return { reviewMap, findingEntityIds };
 }
 
-/** 各指摘に precedes（後続バグ）の entity id を載せる。取得失敗した指摘は空のまま進む。 */
+/** 各指摘に precedes（後続バグ）の entity id を載せる。取得の失敗は投げる（空にすると「後続バグなし」と読まれる）。 */
 function attachPrecedesBugs(
   db: CaravanDbConnection,
   args: { reviewMap: ReadonlyMap<string, ReviewHistoryEntry>; findingEntityIds: ReadonlyMap<string, string> },
-  logger: CaravanLogger,
 ): void {
   // Build a flat index of finding_id → finding object across all review entries
   const findingById = new Map<string, ReviewFindingSummary>();
@@ -114,17 +121,11 @@ function attachPrecedesBugs(
   }
 
   for (const [findingId, entityId] of args.findingEntityIds) {
-    let edgeRows: QueryRows;
-    try {
-      edgeRows = db.exec(
+    const edgeRows: QueryRows = db.exec(
         `SELECT object_entity_id FROM caravan_edges
          WHERE subject_entity_id = ? AND predicate = 'precedes' AND valid_to IS NULL`,
         [entityId],
       );
-    } catch (err) {
-      logger.error(`[getReviewHistory] precedes fetch failed entity=${entityId}: ${String(err)}`);
-      continue;
-    }
     const bugEntityIds = (edgeRows[0]?.values ?? []).map((r) => r[0] as string);
     if (bugEntityIds.length === 0) continue;
     const f = findingById.get(findingId);
@@ -132,28 +133,39 @@ function attachPrecedesBugs(
   }
 }
 
-export function getReviewHistory(input: {
+export interface GetReviewHistoryInput {
   db: CaravanDbConnection;
   target_file_path?: string;
   package?: string;
   category?: string;
   include_precedes_bugs?: boolean;
   limit?: number;
-  logger: CaravanLogger;
-}): ReviewHistoryEntry[] {
-  const { db, limit = 20, include_precedes_bugs = false, logger } = input;
+  /** 現在は使わない（失敗は投げる）。既存の呼び出し側との互換のため受け取る */
+  logger?: CaravanLogger;
+}
+
+/** 上限はレビューでなく指摘の行に掛かるため、returned と total は指摘の行数で数える */
+export type ReviewHistoryPage = Page<ReviewHistoryEntry> & { readonly returned: number };
+
+export function getReviewHistory(input: GetReviewHistoryInput): ReviewHistoryEntry[] {
+  return getReviewHistoryPage(input).items;
+}
+
+/** getReviewHistory に、上限で切る前の指摘の行数（total）を添える（FR-21） */
+export function getReviewHistoryPage(input: GetReviewHistoryInput): ReviewHistoryPage {
+  const { db, limit = 20, include_precedes_bugs = false } = input;
   const { where, params } = buildHistoryQuery(input, limit);
 
-  let rows: QueryRows;
-  try {
-    rows = db.exec(
+  // SQL 例外は投げる。空配列に畳むと「このファイルへのレビュー指摘なし」と読まれる（FR-23）
+  const rows: QueryRows = db.exec(
       `SELECT r.id, r.source_kind, r.source_ref, r.target_kind,
               r.title, r.reviewer, r.severity_overall, r.reviewed_at,
               rf.id, rf.finding_index, rf.category, rf.severity,
               rf.finding_text, rf.suggestion_text,
               rf.target_file_path, rf.target_symbol,
               rf.addressed_commit_sha, rf.addressed_at, rf.recorded_at,
-              rf.finding_entity_id
+              rf.finding_entity_id,
+              COUNT(*) OVER () AS total
        FROM caravan_reviews r
        JOIN caravan_review_findings rf ON rf.review_id = r.id
        ${where}
@@ -161,18 +173,12 @@ export function getReviewHistory(input: {
        LIMIT ?`,
       params,
     );
-  } catch (err) {
-    logger.error(
-      `[getReviewHistory] query failed: ${String(err)}, Stack: ${err instanceof Error ? err.stack : ''}`,
-    );
-    return [];
-  }
 
   const { reviewMap, findingEntityIds } = foldReviewRows(rows);
 
   if (include_precedes_bugs && findingEntityIds.size > 0) {
-    attachPrecedesBugs(db, { reviewMap, findingEntityIds }, logger);
+    attachPrecedesBugs(db, { reviewMap, findingEntityIds });
   }
 
-  return Array.from(reviewMap.values());
+  return { items: Array.from(reviewMap.values()), returned: rows[0]?.values.length ?? 0, total: totalOf(rows) };
 }

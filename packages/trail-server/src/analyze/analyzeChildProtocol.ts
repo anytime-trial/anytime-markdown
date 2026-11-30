@@ -17,6 +17,8 @@ export interface AnalyzeChildRequest {
    * true（trail-caravan-book が trail-db 経由で読む）。release 解析では graph のみ使うため false。
    */
   readonly includeDecisionComments?: boolean;
+  /** current 解析のコードグラフ用。release 解析では不要なので false。 */
+  readonly collectTestGraph?: boolean;
 }
 
 /**
@@ -40,6 +42,7 @@ export interface DecisionComment {
  */
 export interface AnalyzeComputeResult {
   readonly graph: TrailGraph;
+  readonly testGraph?: TrailGraph;
   readonly scored: ScoredFunction[];
   readonly lineCountByFile: ReadonlyArray<readonly [string, number]>;
   readonly categoryByFile?: ReadonlyArray<readonly [string, FileCategory]>;

@@ -44,7 +44,7 @@ import type {
   IgnoreRules,
 } from '@anytime-markdown/trail-activity/deadCode';
 import type { ScoredFunction } from '@anytime-markdown/trail-activity/importance';
-import type { CodeGraph } from '@anytime-markdown/trail-activity/codeGraph';
+import { withoutTestNodes, type CodeGraph } from '@anytime-markdown/trail-activity/codeGraph';
 import { computeCentrality, classifyFunctionRoles } from '@anytime-markdown/trail-activity/centrality';
 import type { FunctionRole } from '@anytime-markdown/trail-activity/centrality';
 import type { FileCategory } from '@anytime-markdown/trail-activity/classify';
@@ -102,7 +102,8 @@ export async function computeAndPersistFileAnalysis(
   const fileAggregates = aggregateImportanceToFile(scoredWithMappedPath);
 
   // 3. CodeGraph から in-degree とコミュニティサイズを計算
-  const codeGraph = trailDb.getCurrentCodeGraph(repoName);
+  const storedCodeGraph = trailDb.getCurrentCodeGraph(repoName);
+  const codeGraph = storedCodeGraph ? withoutTestNodes(storedCodeGraph) : storedCodeGraph;
   const inDegree = computeInDegree(codeGraph);
   const communitySize = computeCommunitySize(codeGraph);
   const nodeCommunityMap = buildNodeCommunityMap(codeGraph);

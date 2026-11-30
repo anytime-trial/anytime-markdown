@@ -40,3 +40,8 @@ export function run(
   const info = stmt.run(...(params as Param[]));
   return { changes: info.changes };
 }
+
+/** テーブルが存在するか。未移行の DB で存在しないテーブルへの SELECT を例外にしないために使う */
+export function tableExists(db: Database, name: string): boolean {
+  return get(db, "SELECT 1 AS ok FROM sqlite_master WHERE type = 'table' AND name = ?", [name]) !== undefined;
+}

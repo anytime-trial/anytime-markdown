@@ -11,6 +11,7 @@ import {
 import type { CodexRateLimitSnapshot } from './parseCodexRollout';
 import { jstDateString } from '../claude/ClaudeStatusWatcher';
 import type { AgentInfo, TodayStats } from '../claude/types';
+import { isWithinDir, trimTrailingSeparators } from '../path/isWithinDir';
 
 // Codex rollout (`~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl`) を読み取り専用でスキャンし、
 // 現ワークスペース配下・保持期間内の Codex セッションを AgentInfo[] として返す。
@@ -62,12 +63,12 @@ function normalizePath(p: string): string {
     // 既に削除された worktree など realpath 不可な場合は生パスを正規化して使う。
     resolved = path.resolve(p);
   }
-  return resolved.endsWith('/') && resolved.length > 1 ? resolved.slice(0, -1) : resolved;
+  return trimTrailingSeparators(resolved);
 }
 
 /** wt が cwd の接頭辞（同一含む）か。Codex の cwd は worktree のサブディレクトリであり得る。 */
 function isWithin(cwd: string, normWorktrees: readonly string[]): boolean {
-  return normWorktrees.some((wt) => cwd === wt || cwd.startsWith(`${wt}/`));
+  return normWorktrees.some((wt) => isWithinDir(cwd, wt));
 }
 
 /**

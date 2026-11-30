@@ -10,6 +10,7 @@ import { MarkdownLogger } from './utils/MarkdownLogger';
 import { DocIngestRunner } from './docCore/DocIngestRunner';
 import { resolveDocDbPath } from './docCore/docDbPath';
 import { installSkills } from './claude/skillInstaller';
+import { registerSelectPlantUmlJarCommand } from './plantuml/plantUmlHost';
 
 export function activate(context: vscode.ExtensionContext) {
 	// 拡張全体のログ出力先（webview からのエディタエラー転送・Timeline 等で共有）
@@ -53,6 +54,7 @@ export function activate(context: vscode.ExtensionContext) {
 		}
 	};
 	installSkillsForWorkspace(false);
+	context.subscriptions.push(registerSelectPlantUmlJarCommand());
 	context.subscriptions.push(
 		vscode.commands.registerCommand('anytime-markdown.reinstallSkills', () => {
 			installSkillsForWorkspace(true);

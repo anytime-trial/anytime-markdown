@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.27.0] - 2026-11-30
+
+### Added
+
+- PlantUML diagrams can now be rendered locally with a downloaded `plantuml.jar`, for environments that cannot send diagram sources to www.plantuml.com (confidential diagrams, offline use).
+  - New settings `anytimeMarkdown.plantuml.renderer` (`server` / `local`, default `server`), `anytimeMarkdown.plantuml.jarPath` and `anytimeMarkdown.plantuml.javaPath`. All three point at executables, so they are machine-scoped and cannot be changed from workspace settings.
+  - The command "Select PlantUML jar" saves the chosen jar to user settings and switches to `local`.
+  - In Restricted Mode, `local` is disabled and diagrams render on the web server.
+  - PlantUML runs with the ALLOWLIST profile, which blocks outbound access such as `!includeurl`. `!include` can read only the document's folder and the workspace folders; relative paths resolve from the document's folder.
+  - Failures do not fall back to web rendering; they are shown as a message and logged to the OutputChannel.
+
+### Fixed
+
+- In the document index, related lines made default-type (references) items look like they belonged to the preceding type (such as part-of). When default and other types are mixed, default-type items now carry their type name too.
+
+### Editor Core (markdown-editor / markdown-rich-editor)
+
+- `[!TYPE]` paragraphs in the middle of a blockquote are no longer rewritten to `\[!TYPE\]` on save.
+- PlantUML rendering can be swapped for a local renderer; fixed PNG export, NBSP handling and stale results overwriting newer ones.
+
 ## [1.26.4] - 2026-10-25
 
 ### Changed

@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import React from "react";
 
 jest.mock("@anytime-markdown/markdown-react-islands", () => require("../__mocks__/markdown-react-islands"));
@@ -100,6 +100,8 @@ jest.mock("../app/[locale]/docs/edit/useLayoutEditor", () => ({
 import EditBody from "../app/[locale]/docs/edit/EditBody";
 
 describe("EditBody", () => {
+  afterEach(() => jest.restoreAllMocks());
+
   it("renders edit page title", () => {
     render(<EditBody />);
     expect(screen.getByText("sitesEdit")).toBeTruthy();
@@ -114,6 +116,54 @@ describe("EditBody", () => {
     render(<EditBody />);
     expect(screen.getByText("sitesFileList")).toBeTruthy();
     expect(screen.getByText("sitesCategoryArea")).toBeTruthy();
+  });
+
+  it("shows folder and file upload buttons with a multiple file input", () => {
+    const { container } = render(<EditBody />);
+    expect(screen.getByRole("button", { name: "docsUpload" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "docsUploadFile" })).toBeTruthy();
+    const inputs = container.querySelectorAll<HTMLInputElement>('input[type="file"]');
+    expect(inputs).toHaveLength(2);
+    expect(inputs[0].hasAttribute("webkitdirectory")).toBe(true);
+    expect(inputs[1].hasAttribute("webkitdirectory")).toBe(false);
+    expect(inputs[1].multiple).toBe(true);
+    expect(inputs[1].getAttribute("accept")).toBe(".md,.png,.jpg,.jpeg,.gif,.svg,.webp");
+  });
+
+  it("shows destination dialog and sends clicked folder name", () => {
+    const mod = require("../app/[locale]/docs/edit/useLayoutEditor");
+    const handleFileUploadDestination = jest.fn();
+    jest.spyOn(mod, "useLayoutEditor").mockReturnValue({
+      ...mod.useLayoutEditor(),
+      fileUploadFiles: [new File(["content"], "test.md")],
+      uploadFolders: ["guide"],
+      handleFileUploadDestination,
+    });
+    render(<EditBody />);
+    expect(screen.getByText("docsUploadDestination")).toBeTruthy();
+    fireEvent.click(screen.getByText("guide"));
+    expect(handleFileUploadDestination).toHaveBeenCalledWith("guide");
+  });
+
+  it("uses overwrite confirmation label", () => {
+    const mod = require("../app/[locale]/docs/edit/useLayoutEditor");
+    jest.spyOn(mod, "useLayoutEditor").mockReturnValue({
+      ...mod.useLayoutEditor(),
+      fileOverwriteConfirm: { folder: "", names: ["test.md"], newFiles: [new File(["content"], "test.md")] },
+    });
+    render(<EditBody />);
+    expect(screen.getByRole("button", { name: "docsUploadFileOverwriteConfirm" })).toBeTruthy();
+  });
+
+  it("disables both upload buttons while uploading", () => {
+    const mod = require("../app/[locale]/docs/edit/useLayoutEditor");
+    jest.spyOn(mod, "useLayoutEditor").mockReturnValue({
+      ...mod.useLayoutEditor(),
+      uploading: true,
+    });
+    render(<EditBody />);
+    expect(screen.getByRole("button", { name: "docsUpload" })).toHaveProperty("disabled", true);
+    expect(screen.getByRole("button", { name: "docsUploadFile" })).toHaveProperty("disabled", true);
   });
 });
 

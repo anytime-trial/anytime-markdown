@@ -1,4 +1,6 @@
 import type { CaravanDbConnection } from '../db/connection/types';
+import { isTrailDbAttached, readIngestErrors, toIncompleteField, truncateDetail, type IncompleteReason } from './incomplete';
+import { capSources, sourceRef, type CappedSources, type SourceRef } from './sourceRef';
 
 /**
  * 計画コンテキストパック（spec memory-core §7.7・proposal 20260809 U2b）。
@@ -20,32 +22,41 @@ export interface PlanFinding {
   severity: string;
   excerpt: string;
   target: string;
+  /** 出典（FR-20）: 指摘 */
+  source: SourceRef;
 }
 
-export interface PlanRecurringBug {
+/** 出典（FR-20）: package × category に集計した修正コミット（新しい順に最大 MAX_SOURCES 件） */
+interface PlanRecurringBugBase {
   package: string;
   category: string;
   count: number;
   last_committed_at: string;
   example: string;
 }
+export type PlanRecurringBug = PlanRecurringBugBase & CappedSources;
 
 export interface PlanDecision {
   id: string;
   display_name: string;
   summary: string;
+  /** 出典（FR-20）: Decision エンティティ */
+  source: SourceRef;
 }
 
 export interface PlanConstraint {
   subject: string;
   predicate: 'must';
   object: string;
+  /** 出典（FR-20）: must の辺 */
+  source: SourceRef;
 }
 
-export interface PlanCochangePartner {
+/** 出典（FR-20）: 一緒に変わったコミット。commit_files に時刻が無いため並びは新しい順でない */
+export type PlanCochangePartner = {
   file_path: string;
   count: number;
-}
+} & CappedSources;
 
 export interface PlanContextSections {
   unaddressed_findings: PlanFinding[];
@@ -57,6 +68,8 @@ export interface PlanContextSections {
 
 export interface PlanContextResult extends PlanContextSections {
   truncated: { [section: string]: number };
+  /** 縮退して返した理由（FR-23）。truncated は予算・上限で落とした件数、こちらは取得できなかった理由。完全な応答では省く */
+  incomplete?: IncompleteReason[];
 }
 
 export const DEFAULT_TOKEN_BUDGET = 2000;
@@ -171,10 +184,49 @@ function collectFileEntityIds(db: CaravanDbConnection, targetPaths: string[]): s
   return (rows[0]?.values ?? []).map((r) => r[0] as string);
 }
 
+/** 共変更の相手を引く（attach 済み trail スキーマ前提）。SQL の失敗は投げ、呼び出し側が section_failed にする */
+function collectCochangePartners(
+  db: CaravanDbConnection,
+  targetPaths: string[],
+  noteCapDrop: (section: keyof PlanContextSections, total: number, kept: number) => void,
+): PlanCochangePartner[] {
+  const coWhere = `(${scalarPathMatch('f1.file_path', targetPaths.length)})`;
+  const coRows = db.exec(
+    `SELECT f2.file_path, COUNT(DISTINCT f2.commit_hash) AS c, GROUP_CONCAT(DISTINCT f2.commit_hash) AS commits
+       FROM trail.activity_commit_files f1
+       JOIN trail.activity_commit_files f2
+         ON f2.commit_hash = f1.commit_hash AND f2.repo_id = f1.repo_id AND f2.file_path != f1.file_path
+      WHERE ${coWhere}
+      GROUP BY f2.file_path
+      ORDER BY c DESC
+      LIMIT ${SECTION_CAPS.cochange_partners}`,
+    jsonPathParams(targetPaths),
+  );
+  const partners = (coRows[0]?.values ?? []).map((r) => ({
+    file_path: r[0] as string,
+    count: Number(r[1]),
+    ...capSources(String(r[2] ?? '').split(',').filter((h) => h !== '').map((h) => sourceRef('commit', h))),
+  }));
+  noteCapDrop(
+    'cochange_partners',
+    countScalar(
+      db,
+      `SELECT COUNT(DISTINCT f2.file_path)
+         FROM trail.activity_commit_files f1
+         JOIN trail.activity_commit_files f2
+           ON f2.commit_hash = f1.commit_hash AND f2.repo_id = f1.repo_id AND f2.file_path != f1.file_path
+        WHERE ${coWhere}`,
+      jsonPathParams(targetPaths),
+    ),
+    partners.length,
+  );
+  return partners;
+}
+
 export function collectPlanContext(
   db: CaravanDbConnection,
   targetPaths: string[],
-): { sections: PlanContextSections; capDrops: SectionCapDrops } {
+): { sections: PlanContextSections; capDrops: SectionCapDrops; incomplete: IncompleteReason[] } {
   const capDrops: SectionCapDrops = {};
   const noteCapDrop = (section: keyof PlanContextSections, total: number, kept: number) => {
     if (total > kept) capDrops[section] = total - kept;
@@ -196,6 +248,7 @@ export function collectPlanContext(
     severity: r[1] as string,
     excerpt: truncate(r[2] as string, EXCERPT_MAX_CHARS),
     target: (r[3] as string | null) ?? '',
+    source: sourceRef('finding', r[0] as string),
   }));
   noteCapDrop(
     'unaddressed_findings',
@@ -206,21 +259,23 @@ export function collectPlanContext(
   // 2. 再発バグ（package × category で集計。ファイル照合は json_each の完全一致 or dir prefix）
   const bugWhere = `(${jsonPathMatch('caravan_bug_fixes.affected_file_paths_json', targetPaths.length)})`;
   const bugRows = db.exec(
-    `SELECT package, category, subject_summary, committed_at
+    `SELECT package, category, subject_summary, committed_at, commit_sha
        FROM caravan_bug_fixes
       WHERE ${bugWhere}
       ORDER BY committed_at DESC
       LIMIT 200`,
     jsonPathParams(targetPaths),
   );
-  const bugGroups = new Map<string, PlanRecurringBug>();
+  const bugGroups = new Map<string, PlanRecurringBugBase & { refs: SourceRef[] }>();
   for (const r of bugRows[0]?.values ?? []) {
     const pkg = r[0] as string;
     const category = r[1] as string;
     const key = `${pkg}|${category}`;
     const existing = bugGroups.get(key);
+    const ref = sourceRef('commit', r[4] as string);
     if (existing) {
       existing.count += 1;
+      existing.refs.push(ref);
     } else {
       bugGroups.set(key, {
         package: pkg,
@@ -228,12 +283,14 @@ export function collectPlanContext(
         count: 1,
         last_committed_at: r[3] as string,
         example: truncate(r[2] as string, EXCERPT_MAX_CHARS),
+        refs: [ref],
       });
     }
   }
-  const recurringBugs = [...bugGroups.values()]
+  const recurringBugs: PlanRecurringBug[] = [...bugGroups.values()]
     .sort((a, b) => b.count - a.count)
-    .slice(0, SECTION_CAPS.recurring_bugs);
+    .slice(0, SECTION_CAPS.recurring_bugs)
+    .map(({ refs, ...group }) => ({ ...group, ...capSources(refs) }));
   noteCapDrop(
     'recurring_bugs',
     countScalar(
@@ -266,6 +323,7 @@ export function collectPlanContext(
       id: r[0] as string,
       display_name: r[1] as string,
       summary: truncate((r[2] as string | null) ?? '', EXCERPT_MAX_CHARS),
+      source: sourceRef('entity', r[0] as string),
     }));
     noteCapDrop(
       'decisions',
@@ -285,7 +343,7 @@ export function collectPlanContext(
     const constraintWhere = `e.predicate = 'must' AND e.valid_to IS NULL
           AND (e.subject_entity_id IN (${ph}) OR e.object_entity_id IN (${ph}))`;
     const constraintRows = db.exec(
-      `SELECT sub.display_name, COALESCE(obj.display_name, e.object_literal, '') AS object_name
+      `SELECT sub.display_name, COALESCE(obj.display_name, e.object_literal, '') AS object_name, e.id
          FROM caravan_edges e
          LEFT JOIN caravan_entities sub ON sub.id = e.subject_entity_id
          LEFT JOIN caravan_entities obj ON obj.id = e.object_entity_id
@@ -298,6 +356,7 @@ export function collectPlanContext(
       subject: (r[0] as string | null) ?? '',
       predicate: 'must' as const,
       object: (r[1] as string | null) ?? '',
+      source: sourceRef('edge', r[2] as string),
     }));
     noteCapDrop(
       'constraints',
@@ -306,45 +365,36 @@ export function collectPlanContext(
     );
   }
 
-  // 5. 共変更（attach 済み trail スキーマ。無い環境では空で縮退）
+  // 5. 共変更（attach 済み trail スキーマ）。未接続なら trail_db_unavailable、接続済みで SQL が
+  //    失敗したら section_failed を incomplete に載せ、他セクションは返す（計画の補助なので全体は落とさない）。
+  //    以前はどちらも区別せずに空にし、何も申告していなかった
   let cochangePartners: PlanCochangePartner[] = [];
-  try {
-    const coWhere = `(${scalarPathMatch('f1.file_path', targetPaths.length)})`;
-    const coRows = db.exec(
-      `SELECT f2.file_path, COUNT(DISTINCT f2.commit_hash) AS c
-         FROM trail.activity_commit_files f1
-         JOIN trail.activity_commit_files f2
-           ON f2.commit_hash = f1.commit_hash AND f2.repo_id = f1.repo_id AND f2.file_path != f1.file_path
-        WHERE ${coWhere}
-        GROUP BY f2.file_path
-        ORDER BY c DESC
-        LIMIT ${SECTION_CAPS.cochange_partners}`,
-      jsonPathParams(targetPaths),
-    );
-    cochangePartners = (coRows[0]?.values ?? []).map((r) => ({
-      file_path: r[0] as string,
-      count: Number(r[1]),
-    }));
-    noteCapDrop(
-      'cochange_partners',
-      countScalar(
-        db,
-        `SELECT COUNT(DISTINCT f2.file_path)
-           FROM trail.activity_commit_files f1
-           JOIN trail.activity_commit_files f2
-             ON f2.commit_hash = f1.commit_hash AND f2.repo_id = f1.repo_id AND f2.file_path != f1.file_path
-          WHERE ${coWhere}`,
-        jsonPathParams(targetPaths),
-      ),
-      cochangePartners.length,
-    );
-  } catch (err) {
-    // trail 未 attach（単体 open の環境）。共変更は空で縮退し、他セクションは返す
-    // eslint-disable-next-line no-console
-    console.warn(
-      `[${new Date().toISOString()}] [WARN] getPlanContext: cochange degraded (trail not attached): ${String(err)}`,
-    );
+  const incomplete: IncompleteReason[] = [];
+  if (!isTrailDbAttached(db)) {
+    incomplete.push({
+      kind: 'trail_db_unavailable',
+      sections: ['cochange_partners'],
+      detail: 'activity.db is not attached',
+    });
+  } else {
+    try {
+      cochangePartners = collectCochangePartners(db, targetPaths, noteCapDrop);
+    } catch (err) {
+      cochangePartners = [];
+      // eslint-disable-next-line no-console
+      console.warn(
+        `[${new Date().toISOString()}] [WARN] getPlanContext: cochange query failed: ${
+          err instanceof Error ? (err.stack ?? err.message) : String(err)
+        }`,
+      );
+      incomplete.push({
+        kind: 'section_failed',
+        sections: ['cochange_partners'],
+        detail: truncateDetail(err instanceof Error ? err.message : String(err)),
+      });
+    }
   }
+  incomplete.push(...readIngestErrors(db));
 
   return {
     sections: {
@@ -355,6 +405,7 @@ export function collectPlanContext(
       cochange_partners: cochangePartners,
     },
     capDrops,
+    incomplete,
   };
 }
 
@@ -369,6 +420,8 @@ export function getPlanContext(db: CaravanDbConnection, input: GetPlanContextInp
       truncated: {},
     };
   }
-  const { sections, capDrops } = collectPlanContext(db, input.target_paths);
-  return packPlanContext(sections, input.token_budget ?? DEFAULT_TOKEN_BUDGET, capDrops);
+  const { sections, capDrops, incomplete } = collectPlanContext(db, input.target_paths);
+  const packed = packPlanContext(sections, input.token_budget ?? DEFAULT_TOKEN_BUDGET, capDrops);
+  const incompleteField = toIncompleteField(incomplete);
+  return incompleteField ? { ...packed, incomplete: incompleteField } : packed;
 }

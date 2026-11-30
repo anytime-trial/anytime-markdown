@@ -1,6 +1,6 @@
 import type { Database } from 'better-sqlite3';
 
-import { all, get } from './sqlJsUtil';
+import { all, get, tableExists } from './sqlJsUtil';
 
 export type BoundaryDriftKind = 'boundary_spanning' | 'package_fragmentation';
 
@@ -228,11 +228,3 @@ function lookupRepoId(db: Database, repoName: string): number | null {
   return row ? Number(row.repo_id) : null;
 }
 
-function tableExists(db: Database, name: string): boolean {
-  const row = get<{ name: string }>(
-    db,
-    "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",
-    [name],
-  );
-  return row !== undefined;
-}

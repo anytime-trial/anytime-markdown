@@ -28,6 +28,16 @@ describe('CaravanDbConnection contract (BetterSqlite3)', () => {
     expect(r[0].values).toEqual([]);
   });
 
+  // 2026-11-29 回帰: 列名で行を組み立てていたため、JOIN で同名の列（r.id と rf.id など）を返すと
+  // 後の列の値で前の列が上書きされ、get_review_history の review_id に指摘の id が入っていた。
+  // exec は sql.js と同じく列の位置で値を返す
+  test('exec は同名の列を位置どおりに返す（後の列で前の列を上書きしない）', () => {
+    conn.run(`INSERT INTO t (id, name) VALUES (1, 'a'), (2, 'b')`);
+    const r = conn.exec(`SELECT x.id, y.id, x.name FROM t x JOIN t y ON y.id = x.id + 1`);
+    expect(r[0].columns).toEqual(['id', 'id', 'name']);
+    expect(r[0].values).toEqual([[1, 2, 'a']]);
+  });
+
   test('run で changes が記録される', () => {
     conn.run(`INSERT INTO t(name) VALUES (?)`, ['a']);
     expect(conn.getRowsModified()).toBe(1);

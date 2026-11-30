@@ -61,7 +61,7 @@ function applyAdmonitionModifications(tr: Transaction, mods: AdmonitionModificat
 
 interface SerializerState {
   wrapBlock: (delim: string, firstDelim: string | null, node: PMNode, f: () => void) => void;
-  renderContent: (node: PMNode) => void;
+  render: (node: PMNode, parent: PMNode, index: number) => void;
   write: (content: string) => void;
   ensureNewLine: () => void;
   closeBlock: (node: PMNode) => void;
@@ -103,6 +103,34 @@ function stripAdmonitionPrefix(blockquote: PMNode, stripLen: number): PMNode {
     newChildren.push(blockquote.child(i));
   }
   return blockquote.type.create(blockquote.attrs, newChildren, blockquote.marks);
+}
+
+/**
+ * 段落出力の先頭（引用の `>` と改行の直後）でエスケープされた `\[!TYPE\]`。
+ * 直後が `(` `:` `\[`（esc が `[` をエスケープした形）のときはエスケープを外すとリンク・参照リンク定義として解釈され、
+ * 本文が変わるか段落ごと消えるため、対象から外してエスケープを残す。
+ */
+const ESCAPED_MARKER_AT_PARAGRAPH_START_RE =
+  /^([\s>]*)\\\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\\\](?![(:]|\\\[)/i;
+
+/**
+ * blockquote の子を描画する。2 段落目以降など注記ヘッダーにならない位置の段落が
+ * `[!TYPE]` で始まるとき、prosemirror-markdown の esc が付ける `\[!TYPE\]` を外す。
+ *
+ * GitHub ではこの位置の `[!TYPE]` は本文の文字列で、エスケープの有無で表示は変わらない。
+ * 再読込時も注記判定は blockquote の先頭段落だけなので、外しても注記に化けない。
+ * 外さないと保存のたびに元の文字列が書き換わる。
+ * 引用ブロックを 2 つに分けて書き出す案は、元の文字列とブロック構造の両方を変えるため採らない。
+ */
+function renderContentKeepingMarkers(state: SerializerState, node: PMNode): void {
+  node.forEach((child, _offset, index) => {
+    const start = state.out.length;
+    state.render(child, node, index);
+    if (child.type.name !== "paragraph" || !ADMONITION_RE.test(child.textContent)) return;
+    const rendered = state.out.slice(start);
+    const restored = rendered.replace(ESCAPED_MARKER_AT_PARAGRAPH_START_RE, "$1[!$2]");
+    if (restored !== rendered) state.out = state.out.slice(0, start) + restored;
+  });
 }
 
 export const AdmonitionBlockquote = Blockquote.extend({
@@ -205,14 +233,14 @@ export const AdmonitionBlockquote = Blockquote.extend({
             const type = admonitionType.toUpperCase();
             // firstDelim で [!TYPE] ヘッダー行を出力し、content は通常の > prefix
             state.wrapBlock("> ", `> [!${type}]\n`, renderNode, () => {
-              state.renderContent(renderNode);
+              renderContentKeepingMarkers(state, renderNode);
             });
             // ブロック区切りは prosemirror-markdown の closeBlock + 次ブロックの
             // flushClose が \n\n を入れるため、ここで手動追加すると保存ごとに
             // \n\n\n に膨らみ preserveBlankLines が ZWSP 段落を挿入して累積する。
           } else {
             state.wrapBlock("> ", null, renderNode, () => {
-              state.renderContent(renderNode);
+              renderContentKeepingMarkers(state, renderNode);
             });
           }
         },

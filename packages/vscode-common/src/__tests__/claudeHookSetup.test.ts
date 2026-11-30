@@ -191,6 +191,29 @@ describe('setupClaudeHooks', () => {
       return new Function(`${mjs.slice(start, end + 2)}\nreturn toNativePath;`)();
     }
 
+    const pathForms = [
+      ['POSIX', '/home/u/dev/repo', '/home/u/dev/repo'],
+      ['Windows drive', 'C:\\dev\\repo', 'C:\\dev\\repo'],
+      ['lowercase drive', 'c:\\dev\\repo', 'c:\\dev\\repo'],
+      ['Git Bash', '/c/dev/repo', 'C:\\dev\\repo'],
+      ['WSL', '/mnt/c/dev/repo', '/mnt/c/dev/repo'],
+      ['UNC', '\\\\server\\share\\repo', '\\\\server\\share\\repo'],
+      ['Windows trailing separator', 'C:\\dev\\repo\\', 'C:\\dev\\repo\\'],
+      ['POSIX trailing separator', '/home/u/dev/repo/', '/home/u/dev/repo/'],
+    ] as const;
+
+    test.each(pathForms)('%s: win32 toNativePath', (_name, input, expected) => {
+      expect(loadToNativePath()(input, 'win32')).toBe(expected);
+    });
+
+    test.each(pathForms)('%s: linux toNativePath', (_name, input) => {
+      expect(loadToNativePath()(input, 'linux')).toBe(input);
+    });
+
+    test('Git Bash trailing separator: win32 toNativePath', () => {
+      expect(loadToNativePath()('/c/dev/repo/', 'win32')).toBe('C:\\dev\\repo\\');
+    });
+
     test('win32 では /c/... をドライブレター付きのネイティブパスへ直す', () => {
       const toNativePath = loadToNativePath();
       expect(toNativePath('/c/dev/x', 'win32')).toBe('C:\\dev\\x');

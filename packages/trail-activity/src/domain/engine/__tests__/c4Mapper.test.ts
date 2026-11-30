@@ -35,6 +35,36 @@ describe('buildC4ElementById', () => {
 describe('mapFileToC4Elements', () => {
   const byId = buildC4ElementById([EL_FILE, EL_COMP]);
 
+  const pathForms = [
+    ['POSIX', '/home/u/dev/repo', '/'],
+    ['Windows drive', 'C:\\dev\\repo', '\\'],
+    ['lowercase drive', 'c:\\dev\\repo', '\\'],
+    ['Git Bash', '/c/dev/repo', '/'],
+    ['WSL', '/mnt/c/dev/repo', '/'],
+    ['UNC', '\\\\server\\share\\repo', '\\'],
+    ['Windows trailing separator', 'C:\\dev\\repo\\', '\\'],
+    ['POSIX trailing separator', '/home/u/dev/repo/', '/'],
+  ] as const;
+
+  test.each(pathForms)('%s: absolute path matches package file', (_name, root, sep) => {
+    const filePath = `${root}${root.endsWith(sep) ? '' : sep}${['packages', 'web-app', 'src', 'a.ts'].join(sep)}`;
+    const file: C4Element = { id: 'file::packages/web-app/src/a.ts', type: 'file', name: 'a.ts' };
+    expect(mapFileToC4Elements(filePath, buildC4ElementById([file]))).toEqual([
+      { elementId: file.id, elementType: 'file', elementName: 'a.ts', matchType: 'exact' },
+    ]);
+  });
+
+  test('スラッシュ区切りのドライブ形式も対応付く', () => {
+    const file: C4Element = { id: 'file::packages/web-app/src/a.ts', type: 'file', name: 'a.ts' };
+    expect(mapFileToC4Elements('C:/dev/repo/packages/web-app/src/a.ts', buildC4ElementById([file]))).toHaveLength(1);
+  });
+
+  test('POSIX パス中の \\ は区切りとみなさない（ファイル名の一部として残す）', () => {
+    // 無条件に \ を / へ置換すると packages\web-app が packages/web-app に化けて誤って一致する。
+    const file: C4Element = { id: 'file::packages/web-app/src/a.ts', type: 'file', name: 'a.ts' };
+    expect(mapFileToC4Elements('/home/u/x\\packages\\web-app\\src\\a.ts', buildC4ElementById([file]))).toEqual([]);
+  });
+
   test('no match returns empty array', () => {
     expect(mapFileToC4Elements('src/unknown.ts', byId)).toEqual([]);
   });

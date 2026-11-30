@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.27.0] - 2026-11-30
+
+### Added
+
+- PlantUML rendering can now be swapped for a local renderer (markdown-rich-editor). With local rendering, the preview and the edit dialog wait until input settles for 400 ms before requesting a render.
+
+### Fixed
+
+- A blockquote paragraph after the first one that starts with `[!NOTE]` (or another `[!TYPE]`) was rewritten to `\[!NOTE\]` on every save. The escape is now kept only when the next character is `(`, `:` or `[`, where the text could become a link or a reference definition.
+- Local PlantUML rendering: PNG export failed silently, diagrams containing NBSP did not display, and a late render result could overwrite a newer one.
+
 ## [1.26.3] - 2026-10-25
 
 ### Security

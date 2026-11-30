@@ -1,6 +1,6 @@
 {
   "name": "@anytime-markdown/database-core",
-  "version": "0.3.13",
+  "version": "0.3.14",
   "license": "MIT",
   "private": true,
   "main": "src/index.ts",
@@ -10,6 +10,7 @@
     "./SqlJsAdapter": "./src/SqlJsAdapter.ts",
     "./BetterSqlite3Adapter": "./src/BetterSqlite3Adapter.ts",
     "./FileBackupManager": "./src/FileBackupManager.ts",
+    "./sqliteOnlineCopy": "./src/sqliteOnlineCopy.ts",
     "./RemoteDatabaseAdapter": "./src/RemoteDatabaseAdapter.ts",
     "./PaginatedSqlSheetAdapter": "./src/PaginatedSqlSheetAdapter.ts",
     "./messaging": "./src/messaging.ts",

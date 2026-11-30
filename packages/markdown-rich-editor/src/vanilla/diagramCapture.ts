@@ -3,12 +3,11 @@
  * React 依存なし。内部ロジックは React 版から流用。
  */
 
-import { CAPTURE_BG, FETCH_TIMEOUT, saveBlob, buildPlantUmlUrl } from "@anytime-markdown/markdown-editor";
+import { CAPTURE_BG, FETCH_TIMEOUT, saveBlob } from "@anytime-markdown/markdown-editor";
 import DOMPurify from "dompurify";
-import plantumlEncoder from "plantuml-encoder";
 
 import { enqueueRender } from "../hooks/useMermaidRender";
-import { buildPlantUmlImageUrl } from "../hooks/usePlantUmlRender";
+import { buildPlantUmlImageUrl, decodeSvgDataUrl, resolvePlantUmlLightUrl } from "../hooks/usePlantUmlRender";
 import { extractDiagramAltText } from "../utils/diagramAltText";
 
 export { buildPlantUmlImageUrl, extractDiagramAltText };
@@ -113,15 +112,6 @@ async function renderMermaidLight(code: string): Promise<string> {
   });
 }
 
-/** PlantUML ソースを encode してライトテーマ URL を構築する（usePlantUmlRender.ts と同パターン）。 */
-export function buildPlantUmlLightUrl(code: string): string {
-  const startMatch = /@start(uml|mindmap|wbs|json|yaml)/.exec(code);
-  const diagramType = startMatch ? startMatch[1] : null;
-  const src = diagramType ? code : `@startuml\n${code}\n@enduml`;
-  const encoded = plantumlEncoder.encode(src);
-  return buildPlantUmlUrl(encoded);
-}
-
 export interface CaptureDiagramPngOptions {
   isMermaid: boolean;
   isPlantUml: boolean;
@@ -141,7 +131,13 @@ export async function captureDiagramPng({
       const captureSvg = isDark ? await renderMermaidLight(code) : svg;
       await downloadSvgAsPng(captureSvg, diagramFileName);
     } else if (isPlantUml && plantUmlUrl) {
-      const url = isDark ? buildPlantUmlLightUrl(code) : plantUmlUrl;
+      const url = isDark ? await resolvePlantUmlLightUrl(code) : plantUmlUrl;
+      // ローカル描画は SVG を data URL で持つ。webview の CSP は fetch("data:...") を拒否するため取り出して使う。
+      const localSvg = decodeSvgDataUrl(url);
+      if (localSvg !== null) {
+        await downloadSvgAsPng(localSvg, diagramFileName);
+        return;
+      }
       try {
         const controller = new AbortController();
         const timerId = setTimeout(() => controller.abort(), FETCH_TIMEOUT);

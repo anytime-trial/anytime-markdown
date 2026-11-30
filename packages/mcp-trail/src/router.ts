@@ -1,7 +1,7 @@
 import * as httpClient from './client';
 import { resolveDbPath } from './dbPath';
 import { probeServerAlive } from './probe';
-import { resolveRepoName } from './repoName';
+import { requireExplicitRepoName, resolveDefaultRepoName, resolveRepoName } from './repoName';
 import { openTrailDb } from './sqlite/openDb';
 import * as readDirect from './sqlite/read';
 import * as writeDirect from './sqlite/write';
@@ -42,6 +42,14 @@ const DISCOVERY_TOOLS = new Set([
 ]);
 
 const HTTP_ONLY_TOOLS = new Set([...ANALYZE_TOOLS, ...DISCOVERY_TOOLS]);
+
+/**
+ * TrailDataServer の HTTP 経路だけで動くツールか。HTTP 経路は repo を resolveDefaultRepoName で決め、
+ * 直読み経路は DB の解析済み repo から決める。応答の meta（K2）も同じ規則で repo を決めるために公開する。
+ */
+export function isHttpOnlyTool(toolName: string): boolean {
+  return HTTP_ONLY_TOOLS.has(toolName);
+}
 
 export async function route(
   toolName: string,
@@ -109,13 +117,11 @@ async function invokeDirectWrite(
   args: Record<string, unknown>,
   opts: RouteOpts,
 ): Promise<unknown> {
+  // HTTP 経路と同じく推測を許さない（FR-10）。DB を開く前に検査し、対象不明のまま書込ロックを取らない
+  const repoName = requireExplicitRepoName(opts);
   const dbPath = resolveDbPath({ workspacePath: opts.workspacePath });
   const opened = await openTrailDb(dbPath, 'readwrite');
   try {
-    const repoName = resolveRepoName(
-      { repoName: opts.repoName, workspacePath: opts.workspacePath },
-      opened.db,
-    );
     let result: unknown;
     switch (toolName) {
       case 'upsert_community_summaries':
@@ -148,7 +154,7 @@ async function invokeHttp(
   opts: RouteOpts,
 ): Promise<unknown> {
   const { serverUrl } = opts;
-  const repoName = opts.repoName ?? '';
+  const repoName = resolveDefaultRepoName(opts);
   switch (toolName) {
     case 'get_c4_model':
       return httpClient.getC4Model(serverUrl, repoName);
@@ -171,13 +177,13 @@ async function invokeHttp(
     case 'upsert_community_summaries':
       return httpClient.upsertCommunitySummaries(
         serverUrl,
-        repoName,
+        requireExplicitRepoName(opts),
         (args as { summaries: Parameters<typeof httpClient.upsertCommunitySummaries>[2] }).summaries,
       );
     case 'upsert_community_mappings':
       return httpClient.upsertCommunityMappings(
         serverUrl,
-        repoName,
+        requireExplicitRepoName(opts),
         (args as { mappings: Parameters<typeof httpClient.upsertCommunityMappings>[2] }).mappings,
       );
     case 'analyze_current_code':

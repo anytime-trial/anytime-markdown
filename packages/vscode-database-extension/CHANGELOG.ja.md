@@ -6,6 +6,16 @@
 
 ## [Unreleased]
 
+## [0.3.14] - 2026-11-30
+
+### 修正
+
+- 「バックアップから復元」を、SQLite のオンラインバックアップ API での書き戻しに替えた。Trail のデーモンや他のウィンドウが DB を開いたままでも、復元で DB が壊れない。開いたままの接続にも、復元した内容がその場で見える。
+
+### Database Core (database-core / database-viewer)
+
+- SQLite 経由のコピー `copySqliteDbOnline` と、`FileBackupManager` の `snapshot` / `onlineCopy` 経路を追加した。`restoreFromBackup` は Promise を返す。
+
 ## [0.3.13] - 2026-10-03
 
 ### Database Core (database-core / database-viewer)

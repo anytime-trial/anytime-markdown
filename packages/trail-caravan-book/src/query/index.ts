@@ -43,19 +43,23 @@ export type {
 // 計画コンテキスト（U2b）
 export { getPlanContext, packPlanContext, collectPlanContext, estimateTokens } from '../retrieve/getPlanContext';
 export type { GetPlanContextInput, PlanContextResult, PlanContextSections } from '../retrieve/getPlanContext';
+export type { IncompleteReason, PipelineStateRow, IngestAsOf } from '../retrieve/incomplete';
+export { ingestErrorsFromRows, oldestIngest, truncationReasons } from '../retrieve/incomplete';
+export type { Page } from '../retrieve/page';
+export type { SourceKind, SourceRef, CappedSources } from '../retrieve/sourceRef';
 
 // バグ履歴
-export { getBugCausality } from '../retrieve/getBugCausality';
+export { getBugCausality, getBugCausalityPage } from '../retrieve/getBugCausality';
 export type { GetBugCausalityInput, GetBugCausalityResult, BugCausalityCard } from '../retrieve/getBugCausality';
 export { listRecurringBugs } from '../retrieve/listRecurringBugs';
 export type { RecurringBugGroup, BugFixSummary } from '../retrieve/listRecurringBugs';
-export { getBugHistory } from '../retrieve/getBugHistory';
+export { getBugHistory, getBugHistoryPage } from '../retrieve/getBugHistory';
 export type { BugHistoryEntry, CausedByRef } from '../retrieve/getBugHistory';
 
 // レビュー
-export { listUnaddressedReviewFindings } from '../retrieve/listUnaddressedReviewFindings';
+export { listUnaddressedReviewFindings, listUnaddressedReviewFindingsPage } from '../retrieve/listUnaddressedReviewFindings';
 export type { UnaddressedReviewFinding } from '../retrieve/listUnaddressedReviewFindings';
-export { getReviewHistory } from '../retrieve/getReviewHistory';
+export { getReviewHistory, getReviewHistoryPage } from '../retrieve/getReviewHistory';
 export type { ReviewHistoryEntry, ReviewFindingSummary } from '../retrieve/getReviewHistory';
 export { linkReviewToCommit } from '../retrieve/linkReviewToCommit';
 export type { LinkReviewToCommitResult } from '../retrieve/linkReviewToCommit';
@@ -64,7 +68,7 @@ export type { RunReviewAgentResult } from '../retrieve/runReviewAgent';
 export { getReviewRunStatus } from '../retrieve/getReviewRunStatus';
 export type { ReviewRunStatus } from '../retrieve/getReviewRunStatus';
 export { listReviewRuns } from '../retrieve/listReviewRuns';
-export { listReviewTargetHints } from '../retrieve/listReviewTargetHints';
+export { listReviewTargetHints, listReviewTargetHintsPage } from '../retrieve/listReviewTargetHints';
 export type { ReviewTargetHint } from '../retrieve/listReviewTargetHints';
 
 // ドリフト
