@@ -9,7 +9,7 @@ import Database from 'better-sqlite3';
 import { FileTrailStorage } from '../ITrailStorage';
 import { noopDbLogger } from '../DbLogger';
 import { FileKnowledgeBaseSnapshotter } from '../KnowledgeBaseSnapshotter';
-import { snapshotSqliteDb } from '../internal/sqliteSnapshot';
+import { copySqliteDbOnlineWithDist, snapshotSqliteDb } from '../internal/sqliteSnapshot';
 
 // 開いている SQLite DB を同じプロセスから fs で読むと POSIX ロックが全部外れ、別プロセスが
 // 使用中の -wal を削除できる（2026-11-21 の caravan-book.db 破損の原因）。activity.db の
@@ -80,5 +80,20 @@ describe('activity.db のバックアップを DB を開いたプロセスから
 
     expect(() => snapshotSqliteDb(corrupt, path.join(dir, 'out.db'), null)).toThrow(/quick_check/);
     expect(fs.existsSync(path.join(dir, 'out.db'))).toBe(false);
+  });
+
+  it('復元も SQLite 経由で書き戻し、開いたままの接続に復元内容が見え、-wal を別プロセスに消させない', async () => {
+    const onlineCopy = (from: string, to: string): Promise<void> => copySqliteDbOnlineWithDist(from, to, null);
+    const storage = new FileTrailStorage(dbPath, 1, 0, { snapshot, onlineCopy });
+    storage.maybeRotateBackup(); // 1 行の世代
+    live.prepare('INSERT INTO t VALUES (2)').run();
+
+    const result = await storage.restoreFromBackup(1);
+
+    expect(live.prepare('SELECT count(*) AS n FROM t').get()).toEqual({ n: 1 });
+    openAndCloseInAnotherProcess(dbPath);
+    expect(fs.existsSync(`${dbPath}-wal`)).toBe(true);
+    expect(live.pragma('quick_check', { simple: true })).toBe('ok');
+    expect(result.safetyCopy).not.toBeNull();
   });
 });

@@ -1,5 +1,29 @@
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import zlib from 'node:zlib';
+
+/**
+ * 同じ DB パスへの onlineCopy 復元をプロセス内で直列化する待ち行列（パス → 末尾の Promise）。
+ * 並行に走ると、書き戻しの順序が呼び出し順と食い違い、安全コピーも同じ時点を二重に取る。
+ */
+const restoreQueues = new Map<string, Promise<unknown>>();
+
+/** SQLite が DB として読めない（ヘッダ破損等）ことを表すエラーか。 */
+function isUnreadableDbError(err: unknown): boolean {
+  const code = (err as { code?: unknown } | null)?.code;
+  return code === 'SQLITE_NOTADB' || code === 'SQLITE_CORRUPT';
+}
+
+/** SQLite で開けない DB を、開いているプロセスがありうるため置き換えられないことを表す。 */
+export class OfflineRestoreRequiredError extends Error {
+  constructor(dbPath: string) {
+    super(
+      `${dbPath} is not readable by SQLite and its -wal/-shm files exist, so another process may still have it open. ` +
+        'Stop every process using it (the trail daemon and other VS Code windows), confirm the -wal/-shm files are gone, then restore again.',
+    );
+    this.name = 'OfflineRestoreRequiredError';
+  }
+}
 
 /**
  * 世代管理バックアップの 1 エントリ。UI に表示する際の情報源。
@@ -32,8 +56,7 @@ export interface FileBackupManagerOptions {
   readonly latchPerInstance?: boolean;
   /**
    * DB の一貫したコピーを `destPath` へ書き出す関数。指定すると退避（{@link FileBackupManager.maybeRotate}）で
-   * DB ファイルを fs で開かない。復元（{@link FileBackupManager.restoreFromBackup}）は対象外で、従来どおり
-   * DB ファイルを fs でコピー・上書きする。呼び出し側は、復元の前に同じプロセスの接続をすべて閉じること。
+   * DB ファイルを fs で開かない。復元は {@link FileBackupManagerOptions.onlineCopy} が担う。
    *
    * 開いている SQLite DB を同じプロセスから fs で読んではならない。fd を閉じた時点で、そのプロセスが
    * 持つ POSIX ロックが inode 単位で全部外れ、別プロセスが使用中の `-wal` を削除できてしまう
@@ -41,6 +64,21 @@ export interface FileBackupManagerOptions {
    * （`VACUUM INTO` 等）で書き出す関数を渡す。throw すれば世代は動かさない（検査失敗の表明にも使う）。
    */
   readonly snapshot?: (destPath: string) => void;
+  /**
+   * `from` の DB の全ページを `to` へ SQLite 経由で写す関数（オンラインバックアップ API。
+   * database-core の {@link copySqliteDbOnline} を想定）。指定すると復元
+   * （{@link FileBackupManager.restoreFromBackup}）は安全コピーも書き戻しもこの関数で行い、DB ファイルを
+   * fs で開かない。開いている DB を fs で上書きすると、同じプロセスでは POSIX ロックが外れ、別プロセスの
+   * 接続は旧 -wal を新しい本体へ重ねて壊すため、DB を開いているプロセスがありうるなら必ず渡す。
+   * 未指定時の fs による上書きは、どのプロセスも DB を開いていないときだけ安全。
+   */
+  readonly onlineCopy?: (from: string, to: string) => Promise<void>;
+}
+
+/** {@link FileBackupManager.restoreFromBackup} の結果。 */
+export interface RestoreResult {
+  readonly restoredFrom: string;
+  readonly safetyCopy: string | null;
 }
 
 /**
@@ -71,6 +109,7 @@ export class FileBackupManager {
   private readonly suffix: string;
   private readonly latchPerInstance: boolean;
   private readonly snapshot: ((destPath: string) => void) | undefined;
+  private readonly onlineCopy: ((from: string, to: string) => Promise<void>) | undefined;
 
   /**
    * @param dbPath              対象 DB ファイルの絶対パス
@@ -89,6 +128,7 @@ export class FileBackupManager {
     this.suffix = options?.suffix ?? '.bak';
     this.latchPerInstance = options?.latchPerInstance ?? true;
     this.snapshot = options?.snapshot;
+    this.onlineCopy = options?.onlineCopy;
   }
 
   /**
@@ -241,7 +281,7 @@ export class FileBackupManager {
    *
    * @throws 指定世代のバックアップが存在しない場合 Error を投げる
    */
-  restoreFromBackup(generation: number): { restoredFrom: string; safetyCopy: string | null } {
+  async restoreFromBackup(generation: number): Promise<RestoreResult> {
     const gzPath = this.backupPath(generation);
     const plainPath = this.uncompressedBackupPath(generation);
     // TOCTOU 競合を避けるため existsSync を使わず、直接 read を試みて ENOENT で判定。
@@ -256,8 +296,20 @@ export class FileBackupManager {
       }
     }
     this.preWriteGuard?.(this.dbPath);
-    let safetyCopy: string | null = null;
+    if (this.onlineCopy) {
+      const onlineCopy = this.onlineCopy;
+      const run = (): Promise<RestoreResult> => this.restoreOnline(onlineCopy, compressed, gzPath, plainPath);
+      const prev = restoreQueues.get(this.dbPath) ?? Promise.resolve();
+      const next = prev.then(run, run);
+      const tail = next.catch(() => undefined);
+      restoreQueues.set(this.dbPath, tail);
+      void tail.then(() => {
+        if (restoreQueues.get(this.dbPath) === tail) restoreQueues.delete(this.dbPath);
+      });
+      return next;
+    }
     const safetyPath = `${this.dbPath}.restore-safety-${Date.now()}`;
+    let safetyCopy: string | null = null;
     try {
       fs.copyFileSync(this.dbPath, safetyPath, fs.constants.COPYFILE_EXCL);
       safetyCopy = safetyPath;
@@ -274,6 +326,73 @@ export class FileBackupManager {
     // 非圧縮世代は Buffer を経由せずコピーで戻す（2 GiB 超でも復元できる）
     fs.copyFileSync(plainPath, this.dbPath);
     return { restoredFrom: plainPath, safetyCopy };
+  }
+
+  /**
+   * 安全コピーと書き戻しを `onlineCopy`（SQLite 経由）で行う復元。DB ファイルは fs で開かない。
+   * gzip 世代は呼び出しごとに一意な中間ファイルへ展開してから写し、成功・失敗とも消す。
+   *
+   * 現在の DB を SQLite が読めない（ヘッダ破損等）ときだけ fs へ切り替える。安全コピーは fs で
+   * 写す（SQLite で開けない以上、ロック調停の対象になる接続も無い）。書き戻しは -wal / -shm が
+   * 無いときに限り、別名へ書いてから rename で置き換える。WAL の接続は必ず -shm を持つので、
+   * 残っていれば開いているプロセスがありうるとみなし {@link OfflineRestoreRequiredError} で止める。
+   */
+  private async restoreOnline(
+    onlineCopy: (from: string, to: string) => Promise<void>,
+    compressed: Buffer | null,
+    gzPath: string,
+    plainPath: string,
+  ): Promise<RestoreResult> {
+    const safetyCopy = fs.existsSync(this.dbPath) ? await this.takeSafetyCopy(onlineCopy) : null;
+    if (compressed === null) {
+      await this.writeBack(onlineCopy, plainPath);
+      return { restoredFrom: plainPath, safetyCopy };
+    }
+    const source = `${this.dbPath}.restore-src-${randomUUID()}`;
+    try {
+      fs.writeFileSync(source, zlib.gunzipSync(compressed));
+      await this.writeBack(onlineCopy, source);
+    } finally {
+      for (const p of [source, `${source}-wal`, `${source}-shm`]) {
+        if (fs.existsSync(p)) fs.unlinkSync(p);
+      }
+    }
+    return { restoredFrom: gzPath, safetyCopy };
+  }
+
+  /** 現在の DB を一意な名前の安全コピーへ退避し、そのパスを返す。 */
+  private async takeSafetyCopy(onlineCopy: (from: string, to: string) => Promise<void>): Promise<string> {
+    const base = `${this.dbPath}.restore-safety-${Date.now()}`;
+    let safetyPath = base;
+    for (let n = 1; fs.existsSync(safetyPath); n++) safetyPath = `${base}-${n}`;
+    try {
+      await onlineCopy(this.dbPath, safetyPath);
+    } catch (err) {
+      if (!isUnreadableDbError(err)) throw err;
+      if (fs.existsSync(safetyPath)) fs.unlinkSync(safetyPath);
+      fs.copyFileSync(this.dbPath, safetyPath, fs.constants.COPYFILE_EXCL);
+    }
+    return safetyPath;
+  }
+
+  /** `source` の内容で DB を置き換える。読めない DB は -wal / -shm が無いときだけ rename で置き換える。 */
+  private async writeBack(onlineCopy: (from: string, to: string) => Promise<void>, source: string): Promise<void> {
+    try {
+      await onlineCopy(source, this.dbPath);
+      return;
+    } catch (err) {
+      if (!isUnreadableDbError(err)) throw err;
+    }
+    if (fs.existsSync(`${this.dbPath}-wal`) || fs.existsSync(`${this.dbPath}-shm`)) {
+      throw new OfflineRestoreRequiredError(this.dbPath);
+    }
+    const replacement = `${this.dbPath}.restore-replace-${randomUUID()}`;
+    try {
+      fs.copyFileSync(source, replacement);
+      fs.renameSync(replacement, this.dbPath);
+    } finally {
+      if (fs.existsSync(replacement)) fs.unlinkSync(replacement);
+    }
   }
 
   /** 指定世代を形式によらず削除する（保持上限を超えた世代の残留を防ぐ）。 */
