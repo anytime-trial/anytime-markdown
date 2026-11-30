@@ -100,12 +100,12 @@ export async function summarizeGitDiff(options: GitDiffSummaryOptions): Promise<
   try {
     const { stdout: log } = await execFileAsync(
       'git',
-      ['log', '--format=%h%x09%s', `${baseRef}..${headRef}`],
+      ['log', '--format=%h%x09%s', '--end-of-options', `${baseRef}..${headRef}`],
       { cwd, timeout },
     );
     const { stdout: numstat } = await execFileAsync(
       'git',
-      ['diff', '--numstat', `${baseRef}...${headRef}`],
+      ['diff', '--numstat', '--end-of-options', `${baseRef}...${headRef}`],
       { cwd, timeout },
     );
     return {

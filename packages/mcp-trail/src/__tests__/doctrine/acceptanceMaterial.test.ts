@@ -9,7 +9,7 @@ it('条項境界・承認・主張を読み、承認行のない見出しを除�
   ]);
 });
 it('ファイル名順に読み引用判断 ID を結ぶ', () => {
-  const result = readDoctrineCatalog('/w', [{ id: 7, citations: [{ docPath: '/d/spec/92.doctrine/a.ja.md', section: 'A' }] }], {
+  const result = readDoctrineCatalog('/w', [{ id: 7, citations: [{ docPath: '/d/spec/92.doctrine/a.ja.md', section: 'A', quote: '承認: draft' }] }], {
     readFile: (p: string) => p.endsWith('CLAUDE.md') ? '- docsRoot: /d' : '### A\n- 承認: draft',
     listFiles: () => ['z.ja.md', 'a.ja.md', 'index.en.md'],
   });
@@ -45,4 +45,50 @@ it('docsRoot 未解決と読取例外を区別して詳細を通知する', () =
   const error = new Error('denied');
   expect(readDoctrineCatalog('/w', [], { readFile: () => { throw error; }, listFiles: () => [] }, onError).reason).toBe('read_failed');
   expect(onError).toHaveBeenCalledWith(error);
+});
+
+// レビュー指摘（K6 マージ前）のリグレッション
+describe('レビュー指摘の再発防止', () => {
+  it.each([
+    { commit: '--output=x' },
+    { branch: '-b' },
+    { base_ref: '--output=x' },
+    { head_ref: '-p' },
+  ])('`-` で始まる ref %j をオプションとして git へ渡さず拒否する', (input) => {
+    expect(() => resolveAcceptanceTarget(input)).toThrow(/must not start with "-"/);
+  });
+
+  it('引用の section が見出しと違っても、逐語引用が条項本文にあれば citedBy に結ぶ', () => {
+    const body = '### 決定論ロジックを優先する\n- 承認: canon\n- 主張: 定常運用は決定論判定で構成する。\n### 別の条項\n- 承認: draft\n- 主張: 別';
+    const result = readDoctrineCatalog(
+      '/w',
+      [
+        {
+          id: 9,
+          citations: [
+            {
+              docPath: '/d/spec/92.doctrine/a.ja.md',
+              section: '原則 > 決定論（2026-08-02 承認）',
+              quote: '  定常運用は決定論判定で構成する。\n',
+            },
+          ],
+        },
+      ],
+      {
+        readFile: (p: string) => (p.endsWith('CLAUDE.md') ? '- docsRoot: /d' : body),
+        listFiles: () => ['a.ja.md'],
+      },
+    );
+    expect(result.clauses.map((c) => [c.section, c.citedBy])).toEqual([
+      ['決定論ロジックを優先する', [9]],
+      ['別の条項', []],
+    ]);
+  });
+
+  it('同時刻の記録は先に渡された行（ORDER BY id DESC の新しい方）を残す', () => {
+    const row = { package: 'a', kind: 'unit', status: 'fail' as const, commit_hash: 'h', tree_state: 'clean' as const, started_at: '2026-01-01T00:00:00Z', command: 'newer' };
+    const runs = selectLatestRuns([row, { ...row, status: 'pass', command: 'older' }], 'h');
+    expect(runs).toHaveLength(1);
+    expect(runs[0]).toMatchObject({ command: 'newer', verifiedAtHead: false });
+  });
 });

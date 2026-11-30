@@ -134,6 +134,18 @@ function recordReadFailure(
   incomplete.push({ kind: 'section_failed', sections: [section], detail });
 }
 
+/**
+ * ref は git のコマンド引数へそのまま入る。`-` で始まる値は ref ではなくオプションとして解釈され、
+ * `git diff --output=<path>` のように任意のファイルを書かせられるため、入口で拒否する。
+ */
+function rejectOptionLikeRefs(input: GetAcceptanceReviewInput): void {
+  for (const key of ['commit', 'branch', 'base_ref', 'head_ref'] as const) {
+    if (input[key]?.startsWith('-') === true) {
+      throw new Error(`get_acceptance_review: ${key} must not start with "-"`);
+    }
+  }
+}
+
 export interface ResolvedAcceptanceTarget {
   readonly baseRef: string;
   readonly headRef: string;
@@ -145,6 +157,7 @@ export interface ResolvedAcceptanceTarget {
  * 黙ってどちらかを優先すると、呼び出し側が意図と違う範囲を検証済みと読むため、衝突はエラーにする。
  */
 export function resolveAcceptanceTarget(input: GetAcceptanceReviewInput): ResolvedAcceptanceTarget {
+  rejectOptionLikeRefs(input);
   if (input.commit !== undefined) {
     const conflicts = (['branch', 'base_ref', 'head_ref'] as const).filter((key) => input[key] !== undefined);
     if (conflicts.length > 0) {

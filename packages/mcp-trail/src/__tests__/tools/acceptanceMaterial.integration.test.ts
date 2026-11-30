@@ -99,7 +99,8 @@ it('壊れた両 DB と規範の読取失敗を incomplete と注意行へ出す
     expect(result.verification.reason).toBe('read_failed');
     expect(result.doctrine.reason).toBe('read_failed');
     expect(result.incomplete).toEqual(expect.arrayContaining(['judgments:activity', 'judgments:caravan-book', 'verification', 'doctrine'].map(section => ({ kind: 'section_failed', sections: [section], detail: expect.any(String) }))));
-    expect(result.markdown).toContain('- verification: disk I/O error');
+    // エラー文言は SQLite の版で変わるため、要素名と申告の形だけを見る
+    expect(result.markdown).toMatch(/^- verification: .+$/m);
   } finally { error.mockRestore(); }
 });
 it('未作成 DB とテーブル不在は incomplete へ載せない', async () => {
@@ -113,7 +114,7 @@ it('未作成 DB とテーブル不在は incomplete へ載せない', async () 
   expect(empty.incomplete).toBeUndefined();
   expect(empty.markdown).toContain('これは検証が通っていないことも、通ったことも意味しません');
 });
-it('任意 session と git を実行しない設定を保つ', async () => {
+it('session_id は任意で、include_diff=false では対象パッケージを決められないと返す', async () => {
   expect(GetAcceptanceReviewInputSchema.parse({ commit: 'HEAD' })).toEqual({ commit: 'HEAD' });
   const result = await handleGetAcceptanceReview({ workspacePath: root, include_diff: false });
   expect(result.verification.reason).toBe('diff_unavailable');
@@ -142,4 +143,21 @@ it('worktree から共通リポジトリの台帳を読む', async () => {
   git('worktree', 'add', '--detach', worktree, head);
   const result = await handleGetAcceptanceReview({ workspacePath: worktree });
   expect(result.verification.runs).toEqual([expect.objectContaining({ package: 'a', verifiedAtHead: true })]);
+});
+
+// レビュー指摘（K6 マージ前）のリグレッション
+it('session 未指定では、判断から導く節 2・4 も「なし」と書かず対象外と書く', async () => {
+  const result = await handleGetAcceptanceReview({ workspacePath: root });
+  expect(result.markdown).not.toContain('接地条項なし');
+  expect(result.markdown).not.toContain('エスカレーションなし');
+  expect(result.markdown.match(/セッション未指定のため/g)).toHaveLength(3);
+});
+it('注釈付きタグを head にしても、台帳のコミット SHA と照合できる', async () => {
+  git('tag', '-a', 'v1', '-m', 'release', head);
+  const db = createLedger();
+  addRun(db, 'unit', head, 'clean', '2026-01-02T00:00:00Z');
+  db.close();
+  const result = await handleGetAcceptanceReview({ workspacePath: root, branch: 'v1' });
+  expect(result.verification.headSha).toBe(head);
+  expect(result.verification.runs[0]).toMatchObject({ verifiedAtHead: true });
 });

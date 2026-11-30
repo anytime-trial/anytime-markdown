@@ -373,10 +373,17 @@ function renderEscalations(escalations: readonly AcceptanceEscalation[]): string
   return lines;
 }
 
+const NO_SESSION_LINES: readonly string[] = [
+  'セッション未指定のため、判断は対象外（0 件ではなく、読んでいない）。',
+  '',
+];
+
 export function renderAcceptanceReviewMarkdown(
   review: Omit<AcceptanceReview, 'markdown'>,
 ): string {
   const { summary, diff } = review;
+  // 引用もエスカレーションも判断から導くため、判断を読んでいなければ 3 節とも「なし」とは書けない
+  const noSession = review.judgmentsScope === 'no_session';
   const lines: string[] = [
     '## 受け入れ確認',
     '',
@@ -386,18 +393,16 @@ export function renderAcceptanceReviewMarkdown(
     ...renderIncomplete(review.incomplete ?? []),
     '### 1. 代行した判断',
     '',
-    ...(review.judgmentsScope === 'no_session'
-      ? ['セッション未指定のため、判断は対象外（0 件ではなく、読んでいない）。', '']
-      : renderJudgmentTable(review.judgments)),
+    ...(noSession ? NO_SESSION_LINES : renderJudgmentTable(review.judgments)),
     '### 2. 接地したドクトリン条項',
     '',
-    ...renderCitations(review.judgments),
+    ...(noSession ? NO_SESSION_LINES : renderCitations(review.judgments)),
     '### 3. 成果物の差分',
     '',
     ...renderDiff(diff),
     '### 4. エスカレーション事項',
     '',
-    ...renderEscalations(review.escalations),
+    ...(noSession ? NO_SESSION_LINES : renderEscalations(review.escalations)),
     ...renderVerification(review.verification),
     ...renderDoctrine(review.doctrine),
   ];

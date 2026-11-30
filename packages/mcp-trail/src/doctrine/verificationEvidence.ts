@@ -5,7 +5,9 @@
  * 台帳は dirty な作業ツリーで回した検証を「その時の HEAD（親コミット）+ dirty」で記録する。
  * head だけを見ると「検証してからコミットする」通常の流れで空になるため、merge-base と
  * base..head の各コミットの記録を集め、head で clean に pass したものだけを検証済みとする
- * （判定 #136）。読み取り専用で、台帳を作らない（スキーマ正本は trail-activity の tables.ts）。
+ * （判定 #136）。get_verification_status が code_state_hash（clean の HEAD）で引くのと違い commit_hash で
+ * 引くのは、dirty の記録も参考として出すため。読み取り専用で、台帳を作らない（スキーマ正本は
+ * trail-activity の tables.ts）。
  */
 
 import { execFile } from 'node:child_process';
@@ -125,9 +127,13 @@ async function resolveRevisionRange(cwd: string, baseRef: string, headRef: strin
     const { stdout } = await execFileAsync(resolveGitExecutable(), [...args], { cwd, timeout: GIT_TIMEOUT_MS });
     return stdout.trim();
   };
-  const headSha = await git(['rev-parse', '--verify', '--end-of-options', headRef]);
-  const mergeBase = await git(['merge-base', baseRef, headRef]);
-  const range = (await git(['rev-list', `${baseRef}..${headRef}`])).split('\n').filter((line) => line !== '');
+  // ^{commit} で注釈付きタグをコミットへ剥がす（タグオブジェクトの SHA は台帳の commit_hash と一致しない）。
+  // 以降は解決済みの SHA だけを渡し、ref の文字列を git の引数へ再び入れない
+  const peel = (ref: string): Promise<string> => git(['rev-parse', '--verify', '--end-of-options', `${ref}^{commit}`]);
+  const headSha = await peel(headRef);
+  const baseSha = await peel(baseRef);
+  const mergeBase = await git(['merge-base', baseSha, headSha]);
+  const range = (await git(['rev-list', `${baseSha}..${headSha}`])).split('\n').filter((line) => line !== '');
   return { headSha, mergeBase, hashes: [...new Set([headSha, mergeBase, ...range])] };
 }
 
@@ -188,16 +194,21 @@ export async function readVerificationEvidence(
       if (table === undefined) {
         return { ...resolved, reason: 'no-table' };
       }
+      // コミットはパッケージと違い範囲の長さだけ増え、SQL 変数の上限（32766）を超え得るため、
+      // IN 句に入れず読んだ後に絞る
       const rows = db
         .prepare(
           `SELECT package, kind, status, commit_hash, tree_state, started_at, command
              FROM activity_verification_runs
             WHERE package IN (${placeholders(packages.length)})
-              AND commit_hash IN (${placeholders(range.hashes.length)})
             ORDER BY started_at DESC, id DESC`,
         )
-        .all(...packages, ...range.hashes) as unknown as VerificationRow[];
-      const runs = selectLatestRuns(rows, range.headSha);
+        .all(...packages) as unknown as VerificationRow[];
+      const inRange = new Set(range.hashes);
+      const runs = selectLatestRuns(
+        rows.filter((row) => inRange.has(row.commit_hash)),
+        range.headSha,
+      );
       const withRuns = new Set(runs.map((run) => run.package));
       return {
         ...resolved,

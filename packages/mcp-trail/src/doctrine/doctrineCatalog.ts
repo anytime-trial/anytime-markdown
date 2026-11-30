@@ -8,13 +8,18 @@
 
 import { readdirSync, readFileSync } from 'node:fs';
 import * as path from 'node:path';
+import { DOCS_ROOT_PATTERN } from './oddRoots';
+import { type DoctrineCitation, normalizeWhitespace } from './resolveCitations';
 
 export interface DoctrineClause {
   readonly docPath: string;
   readonly section: string;
   readonly approval: 'canon' | 'draft';
   readonly claim: string | null;
-  /** この条項を引用した判断の ID（docPath と section の一致で判定する） */
+  /**
+   * この条項を引用した判断の ID。docPath が一致し、逐語引用が条項本文に含まれるもの。
+   * section はエージェントの自由記述で検査されない（resolveCitations の SHORTCUT）ため鍵にしない
+   */
   readonly citedBy: readonly number[];
 }
 
@@ -27,7 +32,7 @@ export interface DoctrineCatalog {
 
 interface CitingJudgment {
   readonly id: number;
-  readonly citations: readonly { readonly docPath: string; readonly section: string }[];
+  readonly citations: readonly Pick<DoctrineCitation, 'docPath' | 'section' | 'quote'>[];
 }
 
 /** ファイル読取。テスト隔離のため注入する */
@@ -41,12 +46,11 @@ const DEFAULT_READER: DoctrineReader = {
   listFiles: (directory) => readdirSync(directory),
 };
 
-/** docsRoot の単一の正はプロジェクト CLAUDE.md の `- docsRoot:` 行（oddRoots と同じ解決） */
-const DOCS_ROOT_PATTERN = /^- docsRoot:\s*(\S+)\s*$/m;
 const APPROVAL_LINE = /^\s*-\s*承認:/;
 const CLAIM_LINE = /^\s*-\s*主張:\s*/;
 
-type ParsedClause = Omit<DoctrineClause, 'citedBy'>;
+/** 引用の照合に使う条項本文（空白正規化済み）を持つ。応答には出さない */
+type ParsedClause = Omit<DoctrineClause, 'citedBy'> & { readonly normalizedBody: string };
 
 function toClause(docPath: string, section: string, lines: readonly string[]): ParsedClause | null {
   const approvalLine = lines.find((line) => APPROVAL_LINE.test(line));
@@ -60,11 +64,16 @@ function toClause(docPath: string, section: string, lines: readonly string[]): P
     section,
     approval: /承認:\s*canon\b/.test(approvalLine) ? 'canon' : 'draft',
     claim: claimLine === undefined ? null : claimLine.replace(CLAIM_LINE, '').trim(),
+    normalizedBody: normalizeWhitespace(lines.join('\n')),
   };
 }
 
 /** `### 見出し` から次の `##`/`###` までを 1 条項として読む */
-export function parseDoctrineClauses(docPath: string, body: string): ParsedClause[] {
+export function parseDoctrineClauses(docPath: string, body: string): Omit<DoctrineClause, 'citedBy'>[] {
+  return parseClauseBlocks(docPath, body).map(({ normalizedBody: _body, ...visible }) => visible);
+}
+
+function parseClauseBlocks(docPath: string, body: string): ParsedClause[] {
   const clauses: ParsedClause[] = [];
   let section: string | null = null;
   let lines: string[] = [];
@@ -91,7 +100,10 @@ function citedBy(clause: ParsedClause, judgments: readonly CitingJudgment[]): nu
   const ids = judgments
     .filter((judgment) =>
       judgment.citations.some(
-        (citation) => citation.docPath === clause.docPath && citation.section === clause.section,
+        (citation) => {
+          const quote = normalizeWhitespace(citation.quote);
+          return citation.docPath === clause.docPath && quote !== '' && clause.normalizedBody.includes(quote);
+        },
       ),
     )
     .map((judgment) => judgment.id);
@@ -143,8 +155,9 @@ export function readDoctrineCatalog(
     const clauses: DoctrineClause[] = [];
     for (const name of names) {
       const docPath = path.join(directory, name);
-      for (const clause of parseDoctrineClauses(docPath, reader.readFile(docPath))) {
-        clauses.push({ ...clause, citedBy: citedBy(clause, judgments) });
+      for (const clause of parseClauseBlocks(docPath, reader.readFile(docPath))) {
+        const { normalizedBody: _body, ...visible } = clause;
+        clauses.push({ ...visible, citedBy: citedBy(clause, judgments) });
       }
     }
     return { available: true, reason: null, docsRoot, clauses };
