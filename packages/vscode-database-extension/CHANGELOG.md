@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.3.14] - 2026-11-30
+
+### Fixed
+
+- "Restore from backup" now writes back through SQLite's online backup API. Restoring no longer corrupts the database while the Trail daemon or another window has it open, and open connections see the restored content immediately.
+
+### Database Core (database-core / database-viewer)
+
+- Added `copySqliteDbOnline` and the `snapshot` / `onlineCopy` paths in `FileBackupManager`. `restoreFromBackup` now returns a Promise.
+
 ## [0.3.13] - 2026-10-03
 
 ### Database Core (database-core / database-viewer)

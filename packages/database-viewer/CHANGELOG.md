@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.3.14] - 2026-11-30
+
+### Changed
+
+- No functional changes. Version aligned with the `anytime-database` release set.
+
 ## [0.3.13] - 2026-10-03
 
 ### Changed

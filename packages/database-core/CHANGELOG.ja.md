@@ -6,6 +6,21 @@
 
 ## [Unreleased]
 
+## [0.3.14] - 2026-11-30
+
+### 追加
+
+- `copySqliteDbOnline` を追加した。SQLite のオンラインバックアップ API で DB を写す。書き戻し先がロックされていれば短く再試行し、それでも駄目なら `SqliteOnlineCopyBusyError` で失敗する。
+- `FileBackupManager` に、DB をファイルとして開かずに写す `snapshot` と、復元を SQLite 経由で書き戻す `onlineCopy` の経路を足した。
+
+### 変更
+
+- `FileBackupManager.restoreFromBackup` が Promise を返すようにした。同じ DB への復元はプロセス内で 1 つずつ実行する。
+
+### 修正
+
+- 開いている DB をファイルとして上書きして復元していたため、他の接続の `-wal` が新しい本体に重なり DB が壊れることがあった。`onlineCopy` を渡すと、安全コピーと書き戻しを SQLite 経由で行う。SQLite で開けない DB は、安全コピーをファイルのまま取り、`-wal` / `-shm` が無いときだけファイルを置き換える。
+
 ## [0.3.13] - 2026-10-03
 
 ### 変更

@@ -6,6 +6,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-11-30
+
+### Fixed
+
+- "Restore KB snapshot" and the startup backup now go through SQLite's online backup API. Restoring no longer corrupts activity.db while the daemon or another window has it open. On a database of about 4 GB, the extension and the daemon may pause for tens of seconds during a restore.
+- caravan-book.db is now backed up through SQLite. Reading the file directly released SQLite locks held by the same process and could corrupt the database.
+- Persistent write failures to caravan-book.db went unnoticed. Failures are now written to stderr with a timestamp (repeats of the same error are collapsed).
+
+### Trail Core (trail-activity / trail-server / trail-viewer)
+
+- MCP (mcp-trail): responses of the main query tools now carry `meta` (`asOf` / `incomplete`) describing data freshness and completeness, plus the count cut off by a limit and a `source` for each item.
+- MCP (mcp-trail): no longer writes to a guessed repo name. Write tools require an explicit `repoName` or `TRAIL_REPO_NAME`. Graph tools no longer fail when `repoName` is omitted.
+- MCP (mcp-trail): read failures are no longer returned as empty results; they raise an error or are reported through `incomplete`.
+- MCP (mcp-trail): `review_id` in `get_review_history` held a finding ID instead of the review ID.
+- The code graph now includes test files and dependency edges from tests; derived results such as clustering and importance exclude them.
+- Files with Windows-style paths were not mapped to C4 elements.
+
 ## [1.8.5] - 2026-10-25
 
 ### Changed

@@ -6,6 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.58.0] - 2026-11-30
+
+### Added
+
+- `/docs/edit` can upload individual files into an existing folder or the root (multiple selection, allowed extensions only).
+
+### Fixed
+
+- Markdown uploaded to the root in `/docs/edit` did not appear in the file list and could not be placed into a category.
+
+### Security
+
+- Updated `next` to 16.4.6 and `@serwist/next` / `serwist` to 9.5.15 to resolve published advisories.
+
 ## [0.57.1] - 2026-10-25
 
 ### Changed
