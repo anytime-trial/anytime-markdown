@@ -153,6 +153,7 @@ export { assertNotProductionWriteDuringTests } from './TrailDatabase.guard';
 import { type NewCommunity,type OldCommunity, resolveCarryOver } from './communityCarryOver';
 import { DatabaseIntegrityMonitor, type IntegrityAlert } from './DatabaseIntegrityMonitor';
 import { FileKnowledgeBaseSnapshotter } from './KnowledgeBaseSnapshotter';
+import { snapshotSqliteDb } from './internal/sqliteSnapshot';
 import { FileTrailStorage,ITrailStorage } from './ITrailStorage';
 import {
   aggregateErrorsByPeriod,
@@ -904,7 +905,9 @@ export class TrailDatabase {
         legacy: 'trail.db',
         warn: (m) => this.logger.warn(m),
       }).path;
-      this.storage = new FileTrailStorage(this.dbPath, backupGenerations, backupIntervalDays);
+      this.storage = new FileTrailStorage(this.dbPath, backupGenerations, backupIntervalDays, {
+        snapshot: (dest) => snapshotSqliteDb(this.dbPath, dest, this.distPath),
+      });
     }
   }
 
@@ -973,7 +976,9 @@ export class TrailDatabase {
       this.kbSnapshotterResolved = true;
       const filePath = this.storage.getFilePath();
       if (filePath) {
-        this.kbSnapshotter = new FileKnowledgeBaseSnapshotter(filePath, this.logger);
+        this.kbSnapshotter = new FileKnowledgeBaseSnapshotter(filePath, this.logger, {
+          snapshot: (dest) => snapshotSqliteDb(filePath, dest, this.distPath),
+        });
       }
     }
     return this.kbSnapshotter;
