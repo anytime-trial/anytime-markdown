@@ -32,4 +32,14 @@ describe('matchIgnore', () => {
     expect(matchIgnore('packages/foo/important.config.ts', rules).matched).toBe(false);
     expect(matchIgnore('packages/foo/other.config.ts', rules).matched).toBe(true);
   });
+
+  // .deadcodeignore は利用者が編集するファイル。波括弧の展開を含むパターンで例外にならないこと
+  // （minimatch 11 と brace-expansion 1.x の組み合わせで TypeError になった回帰の防止）。
+  it('波括弧の展開を含むパターンで照合できる', () => {
+    const rules = parseDeadCodeIgnore(`**/*.{test,spec}.ts\n!src/{keep,pin}/**`);
+    expect(matchIgnore('packages/foo/a.test.ts', rules).matched).toBe(true);
+    expect(matchIgnore('packages/foo/a.spec.ts', rules).matched).toBe(true);
+    expect(matchIgnore('packages/foo/a.ts', rules).matched).toBe(false);
+    expect(matchIgnore('src/keep/a.test.ts', rules).matched).toBe(false);
+  });
 });

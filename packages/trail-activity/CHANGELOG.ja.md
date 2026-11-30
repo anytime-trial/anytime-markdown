@@ -12,6 +12,7 @@
 
 - コードグラフにテストファイルのノード（`isTest`）と、テストを起点にした依存辺を含めるようにした。C4 モデルへの写像では、テストのノードと接続辺を除く。
 - 知識ベースのスナップショットの復元（`IKnowledgeBaseSnapshotter.restoreSnapshot`）が Promise を返すようにした。
+- `minimatch` を 9.0.9 から 11.0.9 へ更新した（`npm audit` のアドバイザリ対応）。`.deadcodeignore` の波括弧パターン（`**/*.{test,spec}.ts` など）も従来どおり使える。
 
 ### 修正
 

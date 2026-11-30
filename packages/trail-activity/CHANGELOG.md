@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 - The code graph now includes test-file nodes (`isTest`) and dependency edges that start from tests. Test nodes and their edges are excluded when mapping to the C4 model.
 - Knowledge-base snapshot restore (`IKnowledgeBaseSnapshotter.restoreSnapshot`) now returns a Promise.
+- Updated `minimatch` from 9.0.9 to 11.0.9 (`npm audit` advisory). Brace patterns in `.deadcodeignore` (such as `**/*.{test,spec}.ts`) keep working.
 
 ### Fixed
 
