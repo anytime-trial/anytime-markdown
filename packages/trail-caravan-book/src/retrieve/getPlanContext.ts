@@ -1,6 +1,8 @@
 import type { CaravanDbConnection } from '../db/connection/types';
 import { isTrailDbAttached, readIngestErrors, toIncompleteField, truncateDetail, type IncompleteReason } from './incomplete';
 import { capSources, sourceRef, type CappedSources, type SourceRef } from './sourceRef';
+import { isTrustExcluded, TRUSTS, type Trust } from './trust';
+import { edgeTrustSql, findingTrustSql, toTrust, trustExclusionSql } from './trustSql';
 
 /**
  * 計画コンテキストパック（spec memory-core §7.7・proposal 20260809 U2b）。
@@ -15,6 +17,8 @@ export interface GetPlanContextInput {
   target_paths: string[];
   /** 応答全体の概算トークン上限（既定 2000。概算は JSON 文字数 / 3・§7.8 と同一定義） */
   token_budget?: number;
+  /** 除外する信頼区分（FR-22）。省略時は何も除外しない */
+  exclude_trust?: readonly Trust[];
 }
 
 export interface PlanFinding {
@@ -24,6 +28,8 @@ export interface PlanFinding {
   target: string;
   /** 出典（FR-20）: 指摘 */
   source: SourceRef;
+  /** 信頼区分（FR-22）: 親レビューと抽出経路のうち弱いほう */
+  trust: Trust;
 }
 
 /** 出典（FR-20）: package × category に集計した修正コミット（新しい順に最大 MAX_SOURCES 件） */
@@ -33,6 +39,8 @@ interface PlanRecurringBugBase {
   count: number;
   last_committed_at: string;
   example: string;
+  /** 信頼区分（FR-22）: 修正コミットは一次記録 */
+  trust: Trust;
 }
 export type PlanRecurringBug = PlanRecurringBugBase & CappedSources;
 
@@ -42,6 +50,8 @@ export interface PlanDecision {
   summary: string;
   /** 出典（FR-20）: Decision エンティティ */
   source: SourceRef;
+  /** 信頼区分（FR-22）: 対象ファイルと結ぶ edge のうち最も強い区分（entity の区分の決め方と同じ） */
+  trust: Trust;
 }
 
 export interface PlanConstraint {
@@ -50,12 +60,16 @@ export interface PlanConstraint {
   object: string;
   /** 出典（FR-20）: must の辺 */
   source: SourceRef;
+  /** 信頼区分（FR-22）: must の辺の区分 */
+  trust: Trust;
 }
 
 /** 出典（FR-20）: 一緒に変わったコミット。commit_files に時刻が無いため並びは新しい順でない */
 export type PlanCochangePartner = {
   file_path: string;
   count: number;
+  /** 信頼区分（FR-22）: コミットの記録は一次記録 */
+  trust: Trust;
 } & CappedSources;
 
 export interface PlanContextSections {
@@ -85,6 +99,11 @@ const SECTION_CAPS = {
 /** §7.8 と同一定義のトークン概算（JSON 文字数 / 3） */
 export function estimateTokens(value: unknown): number {
   return Math.ceil(JSON.stringify(value).length / 3);
+}
+
+/** 区分を強い順の順位（primary = 0）にする SQL 式。TRUSTS の並びと一致させる */
+function trustRankSql(trustExpr: string): string {
+  return `CASE (${trustExpr}) WHEN 'primary' THEN 0 WHEN 'agent' THEN 1 ELSE 2 END`;
 }
 
 function truncate(text: string, max: number): string {
@@ -205,6 +224,7 @@ function collectCochangePartners(
   const partners = (coRows[0]?.values ?? []).map((r) => ({
     file_path: r[0] as string,
     count: Number(r[1]),
+    trust: 'primary' as const,
     ...capSources(String(r[2] ?? '').split(',').filter((h) => h !== '').map((h) => sourceRef('commit', h))),
   }));
   noteCapDrop(
@@ -223,9 +243,49 @@ function collectCochangePartners(
   return partners;
 }
 
+/**
+ * 共変更（attach 済み trail スキーマ）。未接続なら trail_db_unavailable、接続済みで SQL が失敗したら
+ * section_failed を incomplete に載せ、他セクションは返す（計画の補助なので全体は落とさない）。
+ * 以前はどちらも区別せずに空にし、何も申告していなかった
+ */
+function collectCochangeSection(
+  db: CaravanDbConnection,
+  targetPaths: string[],
+  sink: {
+    noteCapDrop: (section: keyof PlanContextSections, total: number, kept: number) => void;
+    incomplete: IncompleteReason[];
+  },
+): PlanCochangePartner[] {
+  if (!isTrailDbAttached(db)) {
+    sink.incomplete.push({
+      kind: 'trail_db_unavailable',
+      sections: ['cochange_partners'],
+      detail: 'activity.db is not attached',
+    });
+    return [];
+  }
+  try {
+    return collectCochangePartners(db, targetPaths, sink.noteCapDrop);
+  } catch (err) {
+    // eslint-disable-next-line no-console
+    console.warn(
+      `[${new Date().toISOString()}] [WARN] getPlanContext: cochange query failed: ${
+        err instanceof Error ? (err.stack ?? err.message) : String(err)
+      }`,
+    );
+    sink.incomplete.push({
+      kind: 'section_failed',
+      sections: ['cochange_partners'],
+      detail: truncateDetail(err instanceof Error ? err.message : String(err)),
+    });
+    return [];
+  }
+}
+
 export function collectPlanContext(
   db: CaravanDbConnection,
   targetPaths: string[],
+  excludeTrust?: readonly Trust[],
 ): { sections: PlanContextSections; capDrops: SectionCapDrops; incomplete: IncompleteReason[] } {
   const capDrops: SectionCapDrops = {};
   const noteCapDrop = (section: keyof PlanContextSections, total: number, kept: number) => {
@@ -233,15 +293,20 @@ export function collectPlanContext(
   };
 
   // 1. 未対処レビュー指摘（target_file_path は表記ゆれがあるため部分一致・エスケープ済み）
-  const findingWhere = `addressed_at IS NULL AND target_file_path IS NOT NULL
-        AND (${containsMatch('target_file_path', targetPaths.length)})`;
+  //    区分は親レビューを引いて決める。除外は件数の上限より前に掛け、落とした件数（capDrops）と食い違わないようにする
+  const findingTrustExpr = findingTrustSql('r', 'rf');
+  const findingExclusion = trustExclusionSql(findingTrustExpr, excludeTrust);
+  const findingFrom = `caravan_review_findings rf LEFT JOIN caravan_reviews r ON r.id = rf.review_id`;
+  const findingWhere = `rf.addressed_at IS NULL AND rf.target_file_path IS NOT NULL
+        AND (${containsMatch('rf.target_file_path', targetPaths.length)})${findingExclusion.sql}`;
+  const findingParams = [...containsParams(targetPaths), ...findingExclusion.params];
   const findingRows = db.exec(
-    `SELECT id, severity, finding_text, target_file_path
-       FROM caravan_review_findings
+    `SELECT rf.id, rf.severity, rf.finding_text, rf.target_file_path, ${findingTrustExpr}
+       FROM ${findingFrom}
       WHERE ${findingWhere}
-      ORDER BY CASE severity WHEN 'error' THEN 0 WHEN 'warn' THEN 1 ELSE 2 END, recorded_at DESC
+      ORDER BY CASE rf.severity WHEN 'error' THEN 0 WHEN 'warn' THEN 1 ELSE 2 END, rf.recorded_at DESC
       LIMIT ${SECTION_CAPS.unaddressed_findings}`,
-    containsParams(targetPaths),
+    findingParams,
   );
   const unaddressedFindings: PlanFinding[] = (findingRows[0]?.values ?? []).map((r) => ({
     id: r[0] as string,
@@ -249,15 +314,20 @@ export function collectPlanContext(
     excerpt: truncate(r[2] as string, EXCERPT_MAX_CHARS),
     target: (r[3] as string | null) ?? '',
     source: sourceRef('finding', r[0] as string),
+    trust: toTrust(r[4]),
   }));
   noteCapDrop(
     'unaddressed_findings',
-    countScalar(db, `SELECT COUNT(*) FROM caravan_review_findings WHERE ${findingWhere}`, containsParams(targetPaths)),
+    countScalar(db, `SELECT COUNT(*) FROM ${findingFrom} WHERE ${findingWhere}`, findingParams),
     unaddressedFindings.length,
   );
 
   // 2. 再発バグ（package × category で集計。ファイル照合は json_each の完全一致 or dir prefix）
-  const bugWhere = `(${jsonPathMatch('caravan_bug_fixes.affected_file_paths_json', targetPaths.length)})`;
+  //    修正コミットは primary。primary を除外したら照会しない（下の件数も 0 になる）
+  const primaryExcluded = isTrustExcluded('primary', excludeTrust);
+  const bugWhere = `(${jsonPathMatch('caravan_bug_fixes.affected_file_paths_json', targetPaths.length)})${
+    primaryExcluded ? ' AND 0' : ''
+  }`;
   const bugRows = db.exec(
     `SELECT package, category, subject_summary, committed_at, commit_sha
        FROM caravan_bug_fixes
@@ -283,6 +353,7 @@ export function collectPlanContext(
         count: 1,
         last_committed_at: r[3] as string,
         example: truncate(r[2] as string, EXCERPT_MAX_CHARS),
+        trust: 'primary',
         refs: [ref],
       });
     }
@@ -307,23 +378,29 @@ export function collectPlanContext(
   let constraints: PlanConstraint[] = [];
   if (fileIds.length > 0) {
     const ph = fileIds.map(() => '?').join(', ');
+    const edgeTrustExpr = edgeTrustSql('e');
+    const edgeExclusion = trustExclusionSql(edgeTrustExpr, excludeTrust);
+    const decisionParams = [...fileIds, ...fileIds, ...fileIds, ...edgeExclusion.params];
+    // 除外した区分の edge を先に落とし、残った edge のうち最も強い区分を Decision の区分にする
     const decisionRows = db.exec(
-      `SELECT DISTINCT d.id, d.display_name, d.summary, MAX(e.valid_from) AS latest
+      `SELECT DISTINCT d.id, d.display_name, d.summary, MAX(e.valid_from) AS latest,
+              MIN(${trustRankSql(edgeTrustExpr)}) AS trust_rank
          FROM caravan_edges e
          JOIN caravan_entities d
            ON d.id = CASE WHEN e.subject_entity_id IN (${ph}) THEN e.object_entity_id ELSE e.subject_entity_id END
         WHERE (e.subject_entity_id IN (${ph}) OR e.object_entity_id IN (${ph}))
-          AND e.valid_to IS NULL AND d.type = 'Decision'
+          AND e.valid_to IS NULL AND d.type = 'Decision'${edgeExclusion.sql}
         GROUP BY d.id
         ORDER BY latest DESC
         LIMIT ${SECTION_CAPS.decisions}`,
-      [...fileIds, ...fileIds, ...fileIds],
+      decisionParams,
     );
     decisions = (decisionRows[0]?.values ?? []).map((r) => ({
       id: r[0] as string,
       display_name: r[1] as string,
       summary: truncate((r[2] as string | null) ?? '', EXCERPT_MAX_CHARS),
       source: sourceRef('entity', r[0] as string),
+      trust: TRUSTS[Number(r[4])] ?? 'external',
     }));
     noteCapDrop(
       'decisions',
@@ -334,66 +411,44 @@ export function collectPlanContext(
            JOIN caravan_entities d
              ON d.id = CASE WHEN e.subject_entity_id IN (${ph}) THEN e.object_entity_id ELSE e.subject_entity_id END
           WHERE (e.subject_entity_id IN (${ph}) OR e.object_entity_id IN (${ph}))
-            AND e.valid_to IS NULL AND d.type = 'Decision'`,
-        [...fileIds, ...fileIds, ...fileIds],
+            AND e.valid_to IS NULL AND d.type = 'Decision'${edgeExclusion.sql}`,
+        decisionParams,
       ),
       decisions.length,
     );
 
     const constraintWhere = `e.predicate = 'must' AND e.valid_to IS NULL
-          AND (e.subject_entity_id IN (${ph}) OR e.object_entity_id IN (${ph}))`;
+          AND (e.subject_entity_id IN (${ph}) OR e.object_entity_id IN (${ph}))${edgeExclusion.sql}`;
+    const constraintParams = [...fileIds, ...fileIds, ...edgeExclusion.params];
     const constraintRows = db.exec(
-      `SELECT sub.display_name, COALESCE(obj.display_name, e.object_literal, '') AS object_name, e.id
+      `SELECT sub.display_name, COALESCE(obj.display_name, e.object_literal, '') AS object_name, e.id,
+              ${edgeTrustExpr}
          FROM caravan_edges e
          LEFT JOIN caravan_entities sub ON sub.id = e.subject_entity_id
          LEFT JOIN caravan_entities obj ON obj.id = e.object_entity_id
         WHERE ${constraintWhere}
         ORDER BY e.valid_from DESC
         LIMIT ${SECTION_CAPS.constraints}`,
-      [...fileIds, ...fileIds],
+      constraintParams,
     );
     constraints = (constraintRows[0]?.values ?? []).map((r) => ({
       subject: (r[0] as string | null) ?? '',
       predicate: 'must' as const,
       object: (r[1] as string | null) ?? '',
       source: sourceRef('edge', r[2] as string),
+      trust: toTrust(r[3]),
     }));
     noteCapDrop(
       'constraints',
-      countScalar(db, `SELECT COUNT(*) FROM caravan_edges e WHERE ${constraintWhere}`, [...fileIds, ...fileIds]),
+      countScalar(db, `SELECT COUNT(*) FROM caravan_edges e WHERE ${constraintWhere}`, constraintParams),
       constraints.length,
     );
   }
 
-  // 5. 共変更（attach 済み trail スキーマ）。未接続なら trail_db_unavailable、接続済みで SQL が
-  //    失敗したら section_failed を incomplete に載せ、他セクションは返す（計画の補助なので全体は落とさない）。
-  //    以前はどちらも区別せずに空にし、何も申告していなかった
-  let cochangePartners: PlanCochangePartner[] = [];
+  // 5. 共変更（縮退時の申告は collectCochangeSection）
   const incomplete: IncompleteReason[] = [];
-  if (!isTrailDbAttached(db)) {
-    incomplete.push({
-      kind: 'trail_db_unavailable',
-      sections: ['cochange_partners'],
-      detail: 'activity.db is not attached',
-    });
-  } else {
-    try {
-      cochangePartners = collectCochangePartners(db, targetPaths, noteCapDrop);
-    } catch (err) {
-      cochangePartners = [];
-      // eslint-disable-next-line no-console
-      console.warn(
-        `[${new Date().toISOString()}] [WARN] getPlanContext: cochange query failed: ${
-          err instanceof Error ? (err.stack ?? err.message) : String(err)
-        }`,
-      );
-      incomplete.push({
-        kind: 'section_failed',
-        sections: ['cochange_partners'],
-        detail: truncateDetail(err instanceof Error ? err.message : String(err)),
-      });
-    }
-  }
+  // 共変更はコミットの記録だけで決まる primary。除外したら照会せず、未接続の申告も要らない
+  const cochangePartners = primaryExcluded ? [] : collectCochangeSection(db, targetPaths, { noteCapDrop, incomplete });
   incomplete.push(...readIngestErrors(db));
 
   return {
@@ -420,7 +475,7 @@ export function getPlanContext(db: CaravanDbConnection, input: GetPlanContextInp
       truncated: {},
     };
   }
-  const { sections, capDrops, incomplete } = collectPlanContext(db, input.target_paths);
+  const { sections, capDrops, incomplete } = collectPlanContext(db, input.target_paths, input.exclude_trust);
   const packed = packPlanContext(sections, input.token_budget ?? DEFAULT_TOKEN_BUDGET, capDrops);
   const incompleteField = toIncompleteField(incomplete);
   return incompleteField ? { ...packed, incomplete: incompleteField } : packed;

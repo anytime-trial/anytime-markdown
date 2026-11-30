@@ -2,15 +2,21 @@ import type { CaravanDbConnection } from '../db/connection/types';
 import type { CaravanLogger } from '../logger';
 import { capSources, sourceRef, type CappedSources, type SourceRef } from './sourceRef';
 import type { Page } from './page';
+import { isTrustExcluded, type Trust } from './trust';
 
 export type ReviewTargetHint = {
   target_ref: string;
   priority: 'high' | 'medium' | 'low';
   reason: string;
+  /**
+   * 信頼区分（FR-22）。候補の根拠（ドリフト検出・修正コミット・コード解析）はどれも機械が書いた記録なので primary。
+   * ドリフトの元になった指摘の区分は問わない（候補に挙げる理由は「未解決のまま残っている」という事実のほう）
+   */
+  trust: Trust;
 } & CappedSources;
 
 /** 候補を組み立てる途中の形。出典は同じ理由で挙がった行から集め、最後に上限で切る（FR-20） */
-type HintDraft = Omit<ReviewTargetHint, 'sources' | 'sources_omitted'> & { refs: SourceRef[] };
+type HintDraft = Omit<ReviewTargetHint, 'sources' | 'sources_omitted' | 'trust'> & { refs: SourceRef[] };
 
 /** コードの記録の出典。コミットが分かればコミット、分からなければ記録そのもの */
 function codeFactSource(commitSha: unknown, factId: unknown): SourceRef {
@@ -38,6 +44,8 @@ const QUOTA_RATIO: Record<Priority, number> = { high: 0.5, medium: 0.35, low: 0.
 export interface ListReviewTargetHintsInput {
   db: CaravanDbConnection;
   limit?: number;
+  /** 除外する信頼区分（FR-22）。省略時は何も除外しない */
+  exclude_trust?: readonly Trust[];
   logger: CaravanLogger;
 }
 
@@ -56,6 +64,7 @@ export function listReviewTargetHintsPage(
   // 非整数・負値は枠計算（Math.floor(limit * ratio)）と slice を壊す。負値は枠が負に
   // なって配分が破綻し、変更前は slice(0, -n) が「末尾 n 件を落とした全件」を返していた。
   const limit = Math.max(0, Math.floor(requestedLimit));
+  if (isTrustExcluded('primary', input.exclude_trust)) return { items: [], total: 0 };
   const buckets: Record<Priority, HintDraft[]> = { high: [], medium: [], low: [] };
   const seen = new Map<string, HintDraft>();
 
@@ -197,6 +206,6 @@ function selectWithinQuota(
   }
 
   return PRIORITY_ORDER.flatMap((priority) =>
-    buckets[priority].slice(0, taken[priority]).map(({ refs, ...hint }) => ({ ...hint, ...capSources(refs) })),
+    buckets[priority].slice(0, taken[priority]).map(({ refs, ...hint }) => ({ ...hint, trust: 'primary' as const, ...capSources(refs) })),
   );
 }

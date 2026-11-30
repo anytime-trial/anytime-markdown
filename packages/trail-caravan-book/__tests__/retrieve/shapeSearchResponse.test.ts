@@ -21,6 +21,7 @@ function makeEdge(overrides: Partial<SearchEdge>): SearchEdge {
     valid_from: '2026-08-01T00:00:00.000Z',
     source_ref: 'x',
     confidence_label: 'EXTRACTED',
+    trust: 'agent',
     ...overrides,
   };
 }
@@ -40,7 +41,7 @@ describe('aggregateEdges', () => {
     const edges = [
       makeEdge({ id: 'e1', valid_from: '2026-08-01T00:00:00.000Z' }),
       makeEdge({ id: 'e2', valid_from: '2026-08-03T00:00:00.000Z' }),
-      makeEdge({ id: 'e3', valid_from: '2026-08-02T00:00:00.000Z' }),
+      makeEdge({ id: 'e3', valid_from: '2026-08-02T00:00:00.000Z', trust: 'external' }),
       makeEdge({ id: 'e4', predicate: 'uses', valid_from: '2026-08-04T00:00:00.000Z' }),
     ];
     const aggregated = aggregateEdges(edges);
@@ -53,6 +54,8 @@ describe('aggregateEdges', () => {
       last_valid_from: '2026-08-03T00:00:00.000Z',
       // FR-20: 畳んだ辺の出典を新しい順に並べる
       sources: ['edge:e2', 'edge:e3', 'edge:e1'],
+      // FR-22: 畳んだ辺のうち最も弱い区分
+      trust: 'external',
     });
     expect(aggregated[1].predicate).toBe('uses');
   });
