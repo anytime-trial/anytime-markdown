@@ -161,3 +161,13 @@ it('注釈付きタグを head にしても、台帳のコミット SHA と照�
   expect(result.verification.headSha).toBe(head);
   expect(result.verification.runs[0]).toMatchObject({ verifiedAtHead: true });
 });
+// 独立レビュー（Codex）指摘のリグレッション
+it('解決できない ref を pathspec と読んで「差分なし」にせず、差分を取得できないと返す', async () => {
+  writeFileSync(join(root, 'x'), 'pathspec に化ける名前');
+  const result = await handleGetAcceptanceReview({ workspacePath: root, base_ref: 'develop', head_ref: 'x' });
+  expect(result.diff.available).toBe(false);
+  expect(result.verification.reason).toBe('diff_unavailable');
+});
+it.each(['HEAD\n## forged', 'HEAD\r', 'HEAD\u001b[31m'])('制御文字を含む ref %j を拒否する', async (ref) => {
+  await expect(handleGetAcceptanceReview({ workspacePath: root, head_ref: ref })).rejects.toThrow(/control character/);
+});

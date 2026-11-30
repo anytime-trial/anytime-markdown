@@ -134,14 +134,26 @@ function recordReadFailure(
   incomplete.push({ kind: 'section_failed', sections: [section], detail });
 }
 
+// eslint-disable-next-line no-control-regex -- 制御文字の検出そのものが目的
+const CONTROL_CHARACTER = /[\u0000-\u001f\u007f]/;
+
 /**
  * ref は git のコマンド引数へそのまま入る。`-` で始まる値は ref ではなくオプションとして解釈され、
  * `git diff --output=<path>` のように任意のファイルを書かせられるため、入口で拒否する。
+ * git 側の --end-of-options と -- は多層防御で、こちらを外さない。
  */
-function rejectOptionLikeRefs(input: GetAcceptanceReviewInput): void {
+function rejectUnsafeRefs(input: GetAcceptanceReviewInput): void {
   for (const key of ['commit', 'branch', 'base_ref', 'head_ref'] as const) {
-    if (input[key]?.startsWith('-') === true) {
+    const ref = input[key];
+    if (ref === undefined) {
+      continue;
+    }
+    if (ref.startsWith('-')) {
       throw new Error(`get_acceptance_review: ${key} must not start with "-"`);
+    }
+    // 改行などは git の診断を通って degradedReason と Markdown にそのまま反射し、報告の見出しを偽造できる
+    if (CONTROL_CHARACTER.test(ref)) {
+      throw new Error(`get_acceptance_review: ${key} must not contain a control character`);
     }
   }
 }
@@ -157,7 +169,7 @@ export interface ResolvedAcceptanceTarget {
  * 黙ってどちらかを優先すると、呼び出し側が意図と違う範囲を検証済みと読むため、衝突はエラーにする。
  */
 export function resolveAcceptanceTarget(input: GetAcceptanceReviewInput): ResolvedAcceptanceTarget {
-  rejectOptionLikeRefs(input);
+  rejectUnsafeRefs(input);
   if (input.commit !== undefined) {
     const conflicts = (['branch', 'base_ref', 'head_ref'] as const).filter((key) => input[key] !== undefined);
     if (conflicts.length > 0) {
