@@ -4,6 +4,7 @@ import { maxSeverity, type ParsedFinding } from './findingHelpers';
 import type { ParsedReviewDoc } from './parseReviewDoc';
 import type { ParsedReviewSession } from './parseReviewSession';
 import type { CaravanLogger } from '../../logger';
+import { reviewTrust } from '../../retrieve/trust';
 
 export type PersistReviewStats = {
   reviews_inserted: number;
@@ -322,10 +323,10 @@ export function upsertReviewDoc(
       `INSERT OR IGNORE INTO caravan_reviews
          (id, source_kind, source_ref, source_hash, review_entity_id,
           target_kind, target_refs_json, title, reviewer, severity_overall,
-          summary, body_excerpt, reviewed_at, recorded_at)
+          summary, body_excerpt, reviewed_at, recorded_at, trust)
        VALUES (?, 'review_doc', ?, ?, ?,
                ?, ?, ?, ?, ?,
-               ?, ?, ?, ?)`,
+               ?, ?, ?, ?, ?)`,
       [
         reviewEntityId,
         relPath,
@@ -341,6 +342,7 @@ export function upsertReviewDoc(
         doc.bodyExcerpt ?? '',
         reviewedAt,
         recordedAt,
+        reviewTrust('review_doc', doc.frontmatter.reviewer ?? ''),
       ],
     );
     const reviewInserted = db.getRowsModified() > 0;
@@ -427,10 +429,10 @@ export function upsertReviewSession(
       `INSERT OR IGNORE INTO caravan_reviews
          (id, source_kind, source_ref, source_hash, review_entity_id,
           target_kind, target_refs_json, title, reviewer, severity_overall,
-          summary, body_excerpt, reviewed_at, recorded_at)
+          summary, body_excerpt, reviewed_at, recorded_at, trust)
        VALUES (?, 'session', ?, '', ?,
                ?, ?, ?, ?, ?,
-               ?, ?, ?, ?)`,
+               ?, ?, ?, ?, ?)`,
       [
         reviewEntityId,
         sourceRef,
@@ -444,6 +446,7 @@ export function upsertReviewSession(
         session.body_excerpt ?? '',
         session.reviewed_at,
         recordedAt,
+        reviewTrust('session', session.reviewer),
       ],
     );
     const reviewInserted = db.getRowsModified() > 0;
