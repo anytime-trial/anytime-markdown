@@ -32,8 +32,7 @@ export interface FileBackupManagerOptions {
   readonly latchPerInstance?: boolean;
   /**
    * DB の一貫したコピーを `destPath` へ書き出す関数。指定すると退避（{@link FileBackupManager.maybeRotate}）で
-   * DB ファイルを fs で開かない。復元（{@link FileBackupManager.restoreFromBackup}）は対象外で、従来どおり
-   * DB ファイルを fs でコピー・上書きする。呼び出し側は、復元の前に同じプロセスの接続をすべて閉じること。
+   * DB ファイルを fs で開かない。復元は {@link FileBackupManagerOptions.onlineCopy} が担う。
    *
    * 開いている SQLite DB を同じプロセスから fs で読んではならない。fd を閉じた時点で、そのプロセスが
    * 持つ POSIX ロックが inode 単位で全部外れ、別プロセスが使用中の `-wal` を削除できてしまう
@@ -41,6 +40,21 @@ export interface FileBackupManagerOptions {
    * （`VACUUM INTO` 等）で書き出す関数を渡す。throw すれば世代は動かさない（検査失敗の表明にも使う）。
    */
   readonly snapshot?: (destPath: string) => void;
+  /**
+   * `from` の DB の全ページを `to` へ SQLite 経由で写す関数（オンラインバックアップ API。
+   * database-core の {@link copySqliteDbOnline} を想定）。指定すると復元
+   * （{@link FileBackupManager.restoreFromBackup}）は安全コピーも書き戻しもこの関数で行い、DB ファイルを
+   * fs で開かない。開いている DB を fs で上書きすると、同じプロセスでは POSIX ロックが外れ、別プロセスの
+   * 接続は旧 -wal を新しい本体へ重ねて壊すため、DB を開いているプロセスがありうるなら必ず渡す。
+   * 未指定時の fs による上書きは、どのプロセスも DB を開いていないときだけ安全。
+   */
+  readonly onlineCopy?: (from: string, to: string) => Promise<void>;
+}
+
+/** {@link FileBackupManager.restoreFromBackup} の結果。 */
+export interface RestoreResult {
+  readonly restoredFrom: string;
+  readonly safetyCopy: string | null;
 }
 
 /**
@@ -71,6 +85,7 @@ export class FileBackupManager {
   private readonly suffix: string;
   private readonly latchPerInstance: boolean;
   private readonly snapshot: ((destPath: string) => void) | undefined;
+  private readonly onlineCopy: ((from: string, to: string) => Promise<void>) | undefined;
 
   /**
    * @param dbPath              対象 DB ファイルの絶対パス
@@ -89,6 +104,7 @@ export class FileBackupManager {
     this.suffix = options?.suffix ?? '.bak';
     this.latchPerInstance = options?.latchPerInstance ?? true;
     this.snapshot = options?.snapshot;
+    this.onlineCopy = options?.onlineCopy;
   }
 
   /**
@@ -241,7 +257,7 @@ export class FileBackupManager {
    *
    * @throws 指定世代のバックアップが存在しない場合 Error を投げる
    */
-  restoreFromBackup(generation: number): { restoredFrom: string; safetyCopy: string | null } {
+  async restoreFromBackup(generation: number): Promise<RestoreResult> {
     const gzPath = this.backupPath(generation);
     const plainPath = this.uncompressedBackupPath(generation);
     // TOCTOU 競合を避けるため existsSync を使わず、直接 read を試みて ENOENT で判定。
@@ -256,8 +272,11 @@ export class FileBackupManager {
       }
     }
     this.preWriteGuard?.(this.dbPath);
-    let safetyCopy: string | null = null;
     const safetyPath = `${this.dbPath}.restore-safety-${Date.now()}`;
+    if (this.onlineCopy) {
+      return this.restoreOnline(this.onlineCopy, compressed, gzPath, plainPath, safetyPath);
+    }
+    let safetyCopy: string | null = null;
     try {
       fs.copyFileSync(this.dbPath, safetyPath, fs.constants.COPYFILE_EXCL);
       safetyCopy = safetyPath;
@@ -274,6 +293,39 @@ export class FileBackupManager {
     // 非圧縮世代は Buffer を経由せずコピーで戻す（2 GiB 超でも復元できる）
     fs.copyFileSync(plainPath, this.dbPath);
     return { restoredFrom: plainPath, safetyCopy };
+  }
+
+  /**
+   * 安全コピーと書き戻しを `onlineCopy`（SQLite 経由）で行う復元。DB ファイルは fs で開かない。
+   * gzip 世代は中間ファイルへ展開してから写し、中間ファイルは成功・失敗とも消す。
+   */
+  private async restoreOnline(
+    onlineCopy: (from: string, to: string) => Promise<void>,
+    compressed: Buffer | null,
+    gzPath: string,
+    plainPath: string,
+    safetyPath: string,
+  ): Promise<RestoreResult> {
+    let safetyCopy: string | null = null;
+    // 既存 DB が無ければ安全コピーは作らない。同名の安全コピーが既にあれば（同時呼び出し）こちらは諦める
+    if (fs.existsSync(this.dbPath) && !fs.existsSync(safetyPath)) {
+      await onlineCopy(this.dbPath, safetyPath);
+      safetyCopy = safetyPath;
+    }
+    if (compressed === null) {
+      await onlineCopy(plainPath, this.dbPath);
+      return { restoredFrom: plainPath, safetyCopy };
+    }
+    const source = `${this.dbPath}.restore-src-${process.pid}`;
+    try {
+      fs.writeFileSync(source, zlib.gunzipSync(compressed));
+      await onlineCopy(source, this.dbPath);
+    } finally {
+      for (const p of [source, `${source}-wal`, `${source}-shm`]) {
+        if (fs.existsSync(p)) fs.unlinkSync(p);
+      }
+    }
+    return { restoredFrom: gzPath, safetyCopy };
   }
 
   /** 指定世代を形式によらず削除する（保持上限を超えた世代の残留を防ぐ）。 */

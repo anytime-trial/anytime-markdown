@@ -179,12 +179,12 @@ describe('FileBackupManager', () => {
   });
 
   describe('restoreFromBackup', () => {
-    it('throws when specified generation does not exist', () => {
+    it('throws when specified generation does not exist', async () => {
       const mgr = new FileBackupManager(dbPath);
-      expect(() => mgr.restoreFromBackup(1)).toThrow(/Backup not found/);
+      await expect(mgr.restoreFromBackup(1)).rejects.toThrow(/Backup not found/);
     });
 
-    it('re-throws non-ENOENT error from readFileSync (e.g. EACCES)', () => {
+    it('re-throws non-ENOENT error from readFileSync (e.g. EACCES)', async () => {
       // バックアップファイルを作成しておき、readFileSync でパーミッションエラーをシミュレート
       fs.writeFileSync(dbPath, Buffer.from('original'));
       new FileBackupManager(dbPath).maybeRotate();
@@ -195,14 +195,14 @@ describe('FileBackupManager', () => {
         throw permErr;
       });
       try {
-        expect(() => new FileBackupManager(dbPath).restoreFromBackup(1)).toThrow('EACCES');
+        await expect(new FileBackupManager(dbPath).restoreFromBackup(1)).rejects.toThrow('EACCES');
       } finally {
         (fs.readFileSync as jest.MockedFunction<typeof fs.readFileSync>).mockRestore?.();
         jest.restoreAllMocks();
       }
     });
 
-    it('continues restore when safety copy fails with EEXIST (concurrent call simulation)', () => {
+    it('continues restore when safety copy fails with EEXIST (concurrent call simulation)', async () => {
       fs.writeFileSync(dbPath, Buffer.from('original'));
       new FileBackupManager(dbPath).maybeRotate();
       fs.writeFileSync(dbPath, Buffer.from('corrupted'));
@@ -214,7 +214,7 @@ describe('FileBackupManager', () => {
         throw eexistErr;
       });
       try {
-        const result = new FileBackupManager(dbPath).restoreFromBackup(1);
+        const result = await new FileBackupManager(dbPath).restoreFromBackup(1);
         expect(result.safetyCopy).toBeNull();
         expect(fs.readFileSync(dbPath).toString()).toBe('original');
       } finally {
@@ -222,12 +222,12 @@ describe('FileBackupManager', () => {
       }
     });
 
-    it('overwrites current DB with decompressed backup content', () => {
+    it('overwrites current DB with decompressed backup content', async () => {
       fs.writeFileSync(dbPath, Buffer.from('original'));
       new FileBackupManager(dbPath).maybeRotate();
       fs.writeFileSync(dbPath, Buffer.from('corrupted'));
 
-      const result = new FileBackupManager(dbPath).restoreFromBackup(1);
+      const result = await new FileBackupManager(dbPath).restoreFromBackup(1);
 
       expect(fs.readFileSync(dbPath).toString()).toBe('original');
       expect(result.restoredFrom).toBe(`${dbPath}.bak.1.gz`);
@@ -235,27 +235,27 @@ describe('FileBackupManager', () => {
       expect(fs.readFileSync(result.safetyCopy!).toString()).toBe('corrupted');
     });
 
-    it('creates safety copy of current DB before restore', () => {
+    it('creates safety copy of current DB before restore', async () => {
       fs.writeFileSync(dbPath, Buffer.from('v1'));
       new FileBackupManager(dbPath).maybeRotate();
       fs.writeFileSync(dbPath, Buffer.from('v2'));
 
-      const result = new FileBackupManager(dbPath).restoreFromBackup(1);
+      const result = await new FileBackupManager(dbPath).restoreFromBackup(1);
       expect(result.safetyCopy).toMatch(/\.restore-safety-\d+$/);
       expect(fs.existsSync(result.safetyCopy!)).toBe(true);
     });
 
-    it('skips safety copy when no current DB exists', () => {
+    it('skips safety copy when no current DB exists', async () => {
       fs.writeFileSync(dbPath, Buffer.from('v1'));
       new FileBackupManager(dbPath).maybeRotate();
       fs.unlinkSync(dbPath);
 
-      const result = new FileBackupManager(dbPath).restoreFromBackup(1);
+      const result = await new FileBackupManager(dbPath).restoreFromBackup(1);
       expect(fs.readFileSync(dbPath).toString()).toBe('v1');
       expect(result.safetyCopy).toBeNull();
     });
 
-    it('re-throws non-ENOENT/non-EEXIST error from copyFileSync during safety copy', () => {
+    it('re-throws non-ENOENT/non-EEXIST error from copyFileSync during safety copy', async () => {
       fs.writeFileSync(dbPath, Buffer.from('original'));
       new FileBackupManager(dbPath).maybeRotate();
       fs.writeFileSync(dbPath, Buffer.from('corrupted'));
@@ -266,19 +266,19 @@ describe('FileBackupManager', () => {
         throw permErr;
       });
       try {
-        expect(() => new FileBackupManager(dbPath).restoreFromBackup(1)).toThrow('EACCES');
+        await expect(new FileBackupManager(dbPath).restoreFromBackup(1)).rejects.toThrow('EACCES');
       } finally {
         jest.restoreAllMocks();
       }
     });
 
-    it('invokes preWriteGuard with dbPath before writing', () => {
+    it('invokes preWriteGuard with dbPath before writing', async () => {
       fs.writeFileSync(dbPath, Buffer.from('original'));
       new FileBackupManager(dbPath).maybeRotate();
       fs.writeFileSync(dbPath, Buffer.from('corrupted'));
 
       const guard = jest.fn<void, [string]>();
-      new FileBackupManager(dbPath, 1, 0, guard).restoreFromBackup(1);
+      await new FileBackupManager(dbPath, 1, 0, guard).restoreFromBackup(1);
       expect(guard).toHaveBeenCalledWith(dbPath);
     });
   });
@@ -332,7 +332,7 @@ describe('FileBackupManager', () => {
       expect(fs.existsSync(`${dbPath}.kb.1.gz`)).toBe(false);
     });
 
-    it('listBackups and restoreFromBackup honor the custom suffix', () => {
+    it('listBackups and restoreFromBackup honor the custom suffix', async () => {
       fs.writeFileSync(dbPath, Buffer.from('kb-v1'));
       const mgr = new FileBackupManager(dbPath, 2, 0, undefined, { suffix: '.kb', latchPerInstance: false });
       mgr.maybeRotate();
@@ -342,7 +342,7 @@ describe('FileBackupManager', () => {
       expect(backups).toHaveLength(1);
       expect(backups[0].path).toBe(`${dbPath}.kb.1.gz`);
 
-      const result = mgr.restoreFromBackup(1);
+      const result = await mgr.restoreFromBackup(1);
       expect(result.restoredFrom).toBe(`${dbPath}.kb.1.gz`);
       expect(fs.readFileSync(dbPath).toString()).toBe('kb-v1');
     });
