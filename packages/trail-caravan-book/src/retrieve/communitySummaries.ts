@@ -25,6 +25,8 @@ export interface CaravanCommunity {
   /** 既存要約（無ければ null） */
   name: string | null;
   summary: string | null;
+  /** 既存要約の書き手（K5。不明・未要約は null） */
+  generated_by: string | null;
   /** 次数上位の代表メンバー（低情報名は除外） */
   sample_members: CommunitySampleMember[];
 }
@@ -148,7 +150,7 @@ export function listCaravanCommunities(
     const stableKey = keys.get(communityId);
     if (stableKey === undefined) continue;
     const summaryRows = db.exec(
-      `SELECT name, summary FROM caravan_community_summaries WHERE stable_key = ?`,
+      `SELECT name, summary, generated_by FROM caravan_community_summaries WHERE stable_key = ?`,
       [stableKey],
     );
     const summaryRow = summaryRows[0]?.values[0];
@@ -163,6 +165,7 @@ export function listCaravanCommunities(
       member_count: members.length,
       name: summaryRow === undefined ? null : String(summaryRow[0]),
       summary: summaryRow === undefined ? null : String(summaryRow[1]),
+      generated_by: typeof summaryRow?.[2] === 'string' ? summaryRow[2] : null,
       sample_members: sampleMembers,
     });
   }
@@ -175,6 +178,8 @@ export interface CommunitySummaryUpsert {
   stable_key: string;
   name: string;
   summary: string;
+  /** 要約を書いたモデル等（K5・任意）。省略は NULL で、前の書き手を持ち越さない */
+  generated_by?: string;
 }
 
 export interface UpsertCommunitySummariesResult {
@@ -214,17 +219,18 @@ export function upsertCaravanCommunitySummaries(
     }
     db.run(
       `INSERT INTO caravan_community_summaries
-         (stable_key, name, summary, member_count, graph_version, community_id, generated_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         (stable_key, name, summary, generated_by, member_count, graph_version, community_id, generated_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(stable_key) DO UPDATE SET
          name = excluded.name,
          summary = excluded.summary,
+         generated_by = excluded.generated_by,
          member_count = excluded.member_count,
          graph_version = excluded.graph_version,
          community_id = excluded.community_id,
          generated_at = excluded.generated_at,
          updated_at = excluded.updated_at`,
-      [row.stable_key, row.name, row.summary, mapping.member_count, graphVersion, mapping.community_id, now, now],
+      [row.stable_key, row.name, row.summary, row.generated_by ?? null, mapping.member_count, graphVersion, mapping.community_id, now, now],
     );
     result.upserted += 1;
   }

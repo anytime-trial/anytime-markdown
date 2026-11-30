@@ -5,6 +5,7 @@ import {
   ALTER_DOCTRINE_JUDGMENTS_ADD_ACTION_SCOPE,
   ALTER_DOCTRINE_JUDGMENTS_ADD_DELEGATED_AT,
   ALTER_DOCTRINE_JUDGMENTS_ADD_INSTRUCTION_ID,
+  ALTER_DOCTRINE_JUDGMENTS_ADD_REPRODUCTION_COLUMNS,
   ALTER_DOCTRINE_JUDGMENTS_ADD_TOOL_NAME,
   ALTER_DOCTRINE_JUDGMENTS_ADD_UNDERSPECIFIED_POINTS,
   CREATE_DOCTRINE_JUDGMENTS,
@@ -14,6 +15,7 @@ import {
 import { renameLegacyFlightRecordTables } from './instructions';
 import type { ResolvedCitation } from '../doctrine/resolveCitations';
 import type { CoverageGateResult } from '../doctrine/coverageGate';
+import type { DoctrineVersion } from '../doctrine/doctrineVersions';
 
 export type AgentJudgment = 'approve' | 'reject' | 'escalate';
 export type Coverage = 'covered' | 'silent' | 'conflict' | 'odd_out';
@@ -42,6 +44,19 @@ export interface DoctrineJudgmentInput {
   readonly toolName?: string | null;
   /** 何をどこへ行うかの 1 行要約。 */
   readonly actionScope?: string | null;
+  /** K5: ゲートへ渡した申告。未申告の項目は null で残す（省略時は列ごと NULL） */
+  readonly gateInputs?: GateInputs;
+  /** K5: 判定したエージェントのモデル（呼び出し側の任意申告） */
+  readonly modelId?: string | null;
+  /** K5: 引用文書ごとの版（記録時点の作業ツリーの blob ハッシュ） */
+  readonly doctrineVersions?: ReadonlyArray<DoctrineVersion>;
+}
+
+/** K5: カバレッジゲートへ渡した申告のうち、判定の再現に要るもの */
+export interface GateInputs {
+  readonly target_paths: ReadonlyArray<string> | null;
+  readonly severity: string | null;
+  readonly operation_kind: string | null;
 }
 
 export interface DoctrineJudgmentRecordResult {
@@ -157,6 +172,8 @@ const ADDED_COLUMNS: ReadonlyArray<{ readonly name: string; readonly ddl: string
   { name: 'instruction_id', ddl: ALTER_DOCTRINE_JUDGMENTS_ADD_INSTRUCTION_ID },
   { name: 'tool_name', ddl: ALTER_DOCTRINE_JUDGMENTS_ADD_TOOL_NAME },
   { name: 'action_scope', ddl: ALTER_DOCTRINE_JUDGMENTS_ADD_ACTION_SCOPE },
+  // 判定の再現用（K5）。純追加・NULL 許容
+  ...ALTER_DOCTRINE_JUDGMENTS_ADD_REPRODUCTION_COLUMNS,
 ];
 
 export function ensureDoctrineJudgmentsTable(db: Database): void {
@@ -443,8 +460,9 @@ export function recordDoctrineJudgmentDirect(
        session_id, subject, agent_judgment, coverage, citations_json,
        citation_count, resolved_count, gate_verdict, gate_reasons_json,
        underspecified_points_json, instruction_id, tool_name, action_scope,
+       gate_inputs_json, model_id, doctrine_versions_json,
        judged_at, created_at, updated_at
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(session_id, subject) DO UPDATE SET
        agent_judgment = excluded.agent_judgment,
        coverage = excluded.coverage,
@@ -469,9 +487,14 @@ export function recordDoctrineJudgmentDirect(
        instruction_id = excluded.instruction_id,
        tool_name = excluded.tool_name,
        action_scope = excluded.action_scope,
+       gate_inputs_json = excluded.gate_inputs_json,
+       model_id = excluded.model_id,
+       doctrine_versions_json = excluded.doctrine_versions_json,
        judged_at = excluded.judged_at,
        human_decision = NULL,
        decided_at = NULL,
+       human_reason = NULL,
+       human_premises_json = NULL,
        delegated_at = NULL,
        updated_at = excluded.updated_at`,
   ).run(
@@ -488,6 +511,9 @@ export function recordDoctrineJudgmentDirect(
     input.instructionId ?? null,
     input.toolName ?? null,
     input.actionScope ?? null,
+    input.gateInputs === undefined ? null : JSON.stringify(input.gateInputs),
+    input.modelId ?? null,
+    input.doctrineVersions === undefined ? null : JSON.stringify(input.doctrineVersions),
     judgedAt,
     now,
     now,
@@ -506,14 +532,27 @@ export function recordHumanDecisionDirect(
     readonly subject?: string;
     readonly decision: HumanDecision;
     readonly decidedAt?: string;
+    /** K5: 人が示した判断の理由。省略時は NULL（前回の理由を持ち越さない） */
+    readonly reason?: string;
+    /** K5: 判断が依った前提 */
+    readonly premises?: ReadonlyArray<string>;
   },
 ): HumanDecisionResult {
   ensureDoctrineJudgmentsTable(db);
   const row = findJudgmentRow(db, args);
   const now = new Date().toISOString();
   db.prepare(
-    `UPDATE caravan_doctrine_judgments SET human_decision = ?, decided_at = ?, updated_at = ? WHERE id = ?`,
-  ).run(args.decision, args.decidedAt ?? now, now, row.id);
+    `UPDATE caravan_doctrine_judgments
+       SET human_decision = ?, decided_at = ?, human_reason = ?, human_premises_json = ?, updated_at = ?
+     WHERE id = ?`,
+  ).run(
+    args.decision,
+    args.decidedAt ?? now,
+    args.reason ?? null,
+    args.premises === undefined ? null : JSON.stringify(args.premises),
+    now,
+    row.id,
+  );
   const agreement =
     row.agent_judgment === 'escalate'
       ? null
@@ -775,6 +814,15 @@ export interface DoctrineJudgmentView {
     readonly answer: string;
     readonly resolvedAt: string;
   }>;
+  /** K5: ゲートへ渡した申告。K5 より前の記録は null */
+  readonly gateInputs: GateInputs | null;
+  /** K5: 判定したモデル。申告が無ければ null */
+  readonly modelId: string | null;
+  /** K5: 引用文書ごとの版。K5 より前の記録は null（空配列は「引用なし」） */
+  readonly doctrineVersions: ReadonlyArray<DoctrineVersion> | null;
+  /** K5: 人が示した理由と前提。示されなければ null */
+  readonly humanReason: string | null;
+  readonly humanPremises: readonly string[] | null;
   /** JSON 列のパース失敗理由。成功時は null */
   readonly parseError: string | null;
 }
@@ -806,6 +854,44 @@ function parseJsonArrayColumn<T>(column: string, raw: string | null): JsonParseO
   }
   return { value: parsed as T[], error: null };
 }
+
+/**
+ * NULL を「記録されなかった」として null のまま返す JSON 列の読み出し（K5 の列）。
+ * parseJsonArrayColumn と違って NULL を空へ畳まない。空配列は「引用なし」等の記録された値であり、
+ * 未記録と区別するため。
+ */
+function parseNullableJsonColumn<T>(
+  column: string,
+  raw: string | null,
+  isShape: (value: unknown) => boolean,
+  shapeLabel: string,
+): JsonParseOutcome<T | null> {
+  if (raw === null) {
+    return { value: null, error: null };
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (error) {
+    return { value: null, error: `${column}: ${error instanceof Error ? error.message : String(error)}` };
+  }
+  if (!isShape(parsed)) {
+    return { value: null, error: `${column}: expected ${shapeLabel}` };
+  }
+  return { value: parsed as T, error: null };
+}
+
+const isPlainObject = (value: unknown): boolean =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** K5 の列。旧 DB に無い列は NULL として読む（読み取り経路で DDL を走らせない） */
+const REPRODUCTION_COLUMN_NAMES = [
+  'gate_inputs_json',
+  'model_id',
+  'doctrine_versions_json',
+  'human_reason',
+  'human_premises_json',
+] as const;
 
 function tableColumns(db: Database, table: string): Set<string> {
   const rows = db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>;
@@ -839,7 +925,7 @@ function listDoctrineJudgments(
 ): DoctrineJudgmentView[] {
   const columns = tableColumns(db, 'caravan_doctrine_judgments');
   if (!columns.has(filterColumn)) return [];
-  const metadataExpr = ['instruction_id', 'tool_name', 'action_scope']
+  const metadataExpr = ['instruction_id', 'tool_name', 'action_scope', ...REPRODUCTION_COLUMN_NAMES]
     .map(column => columns.has(column) ? column : `NULL AS ${column}`)
     .join(', ');
   if (columns.size === 0) {
@@ -868,6 +954,11 @@ function listDoctrineJudgments(
     instruction_id: string | null;
     tool_name: string | null;
     action_scope: string | null;
+    gate_inputs_json: string | null;
+    model_id: string | null;
+    doctrine_versions_json: string | null;
+    human_reason: string | null;
+    human_premises_json: string | null;
     id: number;
     session_id: string;
     subject: string;
@@ -908,7 +999,32 @@ function listDoctrineJudgments(
               resolved_at: string;
             }>
           ).map((r) => ({ point: r.point_text, answer: r.answer_text, resolvedAt: r.resolved_at }));
-    const errors = [citations.error, reasons.error, underspecified.error].filter(
+    const gateInputs = parseNullableJsonColumn<GateInputs>(
+      'gate_inputs_json',
+      row.gate_inputs_json,
+      isPlainObject,
+      'an object',
+    );
+    const doctrineVersions = parseNullableJsonColumn<DoctrineVersion[]>(
+      'doctrine_versions_json',
+      row.doctrine_versions_json,
+      Array.isArray,
+      'an array',
+    );
+    const humanPremises = parseNullableJsonColumn<string[]>(
+      'human_premises_json',
+      row.human_premises_json,
+      Array.isArray,
+      'an array',
+    );
+    const errors = [
+      citations.error,
+      reasons.error,
+      underspecified.error,
+      gateInputs.error,
+      doctrineVersions.error,
+      humanPremises.error,
+    ].filter(
       (e): e is string => e !== null,
     );
     return {
@@ -929,6 +1045,11 @@ function listDoctrineJudgments(
       delegatedAt: row.delegated_at,
       underspecifiedPoints: underspecified.value,
       pointResolutions,
+      gateInputs: gateInputs.value,
+      modelId: row.model_id,
+      doctrineVersions: doctrineVersions.value,
+      humanReason: row.human_reason,
+      humanPremises: humanPremises.value,
       parseError: errors.length === 0 ? null : errors.join('; '),
     };
   });

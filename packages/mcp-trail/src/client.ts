@@ -384,6 +384,8 @@ export interface CommunitySummaryInput {
   communityId: number;
   name: string;
   summary: string;
+  /** 要約の書き手（K5・任意）。省略は NULL */
+  generatedBy?: string;
 }
 
 export type CommunityRole = 'primary' | 'secondary' | 'dependency';

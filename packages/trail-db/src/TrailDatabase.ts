@@ -413,6 +413,26 @@ function ensureCommunityMappingsJsonColumn(db: Database, table: 'activity_curren
   }
 }
 
+/** 列が無い（index < 0）か値が NULL なら null。それ以外は文字列で返す（K5 の任意列の読み出し用） */
+function nullableColumnText(row: ReadonlyArray<unknown>, index: number): string | null {
+  if (index < 0) return null;
+  const value = row[index];
+  return value == null ? null : asText(value);
+}
+
+/**
+ * `activity_current_code_graph_communities` に `summary_generated_by` 列が無ければ ALTER で追加する
+ * （mcp-trail 提案 K5・FR-40）。name / summary を書いたモデル等を残す列で、NULL 許容の純追加のため、
+ * 既存行は NULL（書き手不明）のまま。列名に summary_ を付けるのは、同じ表の generated_at が
+ * 「コミュニティを生成した時刻」を指していて、要約の書き手と取り違えないようにするため。
+ * mappings_json と同じく静的 DDL に持たず、書き込み経路の冒頭で足す。
+ */
+function ensureCommunitySummaryGeneratedByColumn(db: Database): void {
+  if (!columnExists(db, 'activity_current_code_graph_communities', 'summary_generated_by')) {
+    db.run('ALTER TABLE activity_current_code_graph_communities ADD COLUMN summary_generated_by TEXT');
+  }
+}
+
 const TEMPORAL_COUPLING_EXCLUDE_PATTERNS: readonly RegExp[] = [
   /\.lock$/,
   /(^|\/)package-lock\.json$/,
@@ -7147,6 +7167,7 @@ export class TrailDatabase {
     this.maybeSnapshotKb('activity_current_code_graphs');
     ensureCommunityStableKeyColumn(db, 'activity_current_code_graph_communities');
     ensureCommunityMappingsJsonColumn(db, 'activity_current_code_graph_communities');
+    ensureCommunitySummaryGeneratedByColumn(db);
     // Phase C-2 flip: activity_current_code_graphs / activity_current_code_graph_communities は repo_id PK。
     // Phase H-3: repo_name 列は撤去済 (repo フィルタは repo_id = ? で行う)。
     const repoId = this.repoIdForName(repoName);
@@ -7186,12 +7207,15 @@ export class TrailDatabase {
     // INSERT 時の VALUES に直接埋めて NULL 上書きを防ぐ）。
     const stmt = db.prepare(
       `INSERT INTO activity_current_code_graph_communities
-         (repo_id, community_id, label, name, summary, stable_key, mappings_json, generated_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+         (repo_id, community_id, label, name, summary, stable_key, mappings_json, summary_generated_by, generated_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
        ON CONFLICT(repo_id, community_id) DO UPDATE SET
          label      = excluded.label,
          name       = CASE WHEN excluded.name    != '' THEN excluded.name    ELSE name    END,
          summary    = CASE WHEN excluded.summary != '' THEN excluded.summary ELSE summary END,
+         -- 書き手は要約と組で動かす: 新しい name/summary を書いたときだけ差し替え、既存値を残すときは残す
+         summary_generated_by = CASE WHEN excluded.name != '' OR excluded.summary != ''
+                                     THEN excluded.summary_generated_by ELSE summary_generated_by END,
          stable_key = excluded.stable_key,
          mappings_json = COALESCE(excluded.mappings_json, mappings_json),
          updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`,
@@ -7201,7 +7225,20 @@ export class TrailDatabase {
       const effectiveName = c.name === '' ? (co?.name ?? '') : c.name;
       const effectiveSummary = c.summary === '' ? (co?.summary ?? '') : c.summary;
       const effectiveMappingsJson = co?.mappingsJson ?? null;
-      stmt.run([repoId, c.id, c.label, effectiveName, effectiveSummary, c.stableKey, effectiveMappingsJson]);
+      // 解析側が name/summary を持たず引き継ぎを使ったときだけ、引き継ぎ元の書き手を付ける。
+      // 解析側の名前（AI の要約でない）に旧い書き手を付けると、書き手と内容が食い違う
+      const usesCarriedSummary = c.name === '' && c.summary === '';
+      const effectiveGeneratedBy = usesCarriedSummary ? (co?.summaryGeneratedBy ?? null) : null;
+      stmt.run([
+        repoId,
+        c.id,
+        c.label,
+        effectiveName,
+        effectiveSummary,
+        c.stableKey,
+        effectiveMappingsJson,
+        effectiveGeneratedBy,
+      ]);
     }
     stmt.free();
     if (kbTotalsBefore !== null) {
@@ -7259,12 +7296,14 @@ export class TrailDatabase {
     // メタ列を読み出し
     const hasStableKey = columnExists(db, 'activity_current_code_graph_communities', 'stable_key');
     const hasMappings = columnExists(db, 'activity_current_code_graph_communities', 'mappings_json');
+    const hasGeneratedBy = columnExists(db, 'activity_current_code_graph_communities', 'summary_generated_by');
     const cols = [
       'community_id',
       'name',
       'summary',
       ...(hasStableKey ? ['stable_key'] : []),
       ...(hasMappings ? ['mappings_json'] : []),
+      ...(hasGeneratedBy ? ['summary_generated_by'] : []),
     ];
     const result = db.exec(
       `SELECT ${cols.join(', ')} FROM activity_current_code_graph_communities WHERE repo_id = ?`,
@@ -7285,6 +7324,7 @@ export class TrailDatabase {
         name: asText(row[idx('name')] ?? ''),
         summary: asText(row[idx('summary')] ?? ''),
         mappingsJson: rawMappings == null ? null : asText(rawMappings),
+        summaryGeneratedBy: nullableColumnText(row, idx('summary_generated_by')),
       });
     }
     return olds;
@@ -7476,21 +7516,24 @@ export class TrailDatabase {
    */
   upsertCurrentCodeGraphCommunitySummaries(
     repoName: string,
-    rows: ReadonlyArray<{ communityId: number; name: string; summary: string }>,
+    rows: ReadonlyArray<{ communityId: number; name: string; summary: string; generatedBy?: string }>,
   ): { updated: number } {
     const db = this.ensureDb();
+    ensureCommunitySummaryGeneratedByColumn(db);
     // Phase C-2 flip: PK は (repo_id, community_id)。Phase H-3: repo_name 列は撤去済。
     const repoId = this.repoIdForName(repoName);
     for (const r of rows) {
+      // 書き手を示さない上書きは NULL にする（前の書き手を新しい要約に付けたままにしない。K5）
       db.run(
         `INSERT INTO activity_current_code_graph_communities
-           (repo_id, community_id, label, name, summary, generated_at, updated_at)
-         VALUES (?, ?, '', ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+           (repo_id, community_id, label, name, summary, summary_generated_by, generated_at, updated_at)
+         VALUES (?, ?, '', ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
          ON CONFLICT(repo_id, community_id) DO UPDATE SET
            name = excluded.name,
            summary = excluded.summary,
+           summary_generated_by = excluded.summary_generated_by,
            updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`,
-        [repoId, r.communityId, r.name, r.summary],
+        [repoId, r.communityId, r.name, r.summary, r.generatedBy ?? null],
       );
     }
     this.save();
@@ -7557,12 +7600,15 @@ export class TrailDatabase {
     readonly summary: string;
     readonly mappingsJson: string | null;
     readonly stableKey: string;
+    /** 要約の書き手（K5）。不明・列の無い旧 DB は null */
+    readonly summaryGeneratedBy: string | null;
   }> {
     const db = this.ensureDb();
     const cols = db.exec('PRAGMA table_info(activity_current_code_graph_communities)')[0]?.values ?? [];
     const colNames = new Set(cols.map((c) => String(c[1])));
     const hasMappings = colNames.has('mappings_json');
     const hasStableKey = colNames.has('stable_key');
+    const hasGeneratedBy = colNames.has('summary_generated_by');
     const selectCols = [
       'community_id',
       'label',
@@ -7570,6 +7616,7 @@ export class TrailDatabase {
       'summary',
       ...(hasMappings ? ['mappings_json'] : []),
       ...(hasStableKey ? ['stable_key'] : []),
+      ...(hasGeneratedBy ? ['summary_generated_by'] : []),
     ];
     // Phase H-3: repo_name 列は撤去済。repo フィルタは repo_id = ? で行う。
     // 純粋 read のため repoIdForNameReadonly で解決 (未登録は -1 → 空結果)。
@@ -7588,6 +7635,7 @@ export class TrailDatabase {
         summary: asText(row[idx('summary')] ?? ''),
         mappingsJson: rawMappings == null ? null : asText(rawMappings),
         stableKey: sIdx >= 0 ? asText(row[sIdx] ?? '') : '',
+        summaryGeneratedBy: nullableColumnText(row, idx('summary_generated_by')),
       };
     });
   }

@@ -19,6 +19,8 @@ export interface CommunitySummaryInput {
   communityId: number;
   name: string;
   summary: string;
+  /** 要約の書き手（K5・任意）。文字列以外・空文字は保存しない */
+  generatedBy?: unknown;
 }
 
 export interface CommunityMappingInput {
@@ -214,7 +216,14 @@ export class C4ManualApiHandler {
         res.end(JSON.stringify({ error: 'summaries array required' }));
         return;
       }
-      const result = this.trailDb.upsertCurrentCodeGraphCommunitySummaries(repoName, body.summaries);
+      // HTTP の本文は型が保証されない。書き手は空でない文字列だけを通し、それ以外は未指定（NULL）に倒す
+      const summaries = body.summaries.map(({ communityId, name, summary, generatedBy }) => ({
+        communityId,
+        name,
+        summary,
+        ...(typeof generatedBy === 'string' && generatedBy !== '' ? { generatedBy } : {}),
+      }));
+      const result = this.trailDb.upsertCurrentCodeGraphCommunitySummaries(repoName, summaries);
       // codeGraphService の in-memory cache を DB と同期してから client に通知。
       // これにより /api/code-graph が新しい communitySummaries を返し、
       // useCodeGraph 側で WS 経由 refetch が走る → Reload Window 不要。

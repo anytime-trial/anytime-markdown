@@ -281,6 +281,11 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
             communityId: z.number().int().describe('community_id from activity_current_code_graphs.graph_json'),
             name: z.string().describe('Short name (3 words)'),
             summary: z.string().describe('One-sentence summary (max 60 chars)'),
+            generatedBy: z
+              .string()
+              .min(1)
+              .optional()
+              .describe('Who wrote this summary (e.g. the model id). Optional; omitted = NULL, and a re-upsert without it does not keep the previous author (FR-40)'),
           }),
         )
         .describe('List of community summaries to upsert'),
@@ -383,6 +388,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
       underspecified_points: RecordDoctrineJudgmentInputSchema.shape.underspecified_points,
       tool_name: RecordDoctrineJudgmentInputSchema.shape.tool_name,
       action_scope: RecordDoctrineJudgmentInputSchema.shape.action_scope,
+      model_id: RecordDoctrineJudgmentInputSchema.shape.model_id,
       judged_at: RecordDoctrineJudgmentInputSchema.shape.judged_at,
       workspacePath: RecordDoctrineJudgmentInputSchema.shape.workspacePath,
     }, },
@@ -467,6 +473,8 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
       session_id: RecordHumanDecisionInputSchema.shape.session_id,
       subject: RecordHumanDecisionInputSchema.shape.subject,
       decision: RecordHumanDecisionInputSchema.shape.decision,
+      reason: RecordHumanDecisionInputSchema.shape.reason,
+      premises: RecordHumanDecisionInputSchema.shape.premises,
       decided_at: RecordHumanDecisionInputSchema.shape.decided_at,
       workspacePath: RecordHumanDecisionInputSchema.shape.workspacePath,
     }, },
