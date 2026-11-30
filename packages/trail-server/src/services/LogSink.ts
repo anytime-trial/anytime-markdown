@@ -15,18 +15,43 @@ export interface LogSinkOptions {
 }
 
 /**
+ * 永続化失敗の報告状態。child() で作った sink 同士で共有し、同じエラーの連続を 1 回にまとめる。
+ * 出力先を stderr にするのは、DB へ書けない状況の報告を DB 経由にできないため
+ * （daemon の stderr は拡張ホストへ inherit される）。
+ */
+class PersistFailureReporter {
+  private lastReported: string | null = null;
+
+  failed(scope: string, err: unknown): void {
+    const message = err instanceof Error ? err.message : String(err);
+    if (message === this.lastReported) return;
+    this.lastReported = message;
+    const stack = err instanceof Error && err.stack ? `\n${err.stack}` : '';
+    process.stderr.write(
+      `[${new Date().toISOString()}] [ERROR] [LogSink] caravan_pipeline_run_logs への書込に失敗しました (scope=${scope}): ${message}${stack}\n`,
+    );
+  }
+
+  succeeded(): void {
+    this.lastReported = null;
+  }
+}
+
+/**
  * daemon 内部 logger を `caravan_pipeline_run_logs` テーブルへ永続化する Logger sink.
- * insertBatch が失敗しても呼び出し元には伝播させず best-effort で続行する。
+ * insertBatch が失敗しても呼び出し元には伝播させず best-effort で続行する。失敗は stderr へ報告する。
  */
 export class LogSink implements Logger {
   private readonly service: LogService;
   private readonly scope: string;
   private readonly minLevel: LogLevel;
+  private readonly reporter: PersistFailureReporter;
 
-  constructor(opts: LogSinkOptions) {
+  constructor(opts: LogSinkOptions, reporter: PersistFailureReporter = new PersistFailureReporter()) {
     this.service = opts.service;
     this.scope = opts.scope;
     this.minLevel = opts.minLevel ?? 'debug';
+    this.reporter = reporter;
   }
 
   private push(level: LogLevel, msg: string, meta?: Record<string, unknown>, stack?: string): void {
@@ -43,8 +68,11 @@ export class LogSink implements Logger {
         }],
         'daemon',
       );
-    } catch {
-      // best-effort: 永続化失敗で daemon を落とさない
+      this.reporter.succeeded();
+    } catch (err) {
+      // fail-open: 永続化失敗で daemon を落とさない。ただし黙らない（2026-11-21 の DB 破損で
+      // 9 日間ログが書けず、誰も気づかなかった）。
+      this.reporter.failed(this.scope, err);
     }
   }
 
@@ -57,11 +85,14 @@ export class LogSink implements Logger {
   }
 
   child(scope: string): Logger {
-    return new LogSink({
-      service: this.service,
-      scope: `${this.scope}.${scope}`,
-      minLevel: this.minLevel,
-    });
+    return new LogSink(
+      {
+        service: this.service,
+        scope: `${this.scope}.${scope}`,
+        minLevel: this.minLevel,
+      },
+      this.reporter,
+    );
   }
 }
 
