@@ -31,7 +31,9 @@ export interface FileBackupManagerOptions {
    */
   readonly latchPerInstance?: boolean;
   /**
-   * DB の一貫したコピーを `destPath` へ書き出す関数。指定すると DB ファイルを fs で開かない。
+   * DB の一貫したコピーを `destPath` へ書き出す関数。指定すると退避（{@link FileBackupManager.maybeRotate}）で
+   * DB ファイルを fs で開かない。復元（{@link FileBackupManager.restoreFromBackup}）は対象外で、従来どおり
+   * DB ファイルを fs でコピー・上書きする。呼び出し側は、復元の前に同じプロセスの接続をすべて閉じること。
    *
    * 開いている SQLite DB を同じプロセスから fs で読んではならない。fd を閉じた時点で、そのプロセスが
    * 持つ POSIX ロックが inode 単位で全部外れ、別プロセスが使用中の `-wal` を削除できてしまう

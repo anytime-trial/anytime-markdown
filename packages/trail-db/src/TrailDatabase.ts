@@ -1706,7 +1706,17 @@ export class TrailDatabase {
     // FileTrailStorage 以外のストレージ (in-memory 等) では maybeRotateBackup は
     // 未定義のため何もしない。同一インスタンス内で 1 回だけ作動する設計のため、
     // 同 TrailDatabase の init を複数回呼んでも安全。
-    this.storage.maybeRotateBackup?.();
+    //
+    // 退避は SQLite 経由（quick_check → VACUUM INTO）で、壊れた DB や SQLITE_BUSY で throw し得る。
+    // 退避の失敗で Trail 全体の起動を止めない（既存世代は FileBackupManager が動かさずに守る）。
+    try {
+      this.storage.maybeRotateBackup?.();
+    } catch (err) {
+      this.logger.error(
+        `[TrailDatabase] startup backup failed (continuing init): ${err instanceof Error ? err.message : String(err)}`,
+        err,
+      );
+    }
 
     // better-sqlite3 は webpack bundle 環境では `'better-sqlite3': 'commonjs better-sqlite3'`
     // で externals 化されており、ランタイムで `dist/node_modules/better-sqlite3/` の
