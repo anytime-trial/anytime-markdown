@@ -153,7 +153,7 @@ export { assertNotProductionWriteDuringTests } from './TrailDatabase.guard';
 import { type NewCommunity,type OldCommunity, resolveCarryOver } from './communityCarryOver';
 import { DatabaseIntegrityMonitor, type IntegrityAlert } from './DatabaseIntegrityMonitor';
 import { FileKnowledgeBaseSnapshotter } from './KnowledgeBaseSnapshotter';
-import { snapshotSqliteDb } from './internal/sqliteSnapshot';
+import { copySqliteDbOnlineWithDist, snapshotSqliteDb } from './internal/sqliteSnapshot';
 import { FileTrailStorage,ITrailStorage } from './ITrailStorage';
 import {
   aggregateErrorsByPeriod,
@@ -907,6 +907,7 @@ export class TrailDatabase {
       }).path;
       this.storage = new FileTrailStorage(this.dbPath, backupGenerations, backupIntervalDays, {
         snapshot: (dest) => snapshotSqliteDb(this.dbPath, dest, this.distPath),
+        onlineCopy: (from, to) => copySqliteDbOnlineWithDist(from, to, this.distPath),
       });
     }
   }
@@ -953,7 +954,7 @@ export class TrailDatabase {
     this.close();
     let result: { restoredFrom: string; safetyCopy: string | null };
     try {
-      result = snapshotter.restoreSnapshot(generation);
+      result = await snapshotter.restoreSnapshot(generation);
     } finally {
       // 復元の成否によらず DB を開き直す（close したまま放置しない）
       await this.init();
@@ -978,6 +979,7 @@ export class TrailDatabase {
       if (filePath) {
         this.kbSnapshotter = new FileKnowledgeBaseSnapshotter(filePath, this.logger, {
           snapshot: (dest) => snapshotSqliteDb(filePath, dest, this.distPath),
+          onlineCopy: (from, to) => copySqliteDbOnlineWithDist(from, to, this.distPath),
         });
       }
     }
@@ -1688,16 +1690,21 @@ export class TrailDatabase {
   }
 
   /**
-   * 指定世代のバックアップから DB を復元する。復元後にメモリ内の DB は
-   * 古いままなので、呼び出し元は拡張機能を再起動する必要がある。
+   * 指定世代のバックアップから DB を復元する。書き戻しは SQLite 経由で、開いている接続
+   * （同じプロセス・daemon 等の別プロセス）を壊さない。この接続は閉じてから開き直す
+   * （復元の成否によらず開き直し、close したまま放置しない）。
    * FileTrailStorage 以外が注入されている場合は例外を投げる。
    */
-  restoreFromBackup(generation: number): { restoredFrom: string; safetyCopy: string | null } {
+  async restoreFromBackup(generation: number): Promise<{ restoredFrom: string; safetyCopy: string | null }> {
     if (!(this.storage instanceof FileTrailStorage)) {
       throw new TypeError('restoreFromBackup is only supported with FileTrailStorage');
     }
     this.close();
-    return this.storage.restoreFromBackup(generation);
+    try {
+      return await this.storage.restoreFromBackup(generation);
+    } finally {
+      await this.init();
+    }
   }
 
   async init(): Promise<void> {

@@ -151,9 +151,9 @@ describe('TrailDatabase.restoreFromBackup', () => {
   beforeEach(async () => { db = await createTestTrailDatabase(); });
   afterEach(() => db.close());
 
-  it('throws TypeError for InMemoryTrailStorage', () => {
-    expect(() => db.restoreFromBackup(1)).toThrow(TypeError);
-    expect(() => db.restoreFromBackup(1)).toThrow('FileTrailStorage');
+  it('throws TypeError for InMemoryTrailStorage', async () => {
+    await expect(db.restoreFromBackup(1)).rejects.toThrow(TypeError);
+    await expect(db.restoreFromBackup(1)).rejects.toThrow('FileTrailStorage');
   });
 });
 

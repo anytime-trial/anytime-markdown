@@ -72,19 +72,20 @@ export class FileTrailStorage implements ITrailStorage {
    * @param backupIntervalDays バックアップ間隔（日）。0 = セッション毎、1 以上 = 最新バックアップが N 日以上古い場合のみ作成
    * @param options.snapshot   一貫コピーの書き出し関数。DB を開いているプロセスでは必ず渡す
    *                           （{@link FileBackupManagerOptions.snapshot}。TrailDatabase は SQLite 経由の関数を渡す）
+   * @param options.onlineCopy 復元で使う SQLite 経由のページコピー（{@link FileBackupManagerOptions.onlineCopy}）
    */
   constructor(
     private readonly dbPath: string,
     backupGenerations: number = FileBackupManager.DEFAULT_BACKUP_GENERATIONS,
     backupIntervalDays: number = 1,
-    options: { readonly snapshot?: (destPath: string) => void } = {},
+    options: Pick<FileBackupManagerOptions, 'snapshot' | 'onlineCopy'> = {},
   ) {
     this.backupManager = new FileBackupManager(
       dbPath,
       backupGenerations,
       backupIntervalDays,
       assertNotProductionWriteDuringTests,
-      { snapshot: options.snapshot },
+      { snapshot: options.snapshot, onlineCopy: options.onlineCopy },
     );
   }
 
@@ -137,7 +138,7 @@ export class FileTrailStorage implements ITrailStorage {
    *
    * @throws 指定世代のバックアップが存在しない場合 Error を投げる
    */
-  restoreFromBackup(generation: number): { restoredFrom: string; safetyCopy: string | null } {
+  restoreFromBackup(generation: number): Promise<{ restoredFrom: string; safetyCopy: string | null }> {
     return this.backupManager.restoreFromBackup(generation);
   }
 }

@@ -535,9 +535,9 @@ describe('restoreFromBackup — InMemoryStorage throws TypeError (line 1818)', (
   beforeEach(async () => { db = await createTestTrailDatabase(); });
   afterEach(() => db.close());
 
-  it('throws TypeError when storage is not FileTrailStorage', () => {
-    expect(() => db.restoreFromBackup(1)).toThrow(TypeError);
-    expect(() => db.restoreFromBackup(1)).toThrow('restoreFromBackup is only supported with FileTrailStorage');
+  it('throws TypeError when storage is not FileTrailStorage', async () => {
+    await expect(db.restoreFromBackup(1)).rejects.toThrow(TypeError);
+    await expect(db.restoreFromBackup(1)).rejects.toThrow('restoreFromBackup is only supported with FileTrailStorage');
   });
 });
 

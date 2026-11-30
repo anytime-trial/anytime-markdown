@@ -1,3 +1,5 @@
+import { copySqliteDbOnline } from '@anytime-markdown/database-core/sqliteOnlineCopy';
+
 import { openBetterSqlite3 } from './loadBetterSqlite3';
 
 /**
@@ -34,4 +36,15 @@ function assertQuickCheckOk(dbPath: string, run: () => ReadonlyArray<Record<stri
   if (results.length !== 1 || results[0] !== 'ok') {
     throw new Error(`quick_check failed for ${dbPath}: ${results.slice(0, 5).join('; ')}`);
   }
+}
+
+/**
+ * 復元用の SQLite 経由ページコピー（`FileBackupManager` の onlineCopy 用）。TrailDatabase の接続と
+ * 同じローダー・同じ native binary（`distPath` から解決）で開き、開いている接続を壊さずに書き戻す。
+ * database-core 側の require に任せると、別の better-sqlite3（＝別の SQLite のコピー）に解決され得る。
+ */
+export function copySqliteDbOnlineWithDist(from: string, to: string, distPath: string | null): Promise<void> {
+  return copySqliteDbOnline(from, to, {
+    open: (p) => openBetterSqlite3(p, { distPath, readonly: true }),
+  });
 }
