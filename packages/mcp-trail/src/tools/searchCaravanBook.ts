@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { workspacePathParam } from './workspaceParam';
+import { excludeTrustParam } from './trustParam';
 import {
   hybridSearchCaravanBook,
   openCaravanBookDb,
@@ -13,9 +14,9 @@ import { resolveCaravanDbPath } from '../dbPath';
 
 export const SearchCaravanBookInputSchema = z.object({
   workspacePath: workspacePathParam,
+  exclude_trust: excludeTrustParam,
   query: z.string().describe('Search query'),
   entity_types: z.array(z.string()).optional().describe('Filter by entity types'),
-  source_type: z.string().optional().describe('Filter by source type'),
   since: z.string().optional().describe('ISO 8601 date filter'),
   limit: z.number().optional().describe('Max results (default 20)'),
   hops: z.number().optional().describe('Graph traversal hops (0 or 1)'),

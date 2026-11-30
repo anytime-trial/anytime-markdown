@@ -1,11 +1,13 @@
 import { z } from 'zod';
 import { workspacePathParam } from './workspaceParam';
+import { excludeTrustParam } from './trustParam';
 import { listRecurringBugs, openCaravanBookDb, noopLogger } from '@anytime-markdown/trail-caravan-book/query';
 import type { RecurringBugGroup } from '@anytime-markdown/trail-caravan-book/query';
 import { resolveCaravanDbPath } from '../dbPath';
 
 export const ListRecurringBugsInputSchema = z.object({
   workspacePath: workspacePathParam,
+  exclude_trust: excludeTrustParam,
   package: z.string().optional().describe('Filter by package name'),
   file_path: z.string().optional().describe('Filter by file path'),
   caused_by_entity_id: z.string().optional().describe('Filter by root cause entity ID'),

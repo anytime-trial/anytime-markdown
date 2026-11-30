@@ -592,7 +592,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
 
   server.registerTool(
     'list_review_target_hints',
-    { description: 'List prioritized review target candidates based on drift events, recent bug fixes, and unreviewed files' + META_NOTE, inputSchema: { limit: ListReviewTargetHintsInputSchema.shape.limit, workspacePath: ListReviewTargetHintsInputSchema.shape.workspacePath } },
+    { description: 'List prioritized review target candidates based on drift events, recent bug fixes, and unreviewed files' + META_NOTE, inputSchema: { limit: ListReviewTargetHintsInputSchema.shape.limit, exclude_trust: ListReviewTargetHintsInputSchema.shape.exclude_trust, workspacePath: ListReviewTargetHintsInputSchema.shape.workspacePath } },
     async (args) => {
       const meta = await readResponseMeta('list_review_target_hints', { workspacePath: args.workspacePath });
       const result = await handleListReviewTargetHints(args);
@@ -612,6 +612,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
       caused_by_entity_id: ListRecurringBugsInputSchema.shape.caused_by_entity_id,
       windowDays: ListRecurringBugsInputSchema.shape.windowDays,
       minCount: ListRecurringBugsInputSchema.shape.minCount,
+      exclude_trust: ListRecurringBugsInputSchema.shape.exclude_trust,
       workspacePath: ListRecurringBugsInputSchema.shape.workspacePath,
     }, },
     async (args) => {
@@ -628,6 +629,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
       file_path: GetBugHistoryInputSchema.shape.file_path,
       category: GetBugHistoryInputSchema.shape.category,
       limit: GetBugHistoryInputSchema.shape.limit,
+      exclude_trust: GetBugHistoryInputSchema.shape.exclude_trust,
       workspacePath: GetBugHistoryInputSchema.shape.workspacePath,
     }, },
     async (args) => {
@@ -650,6 +652,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
       category: ListUnaddressedReviewFindingsInputSchema.shape.category,
       checklist_ref: ListUnaddressedReviewFindingsInputSchema.shape.checklist_ref,
       limit: ListUnaddressedReviewFindingsInputSchema.shape.limit,
+      exclude_trust: ListUnaddressedReviewFindingsInputSchema.shape.exclude_trust,
       workspacePath: ListUnaddressedReviewFindingsInputSchema.shape.workspacePath,
     }, },
     async (args) => {
@@ -667,6 +670,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
       category: GetReviewHistoryInputSchema.shape.category,
       include_precedes_bugs: GetReviewHistoryInputSchema.shape.include_precedes_bugs,
       limit: GetReviewHistoryInputSchema.shape.limit,
+      exclude_trust: GetReviewHistoryInputSchema.shape.exclude_trust,
       workspacePath: GetReviewHistoryInputSchema.shape.workspacePath,
     }, },
     async (args) => {
@@ -719,11 +723,11 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
     { description: 'Search the memory graph for entities, relationships, and conversation episodes related to the query. When `meta.incomplete` is present the result is degraded (e.g. vector arm unavailable → lexical BM25 only, ingest pipeline in error), so an empty or sparse result does not mean "nothing recorded"' + META_NOTE, inputSchema: {
       query: SearchCaravanBookInputSchema.shape.query,
       entity_types: SearchCaravanBookInputSchema.shape.entity_types,
-      source_type: SearchCaravanBookInputSchema.shape.source_type,
       since: SearchCaravanBookInputSchema.shape.since,
       limit: SearchCaravanBookInputSchema.shape.limit,
       hops: SearchCaravanBookInputSchema.shape.hops,
       detail: SearchCaravanBookInputSchema.shape.detail,
+      exclude_trust: SearchCaravanBookInputSchema.shape.exclude_trust,
       workspacePath: SearchCaravanBookInputSchema.shape.workspacePath,
     }, },
     async (args) => {
@@ -740,6 +744,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
       commit_sha: GetBugCausalityInputSchema.shape.commit_sha,
       file_path: GetBugCausalityInputSchema.shape.file_path,
       limit: GetBugCausalityInputSchema.shape.limit,
+      exclude_trust: GetBugCausalityInputSchema.shape.exclude_trust,
       workspacePath: GetBugCausalityInputSchema.shape.workspacePath,
     }, },
     async (args) => {
@@ -754,6 +759,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
     { description: 'Pack the past context relevant to files you are about to change — unaddressed review findings, recurring bugs, decisions, must-constraints and cochange partners — into one token-budgeted response (default 2000). Planning entry point; dropped items are reported in `truncated`; sections that could not be read (activity.db not attached, ingest pipeline in error) are listed in `meta.incomplete` — an empty section is only "none" when `meta.incomplete` is absent (spec memory-core §7.7)' + META_NOTE, inputSchema: {
       target_paths: GetPlanContextInputSchema.shape.target_paths,
       token_budget: GetPlanContextInputSchema.shape.token_budget,
+      exclude_trust: GetPlanContextInputSchema.shape.exclude_trust,
       workspacePath: GetPlanContextInputSchema.shape.workspacePath,
     }, },
     async (args) => {
