@@ -343,6 +343,27 @@ describe('upsertReviewDoc', () => {
     }
   });
 
+  // FR-22（提案 K3）: 区分は取込時に確定する。再取込で reviewer が変わったら区分も確定し直す。
+  // 旧版の指摘は行に残り得るので、旧い区分より強くはしない（最も弱い区分を採る）
+  test.each([
+    ['claude', 'claude+codex', 'external'],
+    ['codex', 'claude', 'external'],
+    ['claude', 'claude (pr-review-toolkit:code-reviewer)', 'agent'],
+  ])('changed hash → reviewer %s → %s で trust は %s', async (before, after, expected) => {
+    const { db, close } = await openFresh();
+    try {
+      const logger = makeLogger();
+      const rel = 'review/reviewer-changed.md';
+      upsertReviewDoc(db, makeDoc({ frontmatter: { title: 'T', date: '2026-05-01', reviewer: before, target_refs: [] } }), rel, 'hash-v1', TS, logger);
+      upsertReviewDoc(db, makeDoc({ frontmatter: { title: 'T', date: '2026-05-01', reviewer: after, target_refs: [] } }), rel, 'hash-v2', TS, logger);
+
+      const row = db.exec(`SELECT reviewer, trust FROM caravan_reviews WHERE source_ref = ?`, [rel])[0]?.values[0];
+      expect(row).toEqual([after, expected]);
+    } finally {
+      close();
+    }
+  });
+
   test('doc with no targetRefs → target_kind=mixed, no reviewed_by edges', async () => {
     const { db, close } = await openFresh();
     try {

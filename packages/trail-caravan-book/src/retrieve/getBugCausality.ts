@@ -35,7 +35,10 @@ export interface BugCausalityCard {
    */
   precursor_findings: Array<{ id: string; excerpt: string; source: SourceRef; trust: Trust }>;
   recurrence: { same_file_bug_count: number; same_category_count: number };
-  /** 区分は Bug と結び付けた edge の区分（「関連する」という主張の出自） */
+  /**
+   * 区分は Bug と結び付けた edge の区分（「関連する」という主張の出自）。entity 全体の区分ではないので、
+   * 同じ Decision でも search（繋がる全 edge の最強）や get_plan_context と値が違い得る
+   */
   related_decisions: Array<{ id: string; display_name: string; source: SourceRef; trust: Trust }>;
   /** 出典（FR-20）: 修正コミット */
   source: SourceRef;

@@ -16,8 +16,9 @@ import { reviewTrust } from '../../retrieve/trust';
  * 索引 2 本は edge・entity の区分を親レビューへ辿るためのもの（finding_entity_id / review_entity_id）。
  */
 export function applyReviewTrust(conn: CaravanDbConnection): void {
-  // 列追加と埋め戻しを 1 トランザクションにする。途中で落ちて列だけが残ると、次の起動で ALTER が
-  // 重複列で失敗し、以降の migration が永久に進まない
+  // 列追加と埋め戻しを 1 トランザクションにする。さらに列の有無を見てから ALTER する。runner は apply の
+  // 後にトランザクションの外で _migrations へ記帳するため、COMMIT と記帳の間で落ちると列だけが残る。
+  // そのとき無条件の ALTER は重複列で失敗し、以降の migration が永久に進まない
   conn.execMany('BEGIN');
   try {
     addTrustColumn(conn);
@@ -29,11 +30,20 @@ export function applyReviewTrust(conn: CaravanDbConnection): void {
   }
 }
 
+function hasTrustColumn(conn: CaravanDbConnection): boolean {
+  const rows = conn.exec(`SELECT 1 FROM pragma_table_info('caravan_reviews') WHERE name = 'trust'`);
+  return (rows[0]?.values.length ?? 0) > 0;
+}
+
 function addTrustColumn(conn: CaravanDbConnection): void {
-  conn.execMany(
-    [
+  if (!hasTrustColumn(conn)) {
+    conn.execMany(
       `ALTER TABLE caravan_reviews ADD COLUMN trust TEXT NOT NULL DEFAULT 'external'
          CHECK (trust IN ('primary', 'agent', 'external'))`,
+    );
+  }
+  conn.execMany(
+    [
       `CREATE INDEX IF NOT EXISTS idx_caravan_review_findings_finding_entity
          ON caravan_review_findings(finding_entity_id)`,
       `CREATE INDEX IF NOT EXISTS idx_caravan_reviews_review_entity

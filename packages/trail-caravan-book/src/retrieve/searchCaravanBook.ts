@@ -5,7 +5,7 @@ import { cosineSimilarity } from '../embedding/cosine';
 import { isLowInformationEntity } from '../canonical/entityQuality';
 import type { OllamaClient } from '@anytime-markdown/agent-core';
 import { isTrustExcluded, type Trust } from './trust';
-import { edgeTrustSql, toTrust, trustExclusionSql } from './trustSql';
+import { edgeTrustSql, resolveEntityTrusts, toTrust, trustExclusionSql } from './trustSql';
 
 export interface SearchInput {
   query: string;
@@ -276,12 +276,19 @@ export async function searchCaravanBook(opts: {
   const { db, ollama, embedModel, input } = opts;
   const limit = input.limit ?? 20;
 
-  const topEntities = await vectorTopK({ db, ollama, embedModel, input, limit });
+  const candidates = await vectorTopK({ db, ollama, embedModel, input, limit });
+  // SHORTCUT: 区分の除外を上位 limit 件を取った後に掛ける. ceiling: 除外した分だけ返る件数が limit を下回る. upgrade: この素のベクトル経路を呼ぶ側が現れたら、融合検索（buildFusedEntities）と同じく候補を広く取ってから除外して切る.
+  const trustById = resolveEntityTrusts(db, candidates.map((e) => e.id));
+  const topEntities = candidates
+    .map((e) => ({ ...e, trust: trustById.get(e.id) ?? 'external' }))
+    .filter((e) => !isTrustExcluded(e.trust, input.exclude_trust));
 
   if ((input.hops ?? 1) === 0 || topEntities.length === 0) {
     return { entities: topEntities, edges: [], episodes: [] };
   }
 
-  const { edges, episodes } = fetchGraphContext(db, topEntities.map((e) => e.id));
+  const { edges, episodes } = fetchGraphContext(db, topEntities.map((e) => e.id), {
+    excludeTrust: input.exclude_trust,
+  });
   return { entities: topEntities, edges, episodes };
 }

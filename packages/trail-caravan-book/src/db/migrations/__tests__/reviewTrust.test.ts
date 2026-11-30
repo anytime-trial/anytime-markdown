@@ -3,7 +3,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { openCaravanBookDb } from '../../connection';
 import type { CaravanBookDb } from '../../connection';
-import { backfillReviewTrust } from '../037_review_trust';
+import { applyReviewTrust, backfillReviewTrust } from '../037_review_trust';
 
 /** migration 037（caravan_reviews.trust の追加と埋め戻し）。mcp-trail 要件 FR-22、提案 K3 */
 describe('migration 037: review_trust', () => {
@@ -63,6 +63,12 @@ describe('migration 037: review_trust', () => {
     expect(trustOf('r-pr')).toBe('external');
     expect(trustOf('r-agent')).toBe('agent');
     expect(backfillReviewTrust(handle.db)).toBe(0);
+  });
+
+  it('列が既にあっても再適用できる（COMMIT と _migrations 記帳の間で落ちた後の再起動）', () => {
+    insertLegacyReview('r-rerun', 'session', 'pr-review-toolkit:code-reviewer');
+    expect(() => applyReviewTrust(handle.db)).not.toThrow();
+    expect(trustOf('r-rerun')).toBe('agent');
   });
 
   it('区分以外の値は CHECK で拒否する', () => {

@@ -50,7 +50,10 @@ export interface PlanDecision {
   summary: string;
   /** 出典（FR-20）: Decision エンティティ */
   source: SourceRef;
-  /** 信頼区分（FR-22）: 対象ファイルと結ぶ edge のうち最も強い区分（entity の区分の決め方と同じ） */
+  /**
+   * 信頼区分（FR-22）: 対象ファイルと結ぶ edge のうち最も強い区分。Decision という entity 全体の区分ではなく、
+   * 「このファイルに関わる決定」という結び付けの区分なので、同じ Decision でも search や get_bug_causality と値が違い得る
+   */
   trust: Trust;
 }
 

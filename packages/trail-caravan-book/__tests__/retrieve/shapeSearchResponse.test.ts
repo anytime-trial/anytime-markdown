@@ -79,15 +79,15 @@ describe('shapeSearchResponse', () => {
         {
           id: 'a', type: 'File', display_name: 'x.ts',
           summary: 'あ'.repeat(200), score: 0.016,
-          sources: ['bm25'], raw_scores: { bm25_rank: 0 },
+          sources: ['bm25'], raw_scores: { bm25_rank: 0 }, trust: 'primary',
         },
       ],
       edges: manyEdges,
       episodes: [
-        { id: 'ep1', session_id: 's', valid_from: 't', raw_excerpt: 'い'.repeat(500) },
-        { id: 'ep2', session_id: 's', valid_from: 't', raw_excerpt: 'short excerpt text' },
-        { id: 'ep3', session_id: 's', valid_from: 't', raw_excerpt: 'u' },
-        { id: 'ep4', session_id: 's', valid_from: 't', raw_excerpt: 'dropped by cap' },
+        { id: 'ep1', session_id: 's', valid_from: 't', raw_excerpt: 'い'.repeat(500), trust: 'agent' },
+        { id: 'ep2', session_id: 's', valid_from: 't', raw_excerpt: 'short excerpt text', trust: 'agent' },
+        { id: 'ep3', session_id: 's', valid_from: 't', raw_excerpt: 'u', trust: 'agent' },
+        { id: 'ep4', session_id: 's', valid_from: 't', raw_excerpt: 'dropped by cap', trust: 'agent' },
       ],
     });
 
@@ -103,7 +103,7 @@ describe('shapeSearchResponse', () => {
   test('normal passes entities and edges through unaggregated', () => {
     const result = makeResult({
       entities: [
-        { id: 'a', type: 'File', display_name: 'x.ts', summary: 'あ'.repeat(200), score: 0.5, sources: [] },
+        { id: 'a', type: 'File', display_name: 'x.ts', summary: 'あ'.repeat(200), score: 0.5, sources: [], trust: 'primary' },
       ],
       edges: [makeEdge({}), makeEdge({ id: 'e2' })],
     });
@@ -115,7 +115,7 @@ describe('shapeSearchResponse', () => {
 
   test('full attaches aliases when provided', () => {
     const result = makeResult({
-      entities: [{ id: 'a', type: 'File', display_name: 'x.ts', summary: '', score: 0.5, sources: [] }],
+      entities: [{ id: 'a', type: 'File', display_name: 'x.ts', summary: '', score: 0.5, sources: [], trust: 'primary' }],
     });
     const shaped = shapeSearchResponse(result, 'full', new Map([['a', ['alias1', 'alias2']]]));
     expect(shaped.entities[0].aliases).toEqual(['alias1', 'alias2']);

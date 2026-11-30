@@ -77,6 +77,9 @@ beforeAll(async () => {
   insertEdge('e-rev-ext', 'review', 'ent-f-external-p', 'talk');
   insertEdge('e-rev-review', 'review', 'ent-r-agent', 'file-b');
   insertEdge('e-rev-none', 'review', 'talk', 'file-b');
+  insertEntity('stale', 'File');
+  insertEdge('e-stale-code', 'code', 'stale', 'orphan');
+  handle.db.run(`UPDATE caravan_edges SET valid_to = ? WHERE id = 'e-stale-code'`, [NOW]);
 });
 
 afterAll(() => {
@@ -123,6 +126,11 @@ describe('resolveEntityTrusts', () => {
     expect(map.get('ent-f-external-p')).toBe('external');
   });
 
+  it('失効した edge は数えない（他の取得経路と同じく valid_to IS NULL の edge だけ）', () => {
+    const map = resolveEntityTrusts(handle.db, ['stale']);
+    expect(map.get('stale')).toBe('external');
+  });
+
   it('空の入力は空', () => {
     expect(resolveEntityTrusts(handle.db, []).size).toBe(0);
   });
@@ -138,6 +146,7 @@ describe('trustExclusionSql', () => {
     const { sql, params } = trustExclusionSql(edgeTrustSql('e'), ['agent', 'external', 'agent']);
     const ids = (handle.db.exec(`SELECT e.id FROM caravan_edges e WHERE 1 = 1${sql} ORDER BY e.id`, params)[0]
       ?.values ?? []).map((r) => r[0]);
-    expect(ids).toEqual(['e-bug', 'e-code']);
+    // 式は区分だけを見る（失効の判定は呼び出し側の WHERE）。失効した code の辺も primary として残る
+    expect(ids).toEqual(['e-bug', 'e-code', 'e-stale-code']);
   });
 });

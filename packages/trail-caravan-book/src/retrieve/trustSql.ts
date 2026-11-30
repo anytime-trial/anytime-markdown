@@ -58,6 +58,7 @@ export function toTrust(value: unknown): Trust {
 
 /**
  * entity の区分（論点 2 の人の判断: 繋がる edge のうち最も強い区分。どの edge にも繋がらなければ external）。
+ * 失効した edge（valid_to あり）は数えない。他の取得経路と同じく、今も有効な関係だけを根拠にする。
  * 端点ごとに区分の種類だけを DISTINCT で引くので、edge の多い File でも返る行は区分の数に収まる。
  */
 export function resolveEntityTrusts(db: CaravanDbConnection, entityIds: readonly string[]): Map<string, Trust> {
@@ -66,10 +67,10 @@ export function resolveEntityTrusts(db: CaravanDbConnection, entityIds: readonly
   if (ids.length === 0) return new Map();
   const rows = db.exec(
     `SELECT DISTINCT j.value, ${edgeTrustSql('e')}
-       FROM json_each(?) j JOIN caravan_edges e ON e.subject_entity_id = j.value
+       FROM json_each(?) j JOIN caravan_edges e ON e.subject_entity_id = j.value AND e.valid_to IS NULL
      UNION
      SELECT DISTINCT j.value, ${edgeTrustSql('e')}
-       FROM json_each(?) j JOIN caravan_edges e ON e.object_entity_id = j.value`,
+       FROM json_each(?) j JOIN caravan_edges e ON e.object_entity_id = j.value AND e.valid_to IS NULL`,
     [JSON.stringify(ids), JSON.stringify(ids)],
   );
   for (const [id, trust] of rows[0]?.values ?? []) {
