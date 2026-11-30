@@ -3,7 +3,29 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import * as zlib from 'node:zlib';
 
+import Database from 'better-sqlite3';
+
 import { backupCaravanBookDbFile } from '../../src/db/backup';
+
+/** marker 表に値を 1 つだけ持つ実 DB を書く（バックアップは SQLite 経由なので本物の DB が要る）。 */
+function writeDb(dbPath: string, marker: string): void {
+  const db = new Database(dbPath);
+  db.exec('CREATE TABLE IF NOT EXISTS marker(v TEXT); DELETE FROM marker;');
+  db.prepare('INSERT INTO marker VALUES (?)').run(marker);
+  db.close();
+}
+
+/** .bak.N.gz を展開して marker の値を読む。 */
+function readMarker(bakPath: string, dir: string): string {
+  const restored = path.join(dir, `restored-${path.basename(bakPath)}.db`);
+  fs.writeFileSync(restored, zlib.gunzipSync(fs.readFileSync(bakPath)));
+  const db = new Database(restored, { readonly: true });
+  try {
+    return String((db.prepare('SELECT v FROM marker').get() as { v: string }).v);
+  } finally {
+    db.close();
+  }
+}
 
 describe('backupCaravanBookDbFile', () => {
   let tmpDir: string;
@@ -20,44 +42,38 @@ describe('backupCaravanBookDbFile', () => {
 
   test('first call creates .bak.1.gz from existing db file', () => {
     const dbPath = path.join(tmpDir, 'caravan-book.db');
-    const payload = Buffer.from('SQLite DB body fixture');
-    fs.writeFileSync(dbPath, payload);
+    writeDb(dbPath, 'fixture');
 
     const created = backupCaravanBookDbFile(dbPath, { backupIntervalDays: 0 });
     expect(created).toBe(true);
 
     const bakPath = `${dbPath}.bak.1.gz`;
     expect(fs.existsSync(bakPath)).toBe(true);
-    const decompressed = zlib.gunzipSync(fs.readFileSync(bakPath));
-    expect(decompressed.equals(payload)).toBe(true);
+    expect(readMarker(bakPath, tmpDir)).toBe('fixture');
   });
 
   test('second call within interval is a no-op', () => {
     const dbPath = path.join(tmpDir, 'caravan-book.db');
-    fs.writeFileSync(dbPath, Buffer.from('v1'));
+    writeDb(dbPath, 'v1');
 
     expect(backupCaravanBookDbFile(dbPath, { backupIntervalDays: 1 })).toBe(true);
     // overwrite db; if a 2nd backup ran, we'd see v2 contents in .bak.1.gz
-    fs.writeFileSync(dbPath, Buffer.from('v2'));
+    writeDb(dbPath, 'v2');
     expect(backupCaravanBookDbFile(dbPath, { backupIntervalDays: 1 })).toBe(false);
 
-    const bakPath = `${dbPath}.bak.1.gz`;
-    const decompressed = zlib.gunzipSync(fs.readFileSync(bakPath));
-    expect(decompressed.toString()).toBe('v1');
+    expect(readMarker(`${dbPath}.bak.1.gz`, tmpDir)).toBe('v1');
   });
 
   test('rotates .bak.1.gz → .bak.2.gz when called with new content (interval=0)', () => {
     const dbPath = path.join(tmpDir, 'caravan-book.db');
-    fs.writeFileSync(dbPath, Buffer.from('gen-A'));
+    writeDb(dbPath, 'gen-A');
     backupCaravanBookDbFile(dbPath, { backupGenerations: 2, backupIntervalDays: 0 });
 
-    fs.writeFileSync(dbPath, Buffer.from('gen-B'));
+    writeDb(dbPath, 'gen-B');
     backupCaravanBookDbFile(dbPath, { backupGenerations: 2, backupIntervalDays: 0 });
 
-    const bak1 = zlib.gunzipSync(fs.readFileSync(`${dbPath}.bak.1.gz`));
-    const bak2 = zlib.gunzipSync(fs.readFileSync(`${dbPath}.bak.2.gz`));
-    expect(bak1.toString()).toBe('gen-B');
-    expect(bak2.toString()).toBe('gen-A');
+    expect(readMarker(`${dbPath}.bak.1.gz`, tmpDir)).toBe('gen-B');
+    expect(readMarker(`${dbPath}.bak.2.gz`, tmpDir)).toBe('gen-A');
   });
 
   test('missing db file does not throw and creates no backup', () => {

@@ -30,6 +30,17 @@ export interface FileBackupManagerOptions {
    * 書込のたびに発火し得る Pre-write Snapshot 用途で使う。
    */
   readonly latchPerInstance?: boolean;
+  /**
+   * DB の一貫したコピーを `destPath` へ書き出す関数。指定すると退避（{@link FileBackupManager.maybeRotate}）で
+   * DB ファイルを fs で開かない。復元（{@link FileBackupManager.restoreFromBackup}）は対象外で、従来どおり
+   * DB ファイルを fs でコピー・上書きする。呼び出し側は、復元の前に同じプロセスの接続をすべて閉じること。
+   *
+   * 開いている SQLite DB を同じプロセスから fs で読んではならない。fd を閉じた時点で、そのプロセスが
+   * 持つ POSIX ロックが inode 単位で全部外れ、別プロセスが使用中の `-wal` を削除できてしまう
+   * （2026-11-21 の caravan-book.db 破損の原因）。DB を開いているプロセスでは、SQLite 経由
+   * （`VACUUM INTO` 等）で書き出す関数を渡す。throw すれば世代は動かさない（検査失敗の表明にも使う）。
+   */
+  readonly snapshot?: (destPath: string) => void;
 }
 
 /**
@@ -59,6 +70,7 @@ export class FileBackupManager {
   private backupDone = false;
   private readonly suffix: string;
   private readonly latchPerInstance: boolean;
+  private readonly snapshot: ((destPath: string) => void) | undefined;
 
   /**
    * @param dbPath              対象 DB ファイルの絶対パス
@@ -76,6 +88,7 @@ export class FileBackupManager {
   ) {
     this.suffix = options?.suffix ?? '.bak';
     this.latchPerInstance = options?.latchPerInstance ?? true;
+    this.snapshot = options?.snapshot;
   }
 
   /**
@@ -160,6 +173,7 @@ export class FileBackupManager {
    * gzip を諦めて `copyFileSync`（Buffer を経由しない）で**バックアップ自体は必ず残す**。
    */
   private compressTo(src: string, dest: string): 'gzip' | 'copy' {
+    if (this.snapshot) return this.compressSnapshotTo(dest);
     if (fs.statSync(src).size > this.maxGzipBytes) {
       fs.copyFileSync(src, dest);
       return 'copy';
@@ -167,6 +181,26 @@ export class FileBackupManager {
     const gz = zlib.gzipSync(fs.readFileSync(src), { level: FileBackupManager.GZIP_LEVEL });
     fs.writeFileSync(dest, gz);
     return 'gzip';
+  }
+
+  /**
+   * {@link FileBackupManagerOptions.snapshot} で書き出した一貫コピーを `dest` へ退避する。
+   * 中間ファイルは成功・失敗とも消す。読むのは中間ファイルだけで、DB ファイルには触れない。
+   */
+  private compressSnapshotTo(dest: string): 'gzip' | 'copy' {
+    const raw = `${dest}.snapshot`;
+    try {
+      if (fs.existsSync(raw)) fs.unlinkSync(raw); // VACUUM INTO は既存ファイルへ書けない
+      this.snapshot!(raw);
+      if (fs.statSync(raw).size > this.maxGzipBytes) {
+        fs.renameSync(raw, dest);
+        return 'copy';
+      }
+      fs.writeFileSync(dest, zlib.gzipSync(fs.readFileSync(raw), { level: FileBackupManager.GZIP_LEVEL }));
+      return 'gzip';
+    } finally {
+      if (fs.existsSync(raw)) fs.unlinkSync(raw);
+    }
   }
 
   /** 非圧縮フォールバック世代のパス（`.bak.N`。gzip 世代は `.bak.N.gz`）。 */

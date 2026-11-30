@@ -21,16 +21,21 @@ export const KB_SNAPSHOT_DEBOUNCE_MINUTES = 10;
 export class FileKnowledgeBaseSnapshotter implements IKnowledgeBaseSnapshotter {
   private readonly manager: FileBackupManager;
 
+  /**
+   * @param options.snapshot 一貫コピーの書き出し関数。KB スナップショットは DB を開いたまま走るため、
+   *                         本番では必ず SQLite 経由の関数を渡す（TrailDatabase が渡す）。
+   */
   constructor(
     dbPath: string,
     private readonly logger: DbLogger,
+    options: { readonly snapshot?: (destPath: string) => void } = {},
   ) {
     this.manager = new FileBackupManager(
       dbPath,
       KB_SNAPSHOT_GENERATIONS,
       KB_SNAPSHOT_DEBOUNCE_MINUTES / (24 * 60), // 最新世代の mtime 間隔判定によるデバウンス
       assertNotProductionWriteDuringTests,
-      { suffix: '.kb', latchPerInstance: false },
+      { suffix: '.kb', latchPerInstance: false, snapshot: options.snapshot },
     );
   }
 

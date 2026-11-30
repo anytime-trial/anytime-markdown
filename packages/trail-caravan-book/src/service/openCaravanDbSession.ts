@@ -53,12 +53,15 @@ export async function openCaravanDbSession(
     return null;
   }
 
-  // 世代バックアップを open 前にローテート (best-effort)。
+  // 世代バックアップを open 前にローテート (best-effort)。このセッションの接続は未だでも、デーモン内の
+  // 他モジュールが同じ DB を開いているため、退避は SQLite 経由（backupCaravanBookDbFile）で行う。
   const caravanDbPath = ctx.dbPath ?? getCaravanBookDbPath(ctx.gitRoot);
   try {
     const created = backupCaravanBookDbFile(caravanDbPath, {
       backupGenerations: ctx.backupGenerations,
       backupIntervalDays: ctx.backupIntervalDays,
+      // 下の openCaravanBookDb と同じバイナリで開く（SQLite のコピーが 2 つあるとロック調停が効かない）
+      nativeBinding: ctx.nativeBinding,
     });
     if (created) logger.info(`trail-caravan-book backup rotated: ${caravanDbPath}.bak.1.gz`);
   } catch (err) {

@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { FileBackupManager, type BackupEntry } from '@anytime-markdown/database-core/FileBackupManager';
+import { FileBackupManager, type BackupEntry, type FileBackupManagerOptions } from '@anytime-markdown/database-core/FileBackupManager';
 import { assertNotProductionWriteDuringTests } from './TrailDatabase.guard';
 
 export type { BackupEntry };
@@ -70,17 +70,21 @@ export class FileTrailStorage implements ITrailStorage {
    * @param dbPath             DB ファイルの絶対パス
    * @param backupGenerations  保持する世代数（0 以下はバックアップ無効）
    * @param backupIntervalDays バックアップ間隔（日）。0 = セッション毎、1 以上 = 最新バックアップが N 日以上古い場合のみ作成
+   * @param options.snapshot   一貫コピーの書き出し関数。DB を開いているプロセスでは必ず渡す
+   *                           （{@link FileBackupManagerOptions.snapshot}。TrailDatabase は SQLite 経由の関数を渡す）
    */
   constructor(
     private readonly dbPath: string,
     backupGenerations: number = FileBackupManager.DEFAULT_BACKUP_GENERATIONS,
     backupIntervalDays: number = 1,
+    options: { readonly snapshot?: (destPath: string) => void } = {},
   ) {
     this.backupManager = new FileBackupManager(
       dbPath,
       backupGenerations,
       backupIntervalDays,
       assertNotProductionWriteDuringTests,
+      { snapshot: options.snapshot },
     );
   }
 
