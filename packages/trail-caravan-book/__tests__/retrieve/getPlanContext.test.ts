@@ -156,6 +156,8 @@ describe('getPlanContext (integration)', () => {
       predicate: 'must',
       object: '入力検証',
       source: 'edge:ed2',
+      // 仕様書由来の must（FR-22。spec は起草がエージェントのため agent）
+      trust: 'agent',
     });
     expect(result.cochange_partners[0]).toMatchObject({ file_path: 'packages/web-app/src/login.ts', count: 2 });
 

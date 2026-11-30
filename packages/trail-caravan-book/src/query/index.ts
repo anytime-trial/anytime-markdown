@@ -47,6 +47,7 @@ export type { IncompleteReason, PipelineStateRow, IngestAsOf } from '../retrieve
 export { ingestErrorsFromRows, oldestIngest, truncationReasons } from '../retrieve/incomplete';
 export type { Page } from '../retrieve/page';
 export type { SourceKind, SourceRef, CappedSources } from '../retrieve/sourceRef';
+export type { Trust } from '../retrieve/trust';
 
 // バグ履歴
 export { getBugCausality, getBugCausalityPage } from '../retrieve/getBugCausality';

@@ -4,11 +4,17 @@ import { decodeEmbedding } from '../embedding/codec';
 import { cosineSimilarity } from '../embedding/cosine';
 import { isLowInformationEntity } from '../canonical/entityQuality';
 import type { OllamaClient } from '@anytime-markdown/agent-core';
+import { isTrustExcluded, type Trust } from './trust';
+import { edgeTrustSql, resolveEntityTrusts, toTrust, trustExclusionSql } from './trustSql';
 
 export interface SearchInput {
   query: string;
   entity_types?: string[];
-  source_type?: string;
+  /**
+   * 除外する信頼区分（FR-22）。省略時は何も除外しない。
+   * 以前の source_type 引数は宣言だけで検索に効いておらず、出自での絞り込みはこちらに置き換えた
+   */
+  exclude_trust?: readonly Trust[];
   since?: string;    // ISO 8601, filter by last_updated_at
   limit?: number;    // default 20
   hops?: number;     // 0 or 1, default 1
@@ -22,6 +28,8 @@ export interface SearchEntity {
   score: number;
   /** 所属コミュニティ（要約が付与済みの場合のみ同梱・T-22） */
   community?: { name: string };
+  /** 信頼区分（FR-22）。融合検索（hybridSearchCaravanBook）が繋がる edge から決めて付ける */
+  trust?: Trust;
 }
 
 export interface SearchEdge {
@@ -36,6 +44,8 @@ export interface SearchEdge {
   valid_from: string;
   source_ref: string;
   confidence_label: string;
+  /** 信頼区分（FR-22） */
+  trust: Trust;
 }
 
 export interface SearchEpisode {
@@ -43,6 +53,8 @@ export interface SearchEpisode {
   session_id: string;
   valid_from: string;
   raw_excerpt: string;
+  /** 信頼区分（FR-22）: 会話はエージェントの応答を含むので agent */
+  trust: Trust;
 }
 
 export interface SearchResult {
@@ -162,7 +174,7 @@ export async function vectorTopK(opts: {
 export function fetchGraphContext(
   db: CaravanDbConnection,
   topIds: string[],
-  opts?: { maxEpisodesPerEntity?: number },
+  opts?: { maxEpisodesPerEntity?: number; excludeTrust?: readonly Trust[] },
 ): { edges: SearchEdge[]; episodes: SearchEpisode[] } {
   if (topIds.length === 0) {
     return { edges: [], episodes: [] };
@@ -170,18 +182,22 @@ export function fetchGraphContext(
   const maxEpisodesPerEntity = opts?.maxEpisodesPerEntity ?? 3;
 
   const ph = topIds.map(() => '?').join(', ');
+  // 除外は上限（MAX_EDGES）より前に掛ける。後から間引くと、返せる辺があっても件数が減る
+  const trustExpr = edgeTrustSql('ed');
+  const exclusion = trustExclusionSql(trustExpr, opts?.excludeTrust);
   const edgeRows = db.exec(
     `SELECT ed.id, ed.subject_entity_id, sub.display_name AS subject_display_name, ed.predicate,
             ed.object_entity_id, obj.display_name AS object_display_name, ed.object_literal,
             ed.source_type, ed.valid_from, ed.source_ref, ed.confidence_label,
-            (ed.subject_entity_id IN (${ph}) AND ed.object_entity_id IN (${ph})) AS both_top
+            (ed.subject_entity_id IN (${ph}) AND ed.object_entity_id IN (${ph})) AS both_top,
+            ${trustExpr}
        FROM caravan_edges ed
        LEFT JOIN caravan_entities sub ON sub.id = ed.subject_entity_id
        LEFT JOIN caravan_entities obj ON obj.id = ed.object_entity_id
-      WHERE (ed.subject_entity_id IN (${ph}) OR ed.object_entity_id IN (${ph})) AND ed.valid_to IS NULL
+      WHERE (ed.subject_entity_id IN (${ph}) OR ed.object_entity_id IN (${ph})) AND ed.valid_to IS NULL${exclusion.sql}
       ORDER BY both_top DESC, ed.valid_from DESC
       LIMIT ${MAX_EDGES}`,
-    [...topIds, ...topIds, ...topIds, ...topIds],
+    [...topIds, ...topIds, ...topIds, ...topIds, ...exclusion.params],
   );
 
   const edges: SearchEdge[] = (edgeRows[0]?.values ?? []).map((row) => ({
@@ -196,7 +212,12 @@ export function fetchGraphContext(
     valid_from: row[8] as string,
     source_ref: row[9] as string,
     confidence_label: row[10] as string,
+    trust: toTrust(row[12]),
   }));
+
+  if (isTrustExcluded('agent', opts?.excludeTrust)) {
+    return { edges, episodes: [] };
+  }
 
   // Episodes (cap per entity)。task-notification ダンプと短小エピソードは
   // 文脈として情報を持たないため選択から除外する（spec §7.5。「ok」「マージして」等が
@@ -239,6 +260,7 @@ export function fetchGraphContext(
       session_id: row[2] as string,
       valid_from: row[3] as string,
       raw_excerpt: row[4] as string,
+      trust: 'agent',
     });
   }
 
@@ -254,12 +276,19 @@ export async function searchCaravanBook(opts: {
   const { db, ollama, embedModel, input } = opts;
   const limit = input.limit ?? 20;
 
-  const topEntities = await vectorTopK({ db, ollama, embedModel, input, limit });
+  const candidates = await vectorTopK({ db, ollama, embedModel, input, limit });
+  // SHORTCUT: 区分の除外を上位 limit 件を取った後に掛ける. ceiling: 除外した分だけ返る件数が limit を下回る. upgrade: この素のベクトル経路を呼ぶ側が現れたら、融合検索（buildFusedEntities）と同じく候補を広く取ってから除外して切る.
+  const trustById = resolveEntityTrusts(db, candidates.map((e) => e.id));
+  const topEntities = candidates
+    .map((e) => ({ ...e, trust: trustById.get(e.id) ?? 'external' }))
+    .filter((e) => !isTrustExcluded(e.trust, input.exclude_trust));
 
   if ((input.hops ?? 1) === 0 || topEntities.length === 0) {
     return { entities: topEntities, edges: [], episodes: [] };
   }
 
-  const { edges, episodes } = fetchGraphContext(db, topEntities.map((e) => e.id));
+  const { edges, episodes } = fetchGraphContext(db, topEntities.map((e) => e.id), {
+    excludeTrust: input.exclude_trust,
+  });
   return { entities: topEntities, edges, episodes };
 }

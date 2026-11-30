@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { workspacePathParam } from './workspaceParam';
+import { excludeTrustParam } from './trustParam';
 import { getReviewHistoryPage, openCaravanBookDb, noopLogger } from '@anytime-markdown/trail-caravan-book/query';
 import type { ReviewHistoryEntry } from '@anytime-markdown/trail-caravan-book/query';
 import { resolveCaravanDbPath } from '../dbPath';
@@ -7,6 +8,7 @@ import { toLimitedResponse, type LimitedResponse } from './limitedResponse';
 
 export const GetReviewHistoryInputSchema = z.object({
   workspacePath: workspacePathParam,
+  exclude_trust: excludeTrustParam,
   target_file_path: z.string().optional().describe('Filter by file path'),
   package: z.string().optional().describe('Filter by package name'),
   category: z.string().optional().describe('Filter by finding category'),

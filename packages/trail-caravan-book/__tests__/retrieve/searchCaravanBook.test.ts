@@ -267,3 +267,36 @@ describe('searchCaravanBook regression: candidate pool / low-info / edges', () =
     expect(result.edges.some((e) => e.id === 'edge_hub_peer')).toBe(true);
   });
 });
+
+// FR-22（提案 K3）: 素のベクトル経路も entity に区分を付け、exclude_trust を効かせる
+describe('searchCaravanBook: 信頼区分', () => {
+  test('entity に区分が付き、除外した区分の entity と edge が返らない', async () => {
+    const db = await createTestDb();
+    insertEntity(db, 'id1', 'jest', 'Jest', 'A test runner', Float32Array.from([1, 0, 0]));
+    insertEntity(db, 'id2', 'typescript', 'TypeScript', 'A typed language', Float32Array.from([0.9, 0.1, 0]));
+    insertEntity(db, 'id3', 'python', 'Python', 'A scripting language', Float32Array.from([0.8, 0, 0.2]));
+    const mockOllama: OllamaClient = {
+      embeddings: jest.fn().mockResolvedValue({ embedding: Float32Array.from([1, 0, 0]) }),
+      generate: jest.fn(),
+    };
+    db.run(
+      `INSERT INTO caravan_edges (id, subject_entity_id, predicate, object_entity_id, valid_from, recorded_at, source_type, source_ref, attributes_json)
+       VALUES ('edge_code', 'id1', 'relates_to', 'id2', ?, ?, 'code', 'c', '{}'),
+              ('edge_conv', 'id1', 'relates_to', 'id3', ?, ?, 'conversation', 'ep', '{}')`,
+      [now, now, now, now],
+    );
+    const all = await searchCaravanBook({ db, ollama: mockOllama, input: { query: 'q', limit: 3 } });
+    expect(all.entities.find((e) => e.id === 'id1')?.trust).toBe('primary');
+    expect(all.entities.find((e) => e.id === 'id3')?.trust).toBe('agent');
+
+    const primaryOnly = await searchCaravanBook({
+      db,
+      ollama: mockOllama,
+      input: { query: 'q', limit: 3, exclude_trust: ['agent', 'external'] },
+    });
+    expect(primaryOnly.entities.map((e) => e.trust)).toEqual(primaryOnly.entities.map(() => 'primary'));
+    expect(primaryOnly.entities.some((e) => e.id === 'id3')).toBe(false);
+    expect(primaryOnly.edges.map((e) => e.id)).toEqual(['edge_code']);
+    db.close();
+  });
+});

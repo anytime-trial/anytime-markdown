@@ -3,6 +3,7 @@ import type { SearchEdge, SearchEpisode } from './searchCaravanBook';
 import type { HybridSearchResult } from '../rag/hybridSearchCaravanBook';
 import type { IncompleteReason } from './incomplete';
 import { capSources, sourceRef, type CappedSources, type SourceRef } from './sourceRef';
+import { weakestTrust, type Trust } from './trust';
 
 /**
  * 検索応答の段階開示（spec memory-core §7.5・proposal 20260809 U2a）。
@@ -27,6 +28,8 @@ export type AggregatedEdge = {
   /** 同一 (subject, predicate, object) の観測回数（重複列挙の代わりに重みとして返す） */
   count: number;
   last_valid_from: string;
+  /** 信頼区分（FR-22）: 畳んだ辺のうち最も弱い区分 */
+  trust: Trust;
 } & CappedSources;
 
 /** normal / full の辺。出典（FR-20）は辺そのもの */
@@ -40,6 +43,8 @@ export interface ShapedEntity {
   score: number;
   /** 出典（FR-20）: エンティティ */
   source: SourceRef;
+  /** 信頼区分（FR-22）: 繋がる edge のうち最も強い区分 */
+  trust: Trust;
   /**
    * 当たった検索経路（bm25 / vec）。出典ではない。名前が FR-20 の sources（出典の配列）と重なるが、
    * 既存の応答契約のため改名しない
@@ -58,6 +63,8 @@ export interface ShapedEpisode {
   raw_excerpt: string;
   /** 出典（FR-20）: エピソード */
   source: SourceRef;
+  /** 信頼区分（FR-22）: agent */
+  trust: Trust;
 }
 
 export interface ShapedSearchResult {
@@ -90,6 +97,7 @@ export function aggregateEdges(edges: SearchEdge[]): AggregatedEdge[] {
     if (existing) {
       existing.count += 1;
       existing.observed.push({ id: edge.id, at: edge.valid_from });
+      existing.trust = weakestTrust(existing.trust, edge.trust);
       if (edge.valid_from > existing.last_valid_from) existing.last_valid_from = edge.valid_from;
     } else {
       byKey.set(key, {
@@ -98,6 +106,7 @@ export function aggregateEdges(edges: SearchEdge[]): AggregatedEdge[] {
         object_name: objectName,
         count: 1,
         last_valid_from: edge.valid_from,
+        trust: edge.trust,
         observed: [{ id: edge.id, at: edge.valid_from }],
       });
     }
@@ -155,6 +164,7 @@ export function shapeSearchResponse(
       valid_from: ep.valid_from,
       raw_excerpt: truncate(ep.raw_excerpt, COMPACT_EPISODE_EXCERPT_MAX_CHARS),
       source: sourceRef('episode', ep.id),
+      trust: ep.trust,
     }));
     return {
       ...base,
@@ -165,6 +175,7 @@ export function shapeSearchResponse(
         summary: truncate(e.summary, COMPACT_SUMMARY_MAX_CHARS),
         score: e.score,
         source: sourceRef('entity', e.id),
+        trust: e.trust,
         ...(e.sources !== undefined ? { sources: e.sources } : {}),
         ...(e.raw_scores !== undefined ? { raw_scores: e.raw_scores } : {}),
         ...(e.community !== undefined ? { community: e.community } : {}),
@@ -181,6 +192,7 @@ export function shapeSearchResponse(
     summary: e.summary,
     score: e.score,
     source: sourceRef('entity', e.id),
+    trust: e.trust,
     ...(e.sources !== undefined ? { sources: e.sources } : {}),
     ...(e.raw_scores !== undefined ? { raw_scores: e.raw_scores } : {}),
     ...(e.community !== undefined ? { community: e.community } : {}),

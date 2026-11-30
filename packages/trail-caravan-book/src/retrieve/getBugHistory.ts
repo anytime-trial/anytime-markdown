@@ -2,6 +2,8 @@ import type { CaravanDbConnection } from '../db/connection/types';
 import type { CaravanLogger } from '../logger';
 import { sourceRef, type SourceRef } from './sourceRef';
 import { totalOf, type Page } from './page';
+import { isTrustExcluded, type Trust } from './trust';
+import { edgeTrustSql, toTrust, trustExclusionSql } from './trustSql';
 
 export type CausedByRef = {
   entity_id: string;
@@ -9,6 +11,8 @@ export type CausedByRef = {
   confidence_label: string;
   /** 出典（FR-20）: 原因のエンティティ */
   source: SourceRef;
+  /** 信頼区分（FR-22）: 原因と結び付けた caused_by の edge の区分（結び付けの主張の出自） */
+  trust: Trust;
 };
 
 export type BugHistoryEntry = {
@@ -23,6 +27,8 @@ export type BugHistoryEntry = {
   caused_by: CausedByRef[];
   /** 出典（FR-20）: 修正コミット */
   source: SourceRef;
+  /** 信頼区分（FR-22）: 修正コミットは一次記録 */
+  trust: Trust;
 };
 
 function queryByFilePath(
@@ -59,6 +65,8 @@ export interface GetBugHistoryInput {
   file_path?: string;
   category?: string;
   limit?: number;
+  /** 除外する信頼区分（FR-22）。省略時は何も除外しない */
+  exclude_trust?: readonly Trust[];
   logger: CaravanLogger;
 }
 
@@ -69,11 +77,15 @@ export function getBugHistory(input: GetBugHistoryInput): BugHistoryEntry[] {
 /** getBugHistory に、上限で切る前の件数（total）を添える（FR-21） */
 export function getBugHistoryPage(input: GetBugHistoryInput): Page<BugHistoryEntry> {
   const { db, limit = 20, logger } = input;
+  // 修正コミットはすべて primary。primary を除外したら返す項目は無い
+  if (isTrustExcluded('primary', input.exclude_trust)) return { items: [], total: 0 };
+  const build = (rows: ReturnType<CaravanDbConnection['exec']>): BugHistoryEntry[] =>
+    buildEntries(db, rows, { logger, excludeTrust: input.exclude_trust });
 
   if (input.file_path != null) {
     // SQL 例外は投げる。空配列に畳むと「この file にバグ履歴なし」と読まれる（FR-23）
     const rows = queryByFilePath(db, input.file_path, input.package, input.category, limit);
-    return { items: buildEntries(db, rows, logger), total: totalOf(rows) };
+    return { items: build(rows), total: totalOf(rows) };
   }
 
   const conditions: string[] = [];
@@ -96,14 +108,15 @@ export function getBugHistoryPage(input: GetBugHistoryInput): Page<BugHistoryEnt
       params,
     );
 
-  return { items: buildEntries(db, rows, logger), total: totalOf(rows) };
+  return { items: build(rows), total: totalOf(rows) };
 }
 
 function buildEntries(
   db: CaravanDbConnection,
   rows: ReturnType<CaravanDbConnection['exec']>,
-  logger: CaravanLogger,
+  opts: { logger: CaravanLogger; excludeTrust: readonly Trust[] | undefined },
 ): BugHistoryEntry[] {
+  const { logger } = opts;
   const entries: BugHistoryEntry[] = [];
   for (const row of rows[0]?.values ?? []) {
     const bugFixId = row[0] as string;
@@ -125,7 +138,7 @@ function buildEntries(
       affectedPaths = [];
     }
 
-    const causedBy = fetchCausedBy(db, bugEntityId);
+    const causedBy = fetchCausedBy(db, bugEntityId, opts.excludeTrust);
 
     entries.push({
       bug_fix_id: bugFixId,
@@ -138,27 +151,35 @@ function buildEntries(
       introduced_commit_sha: introducedSha,
       caused_by: causedBy,
       source: sourceRef('commit', commitSha),
+      trust: 'primary',
     });
   }
   return entries;
 }
 
 /** caused_by を引く。失敗は投げる（空にすると「原因の記録なし」と読まれる） */
-function fetchCausedBy(db: CaravanDbConnection, bugEntityId: string): CausedByRef[] {
+function fetchCausedBy(
+  db: CaravanDbConnection,
+  bugEntityId: string,
+  excludeTrust: readonly Trust[] | undefined,
+): CausedByRef[] {
+  const trustExpr = edgeTrustSql('me');
+  const exclusion = trustExclusionSql(trustExpr, excludeTrust);
   const rows = db.exec(
-      `SELECT me.object_entity_id, ent.display_name, me.confidence_label
+      `SELECT me.object_entity_id, ent.display_name, me.confidence_label, ${trustExpr}
        FROM caravan_edges me
        JOIN caravan_entities ent ON ent.id = me.object_entity_id
        WHERE me.subject_entity_id = ?
          AND me.predicate = 'caused_by'
          AND me.valid_to IS NULL
-         AND me.confidence_label != 'AMBIGUOUS'`,
-      [bugEntityId],
+         AND me.confidence_label != 'AMBIGUOUS'${exclusion.sql}`,
+      [bugEntityId, ...exclusion.params],
     );
   return (rows[0]?.values ?? []).map((row) => ({
     entity_id: row[0] as string,
     display_name: row[1] as string,
     confidence_label: row[2] as string,
     source: sourceRef('entity', row[0] as string),
+    trust: toTrust(row[3]),
   }));
 }

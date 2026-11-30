@@ -2,6 +2,8 @@ import type { CaravanDbConnection } from '../db/connection/types';
 import type { CaravanLogger } from '../logger';
 import { sourceRef, type SourceRef } from './sourceRef';
 import { totalOf, type Page } from './page';
+import type { Trust } from './trust';
+import { findingTrustSql, toTrust, trustExclusionSql } from './trustSql';
 
 export type ReviewFindingSummary = {
   finding_id: string;
@@ -18,6 +20,8 @@ export type ReviewFindingSummary = {
   precedes_bug_entity_ids: string[];
   /** 出典（FR-20）: 指摘 */
   source: SourceRef;
+  /** 信頼区分（FR-22）: 親レビューと抽出経路のうち弱いほう */
+  trust: Trust;
 };
 
 export type ReviewHistoryEntry = {
@@ -32,13 +36,15 @@ export type ReviewHistoryEntry = {
   findings: ReviewFindingSummary[];
   /** 出典（FR-20）: レビュー */
   source: SourceRef;
+  /** 信頼区分（FR-22）: 取込時に確定した caravan_reviews.trust */
+  trust: Trust;
 };
 
 type QueryRows = ReturnType<CaravanDbConnection['exec']>;
 
 /** 絞り込み条件を WHERE 句とバインド値へ組み立てる（LIMIT は末尾に付く）。 */
 function buildHistoryQuery(
-  input: { target_file_path?: string; category?: string },
+  input: { target_file_path?: string; category?: string; exclude_trust?: readonly Trust[] },
   limit: number,
 ): { where: string; params: (string | number)[] } {
   const conditions: string[] = [];
@@ -51,6 +57,15 @@ function buildHistoryQuery(
   if (input.category != null) {
     conditions.push('rf.category = ?');
     params.push(input.category);
+  }
+  // レビュー自身と指摘の両方で除外する。指摘の区分はレビュー以下だが、レビューの区分だけを除外したとき
+  // 抽出経路で弱くなった指摘が、除外したはずのレビューの見出しと一緒に返るのを防ぐ
+  for (const expr of ['r.trust', findingTrustSql('r', 'rf')]) {
+    const exclusion = trustExclusionSql(expr, input.exclude_trust);
+    if (exclusion.sql !== '') {
+      conditions.push(exclusion.sql.replace(/^ AND /, ''));
+      params.push(...exclusion.params);
+    }
   }
   params.push(limit);
 
@@ -80,6 +95,7 @@ function foldReviewRows(rows: QueryRows): {
         reviewed_at: row[7] as string,
         findings: [],
         source: sourceRef('review', reviewId),
+        trust: toTrust(row[20]),
       };
       reviewMap.set(reviewId, entry);
     }
@@ -101,6 +117,7 @@ function foldReviewRows(rows: QueryRows): {
       recorded_at: row[18] as string,
       precedes_bug_entity_ids: [],
       source: sourceRef('finding', findingId),
+      trust: toTrust(row[21]),
     });
   }
 
@@ -140,6 +157,8 @@ export interface GetReviewHistoryInput {
   category?: string;
   include_precedes_bugs?: boolean;
   limit?: number;
+  /** 除外する信頼区分（FR-22）。省略時は何も除外しない */
+  exclude_trust?: readonly Trust[];
   /** 現在は使わない（失敗は投げる）。既存の呼び出し側との互換のため受け取る */
   logger?: CaravanLogger;
 }
@@ -165,6 +184,7 @@ export function getReviewHistoryPage(input: GetReviewHistoryInput): ReviewHistor
               rf.target_file_path, rf.target_symbol,
               rf.addressed_commit_sha, rf.addressed_at, rf.recorded_at,
               rf.finding_entity_id,
+              r.trust, ${findingTrustSql('r', 'rf')},
               COUNT(*) OVER () AS total
        FROM caravan_reviews r
        JOIN caravan_review_findings rf ON rf.review_id = r.id
