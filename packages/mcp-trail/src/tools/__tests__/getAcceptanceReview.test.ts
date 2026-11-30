@@ -113,8 +113,9 @@ describe('handleGetAcceptanceReview', () => {
     expect(review.markdown).toContain('代行判断なし');
   });
 
-  it('入力スキーマは session_id を必須にする', () => {
-    expect(GetAcceptanceReviewInputSchema.safeParse({}).success).toBe(false);
+  // K6（判定 #136）で session_id を任意にした。空文字は従来どおり拒否する
+  it('入力スキーマは session_id を任意にし、空文字は拒否する', () => {
+    expect(GetAcceptanceReviewInputSchema.safeParse({}).success).toBe(true);
     expect(GetAcceptanceReviewInputSchema.safeParse({ session_id: '' }).success).toBe(false);
     expect(GetAcceptanceReviewInputSchema.safeParse({ session_id: 's' }).success).toBe(true);
   });

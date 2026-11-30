@@ -1,4 +1,4 @@
-import { buildAcceptanceReview } from '../../doctrine/acceptanceReview';
+import { buildAcceptanceReview, type AcceptanceReviewInput } from '../../doctrine/acceptanceReview';
 import type { GitDiffSummary } from '../../doctrine/gitDiffSummary';
 import type { DoctrineJudgmentView } from '../../sqlite/doctrineJudgments';
 import type { CitationApproval, ResolvedCitation } from '../../doctrine/resolveCitations';
@@ -56,9 +56,29 @@ function diffSummary(overrides: Partial<GitDiffSummary> = {}): GitDiffSummary {
   };
 }
 
+/** 本 describe は判断・差分の 4 要素を見る。検証結果・規範は取得不可の既定で埋める（acceptanceMaterial で別に見る） */
+function build(
+  input: Pick<AcceptanceReviewInput, 'sessionId' | 'judgments' | 'diff'> & Partial<AcceptanceReviewInput>,
+): ReturnType<typeof buildAcceptanceReview> {
+  return buildAcceptanceReview({
+    target: { kind: 'session', value: input.sessionId ?? '' },
+    verification: {
+      available: false,
+      reason: 'no_target_packages',
+      headSha: null,
+      mergeBase: null,
+      packages: [],
+      packagesWithoutRuns: [],
+      runs: [],
+    },
+    doctrine: { available: false, reason: 'docs_root_unresolved', docsRoot: null, clauses: [] },
+    ...input,
+  });
+}
+
 describe('buildAcceptanceReview', () => {
   it('4 要素（判断・引用・差分・エスカレーション）が 1 回の呼び出しで揃う', () => {
-    const review = buildAcceptanceReview({
+    const review = build({
       sessionId: 'session-1',
       judgments: [
         judgmentView(),
@@ -77,6 +97,9 @@ describe('buildAcceptanceReview', () => {
     });
 
     expect(review.summary.judgmentCount).toBe(2);
+    expect(review.judgments.every((judgment) => judgment.trust === 'agent')).toBe(true);
+    expect(review.judgmentsScope).toBe('session');
+    expect(review.incomplete).toBeUndefined();
     expect(review.summary.escalationCount).toBe(1);
     expect(review.escalations[0]?.subject).toBe('ODD 外の変更');
     expect(review.judgments[0]?.citations[0]?.quote).toContain('fail-open');
@@ -89,7 +112,7 @@ describe('buildAcceptanceReview', () => {
   });
 
   it('引用は逐語本文・承認状態・解決結果を伴って Markdown に現れる', () => {
-    const review = buildAcceptanceReview({
+    const review = build({
       sessionId: 'session-1',
       judgments: [
         judgmentView({
@@ -115,7 +138,7 @@ describe('buildAcceptanceReview', () => {
   });
 
   it('判断 0 件でも例外にせず「代行判断なし」を明示する', () => {
-    const review = buildAcceptanceReview({
+    const review = build({
       sessionId: 'session-none',
       judgments: [],
       diff: diffSummary(),
@@ -127,7 +150,7 @@ describe('buildAcceptanceReview', () => {
   });
 
   it('差分の取得に失敗したら縮退理由を Markdown 本文にも出す', () => {
-    const review = buildAcceptanceReview({
+    const review = build({
       sessionId: 'session-1',
       judgments: [judgmentView()],
       diff: diffSummary({
@@ -146,14 +169,14 @@ describe('buildAcceptanceReview', () => {
   });
 
   it('注意行は draft 接地・未解決引用・未確定がすべて無ければ出ない', () => {
-    const clean = buildAcceptanceReview({
+    const clean = build({
       sessionId: 'session-1',
       judgments: [judgmentView()],
       diff: diffSummary(),
     });
     expect(clean.markdown).not.toContain('**注意**');
 
-    const pending = buildAcceptanceReview({
+    const pending = build({
       sessionId: 'session-1',
       judgments: [judgmentView({ humanDecision: null, decidedAt: null })],
       diff: diffSummary(),
@@ -163,7 +186,7 @@ describe('buildAcceptanceReview', () => {
   });
 
   it('D2 で代行した判断は「未確定」ではなく「代行」と表示し、未記録の注意に数えない', () => {
-    const review = buildAcceptanceReview({
+    const review = build({
       sessionId: 'session-1',
       judgments: [
         judgmentView({
@@ -183,7 +206,7 @@ describe('buildAcceptanceReview', () => {
   });
 
   it('代行後に人が抜き取り監査で判断した場合は監査であることを併記する', () => {
-    const review = buildAcceptanceReview({
+    const review = build({
       sessionId: 'session-1',
       judgments: [
         judgmentView({
@@ -201,7 +224,7 @@ describe('buildAcceptanceReview', () => {
   });
 
   it('解消済みの論点は回答を併記し、未解消の論点と区別して表示する（DCT-19）', () => {
-    const review = buildAcceptanceReview({
+    const review = build({
       sessionId: 'session-1',
       judgments: [
         judgmentView({
@@ -223,7 +246,7 @@ describe('buildAcceptanceReview', () => {
   });
 
   it('ゲート未評価は delegable として扱わず「未評価」と表示する', () => {
-    const review = buildAcceptanceReview({
+    const review = build({
       sessionId: 'session-1',
       judgments: [judgmentView({ gateVerdict: null, gateReasons: [] })],
       diff: diffSummary(),
@@ -235,7 +258,7 @@ describe('buildAcceptanceReview', () => {
   });
 
   it('ゲートの理由コードに日本語の説明を添える', () => {
-    const review = buildAcceptanceReview({
+    const review = build({
       sessionId: 'session-1',
       judgments: [
         judgmentView({
@@ -253,7 +276,7 @@ describe('buildAcceptanceReview', () => {
   });
 
   it('複数行の逐語引用でも引用ブロックが途切れない', () => {
-    const review = buildAcceptanceReview({
+    const review = build({
       sessionId: 'session-1',
       judgments: [
         judgmentView({
@@ -274,7 +297,7 @@ describe('buildAcceptanceReview', () => {
   });
 
   it('パイプを含む対象名でも判断表の列がずれない', () => {
-    const review = buildAcceptanceReview({
+    const review = build({
       sessionId: 'session-1',
       judgments: [judgmentView({ subject: 'A | B のどちらを採るか' })],
       diff: diffSummary(),
@@ -290,7 +313,7 @@ describe('buildAcceptanceReview', () => {
   });
 
   it('引用のパース失敗は当該判断を落とさず注意行に出す', () => {
-    const review = buildAcceptanceReview({
+    const review = build({
       sessionId: 'session-1',
       judgments: [
         judgmentView({ citations: [], parseError: 'citations_json: expected an array, got string' }),

@@ -22,7 +22,7 @@ export interface ResolvedCitation extends DoctrineCitation {
 const DOCTRINE_PATH_SEGMENT = '/92.doctrine/';
 
 /** 空白の揺れ（改行・連続空白・全角スペース）を単一半角スペースへ正規化する */
-function normalizeWhitespace(text: string): string {
+export function normalizeWhitespace(text: string): string {
   return text.replace(/[\s　]+/g, ' ').trim();
 }
 
