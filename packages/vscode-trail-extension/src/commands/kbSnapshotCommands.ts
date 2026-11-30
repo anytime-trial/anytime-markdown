@@ -3,10 +3,12 @@
 // - 復元は activity.db 全体を当該時点へ戻す（グラフ以外のテーブルも巻き戻る）ため、
 //   確認 modal でその旨を明示する。
 // - 復元結果の上書き防止: 復元前に管理下の daemon を停止し（stopDaemon）、
-//   TrailDatabase.restoreKnowledgeBaseSnapshot が close → ファイル復元 → 再 init →
+//   TrailDatabase.restoreKnowledgeBaseSnapshot が close → SQLite 経由の書き戻し → 再 init →
 //   rollback_executed 記録の順で行う（拡張側メモリと復元後 DB の整合を保つ）。
+// - 書き戻しは SQLite のオンラインバックアップ API で、DB を開いたままのプロセスがあっても壊さない
+//   （fs での上書きは他プロセスの旧 -wal を新しい本体へ重ねて壊すため廃止した）。
 // SHORTCUT: 外部 daemon モード (anytimeTrail.daemon.useExternal) の daemon は停止できず、
-// 復元結果を上書きし得る. ceiling: 管理下 daemon は停止済みのため残る競合は外部 daemon のみ.
+// 復元後に書込を重ね得る（DB は壊れない）. ceiling: 管理下 daemon は停止済みのため残る競合は外部 daemon のみ.
 // upgrade: 外部 daemon 運用で復元を使う要望が出たら daemon 側に HTTP shutdown ルートを追加する.
 // 注: vscode.l10n.t は l10n バンドル未配線（package.json に "l10n" フィールドなし）のため
 // runtime メッセージは英語固定（既存 emergencyCommands.ts と同方針）。command title のみ nls で ja/en 対応。
@@ -60,7 +62,7 @@ async function restoreKnowledgeBaseSnapshotCommand(deps: KbSnapshotCommandDeps):
 	try {
 		// 復元結果の上書き防止: 同じ DB を開いている管理下 daemon を先に止める
 		await deps.stopDaemon();
-		// close → ファイル復元 → 再 init → rollback_executed 記録（TrailDatabase 側で一体実行）
+		// close → SQLite 経由の書き戻し → 再 init → rollback_executed 記録（TrailDatabase 側で一体実行）
 		const result = await db.restoreKnowledgeBaseSnapshot(picked.generation);
 		TrailLogger.info(
 			`[kb-restore] restored from ${result.restoredFrom}; safety copy: ${result.safetyCopy ?? '(none)'}`,

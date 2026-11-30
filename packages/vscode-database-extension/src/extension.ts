@@ -4,6 +4,7 @@ import {
   TrailDatabase,
   SupabaseTrailStore,
   SyncService,
+  copySqliteDbOnlineWithDist,
 } from "@anytime-markdown/trail-db";
 import { FileBackupManager } from "@anytime-markdown/database-core/FileBackupManager";
 import { formatLocalDateTime } from "@anytime-markdown/trail-activity/formatDate";
@@ -63,12 +64,20 @@ export function activate(context: vscode.ExtensionContext): void {
 
   const trailDb = new TrailDatabase(extensionDistPath, dbStorageDir, 0, DbLogger);
 
+  // 復元は SQLite 経由で書き戻す。trail 拡張の daemon（別プロセス）や本拡張の trailDb が DB を
+  // 開いたままでも壊さないため。trailDb と同じローダー・native binary で開く。
+  const restoreOptions = {
+    onlineCopy: (from: string, to: string) => copySqliteDbOnlineWithDist(from, to, extensionDistPath || null),
+  };
+
   // dbStorageDir 未解決 (ワークスペース未オープン) の場合は backup 機能を無効化する。
   const backupManager: FileBackupManager | null = dbStorageDir
     ? new FileBackupManager(
         path.join(dbStorageDir, "activity.db"),
         backupGenerations,
         backupIntervalDays,
+        undefined,
+        restoreOptions,
       )
     : null;
 
@@ -232,7 +241,7 @@ export function activate(context: vscode.ExtensionContext): void {
         const isTrail = targetDbPath === trailDbPath;
         const mgr = isTrail && backupManager
           ? backupManager
-          : new FileBackupManager(targetDbPath, backupGenerations, backupIntervalDays);
+          : new FileBackupManager(targetDbPath, backupGenerations, backupIntervalDays, undefined, restoreOptions);
 
         const entries = mgr.listBackups();
         if (entries.length === 0) {
@@ -273,7 +282,7 @@ export function activate(context: vscode.ExtensionContext): void {
         );
         if (confirm !== vscode.l10n.t("Restore")) return;
         try {
-          const result = mgr.restoreFromBackup(generation);
+          const result = await mgr.restoreFromBackup(generation);
           DbLogger.info(
             `DB restored from ${result.restoredFrom}; safety copy at ${result.safetyCopy ?? "(none)"}`,
           );
