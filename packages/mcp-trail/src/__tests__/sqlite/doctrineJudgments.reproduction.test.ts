@@ -30,6 +30,9 @@ function judgment(overrides: Partial<DoctrineJudgmentInput> = {}): DoctrineJudgm
   };
 }
 
+// OddResolution のうち最小の形。保存と読み戻しの往復だけを見るので中身は問わない
+const TEST_ODD = { kind: 'invalid', reason: 'test fixture' } as const;
+
 interface ReproRow {
   gate_inputs_json: string | null;
   model_id: string | null;
@@ -62,7 +65,13 @@ describe('doctrineJudgments: 再現用の列（K5）', () => {
   it('ゲートへの申告・モデル・規範の版を保存する', () => {
     recordDoctrineJudgmentDirect(db, {
       ...judgment(),
-      gateInputs: { target_paths: ['/a.ts'], severity: 'high', operation_kind: 'persistent_data_write' },
+      gateInputs: {
+        target_paths: ['/a.ts'],
+        severity: 'high',
+        operation_kind: 'persistent_data_write',
+        underspecified_points: [],
+        odd: TEST_ODD,
+      },
       modelId: 'claude-opus-5-5',
       doctrineVersions: [{ doc_path: '/docs/a.md', blob: 'abc' }],
     });
@@ -71,6 +80,8 @@ describe('doctrineJudgments: 再現用の列（K5）', () => {
       target_paths: ['/a.ts'],
       severity: 'high',
       operation_kind: 'persistent_data_write',
+      underspecified_points: [],
+      odd: TEST_ODD,
     });
     expect(row.model_id).toBe('claude-opus-5-5');
     expect(JSON.parse(row.doctrine_versions_json ?? 'null')).toEqual([{ doc_path: '/docs/a.md', blob: 'abc' }]);
@@ -154,7 +165,13 @@ describe('doctrineJudgments: 再現用の列（K5）', () => {
   it('一覧（list_instruction_judgments の供給元）に再現用の値を載せ、未記録は null で返す', () => {
     const { id } = recordDoctrineJudgmentDirect(db, {
       ...judgment(),
-      gateInputs: { target_paths: null, severity: 'low', operation_kind: 'code_change' },
+      gateInputs: {
+        target_paths: null,
+        severity: 'low',
+        operation_kind: 'code_change',
+        underspecified_points: null,
+        odd: TEST_ODD,
+      },
       modelId: 'claude-opus-5-5',
       doctrineVersions: [{ doc_path: '/docs/a.md', blob: null }],
     });
@@ -162,7 +179,13 @@ describe('doctrineJudgments: 再現用の列（K5）', () => {
     recordDoctrineJudgmentDirect(db, { ...judgment(), subject: '旧形式' });
     const [first, second] = listDoctrineJudgmentsBySession(db, 'session-1');
     expect(first).toMatchObject({
-      gateInputs: { target_paths: null, severity: 'low', operation_kind: 'code_change' },
+      gateInputs: {
+        target_paths: null,
+        severity: 'low',
+        operation_kind: 'code_change',
+        underspecified_points: null,
+        odd: TEST_ODD,
+      },
       modelId: 'claude-opus-5-5',
       doctrineVersions: [{ doc_path: '/docs/a.md', blob: null }],
       humanReason: 'r',

@@ -152,6 +152,11 @@ export async function handleRecordDoctrineJudgment(
     // FR-04/05: セッション → 指示の解決。宣言が無ければゲートが instruction_unknown で
     // escalate し、列には NULL を残す（宣言の不在そのものを監査可能にする）
     const instructionId = findInstructionIdForSession(opened.db, input.session_id);
+    const odd = resolveOddConfig({
+      workspacePath: workspacePath ?? process.cwd(),
+      homeDir: os.homedir(),
+      readFile: readFileTyped,
+    });
     const gate = evaluateCoverageGate({
       coverage: input.coverage,
       instructionDeclared: instructionId !== null,
@@ -161,11 +166,7 @@ export async function handleRecordDoctrineJudgment(
       operationKind: input.operation_kind,
       underspecifiedPoints: declaredPoints,
       resolvedPoints,
-      odd: resolveOddConfig({
-        workspacePath: workspacePath ?? process.cwd(),
-        homeDir: os.homedir(),
-        readFile: readFileTyped,
-      }),
+      odd,
     });
     const result = recordDoctrineJudgmentDirect(opened.db, {
       sessionId: input.session_id,
@@ -179,11 +180,14 @@ export async function handleRecordDoctrineJudgment(
       instructionId,
       toolName: input.tool_name ?? null,
       actionScope: input.action_scope ?? null,
-      // K5: 判定の再現用。ゲートへの申告は未申告も null として残す（「申告が無かった」も再現に要る）
+      // K5: 判定の再現用。ゲートへの申告は未申告も null として残す（「申告が無かった」も再現に要る）。
+      // 論点は和集合化する前の、この呼び出しの申告を残す（和集合は underspecified_points_json 列にある）
       gateInputs: {
         target_paths: input.target_paths ?? null,
         severity: input.severity ?? null,
         operation_kind: input.operation_kind ?? null,
+        underspecified_points: input.underspecified_points ?? null,
+        odd,
       },
       modelId: input.model_id ?? null,
       // 引用の解決と同じ時点で版を取る。解決の読み込みとは別に読むため、その間に文書が書き換わると

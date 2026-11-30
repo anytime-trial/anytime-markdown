@@ -68,11 +68,15 @@ describe('record_doctrine_judgment / record_human_decision の再現用の列（
     });
 
     const row = readRow();
-    expect(JSON.parse(String(row.gate_inputs_json))).toEqual({
+    // 相互レビュー（Codex #1）: ゲートは 3 項目のほかに、未確定論点の申告と ODD の解決結果にも依存する
+    const gateInputs = JSON.parse(String(row.gate_inputs_json));
+    expect(gateInputs).toMatchObject({
       target_paths: ['/repo/a.ts'],
       severity: 'high',
       operation_kind: 'persistent_data_write',
+      underspecified_points: [],
     });
+    expect(['registry', 'derived', 'invalid']).toContain(gateInputs.odd.kind);
     expect(row.model_id).toBe('claude-opus-5-5');
     expect(JSON.parse(String(row.doctrine_versions_json))).toEqual([{ doc_path: docPath, blob: blobAtRecord }]);
     expect(row.human_reason).toBe('推奨案で進める');
@@ -88,10 +92,13 @@ describe('record_doctrine_judgment / record_human_decision の再現用の列（
       citations: [],
     });
     const row = readRow();
-    expect(JSON.parse(String(row.gate_inputs_json))).toEqual({
+    // 未申告の underspecified_points は null で残す（列 underspecified_points_json は [] に畳むため、
+    // ゲートが区別する「未申告」と「空の宣言」をここで保つ）
+    expect(JSON.parse(String(row.gate_inputs_json))).toMatchObject({
       target_paths: null,
       severity: null,
       operation_kind: null,
+      underspecified_points: null,
     });
     expect(row.model_id).toBeNull();
     expect(JSON.parse(String(row.doctrine_versions_json))).toEqual([]);

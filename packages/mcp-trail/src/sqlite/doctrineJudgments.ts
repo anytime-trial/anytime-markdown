@@ -14,6 +14,7 @@ import {
 } from '@anytime-markdown/trail-activity';
 import { renameLegacyFlightRecordTables } from './instructions';
 import type { ResolvedCitation } from '../doctrine/resolveCitations';
+import type { OddResolution } from '@anytime-markdown/trail-activity';
 import type { CoverageGateResult } from '../doctrine/coverageGate';
 import type { DoctrineVersion } from '../doctrine/doctrineVersions';
 
@@ -52,11 +53,22 @@ export interface DoctrineJudgmentInput {
   readonly doctrineVersions?: ReadonlyArray<DoctrineVersion>;
 }
 
-/** K5: カバレッジゲートへ渡した申告のうち、判定の再現に要るもの */
+/**
+ * K5: カバレッジゲートへ渡した入力のうち、判定行の他の列からは復元できないもの。
+ * coverage・引用・指示の宣言は既存の列にある。解消済みの論点は caravan_doctrine_point_resolutions に
+ * resolved_at 付きで残る（最初の記録が勝つ）ので、judged_at 以前の行を選べば復元できる。
+ */
 export interface GateInputs {
   readonly target_paths: ReadonlyArray<string> | null;
   readonly severity: string | null;
   readonly operation_kind: string | null;
+  /**
+   * 呼び出し時の申告そのもの（未申告は null）。underspecified_points_json 列は未申告を [] に畳むため、
+   * ゲートが区別する「未申告（escalate）」と「空の宣言」をここで保つ
+   */
+  readonly underspecified_points: ReadonlyArray<string> | null;
+  /** ゲートが使った ODD の解決結果。odd.json や CLAUDE.md が後で変わっても、当時の境界を復元できる */
+  readonly odd: OddResolution;
 }
 
 export interface DoctrineJudgmentRecordResult {
