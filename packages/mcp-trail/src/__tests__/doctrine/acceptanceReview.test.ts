@@ -35,6 +35,11 @@ function judgmentView(overrides: Partial<DoctrineJudgmentView> = {}): DoctrineJu
     instructionId: null,
     toolName: null,
     actionScope: null,
+    gateInputs: null,
+    modelId: null,
+    doctrineVersions: null,
+    humanReason: null,
+    humanPremises: null,
     ...overrides,
   };
 }

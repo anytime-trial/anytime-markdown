@@ -24,6 +24,8 @@ export interface OldCommunity {
   readonly name: string;
   readonly summary: string;
   readonly mappingsJson: string | null;
+  /** 要約の書き手（K5。不明・列の無い旧 DB は null） */
+  readonly summaryGeneratedBy: string | null;
 }
 
 /** 新スナップショット（これから DB へ書き込もうとしている分）。 */
@@ -38,6 +40,8 @@ export interface CarryOverEntry {
   readonly name: string;
   readonly summary: string;
   readonly mappingsJson: string | null;
+  /** 要約の書き手。name / summary と組で引き継ぐ（K5） */
+  readonly summaryGeneratedBy: string | null;
   /** 引き継ぎ判定の根拠。テレメトリ・デバッグ用 */
   readonly source: 'exact' | 'jaccard';
   /** ジャッカード経路の場合の類似度 (0〜1)。exact 経路では 1 */
@@ -101,7 +105,14 @@ function resolveByExactKey(
     const o = oldByKey.get(n.stableKey);
     if (!o) continue;
     if (matchedOldIds.has(o.communityId)) continue; // 1 つの旧が 2 つの新にマッチした場合は最初の 1 つだけ
-    result.set(n.id, { name: o.name, summary: o.summary, mappingsJson: o.mappingsJson, source: 'exact', similarity: 1 });
+    result.set(n.id, {
+      name: o.name,
+      summary: o.summary,
+      mappingsJson: o.mappingsJson,
+      summaryGeneratedBy: o.summaryGeneratedBy,
+      source: 'exact',
+      similarity: 1,
+    });
     matchedOldIds.add(o.communityId);
   }
   return matchedOldIds;
@@ -132,6 +143,7 @@ function resolveByJaccard(
       name: o.name,
       summary: o.summary,
       mappingsJson: o.mappingsJson,
+      summaryGeneratedBy: o.summaryGeneratedBy,
       source: 'jaccard',
       similarity: best.jaccard,
     });

@@ -19,6 +19,15 @@ export const RecordHumanDecisionInputSchema = z.object({
   decision: z
     .enum(['approve', 'reject', 'modified'])
     .describe("Human's actual decision (modified = approved with changes / conditions)"),
+  reason: z
+    .string()
+    .min(1)
+    .optional()
+    .describe("Why the human decided this way, in their words (optional; stored so the decision can be reproduced, FR-40)"),
+  premises: z
+    .array(z.string().min(1))
+    .optional()
+    .describe('Premises the human relied on (optional). Omitting reason/premises stores NULL, not the previous values'),
   decided_at: z.string().optional().describe('ISO 8601 timestamp (defaults to now)'),
   workspacePath: workspacePathParam,
 });
@@ -43,6 +52,8 @@ export async function handleRecordHumanDecision(
       ...(input.session_id === undefined ? {} : { sessionId: input.session_id }),
       ...(input.subject === undefined ? {} : { subject: input.subject }),
       decision: input.decision,
+      ...(input.reason === undefined ? {} : { reason: input.reason }),
+      ...(input.premises === undefined ? {} : { premises: input.premises }),
       ...(input.decided_at === undefined ? {} : { decidedAt: input.decided_at }),
     });
     opened.save();

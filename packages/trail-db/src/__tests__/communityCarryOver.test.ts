@@ -9,6 +9,7 @@ function oldC(p: Partial<OldCommunity> & { communityId: number }): OldCommunity 
     name: p.name ?? '',
     summary: p.summary ?? '',
     mappingsJson: p.mappingsJson ?? null,
+    summaryGeneratedBy: p.summaryGeneratedBy ?? null,
   };
 }
 
@@ -62,6 +63,7 @@ describe('resolveCarryOver', () => {
         name: 'カバレッジ計算',
         summary: '...',
         mappingsJson: '[{"elementId":"pkg_x/y","elementType":"component","role":"primary"}]',
+        summaryGeneratedBy: null,
         source: 'exact',
         similarity: 1,
       });
@@ -157,5 +159,19 @@ describe('resolveCarryOver', () => {
       expect(result.get(0)?.source).toBe('exact');
       expect(result.get(0)?.name).toBe('EXACT');
     });
+  });
+});
+
+describe('resolveCarryOver: 要約の書き手（K5）', () => {
+  it('exact でも jaccard でも、name/summary と一緒に summaryGeneratedBy を引き継ぐ', () => {
+    const result = resolveCarryOver(
+      [
+        oldC({ communityId: 1, stableKey: 'k1', name: 'A', summaryGeneratedBy: 'm1' }),
+        oldC({ communityId: 2, members: new Set(['a', 'b', 'c', 'd']), name: 'B', summaryGeneratedBy: 'm2' }),
+      ],
+      [newC({ id: 10, stableKey: 'k1' }), newC({ id: 20, members: new Set(['a', 'b', 'c', 'd', 'e']) })],
+    );
+    expect(result.get(10)?.summaryGeneratedBy).toBe('m1');
+    expect(result.get(20)?.summaryGeneratedBy).toBe('m2');
   });
 });

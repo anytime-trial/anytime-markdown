@@ -68,6 +68,8 @@ export interface CommunityRow {
    * 詳細は `@anytime-markdown/trail-activity/codeGraph` の computeStableKey 参照。
    */
   stableKey: string;
+  /** 要約の書き手（K5）。不明・列の無い旧 DB は null。HTTP 経路の client.ts CommunityRow と同じ形 */
+  summaryGeneratedBy: string | null;
 }
 
 interface GraphRow {
@@ -106,6 +108,7 @@ interface CommunityRowRaw {
   summary: string;
   mappings_json?: string | null;
   stable_key?: string | null;
+  summary_generated_by?: string | null;
 }
 
 export function getC4ModelDirect(db: Database, repoName: string): { model: C4Model } {
@@ -207,31 +210,19 @@ export function listRelationshipsDirect(db: Database, repoName: string): ListedR
 export function listCommunitiesDirect(db: Database, repoName: string): { communities: CommunityRow[] } {
   // Phase H-3: repo_name 列は撤去済。repo フィルタは repo_id = ? で行う (read は upsert しない)。
   const repoId = lookupRepoId(db, repoName);
-  // 古いスキーマ（mappings_json / stable_key 列未追加）への後方互換のため、列存在を try で段階的にフォールバック
-  let rows: CommunityRowRaw[];
-  try {
-    rows = all<CommunityRowRaw>(
-      db,
-      'SELECT community_id, label, name, summary, mappings_json, stable_key FROM activity_current_code_graph_communities WHERE repo_id = ? ORDER BY community_id',
-      [repoId],
-    );
-  } catch (err) {
-    console.error('[mcp-trail] listCommunitiesDirect: stable_key column not found, falling back', err);
-    try {
-      rows = all<CommunityRowRaw>(
-        db,
-        'SELECT community_id, label, name, summary, mappings_json FROM activity_current_code_graph_communities WHERE repo_id = ? ORDER BY community_id',
-        [repoId],
-      );
-    } catch (error_) {
-      console.error('[mcp-trail] listCommunitiesDirect: mappings_json column not found, falling back', error_);
-      rows = all<CommunityRowRaw>(
-        db,
-        'SELECT community_id, label, name, summary FROM activity_current_code_graph_communities WHERE repo_id = ? ORDER BY community_id',
-        [repoId],
-      );
-    }
-  }
+  // 後から ALTER で足した列（mappings_json / stable_key / summary_generated_by）は古い DB に無い。
+  // 列ごとに有無を見て SELECT を組む。以前は SELECT の失敗を try で受けて段階的に落としていたが、
+  // 列が増えるたびに段が増え、無関係な失敗（DB ロック等）まで「列が無い」として握りつぶしていた
+  const present = new Set(
+    all<{ name: string }>(db, 'PRAGMA table_info(activity_current_code_graph_communities)').map((c) => c.name),
+  );
+  const optionalColumns = ['mappings_json', 'stable_key', 'summary_generated_by'].filter((c) => present.has(c));
+  const rows = all<CommunityRowRaw>(
+    db,
+    `SELECT ${['community_id', 'label', 'name', 'summary', ...optionalColumns].join(', ')}
+       FROM activity_current_code_graph_communities WHERE repo_id = ? ORDER BY community_id`,
+    [repoId],
+  );
 
   const communities: CommunityRow[] = rows.map((row) => ({
     communityId: row.community_id,
@@ -240,6 +231,7 @@ export function listCommunitiesDirect(db: Database, repoName: string): { communi
     summary: row.summary,
     mappingsJson: row.mappings_json ?? null,
     stableKey: row.stable_key ?? '',
+    summaryGeneratedBy: row.summary_generated_by ?? null,
   }));
 
   return { communities };

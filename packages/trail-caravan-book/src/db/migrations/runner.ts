@@ -4,6 +4,7 @@ import type { CaravanDbConnection } from '../connection/types';
 import { applyTablePrefix, applyTablePrefixFts } from './023_table_prefix';
 import { applyFtsIdentifierTokens } from './030_fts_identifier_tokens';
 import { applyReviewTrust } from './037_review_trust';
+import { applyCommunitySummaryGeneratedBy } from './038_community_summary_generated_by';
 
 interface MigrationDef {
   readonly version: number;
@@ -53,6 +54,7 @@ const MIGRATIONS: MigrationDef[] = [
   { version: 35, file: '035_pipeline_run_skipped.sql' },
   { version: 36, file: '036_review_finding_category_inferred_by.sql' },
   { version: 37, apply: applyReviewTrust },
+  { version: 38, apply: applyCommunitySummaryGeneratedBy },
 ]
 
 /**

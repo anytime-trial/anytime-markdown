@@ -209,6 +209,25 @@ describe('upsertCaravanCommunitySummaries', () => {
     }
   });
 
+  // K5（FR-40）: 要約を誰が作ったかを残す。任意で、未指定は NULL。再 upsert は最新の書き手で上書きする
+  test('records generated_by, and stores NULL when omitted on a later upsert', () => {
+    const db = makeDb();
+    try {
+      seedCommunity(db, 1, 'v1', NAMES_A);
+      const [c] = listCaravanCommunities(db, { minSize: 10 });
+      upsertCaravanCommunitySummaries(db, [
+        { stable_key: c.stable_key, name: 'A 群', summary: 's', generated_by: 'claude-opus-5-5' },
+      ]);
+      expect(db.exec(`SELECT generated_by FROM caravan_community_summaries`)[0]?.values[0][0]).toBe('claude-opus-5-5');
+      expect(listCaravanCommunities(db, { minSize: 10 })[0].generated_by).toBe('claude-opus-5-5');
+      // 書き手を示さない上書きは、前の書き手を持ち越さない（内容と書き手が食い違うため）
+      upsertCaravanCommunitySummaries(db, [{ stable_key: c.stable_key, name: 'A 群 2', summary: 's2' }]);
+      expect(db.exec(`SELECT generated_by FROM caravan_community_summaries`)[0]?.values[0][0]).toBeNull();
+    } finally {
+      db.close();
+    }
+  });
+
   test('skips stable_keys not present in the current layout and reports them', () => {
     const db = makeDb();
     try {

@@ -378,12 +378,16 @@ export interface CommunityRow {
    * 古いスキーマでは空文字。AI 付与した name / summary / mappings を community_id 再採番から守る引き継ぎキー。
    */
   stableKey: string;
+  /** 要約の書き手（K5）。不明・列の無い旧 DB は null */
+  summaryGeneratedBy: string | null;
 }
 
 export interface CommunitySummaryInput {
   communityId: number;
   name: string;
   summary: string;
+  /** 要約の書き手（K5・任意）。省略は NULL */
+  generatedBy?: string;
 }
 
 export type CommunityRole = 'primary' | 'secondary' | 'dependency';

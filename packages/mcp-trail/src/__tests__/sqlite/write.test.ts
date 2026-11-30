@@ -137,6 +137,19 @@ describe('upsertCommunitySummariesDirect', () => {
     expect(row!.name).toBe('New');
     expect(row!.summary).toBe('New summary');
   });
+
+  // K5（FR-40）: サーバー不在時の直書きでも、要約の書き手を TrailDatabase と同じ列へ残す
+  test('generatedBy を summary_generated_by に保存し、省いた上書きは NULL にする', () => {
+    const readBy = () =>
+      get<{ by: string | null }>(
+        db,
+        'SELECT summary_generated_by AS by FROM activity_current_code_graph_communities WHERE community_id = 1',
+      )?.by;
+    upsertCommunitySummariesDirect(db, REPO, [{ communityId: 1, name: 'A', summary: 'a', generatedBy: 'claude-opus-5-5' }]);
+    expect(readBy()).toBe('claude-opus-5-5');
+    upsertCommunitySummariesDirect(db, REPO, [{ communityId: 1, name: 'B', summary: 'b' }]);
+    expect(readBy()).toBeNull();
+  });
 });
 
 describe('upsertCommunityMappingsDirect', () => {

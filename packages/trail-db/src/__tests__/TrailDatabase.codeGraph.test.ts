@@ -130,6 +130,20 @@ describe('TrailDatabase CodeGraph CRUD', () => {
     });
   });
 
+  // K5（FR-40）: コード解析をやり直しても、引き継いだ要約の書き手は要約と一緒に残る
+  describe('(c2) 再解析での要約の書き手の引き継ぎ', () => {
+    it('引き継いだ name/summary と同じく summary_generated_by も残す', () => {
+      db.saveCurrentCodeGraph('test-repo', makeCodeGraph());
+      db.upsertCurrentCodeGraphCommunitySummaries('test-repo', [
+        { communityId: 0, name: 'Alpha', summary: 'Core', generatedBy: 'claude-opus-5-5' },
+      ]);
+      db.saveCurrentCodeGraph('test-repo', makeCodeGraph({ generatedAt: '2026-05-03T00:00:00.000Z' }));
+      const row = db.listCurrentCodeGraphCommunities('test-repo').find((r) => r.communityId === 0);
+      expect(row?.name).toBe('Alpha');
+      expect(row?.summaryGeneratedBy).toBe('claude-opus-5-5');
+    });
+  });
+
   describe('(d) saveReleaseCodeGraph の FK CASCADE', () => {
     it('releases 行を削除すると activity_release_code_graphs が CASCADE 削除される', () => {
       insertRelease(db, 'v1.0.0');

@@ -22,8 +22,13 @@ function requireRepoId(db: Database, repoName: string): number {
 export function upsertCommunitySummariesDirect(
   db: Database,
   repoName: string,
-  rows: ReadonlyArray<{ communityId: number; name: string; summary: string }>,
+  rows: ReadonlyArray<{ communityId: number; name: string; summary: string; generatedBy?: string }>,
 ): { updated: number } {
+  // K5: 要約の書き手の列。TrailDatabase と同じく、無ければ書き込みの前に足す（NULL 許容の純追加）
+  const cols = all<{ name: string }>(db, 'PRAGMA table_info(activity_current_code_graph_communities)');
+  if (!cols.some((c) => c.name === 'summary_generated_by')) {
+    run(db, 'ALTER TABLE activity_current_code_graph_communities ADD COLUMN summary_generated_by TEXT');
+  }
   // Phase H-3: activity_current_code_graph_communities から repo_name 列を撤去した。INSERT 列から repo_name を
   // 除き、UPDATE / INSERT の repo フィルタ・PK は requireRepoId で解決した repo_id = ? で行う。
   const repoId = requireRepoId(db, repoName);
@@ -31,14 +36,15 @@ export function upsertCommunitySummariesDirect(
   for (const row of rows) {
     const result = run(
       db,
-      `UPDATE activity_current_code_graph_communities SET name = ?, summary = ?, updated_at = datetime('now') WHERE repo_id = ? AND community_id = ?`,
-      [row.name, row.summary, repoId, row.communityId],
+      // 書き手を示さない上書きは NULL にする（前の書き手を新しい要約に付けたままにしない）
+      `UPDATE activity_current_code_graph_communities SET name = ?, summary = ?, summary_generated_by = ?, updated_at = datetime('now') WHERE repo_id = ? AND community_id = ?`,
+      [row.name, row.summary, row.generatedBy ?? null, repoId, row.communityId],
     );
     if (result.changes === 0) {
       run(
         db,
-        `INSERT INTO activity_current_code_graph_communities (repo_id, community_id, label, name, summary, generated_at, updated_at) VALUES (?, ?, '', ?, ?, datetime('now'), datetime('now'))`,
-        [repoId, row.communityId, row.name, row.summary],
+        `INSERT INTO activity_current_code_graph_communities (repo_id, community_id, label, name, summary, summary_generated_by, generated_at, updated_at) VALUES (?, ?, '', ?, ?, ?, datetime('now'), datetime('now'))`,
+        [repoId, row.communityId, row.name, row.summary, row.generatedBy ?? null],
       );
     } else {
       updated++;

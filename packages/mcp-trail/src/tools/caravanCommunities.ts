@@ -77,6 +77,13 @@ export const UpsertCaravanCommunitySummariesInputSchema = z.object({
         stable_key: z.string().min(1).describe('stable_key from list_caravan_communities'),
         name: z.string().min(1).describe('Short community name (a few words)'),
         summary: z.string().describe('1-3 sentence description of what connects the members'),
+        generated_by: z
+          .string()
+          .min(1)
+          .optional()
+          .describe(
+            'Who wrote this summary (e.g. the model id). Optional; omitted = NULL, and a re-upsert without it does not keep the previous author (FR-40)',
+          ),
       }),
     )
     .min(1)
