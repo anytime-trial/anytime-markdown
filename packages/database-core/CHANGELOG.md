@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.3.14] - 2026-11-30
+
+### Added
+
+- `copySqliteDbOnline`, which copies a database with SQLite's online backup API. If the destination is locked it retries briefly, then fails with `SqliteOnlineCopyBusyError`.
+- `FileBackupManager` gains a `snapshot` path that copies the database without opening it as a file, and an `onlineCopy` path that writes restores back through SQLite.
+
+### Changed
+
+- `FileBackupManager.restoreFromBackup` now returns a Promise. Restores of the same database run one at a time within a process.
+
+### Fixed
+
+- Restore overwrote an open database as a file, so another connection's `-wal` could be applied over the new main file and corrupt it. With `onlineCopy`, the safety copy and the write-back go through SQLite. A database SQLite cannot open is safety-copied as a file and replaced only when no `-wal` / `-shm` remains.
+
 ## [0.3.13] - 2026-10-03
 
 ### Changed

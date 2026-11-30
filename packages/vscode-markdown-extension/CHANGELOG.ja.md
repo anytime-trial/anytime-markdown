@@ -6,6 +6,26 @@
 
 ## [Unreleased]
 
+## [1.27.0] - 2026-11-30
+
+### 追加
+
+- PlantUML を、ダウンロード済みの `plantuml.jar` でローカル描画できるようにした。図のソースを www.plantuml.com へ送れない環境（社外秘の図・オフライン）向け。
+  - 設定 `anytimeMarkdown.plantuml.renderer`（`server` / `local`、既定 `server`）・`anytimeMarkdown.plantuml.jarPath`・`anytimeMarkdown.plantuml.javaPath` を追加した。実行ファイルを指すため 3 つとも machine スコープで、ワークスペース設定からは変えられない。
+  - コマンド「PlantUML の jar を選択」で jar を選ぶと、ユーザー設定へ保存して `local` に切り替わる。
+  - 制限モードでは `local` を無効にし、Web 描画で扱う。
+  - PlantUML を ALLOWLIST プロファイルで起動し、`!includeurl` などによる外部通信を止める。`!include` で読めるのは文書のフォルダとワークスペースフォルダだけで、相対パスは文書のフォルダから解決する。
+  - 失敗しても Web 描画へは切り替えず、メッセージを表示して OutputChannel に記録する。
+
+### 修正
+
+- ドキュメント索引の関連行で、既定型（references）の項目が直前の型（part-of など）に見えていた。既定型と他の型が混ざるときだけ、既定型にも型名を付ける。
+
+### Editor Core (markdown-editor / markdown-rich-editor)
+
+- 引用ブロック途中の `[!TYPE]` 段落を、保存で `\[!TYPE\]` に書き換えないようにした。
+- PlantUML の描画をローカルレンダラへ差し替えられるようにし、PNG エクスポート・NBSP・古い結果の上書きを直した。
+
 ## [1.26.4] - 2026-10-25
 
 ### 変更

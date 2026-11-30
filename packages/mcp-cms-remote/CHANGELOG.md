@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.4.5] - 2026-11-30
+
+### Security
+
+- Updated `hono` to 4.13.23 to resolve advisories including paths forwarded by `mount()` that bypass middleware scope, RegExpRouter skipping wildcard middleware, and `csrf()` not checking hyperlink-auditing requests.
+
 ## [0.4.4] - 2026-10-25
 
 ### Security

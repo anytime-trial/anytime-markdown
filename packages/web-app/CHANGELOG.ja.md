@@ -6,6 +6,27 @@
 
 ## [Unreleased]
 
+## [0.58.0] - 2026-11-30
+
+### 追加
+
+- `/docs/edit` で、ファイル単体を既存フォルダまたはルートへアップロードできるようにした（複数選択可・許可した拡張子のみ）。
+
+### 修正
+
+- `/docs/edit` でルート直下へアップロードした Markdown がファイル一覧に出ず、カテゴリへ配置できなかった。
+
+### 変更
+
+- CI: これまで実行されていなかった 13 パッケージのテストを `coverage-remaining` で実行するようにし、CI で実行されないテストを検出するゲートの見落としを塞いだ。
+- CI: パス変換のテストを Windows runner でも実行するようにした。
+- CI: SonarCloud の `projectVersion` に直近のリリースコミットのバージョンを渡し、新規コードの基準点がリリースごとに進むようにした。
+
+### セキュリティ
+
+- `next` を 16.4.6、`@serwist/next` と `serwist` を 9.5.15 へ更新し、公開済みアドバイザリを解消した。
+- `npm audit`（moderate）を解消するため、`hono` 4.13.23・`@hono/node-server` 2.1.11・`qs` 6.17.1・`typescript-eslint` 8.74.0・`eslint-plugin-sonarjs` 4.2.3 へ更新した。`glob`（14.0.6）と `minimatch`（11.0.9。配下の `brace-expansion` は 5.1.2）は overrides で強制した。
+
 ## [0.57.1] - 2026-10-25
 
 ### 変更

@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [1.21.1] - 2026-11-30
+
+### Fixed
+
+- On Windows-style paths, Codex sessions were not matched to the current workspace (worktree).
+
 ## [1.21.0] - 2026-10-25
 
 ### Added

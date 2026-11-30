@@ -6,6 +6,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.58.0] - 2026-11-30
+
+### Added
+
+- `/docs/edit` can upload individual files into an existing folder or the root (multiple selection, allowed extensions only).
+
+### Fixed
+
+- Markdown uploaded to the root in `/docs/edit` did not appear in the file list and could not be placed into a category.
+
+### Changed
+
+- CI: tests of 13 packages that were not run in CI now run in `coverage-remaining`, and the gate that detects tests not run in CI no longer misses cases.
+- CI: path-conversion tests also run on the Windows runner.
+- CI: SonarCloud receives the version of the latest release commit as `projectVersion`, so the new-code baseline advances with each release.
+
+### Security
+
+- Updated `next` to 16.4.6 and `@serwist/next` / `serwist` to 9.5.15 to resolve published advisories.
+- To clear `npm audit` (moderate), updated `hono` to 4.13.23, `@hono/node-server` to 2.1.11, `qs` to 6.17.1, `typescript-eslint` to 8.74.0 and `eslint-plugin-sonarjs` to 4.2.3. `glob` (14.0.6) and `minimatch` (11.0.9, with `brace-expansion` 5.1.2 beneath it) are forced through overrides.
+
 ## [0.57.1] - 2026-10-25
 
 ### Changed
