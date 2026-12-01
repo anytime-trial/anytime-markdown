@@ -55,29 +55,23 @@ export function detectDrift(input: DetectDriftInput): DriftEventSummary[] {
 
   const where = conditions.length > 0 ? 'WHERE ' + conditions.join(' AND ') : '';
 
-  let rows: ReturnType<CaravanDbConnection['exec']>;
-  try {
-    rows = db.exec(
-      `SELECT id, subject_entity_id, predicate, drift_type, severity,
-              detected_at, resolved_at, resolution_note, detail_json, resolution_kind
-       FROM caravan_drift_events
-       ${where}
-       ORDER BY detected_at DESC
-       LIMIT ?`,
-      params,
-    );
-  } catch (err) {
-    logger.error(
-      `[detectDrift] query failed: ${String(err)}, Stack: ${err instanceof Error ? err.stack : ''}`,
-    );
-    return [];
-  }
+  // SQL 例外は投げる。空配列に畳むと「未解消のドリフトなし」と読まれる（FR-23）
+  const rows = db.exec(
+    `SELECT id, subject_entity_id, predicate, drift_type, severity,
+            detected_at, resolved_at, resolution_note, detail_json, resolution_kind
+     FROM caravan_drift_events
+     ${where}
+     ORDER BY detected_at DESC
+     LIMIT ?`,
+    params,
+  );
 
   return (rows[0]?.values ?? []).map((row) => {
     let detail: Record<string, unknown> = {};
     try {
       detail = JSON.parse(row[8] as string);
-    } catch {
+    } catch (err) {
+      logger.error(`[detectDrift] malformed detail_json event_id=${String(row[0])}: ${String(err)}`);
       detail = {};
     }
     return {

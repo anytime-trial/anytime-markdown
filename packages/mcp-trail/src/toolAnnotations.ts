@@ -39,6 +39,7 @@ export const TOOL_ANNOTATIONS: Readonly<Record<string, ToolAnnotations>> = {
   get_threat_framework: READ_ONLY,
   get_verification_status: READ_ONLY,
   list_boundary_drift: READ_ONLY,
+  list_caravan_communities: READ_ONLY, // 要約の再関連付けは layout の書き替えと upsert へ移した（K9）
   list_communities: READ_ONLY,
   list_community_nodes: READ_ONLY,
   list_elements: READ_ONLY,
@@ -61,8 +62,6 @@ export const TOOL_ANNOTATIONS: Readonly<Record<string, ToolAnnotations>> = {
   // maybe: 上書き・置換
   analyze_current_code: OVERWRITES, // 現在のコードグラフを置き換える
   link_review_to_commit: OVERWRITES, // override_auto で既存の紐づけを置き換える
-  // SHORTCUT: 名前は読み取りだが、一覧の前にレイアウトを書き込む. ceiling: 注釈は実態どおり書き込み扱い. upgrade: K9 で書き込みを分けたら READ_ONLY へ戻す.
-  list_caravan_communities: OVERWRITES,
   record_doctrine_judgment: OVERWRITES, // 同じ session_id + subject の再記録は人の判断・代行を消して上書きする
   record_human_decision: OVERWRITES, // 再記録で理由・前提を置き換える
   record_instruction: OVERWRITES, // 再宣言でセッションの所属を移す

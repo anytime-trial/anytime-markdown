@@ -77,12 +77,17 @@ function collectCommunities(db: CaravanDbConnection, graphVersion: string): Map<
  * listCaravanCommunities からは意図的に分離してある — 一覧取得は純読み取りに保ち、
  * 読み取り専用接続（better-sqlite3 readonly はネイティブ実装で UPDATE が
  * SQLITE_READONLY 例外になる）へ安全に配線できるようにするため。
+ * 呼ぶのは layout を書き替える側（trail-server の runKnowledgeGraphLayout）と
+ * upsertCaravanCommunitySummaries。以前は list_caravan_communities が呼んでおり、
+ * 読み取りのツールが書き込んでいた（K9・SEC-03）。
  * 対象は minSize によらず全コミュニティ（閾値未満へ縮んだ要約を孤立させない）。
+ * 要約テーブルが無い DB（migration 028 未適用）では何もしない。
  */
 export function reassociateCaravanCommunitySummaries(
   db: CaravanDbConnection,
   options: { now?: string } = {},
 ): { refreshed: number } {
+  if (!tableExists(db, 'caravan_community_summaries')) return { refreshed: 0 };
   const now = options.now ?? new Date().toISOString();
   const graphVersion = currentGraphVersion(db);
   if (graphVersion === null) return { refreshed: 0 };
@@ -200,6 +205,9 @@ export function upsertCaravanCommunitySummaries(
     result.skipped_stable_keys = rows.map((r) => r.stable_key);
     return result;
   }
+
+  // 書き込む行以外の要約も現行版へ追従させる（layout の書き替えが再関連付けより先に落ちた場合の回収を兼ねる）
+  reassociateCaravanCommunitySummaries(db, { now });
 
   const byStableKey = new Map<string, { community_id: number; member_count: number }>();
   for (const [communityId, members] of collectCommunities(db, graphVersion)) {

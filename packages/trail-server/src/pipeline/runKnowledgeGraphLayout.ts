@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import Graph from 'graphology';
-import type { CaravanDbConnection } from '@anytime-markdown/trail-caravan-book';
+import { reassociateCaravanCommunitySummaries, type CaravanDbConnection } from '@anytime-markdown/trail-caravan-book';
 import { GraphClusterer } from '../analyze/GraphClusterer';
 import { GraphLayout } from '../analyze/GraphLayout';
 
@@ -196,6 +196,10 @@ export function runKnowledgeGraphLayout(opts: {
       } finally {
         insert.free?.();
       }
+      // 要約の版キャッシュ (graph_version, community_id) を新しい layout へ追従させる。同じトランザクションに
+      // 入れるのは、座標だけ新しく名前が引けない状態を読み手に見せないため。UPDATE はノード数でなく
+      // コミュニティ数ぶんなので、書き込みロックの保持時間への影響は小さい
+      reassociateCaravanCommunitySummaries(db);
       db.run(`COMMIT`);
     } catch (error) {
       // 途中で落ちたら前の座標を残す。中途半端な座標を残すより、古くても揃っている方が

@@ -85,6 +85,8 @@ export interface DelegatedApprovalResult {
 }
 
 export interface HumanDecisionResult {
+  /** 人の判断を書き込んだ判断レコードの ID（session_id + subject で引いたときも返す。FR-11） */
+  readonly id: number;
   /** escalate 判断は一致率の分母外のため null */
   readonly agreement: boolean | null;
   readonly agentJudgment: AgentJudgment;
@@ -570,7 +572,7 @@ export function recordHumanDecisionDirect(
       ? null
       : (row.agent_judgment === 'approve' && args.decision === 'approve') ||
         (row.agent_judgment === 'reject' && args.decision === 'reject');
-  return { agreement, agentJudgment: row.agent_judgment };
+  return { id: row.id, agreement, agentJudgment: row.agent_judgment };
 }
 
 interface JudgmentLookupRow {

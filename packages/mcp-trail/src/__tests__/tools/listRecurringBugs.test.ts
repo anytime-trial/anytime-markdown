@@ -9,6 +9,8 @@ jest.mock('../../dbPath', () => ({
 
 jest.mock('@anytime-markdown/trail-caravan-book/query', () => ({
   noopLogger: { info: () => {}, error: () => {}, warn: () => {} },
+  truncationReasons: jest.requireActual('@anytime-markdown/trail-caravan-book/query').truncationReasons,
+  DEFAULT_RECURRING_BUGS_LIMIT: 20,
   openCaravanBookDb: jest.fn().mockResolvedValue({
     db: {},
     close: jest.fn(),
@@ -41,8 +43,9 @@ describe('handleListRecurringBugs', () => {
       windowDays: 90,
       minCount: 2,
     }));
-    expect(result).toHaveLength(1);
-    expect(result[0].grouping).toBe('file_path');
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0]?.grouping).toBe('file_path');
+    expect(result.incomplete).toBeUndefined();
   });
 
   test('passes package filter through', async () => {
@@ -53,10 +56,29 @@ describe('handleListRecurringBugs', () => {
     expect(mockFn).toHaveBeenCalledWith(expect.objectContaining({ package: 'web-app' }));
   });
 
+  test('絞り込み条件なしは空を返さず例外にする（K9・FR-23）', async () => {
+    const { listRecurringBugs: mockFn } = jest.requireMock('@anytime-markdown/trail-caravan-book/query');
+
+    await expect(handleListRecurringBugs({})).rejects.toThrow(/requires one of package, file_path or caused_by_entity_id/);
+    expect(mockFn).not.toHaveBeenCalled();
+  });
+
+  test('bugs を limit で切ったら truncated_by_limit を申告する（K9・FR-21）', async () => {
+    const { listRecurringBugs: mockFn } = jest.requireMock('@anytime-markdown/trail-caravan-book/query');
+    mockFn.mockReturnValueOnce([
+      { grouping: 'package', grouping_value: 'web-app', bug_count: 5, bugs: [{ bug_fix_id: 'bf-1' }, { bug_fix_id: 'bf-2' }] },
+    ]);
+
+    const result = await handleListRecurringBugs({ package: 'web-app', limit: 2 });
+
+    expect(mockFn).toHaveBeenCalledWith(expect.objectContaining({ limit: 2 }));
+    expect(result.incomplete).toEqual([{ kind: 'truncated_by_limit', unit: 'bug_fixes', returned: 2, total: 5 }]);
+  });
+
   test('closes db handle after call', async () => {
     const { openCaravanBookDb } = jest.requireMock('@anytime-markdown/trail-caravan-book/query');
 
-    await handleListRecurringBugs({});
+    await handleListRecurringBugs({ package: 'web-app' });
 
     const handle = await openCaravanBookDb.mock.results[0].value;
     expect(handle.close).toHaveBeenCalledTimes(1);

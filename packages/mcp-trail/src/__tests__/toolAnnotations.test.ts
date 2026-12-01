@@ -46,7 +46,7 @@ describe('tool annotations', () => {
     ['record_doctrine_judgment', { readOnlyHint: false, destructiveHint: true }],
     ['upsert_community_summaries', { readOnlyHint: false, destructiveHint: true }],
     ['analyze_release_code', { readOnlyHint: false, destructiveHint: true }],
-    ['list_caravan_communities', { readOnlyHint: false, destructiveHint: true }],
+    ['list_caravan_communities', { readOnlyHint: true }],
   ])('%s の注釈は分類どおり', async (name, expected) => {
     const tool = (await listTools()).find((t) => t.name === name);
     expect(tool?.annotations).toEqual(expected);

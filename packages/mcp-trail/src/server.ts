@@ -335,7 +335,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
 
   server.registerTool(
     'detect_drift',
-    { description: 'Query persisted drift events with optional filters for severity, drift_type, subject entity, and time range', inputSchema: {
+    { description: 'Query persisted drift events with optional filters for severity, drift_type, subject entity, and time range. A database failure is an error, never an empty list', inputSchema: {
       unresolved_only: DetectDriftInputSchema.shape.unresolved_only,
       severity: DetectDriftInputSchema.shape.severity,
       drift_type: DetectDriftInputSchema.shape.drift_type,
@@ -352,7 +352,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
 
   server.registerTool(
     'explain_drift',
-    { description: 'Return the 5-source (conversation/spec/code/bug_history/review) evidence for a specific drift event', inputSchema: { event_id: ExplainDriftInputSchema.shape.event_id, workspacePath: ExplainDriftInputSchema.shape.workspacePath } },
+    { description: 'Return the 5-source (conversation/spec/code/bug_history/review) evidence for a specific drift event. null only when the event does not exist; a failure to read the event is an error. Sources that failed to read are listed in incomplete (section_failed)', inputSchema: { event_id: ExplainDriftInputSchema.shape.event_id, workspacePath: ExplainDriftInputSchema.shape.workspacePath } },
     async (args) => {
       const result = await handleExplainDrift(args);
       return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
@@ -361,7 +361,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
 
   server.registerTool(
     'resolve_drift',
-    { description: 'Mark a drift event as resolved with a resolution note. kind is required: fixed (corrected) or accepted_deviation (kept on purpose); detect_drift returns it as resolution_kind.', inputSchema: {
+    { description: 'Mark a drift event as resolved with a resolution note. kind is required: fixed (corrected) or accepted_deviation (kept on purpose); detect_drift returns it as resolution_kind. Returns { resolved, event_id }: resolved is false only when no unresolved event has that id; a database failure is an error.', inputSchema: {
       event_id: ResolveDriftInputSchema.shape.event_id,
       resolution_note: ResolveDriftInputSchema.shape.resolution_note,
       kind: ResolveDriftInputSchema.shape.kind,
@@ -472,7 +472,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
 
   server.registerTool(
     'record_human_decision',
-    { description: "Record the human's actual decision for a previously recorded doctrine judgment (lookup by id, or by session_id + subject) and return the agreement result. Errors if no matching judgment exists.", inputSchema: {
+    { description: "Record the human's actual decision for a previously recorded doctrine judgment (lookup by id, or by session_id + subject) and return the judgment id and the agreement result. Errors if no matching judgment exists.", inputSchema: {
       id: RecordHumanDecisionInputSchema.shape.id,
       session_id: RecordHumanDecisionInputSchema.shape.session_id,
       subject: RecordHumanDecisionInputSchema.shape.subject,
@@ -606,7 +606,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
 
   server.registerTool(
     'list_review_target_hints',
-    { description: 'List prioritized review target candidates based on drift events, recent bug fixes, and unreviewed files' + META_NOTE, inputSchema: { limit: ListReviewTargetHintsInputSchema.shape.limit, exclude_trust: ListReviewTargetHintsInputSchema.shape.exclude_trust, workspacePath: ListReviewTargetHintsInputSchema.shape.workspacePath } },
+    { description: 'List prioritized review target candidates based on drift events, recent bug fixes, and unreviewed files. A candidate route that failed to read is reported in meta.incomplete as section_failed (the other routes are still returned)' + META_NOTE, inputSchema: { limit: ListReviewTargetHintsInputSchema.shape.limit, exclude_trust: ListReviewTargetHintsInputSchema.shape.exclude_trust, workspacePath: ListReviewTargetHintsInputSchema.shape.workspacePath } },
     async (args) => {
       const meta = await readResponseMeta('list_review_target_hints', { workspacePath: args.workspacePath });
       const result = await handleListReviewTargetHints(args);
@@ -620,12 +620,13 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
 
   server.registerTool(
     'list_recurring_bugs',
-    { description: 'List recurring bug groups filtered by package, file path, or root-cause entity within a time window' + META_NOTE, inputSchema: {
+    { description: 'List recurring bug groups for one of package, file path, or root-cause entity (one is required) within a time window. bugs is capped by limit (default 20) and bug_count keeps the full count; a cap is reported in meta.incomplete. A database failure is an error, never an empty list' + META_NOTE, inputSchema: {
       package: ListRecurringBugsInputSchema.shape.package,
       file_path: ListRecurringBugsInputSchema.shape.file_path,
       caused_by_entity_id: ListRecurringBugsInputSchema.shape.caused_by_entity_id,
       windowDays: ListRecurringBugsInputSchema.shape.windowDays,
       minCount: ListRecurringBugsInputSchema.shape.minCount,
+      limit: ListRecurringBugsInputSchema.shape.limit,
       exclude_trust: ListRecurringBugsInputSchema.shape.exclude_trust,
       workspacePath: ListRecurringBugsInputSchema.shape.workspacePath,
     }, },
@@ -696,7 +697,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
 
   server.registerTool(
     'link_review_to_commit',
-    { description: 'Mark a review finding as addressed by a specific commit, inserting an addresses edge', inputSchema: {
+    { description: 'Mark a review finding as addressed by a specific commit, inserting an addresses edge (both in one transaction). Returns { linked: true, finding_id, edge_id } or { linked: false, finding_id, reason: not_found | already_linked }; a database failure is an error.', inputSchema: {
       finding_id: LinkReviewToCommitInputSchema.shape.finding_id,
       commit_sha: LinkReviewToCommitInputSchema.shape.commit_sha,
       addressed_at: LinkReviewToCommitInputSchema.shape.addressed_at,

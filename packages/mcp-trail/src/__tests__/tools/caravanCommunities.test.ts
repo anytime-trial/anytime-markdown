@@ -53,11 +53,8 @@ describe('caravanCommunities tools', () => {
     });
 
     expect(mockOpenCaravanBookDb).toHaveBeenCalledWith('/tmp/mcp-trail-test/caravan-book.db');
-    // 版キャッシュの追従（書き込み）は list の前に明示的に実行される
-    expect(mockReassociate).toHaveBeenCalledWith({});
-    expect(mockReassociate.mock.invocationCallOrder[0]).toBeLessThan(
-      mockListCaravanCommunities.mock.invocationCallOrder[0],
-    );
+    // 一覧は書き込まない。版キャッシュの追従は layout の書き替えと upsert が行う（K9・SEC-03）
+    expect(mockReassociate).not.toHaveBeenCalled();
     expect(mockListCaravanCommunities).toHaveBeenCalledWith(
       {},
       { minSize: 12, unsummarizedOnly: true, sampleSize: 5 },

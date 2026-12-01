@@ -113,7 +113,10 @@ describe('retrieve クエリとスキーマの整合', () => {
 
   it('detectDrift / getBugHistory / listRecurringBugs がスキーマに通る', () => {
     detectDrift({ db: handle.db, logger });
-    listRecurringBugs({ db: handle.db, logger });
+    // 条件なしは例外になった（K9）。以前の条件なしの呼び出しは SQL を 1 本も実行せず、検査として空振りしていた
+    listRecurringBugs({ db: handle.db, package: 'web-app', logger });
+    listRecurringBugs({ db: handle.db, file_path: 'src/a.ts', logger });
+    listRecurringBugs({ db: handle.db, caused_by_entity_id: 'ent-file-1', minCount: 0, logger });
     getBugHistory({ db: handle.db, logger });
     expect(errors).toEqual([]);
   });

@@ -61,7 +61,7 @@ describe('resolveDrift / detectDrift の区分', () => {
     const db = makeDb();
     try {
       insertEvent(db, 'ev1', 'p1');
-      expect(resolveDrift({ db, event_id: 'ev1', resolution_note: 'n', kind, resolved_at: TS, logger })).toEqual({ resolved: true });
+      expect(resolveDrift({ db, event_id: 'ev1', resolution_note: 'n', kind, resolved_at: TS, logger })).toEqual({ resolved: true, event_id: 'ev1' });
       const [ev] = detectDrift({ db, unresolved_only: false, logger });
       expect(ev).toMatchObject({ event_id: 'ev1', resolved_at: TS, resolution_kind: kind });
     } finally {
@@ -76,7 +76,7 @@ describe('resolveDrift / detectDrift の区分', () => {
     try {
       db.run(`ALTER TABLE caravan_drift_events DROP COLUMN resolution_kind`);
       insertEvent(db, 'ev1', 'p1');
-      expect(resolveDrift({ db, event_id: 'ev1', resolution_note: 'n', kind: null, resolved_at: TS, logger })).toEqual({ resolved: true });
+      expect(resolveDrift({ db, event_id: 'ev1', resolution_note: 'n', kind: null, resolved_at: TS, logger })).toEqual({ resolved: true, event_id: 'ev1' });
     } finally {
       db.close();
     }

@@ -105,6 +105,7 @@ export type { BugHistoryEntry, CausedByRef } from './retrieve/getBugHistory';
 export { listUnaddressedReviewFindings } from './retrieve/listUnaddressedReviewFindings';
 export type { UnaddressedReviewFinding } from './retrieve/listUnaddressedReviewFindings';
 export { getReviewHistory } from './retrieve/getReviewHistory';
+export { packagePathCondition } from './retrieve/packagePathSql';
 export type { ReviewHistoryEntry, ReviewFindingSummary } from './retrieve/getReviewHistory';
 export { linkReviewToCommit } from './retrieve/linkReviewToCommit';
 export type { LinkReviewToCommitResult } from './retrieve/linkReviewToCommit';
@@ -227,3 +228,4 @@ export type {
   LepRunOnceResult,
   LepStage,
 } from './lep';
+export { reassociateCaravanCommunitySummaries } from './retrieve/communitySummaries';
