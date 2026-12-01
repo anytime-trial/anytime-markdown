@@ -5,7 +5,11 @@ import {
   tokenizeForFts5,
   isLowInformationEntity,
 } from '@anytime-markdown/trail-caravan-book';
-import type { CaravanDbConnection, CaravanDbSqlValue as SqlValue } from '@anytime-markdown/trail-caravan-book';
+import type {
+  CaravanDbConnection,
+  CaravanDbSqlValue as SqlValue,
+  DriftResolutionKind,
+} from '@anytime-markdown/trail-caravan-book';
 import { randomUUID } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -801,11 +805,15 @@ export class CaravanApiHandler {
     }
   }
 
-  async resolveDriftEvent(eventId: string, resolutionNote: string): Promise<{ ok: boolean }> {
+  async resolveDriftEvent(
+    eventId: string,
+    resolutionNote: string,
+    kind: DriftResolutionKind | null,
+  ): Promise<{ ok: boolean }> {
     const db = this.openReadWrite();
     if (!db) return { ok: false };
     try {
-      const result = resolveDrift({ db, event_id: eventId, resolution_note: resolutionNote, logger: this.logger });
+      const result = resolveDrift({ db, event_id: eventId, resolution_note: resolutionNote, kind, logger: this.logger });
       this.close(db);
       return { ok: result.resolved };
     } catch (err) {

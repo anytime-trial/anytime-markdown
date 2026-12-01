@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 
+import { DRIFT_RESOLUTION_KINDS, parseDriftResolutionKind } from '@anytime-markdown/trail-caravan-book';
 import { type AcceptanceDecidedBy, type AcceptanceRoute, type AcceptanceVerdict, computeBusFactor, computeFlightOutcome, type CurrentCoverageRow, detectUserFeedback, extractLessonCandidates, extractSelfAssessment, type FlightOutcome, type FlightReviewManualPatch, type RationaleAuditStatus, type ReleaseCoverageRow, type TrailGraph } from '@anytime-markdown/trail-activity';
 import type { C4Model, C4ModelPayload, DsmMatrix, FeatureMatrix,MessageInput } from '@anytime-markdown/trail-activity/c4';
 import {
@@ -1167,7 +1168,14 @@ export class TrailDataServer {
         const note = typeof (body as Record<string, unknown>)['resolutionNote'] === 'string'
           ? (body as Record<string, string>)['resolutionNote']
           : '';
-        const data = await this.caravanApi.resolveDriftEvent(eventId, note);
+        // FR-50: 区分は任意。省略は null（区分不明）で記録し、未知の値は黙って null にせず 400 にする。
+        const kind = parseDriftResolutionKind((body as Record<string, unknown>)['kind']);
+        if (kind === 'invalid') {
+          ctx.res.writeHead(400, JSON_HEADERS);
+          ctx.res.end(JSON.stringify({ error: `kind must be one of: ${DRIFT_RESOLUTION_KINDS.join(', ')}` }));
+          return;
+        }
+        const data = await this.caravanApi.resolveDriftEvent(eventId, note, kind);
         ctx.res.writeHead(200, JSON_HEADERS);
         ctx.res.end(JSON.stringify(data));
       }).catch((err: unknown) => {

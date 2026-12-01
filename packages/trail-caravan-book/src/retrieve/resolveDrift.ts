@@ -5,22 +5,38 @@ export type ResolveDriftResult = {
   resolved: boolean;
 };
 
+/** 解消の区分（FR-50）。是正したか、意図的な逸脱として受け入れたか。 */
+export const DRIFT_RESOLUTION_KINDS = ['fixed', 'accepted_deviation'] as const;
+export type DriftResolutionKind = (typeof DRIFT_RESOLUTION_KINDS)[number];
+
+function isDriftResolutionKind(value: unknown): value is DriftResolutionKind {
+  return DRIFT_RESOLUTION_KINDS.some((k) => k === value);
+}
+
+/** 外部入力の区分を読む。省略（undefined / null）は null、未知の値は 'invalid'。 */
+export function parseDriftResolutionKind(value: unknown): DriftResolutionKind | null | 'invalid' {
+  if (value === undefined || value === null) return null;
+  return isDriftResolutionKind(value) ? value : 'invalid';
+}
+
 export function resolveDrift(input: {
   db: CaravanDbConnection;
   event_id: string;
   resolution_note: string;
+  /** null は区分不明（区分を尋ねない経路用）。MCP の resolve_drift は必須にしている */
+  kind: DriftResolutionKind | null;
   resolved_at?: string;
   logger: CaravanLogger;
 }): ResolveDriftResult {
-  const { db, event_id, resolution_note, logger } = input;
+  const { db, event_id, resolution_note, kind, logger } = input;
   const resolved_at = input.resolved_at ?? new Date().toISOString();
 
   try {
     db.run(
       `UPDATE caravan_drift_events
-       SET resolved_at = ?, resolution_note = ?
+       SET resolved_at = ?, resolution_note = ?, resolution_kind = ?
        WHERE id = ? AND resolved_at IS NULL`,
-      [resolved_at, resolution_note, event_id],
+      [resolved_at, resolution_note, kind, event_id],
     );
   } catch (err) {
     logger.error(

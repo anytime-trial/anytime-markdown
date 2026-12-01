@@ -359,9 +359,10 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
 
   server.registerTool(
     'resolve_drift',
-    { description: 'Mark a drift event as resolved with a resolution note', inputSchema: {
+    { description: 'Mark a drift event as resolved with a resolution note. kind is required: fixed (corrected) or accepted_deviation (kept on purpose); detect_drift returns it as resolution_kind.', inputSchema: {
       event_id: ResolveDriftInputSchema.shape.event_id,
       resolution_note: ResolveDriftInputSchema.shape.resolution_note,
+      kind: ResolveDriftInputSchema.shape.kind,
       resolved_at: ResolveDriftInputSchema.shape.resolved_at,
       workspacePath: ResolveDriftInputSchema.shape.workspacePath,
     }, },

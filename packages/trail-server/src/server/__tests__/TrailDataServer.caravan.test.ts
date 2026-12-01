@@ -108,6 +108,33 @@ describe('Caravan API HTTP endpoints via TrailDataServer (routing tests)', () =>
     expect(res.status).toBe(200);
   });
 
+  // FR-50（mcp-trail K8）: 解消の区分。UI は区分を送らないので、省略は null（区分不明）で記録する
+  it('POST resolve は kind を渡し、省略時は null を渡す', async () => {
+    const post = (body: unknown) => fetch(`http://127.0.0.1:${port}/api/caravan/drift/events/drift-1/resolve`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const { CaravanApiHandler } = jest.requireMock('../CaravanApiHandler') as {
+      CaravanApiHandler: jest.Mock<{ resolveDriftEvent: jest.Mock }>;
+    };
+    const spy = CaravanApiHandler.mock.results[0].value.resolveDriftEvent;
+    spy.mockClear();
+    expect((await post({ resolutionNote: 'n', kind: 'accepted_deviation' })).status).toBe(200);
+    expect(spy).toHaveBeenLastCalledWith('drift-1', 'n', 'accepted_deviation');
+    expect((await post({ resolutionNote: 'n' })).status).toBe(200);
+    expect(spy).toHaveBeenLastCalledWith('drift-1', 'n', null);
+  });
+
+  it('POST resolve は未知の kind を 400 にする', async () => {
+    const res = await fetch(`http://127.0.0.1:${port}/api/caravan/drift/events/drift-1/resolve`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ resolutionNote: 'n', kind: 'ignored' }),
+    });
+    expect(res.status).toBe(400);
+  });
+
   it('GET /api/caravan/bugs/recurring returns 200 with array', async () => {
     const res = await fetch(`http://127.0.0.1:${port}/api/caravan/bugs/recurring`);
     expect(res.status).toBe(200);

@@ -531,7 +531,7 @@ function reopenEvent(
   try {
     db.run(
       `UPDATE caravan_drift_events
-          SET resolved_at = NULL, resolution_note = '', detected_at = ?,
+          SET resolved_at = NULL, resolution_note = '', resolution_kind = NULL, detected_at = ?,
               conversation_value = ?, spec_value = ?, code_value = ?,
               severity = ?, detail_json = ?, workspace = COALESCE(NULLIF(?, ''), workspace)
         WHERE id = ?`,
