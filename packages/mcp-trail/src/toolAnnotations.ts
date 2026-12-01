@@ -49,12 +49,12 @@ export const TOOL_ANNOTATIONS: Readonly<Record<string, ToolAnnotations>> = {
   list_review_target_hints: READ_ONLY,
   list_unaddressed_review_findings: READ_ONLY,
   query_code_graph: READ_ONLY,
-  search_caravan_book: READ_ONLY,
   verify_plan_snapshot: READ_ONLY,
 
   // maybe: 追記だけ
   record_delegated_approval: APPEND_ONLY, // 人の判断が無い判断にだけ、1 回だけ付く
   record_plan_snapshot: APPEND_ONLY,
+  search_caravan_book: APPEND_ONLY, // 検索文とヒットを caravan_search_events に残す（Codex レビュー指摘）
   resolve_drift: APPEND_ONLY, // 未解消のイベントだけを解消にする
   resolve_underspecified_points: APPEND_ONLY, // 最初の回答が勝ち、再解消は no-op
 

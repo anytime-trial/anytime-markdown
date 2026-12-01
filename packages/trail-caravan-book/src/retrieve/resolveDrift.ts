@@ -32,12 +32,23 @@ export function resolveDrift(input: {
   const resolved_at = input.resolved_at ?? new Date().toISOString();
 
   try {
-    db.run(
-      `UPDATE caravan_drift_events
-       SET resolved_at = ?, resolution_note = ?, resolution_kind = ?
-       WHERE id = ? AND resolved_at IS NULL`,
-      [resolved_at, resolution_note, kind, event_id],
-    );
+    // 区分が null のときは resolution_kind 列に触れない。HTTP の解消経路は migration を走らせずに
+    // DB を開くので、039 より前の DB でも従来どおり解消できるようにするため（K8 独立レビュー指摘）。
+    if (kind === null) {
+      db.run(
+        `UPDATE caravan_drift_events
+         SET resolved_at = ?, resolution_note = ?
+         WHERE id = ? AND resolved_at IS NULL`,
+        [resolved_at, resolution_note, event_id],
+      );
+    } else {
+      db.run(
+        `UPDATE caravan_drift_events
+         SET resolved_at = ?, resolution_note = ?, resolution_kind = ?
+         WHERE id = ? AND resolved_at IS NULL`,
+        [resolved_at, resolution_note, kind, event_id],
+      );
+    }
   } catch (err) {
     logger.error(
       `[resolveDrift] update failed event_id=${event_id}: ${String(err)}, Stack: ${err instanceof Error ? err.stack : ''}`,

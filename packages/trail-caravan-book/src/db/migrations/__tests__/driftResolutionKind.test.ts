@@ -69,6 +69,19 @@ describe('resolveDrift / detectDrift の区分', () => {
     }
   });
 
+  // K8 独立レビュー指摘: HTTP の解消経路は migration を走らせないので、039 より前の DB でも
+  // 区分なし（null）の解消は通る
+  it('resolution_kind 列の無い DB でも、区分 null の解消は通る', () => {
+    const db = makeDb();
+    try {
+      db.run(`ALTER TABLE caravan_drift_events DROP COLUMN resolution_kind`);
+      insertEvent(db, 'ev1', 'p1');
+      expect(resolveDrift({ db, event_id: 'ev1', resolution_note: 'n', kind: null, resolved_at: TS, logger })).toEqual({ resolved: true });
+    } finally {
+      db.close();
+    }
+  });
+
   it('未解消の行の区分は null を返す', () => {
     const db = makeDb();
     try {

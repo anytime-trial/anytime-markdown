@@ -41,6 +41,8 @@ describe('tool annotations', () => {
     ['detect_drift', { readOnlyHint: true }],
     ['resolve_drift', { readOnlyHint: false, destructiveHint: false }],
     ['record_plan_snapshot', { readOnlyHint: false, destructiveHint: false }],
+    // 検索履歴を書くので読み取りにしない（K8 独立レビュー指摘のリグレッション）
+    ['search_caravan_book', { readOnlyHint: false, destructiveHint: false }],
     ['record_doctrine_judgment', { readOnlyHint: false, destructiveHint: true }],
     ['upsert_community_summaries', { readOnlyHint: false, destructiveHint: true }],
     ['analyze_release_code', { readOnlyHint: false, destructiveHint: true }],
