@@ -228,3 +228,4 @@ export type {
   LepRunOnceResult,
   LepStage,
 } from './lep';
+export { reassociateCaravanCommunitySummaries } from './retrieve/communitySummaries';

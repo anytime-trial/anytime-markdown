@@ -244,6 +244,45 @@ describe('upsertCaravanCommunitySummaries', () => {
   });
 });
 
+describe('再関連付けの呼び出し元（K9: 一覧から外した書き込みの移設先）', () => {
+  test('upsert は書き込む行以外の要約も現行版へ追従させる', () => {
+    const db = makeDb();
+    try {
+      seedCommunity(db, 1, 'v1', NAMES_A);
+      seedCommunity(db, 2, 'v1', NAMES_B);
+      const [a, b] = listCaravanCommunities(db, { minSize: 10 }).sort((x, y) => x.community_id - y.community_id);
+      upsertCaravanCommunitySummaries(db, [{ stable_key: a.stable_key, name: 'A 群', summary: 's' }]);
+
+      // layout 洗い替え後、B だけを upsert する
+      db.run(`DELETE FROM caravan_entity_layout`);
+      NAMES_A.forEach((name, i) => insertLayout(db, `e1x${i}${name.length}`.padEnd(16, '0'), 7, 'v2'));
+      NAMES_B.forEach((name, i) => insertLayout(db, `e2x${i}${name.length}`.padEnd(16, '0'), 8, 'v2'));
+      upsertCaravanCommunitySummaries(db, [{ stable_key: b.stable_key, name: 'B 群', summary: 's' }]);
+
+      const rows = db.exec(
+        `SELECT name, graph_version, community_id FROM caravan_community_summaries ORDER BY name`,
+      )[0]?.values;
+      expect(rows).toEqual([
+        ['A 群', 'v2', 7],
+        ['B 群', 'v2', 8],
+      ]);
+    } finally {
+      db.close();
+    }
+  });
+
+  test('要約テーブルが無い DB（migration 028 未適用）では何もしない', () => {
+    const db = makeDb();
+    try {
+      seedCommunity(db, 1, 'v1', NAMES_A);
+      db.run(`DROP TABLE caravan_community_summaries`);
+      expect(reassociateCaravanCommunitySummaries(db)).toEqual({ refreshed: 0 });
+    } finally {
+      db.close();
+    }
+  });
+});
+
 describe('fetchCommunityNames', () => {
   test('returns names only for entities whose community is summarized in the current version', () => {
     const db = makeDb();
