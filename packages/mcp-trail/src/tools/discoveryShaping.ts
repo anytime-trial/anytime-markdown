@@ -34,6 +34,40 @@ export function capDependencies(
   };
 }
 
+export interface DependencyPaths {
+  node: string | null;
+  incoming: string[];
+  outgoing: string[];
+  incomingTotal: number;
+  outgoingTotal: number;
+  truncated: boolean;
+}
+
+function stringField(value: unknown, key: string): string | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const field: unknown = Reflect.get(value, key);
+  return typeof field === 'string' ? field : null;
+}
+
+/**
+ * FR-31: ノード ID と依存の向きだけに縮めた簡易形式。辺の相手側のノード ID を incoming（依存元）・
+ * outgoing（依存先）に並べる。ID は `<repo>:<拡張子なしのパス>` のまま返す。リポジトリ接頭辞を
+ * 外すと別リポジトリの辺と区別できず、拡張子を推測で付けると誤ったパスを返し得るため。
+ * 端点の無い辺は一覧から外すが、総数（incomingTotal / outgoingTotal）は元の件数のまま残す。
+ */
+export function toDependencyPaths(capped: CappedDependencies): DependencyPaths {
+  const ends = (edges: unknown[], key: 'source' | 'target'): string[] =>
+    edges.map((e) => stringField(e, key)).filter((id): id is string => id !== null);
+  return {
+    node: stringField(capped.node, 'id'),
+    incoming: ends(capped.incoming, 'source'),
+    outgoing: ends(capped.outgoing, 'target'),
+    incomingTotal: capped.incomingTotal,
+    outgoingTotal: capped.outgoingTotal,
+    truncated: capped.truncated,
+  };
+}
+
 // --- list_communities の mappings 既定除外 --------------------------------
 
 export interface RawCommunity {

@@ -468,6 +468,15 @@ describe('client.ts', () => {
         `${URL}/api/temporal-coupling?repo=repo1&granularity=commit&windowDays=30&topK=100`,
       );
     });
+
+    // FR-33（K8）: 起点ファイルをサーバーへ渡し、サーバー側で絞ってから順位付けさせる
+    test('getTemporalCoupling with file → file を URL エンコードして付ける', async () => {
+      const fetchMock = mockFetch([{ ok: true, status: 200, body: { edges: [] } }]);
+      await getTemporalCoupling(URL, 'repo1', { topK: 500, file: 'packages/a b/x.ts' });
+      expect(fetchMock.mock.calls[0][0]).toBe(
+        `${URL}/api/temporal-coupling?repo=repo1&granularity=commit&topK=500&file=packages%2Fa+b%2Fx.ts`,
+      );
+    });
   });
 
   describe('community endpoints', () => {

@@ -1333,6 +1333,15 @@ export class TrailDataServer {
     const minChangeRaw = params.get('minChange');
     const minChange = minChangeRaw === null ? undefined : clampInt(minChangeRaw, 5, 1, 1000);
 
+    // FR-33: 起点ファイルで絞ってから topK で切る。commit 粒度の無向だけが対応する。
+    const fileRaw = params.get('file');
+    const focusFile = fileRaw === null ? undefined : fileRaw.trim();
+    if (focusFile !== undefined && (focusFile === '' || directional || granularity !== 'commit')) {
+      res.writeHead(400, JSON_HEADERS);
+      res.end(JSON.stringify({ error: 'file must be non-empty and is supported only for granularity=commit without directional' }));
+      return;
+    }
+
     try {
       const computedAt = new Date().toISOString();
       if (directional) {
@@ -1365,10 +1374,12 @@ export class TrailDataServer {
         jaccardThreshold: threshold,
         topK,
         granularity,
+        focusFile,
       });
       res.writeHead(200, JSON_HEADERS);
       res.end(JSON.stringify({
         granularity,
+        ...(focusFile === undefined ? {} : { file: focusFile }),
         edges,
         computedAt,
         windowDays,

@@ -224,7 +224,7 @@ async function invokeHttp(
       return httpClient.getTemporalCoupling(
         serverUrl,
         repoName,
-        (args as { opts?: { windowDays?: number; topK?: number; granularity?: string } }).opts ?? {},
+        (args as { opts?: { windowDays?: number; topK?: number; granularity?: string; file?: string } }).opts ?? {},
       );
     case 'check_alignment':
       return httpClient.getAlignmentReport(serverUrl, args as unknown as httpClient.AlignmentQuery);

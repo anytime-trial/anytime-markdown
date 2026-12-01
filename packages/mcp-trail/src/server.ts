@@ -16,6 +16,7 @@ import { resolveDefaultRepoName } from './repoName.js';
 import { DetectDriftInputSchema, handleDetectDrift } from './tools/detectDrift.js';
 import {
   capDependencies,
+  toDependencyPaths,
   capQueryResult,
   filterCochangePartners,
   filterCommunityNodes,
@@ -833,15 +834,19 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
     'get_code_dependencies',
     {
       description:
-        'Return the direct dependents (incoming) and dependencies (outgoing) of a code-graph node. Use to scope the blast radius of a change before editing, instead of grepping for imports. Returns { node, incoming, outgoing, incomingTotal, outgoingTotal, truncated } (depth 1; edges capped at `limit`, default 50). nodeId accepts a file path from get_important_files (e.g. packages/x/src/Foo.ts) or a raw node id (<repo>:<path-without-extension>); file paths resolve against repoName (default: the workspace repo).' + META_NOTE,
+        'Return the direct dependents (incoming) and dependencies (outgoing) of a code-graph node. Use to scope the blast radius of a change before editing, instead of grepping for imports. Returns { node, incoming, outgoing, incomingTotal, outgoingTotal, truncated } (depth 1; edges capped at `limit`, default 50). Pass detail="paths" to get only node ids and direction when you just need the file list. nodeId accepts a file path from get_important_files (e.g. packages/x/src/Foo.ts) or a raw node id (<repo>:<path-without-extension>); file paths resolve against repoName (default: the workspace repo).' + META_NOTE,
       inputSchema: {
         nodeId: z.string().describe('Code-graph node id or file path to inspect'),
         limit: z.number().int().min(1).max(500).default(50).describe('Max incoming/outgoing edges each (default 50)'),
+        detail: z
+          .enum(['full', 'paths'])
+          .default('full')
+          .describe('full (default) = node object and edge objects; paths = node ids only: { node, incoming: [dependent ids], outgoing: [dependency ids], ... }'),
         ...commonParams,
       },
       annotations: { readOnlyHint: true },
     },
-    async ({ nodeId, limit, repoName, serverUrl }) => {
+    async ({ nodeId, limit, detail, repoName, serverUrl }) => {
       const opts = buildRouteOpts({ repoName, serverUrl }, options);
       const meta = await readResponseMeta('get_code_dependencies', { repoName: opts.repoName, workspacePath: opts.workspacePath });
       const resolvedId = toCodeGraphNodeId(resolveDefaultRepoName(opts), nodeId);
@@ -850,8 +855,8 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
         incoming?: unknown[];
         outgoing?: unknown[];
       };
-      const result = capDependencies(raw, limit);
-      return metaContent(result, meta);
+      const capped = capDependencies(raw, limit);
+      return metaContent(detail === 'paths' ? toDependencyPaths(capped) : capped, meta);
     },
   );
 
@@ -996,7 +1001,9 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
     async ({ file, top_n, windowDays, repoName, serverUrl }) => {
       const opts = buildRouteOpts({ repoName, serverUrl }, options);
       const meta = await readResponseMeta('get_cochange_partners', { repoName: opts.repoName, workspacePath: opts.workspacePath });
-      const raw = (await route('get_cochange_partners', { opts: { windowDays, topK: 500 } }, opts)) as {
+      // サーバーは file で絞ってから順位付けする（FR-33）。topK を 500 のままにし、クライアント側の絞り込みも
+      // 残すのは、file を無視する古いサーバーでも従来どおり動かすため。
+      const raw = (await route('get_cochange_partners', { opts: { windowDays, topK: 500, file } }, opts)) as {
         edges?: Array<{ source: string; target: string; jaccard?: number }>;
       };
       const result = filterCochangePartners(raw, file, top_n);

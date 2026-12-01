@@ -351,15 +351,19 @@ export async function getCodeGraphPath(
   );
 }
 
-/** /api/temporal-coupling。リポジトリ全体の共変更ペア。 */
+/**
+ * /api/temporal-coupling。共変更ペア。file を渡すと、サーバー側でそのファイルを含むペアに絞ってから
+ * topK で切る（FR-33）。file に対応しない古いサーバーは file を無視して全体の上位を返す。
+ */
 export async function getTemporalCoupling(
   serverUrl: string,
   repoName: string,
-  opts: { windowDays?: number; topK?: number; granularity?: string } = {},
+  opts: { windowDays?: number; topK?: number; granularity?: string; file?: string } = {},
 ): Promise<{ edges?: Array<{ source: string; target: string; jaccard?: number }> }> {
   const params = new URLSearchParams({ repo: repoName, granularity: opts.granularity ?? 'commit' });
   if (opts.windowDays !== undefined) params.set('windowDays', String(opts.windowDays));
   if (opts.topK !== undefined) params.set('topK', String(opts.topK));
+  if (opts.file !== undefined) params.set('file', opts.file);
   return request(serverUrl, `/api/temporal-coupling?${params.toString()}`, 'GET');
 }
 

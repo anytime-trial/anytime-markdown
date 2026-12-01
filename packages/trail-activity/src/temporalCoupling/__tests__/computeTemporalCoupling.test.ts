@@ -146,3 +146,27 @@ describe('computeTemporalCoupling', () => {
     expect(edges[0].jaccard).toBe(1);
   });
 });
+
+// FR-33（mcp-trail K8）: 起点ファイルで絞ってから topK で切る
+describe('computeTemporalCoupling focusFile', () => {
+  // x.ts/y.ts は強く結びつき（jaccard 1）、a.ts の相手は弱い（jaccard 0.5）
+  const rows = makeRows({
+    c1: ['x.ts', 'y.ts'],
+    c2: ['x.ts', 'y.ts'],
+    c3: ['a.ts', 'b.ts'],
+    c4: ['a.ts'],
+    c5: ['b.ts'],
+  });
+
+  test('全体の上位に入らない起点ファイルのペアも、topK の前に絞ることで返る', () => {
+    expect(computeTemporalCoupling(rows, { ...BASE_OPTIONS, topK: 1 }).map((e) => e.source)).toEqual(['x.ts']);
+    const edges = computeTemporalCoupling(rows, { ...BASE_OPTIONS, topK: 1, focusFile: 'a.ts' });
+    expect(edges).toHaveLength(1);
+    expect([edges[0].source, edges[0].target]).toEqual(['a.ts', 'b.ts']);
+  });
+
+  test('起点ファイルが target 側のペアも含める', () => {
+    const edges = computeTemporalCoupling(rows, { ...BASE_OPTIONS, focusFile: 'y.ts' });
+    expect(edges.map((e) => [e.source, e.target])).toEqual([['x.ts', 'y.ts']]);
+  });
+});

@@ -503,6 +503,11 @@ export type FetchTemporalCouplingOptions = {
   directionalDiffThreshold?: number;
   /** 'commit'（デフォルト）= activity_commit_files 起点、'session' = activity_message_tool_calls 起点。 */
   granularity?: TemporalCouplingGranularity;
+  /**
+   * 指定すると、このファイルを含むペアに絞ってから topK で切る（FR-33）。commit 粒度の無向だけが対応し、
+   * それ以外と組み合わせると例外にする（黙って無視すると全体の上位を起点の結果と誤読させるため）。
+   */
+  focusFile?: string;
 };
 
 export type FetchDefectRiskOptions = {
@@ -8015,7 +8020,12 @@ export class TrailDatabase {
       confidenceThreshold = 0.5,
       directionalDiffThreshold = 0.3,
       granularity = 'commit',
+      focusFile,
     } = options;
+
+    if (focusFile !== undefined && (directional || granularity !== 'commit')) {
+      throw new Error('focusFile is supported only for granularity=commit without directional');
+    }
 
     // 粒度別デフォルト
     const isSession = granularity === 'session';
@@ -8093,6 +8103,7 @@ export class TrailDatabase {
       maxFilesPerCommit: maxFilesPerGroup,
       excludePairs,
       pathFilter: defaultTemporalCouplingPathFilter,
+      focusFile,
     });
   }
 
