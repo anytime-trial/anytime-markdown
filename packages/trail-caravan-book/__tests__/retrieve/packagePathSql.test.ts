@@ -16,3 +16,9 @@ describe('packagePathCondition', () => {
     expect(packagePathCondition('p', '/web-app/').params).toEqual(['packages/web-app/%']);
   });
 });
+
+describe('packagePathCondition の空値（K9 相互レビュー）', () => {
+  test.each(['', '/', '//'])('%j は packages//%% になって黙って 0 件を返すので投げる', (pkg) => {
+    expect(() => packagePathCondition('p', pkg)).toThrow(/package must name a directory/);
+  });
+});

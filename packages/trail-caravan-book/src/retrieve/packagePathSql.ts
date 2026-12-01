@@ -8,5 +8,9 @@
 export function packagePathCondition(column: string, pkg: string): { sql: string; params: string[] } {
   // 正規表現でなく split で前後の / を落とす（入力は MCP の引数で、繰り返しのある正規表現を避ける）
   const segment = pkg.split('/').filter((s) => s !== '').join('/').replace(/[\\%_]/g, (c) => `\\${c}`);
+  if (segment === '') {
+    // 空のまま返すと packages//% になり、黙って 0 件になる（「該当なし」と区別できない）
+    throw new Error(`package must name a directory under packages/: ${JSON.stringify(pkg)}`);
+  }
   return { sql: `${column} LIKE ? ESCAPE '\\'`, params: [`packages/${segment}/%`] };
 }

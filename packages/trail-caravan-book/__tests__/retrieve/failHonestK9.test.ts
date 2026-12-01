@@ -17,6 +17,7 @@ import { listReviewTargetHintsPage } from '../../src/retrieve/listReviewTargetHi
 import { resolveDrift } from '../../src/retrieve/resolveDrift';
 import { linkReviewToCommit } from '../../src/retrieve/linkReviewToCommit';
 import { getReviewHistory } from '../../src/retrieve/getReviewHistory';
+import { entityId } from '../../src/canonical/entityId';
 
 const NOW = new Date().toISOString();
 const logger = { info: jest.fn(), warn: jest.fn(), error: jest.fn() };
@@ -211,6 +212,12 @@ describe('listReviewTargetHintsPage', () => {
     ]);
   });
 
+  test('経路が失敗したら total は下限として扱う（読めなかった経路の候補数は分からない）', () => {
+    insertDrift('d1', 'subject');
+    const page = listReviewTargetHintsPage({ db: failingOn(db, /caravan_code_facts/), logger });
+    expect(page.total_is_lower_bound).toBe(true);
+  });
+
   test('全経路が読めたら incomplete を付けない', () => {
     expect(listReviewTargetHintsPage({ db, logger }).incomplete).toBeUndefined();
   });
@@ -285,6 +292,50 @@ describe('linkReviewToCommit', () => {
     expect(db.exec(`SELECT addressed_commit_sha FROM caravan_review_findings WHERE id = 'rf1'`)[0]?.values).toEqual([
       [null],
     ]);
+  });
+});
+
+describe('linkReviewToCommit の上書き（K9 相互レビュー）', () => {
+  const activeAddresses = () =>
+    db.exec(
+      `SELECT subject_entity_id, confidence, confidence_label FROM caravan_edges
+       WHERE predicate = 'addresses' AND object_entity_id = 'ent-rf1' AND valid_to IS NULL
+       ORDER BY subject_entity_id`,
+    )[0]?.values ?? [];
+
+  test('override_auto で別コミットへ付け替えたら、前のコミットの edge を閉じて有効な edge を 1 本にする', () => {
+    insertFinding('rf1', 'packages/web-app/src/a.ts');
+    linkReviewToCommit({ db, finding_id: 'rf1', commit_sha: 'abc', logger });
+
+    linkReviewToCommit({ db, finding_id: 'rf1', commit_sha: 'def', override_auto: true, logger });
+
+    const active = activeAddresses();
+    expect(active).toHaveLength(1);
+    expect(active[0]?.[0]).toBe(entityId('Commit', 'def'));
+  });
+
+  test('ingest が推定した同じコミットの edge は、人の確定で 1.0 / EXTRACTED に上げる', () => {
+    insertFinding('rf1', 'packages/web-app/src/a.ts');
+    linkReviewToCommit({ db, finding_id: 'rf1', commit_sha: 'abc', logger });
+    db.run(`UPDATE caravan_edges SET confidence = 0.7, confidence_label = 'INFERRED' WHERE predicate = 'addresses'`);
+
+    linkReviewToCommit({ db, finding_id: 'rf1', commit_sha: 'abc', override_auto: true, logger });
+
+    expect(activeAddresses().map((r) => [r[1], r[2]])).toEqual([[1, 'EXTRACTED']]);
+  });
+
+  test('ROLLBACK 自体が失敗しても、元の例外を投げる', () => {
+    insertFinding('rf1', 'packages/web-app/src/a.ts');
+
+    expect(() =>
+      linkReviewToCommit({
+        db: failingOn(failingOn(db, /INSERT INTO caravan_edges/), /^ROLLBACK$/),
+        finding_id: 'rf1',
+        commit_sha: 'abc',
+        logger,
+      }),
+    ).toThrow('injected failure: INSERT INTO caravan_edges');
+    db.run('ROLLBACK');
   });
 });
 

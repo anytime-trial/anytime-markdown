@@ -195,9 +195,11 @@ export function listReviewTargetHintsPage(
   );
 
   const items = selectWithinQuota(buckets, limit);
-  const page: ReviewTargetHintsPage = routeCapped
-    ? { items, total: seen.size, total_is_lower_bound: true }
-    : { items, total: seen.size };
+  // 読めなかった経路の候補数は分からないので、経路が失敗したときも total は下限
+  const page: ReviewTargetHintsPage =
+    routeCapped || failed.length > 0
+      ? { items, total: seen.size, total_is_lower_bound: true }
+      : { items, total: seen.size };
   if (failed.length === 0) return page;
   return {
     ...page,
