@@ -988,7 +988,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
       description:
         'List files that historically change together with the given file (git temporal coupling). Use to find related files a change should touch, that the import graph misses. Returns { items, meta } where items is up to top_n { partner, jaccard } sorted by jaccard. file is a repo-relative path (e.g. packages/x/src/Foo.ts).' + META_NOTE,
       inputSchema: {
-        file: z.string().describe('Repo-relative file path'),
+        file: z.string().min(1).describe('Repo-relative file path'),
         top_n: z.number().int().min(1).max(100).default(10).describe('Max partners (default 10)'),
         windowDays: z.number().int().min(1).max(365).default(90).describe('History window in days (default 90)'),
         ...commonParams,
