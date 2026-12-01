@@ -12,6 +12,7 @@ import { analyzeCurrentCodeWithProgress } from './client.js';
 import { probeServerAlive } from './probe.js';
 import type { RouteOpts } from './router.js';
 import { httpOnlyUnavailableError, route } from './router.js';
+import { applyToolAnnotations } from './toolAnnotations.js';
 import { resolveDefaultRepoName } from './repoName.js';
 import { DetectDriftInputSchema, handleDetectDrift } from './tools/detectDrift.js';
 import {
@@ -122,6 +123,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
     name: 'mcp-trail',
     version: '0.1.0',
   });
+  applyToolAnnotations(server);
 
   server.registerTool(
     'get_c4_model',
@@ -819,7 +821,6 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
         kinds: GetVerificationStatusInputSchema.shape.kinds,
         workspacePath: GetVerificationStatusInputSchema.shape.workspacePath,
       },
-      annotations: { readOnlyHint: true },
     },
     async (args) => {
       const result = await handleGetVerificationStatus(args);
@@ -845,7 +846,6 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
           .describe('full (default) = node object and edge objects; paths = node ids only: { node, incoming: [dependent ids], outgoing: [dependency ids], ... }'),
         ...commonParams,
       },
-      annotations: { readOnlyHint: true },
     },
     async ({ nodeId, limit, detail, repoName, serverUrl }) => {
       const opts = buildRouteOpts({ repoName, serverUrl }, options);
@@ -878,7 +878,6 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
           .describe('summary = rank/filePath/importanceScore only; full = include centralityScore/signals/reason'),
         ...commonParams,
       },
-      annotations: { readOnlyHint: true },
     },
     async ({ limit, filter, detail, repoName, serverUrl }) => {
       const opts = buildRouteOpts({ repoName, serverUrl }, options);
@@ -914,7 +913,6 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
           .describe('Minimum added lines for a change to count as substantial (default 20)'),
         ...commonParams,
       },
-      annotations: { readOnlyHint: true },
     },
     async ({ scope, sessionId, fromRef, toRef, minAddedLines, repoName, serverUrl }) => {
       const opts = buildRouteOpts({ repoName, serverUrl }, options);
@@ -945,7 +943,6 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
         limit: z.number().int().min(1).max(200).default(30).describe('Max nodes (default 30)'),
         ...commonParams,
       },
-      annotations: { readOnlyHint: true },
     },
     async ({ q, detail, depth, limit, repoName, serverUrl }) => {
       const opts = buildRouteOpts({ repoName, serverUrl }, options);
@@ -973,7 +970,6 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
         to: z.string().describe('End node id or file path'),
         ...commonParams,
       },
-      annotations: { readOnlyHint: true },
     },
     async ({ from, to, repoName, serverUrl }) => {
       const opts = buildRouteOpts({ repoName, serverUrl }, options);
@@ -997,7 +993,6 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
         windowDays: z.number().int().min(1).max(365).default(90).describe('History window in days (default 90)'),
         ...commonParams,
       },
-      annotations: { readOnlyHint: true },
     },
     async ({ file, top_n, windowDays, repoName, serverUrl }) => {
       const opts = buildRouteOpts({ repoName, serverUrl }, options);
