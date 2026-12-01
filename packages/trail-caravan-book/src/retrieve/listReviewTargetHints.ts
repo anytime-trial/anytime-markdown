@@ -2,6 +2,7 @@ import type { CaravanDbConnection } from '../db/connection/types';
 import type { CaravanLogger } from '../logger';
 import { capSources, sourceRef, type CappedSources, type SourceRef } from './sourceRef';
 import type { Page } from './page';
+import { truncateDetail, type IncompleteReason } from './incomplete';
 import { isTrustExcluded, type Trust } from './trust';
 
 export type ReviewTargetHint = {
@@ -49,6 +50,15 @@ export interface ListReviewTargetHintsInput {
   logger: CaravanLogger;
 }
 
+/**
+ * 候補の一覧と、上限で切る前の候補数。incomplete は読めなかった経路（section_failed）。
+ * 読めた経路だけで数えるので、incomplete があるとき total も下限でしかない
+ */
+export type ReviewTargetHintsPage = Page<ReviewTargetHint> & {
+  readonly total_is_lower_bound?: true;
+  readonly incomplete?: IncompleteReason[];
+};
+
 export function listReviewTargetHints(input: ListReviewTargetHintsInput): ReviewTargetHint[] {
   return listReviewTargetHintsPage(input).items;
 }
@@ -59,7 +69,7 @@ export function listReviewTargetHints(input: ListReviewTargetHintsInput): Review
  */
 export function listReviewTargetHintsPage(
   input: ListReviewTargetHintsInput,
-): Page<ReviewTargetHint> & { readonly total_is_lower_bound?: true } {
+): ReviewTargetHintsPage {
   const { db, limit: requestedLimit = 20, logger } = input;
   // 非整数・負値は枠計算（Math.floor(limit * ratio)）と slice を壊す。負値は枠が負に
   // なって配分が破綻し、変更前は slice(0, -n) が「末尾 n 件を落とした全件」を返していた。
@@ -80,6 +90,14 @@ export function listReviewTargetHintsPage(
     }
   }
 
+  // 読めなかった経路。他の経路の候補は信用できるので、全体は投げずに section_failed で申告する（FR-23）。
+  // 黙って落とすと、その経路の候補が「無い」と読まれる
+  const failed: { section: string; error: string }[] = [];
+  function recordFailure(section: string, err: unknown): void {
+    logger.error(`[listReviewTargetHints] ${section} query failed: ${String(err)}, Stack: ${err instanceof Error ? err.stack : ''}`);
+    failed.push({ section, error: String(err) });
+  }
+
   // 経路ごとの上限で頭打ちになったか。頭打ちなら total は候補の下限でしかない（FR-23）
   let routeCapped = false;
 
@@ -91,7 +109,7 @@ export function listReviewTargetHintsPage(
     sql: string,
     priority: Priority,
     reason: string,
-    onError: string,
+    section: string,
     toSource: (row: readonly unknown[]) => SourceRef,
     routeCap?: number,
   ): void {
@@ -104,7 +122,7 @@ export function listReviewTargetHintsPage(
         if (ref) add(ref, priority, reason, toSource(row));
       }
     } catch (err) {
-      logger.error(`[listReviewTargetHints] ${onError}: ${String(err)}`);
+      recordFailure(section, err);
     }
   }
 
@@ -121,12 +139,12 @@ export function listReviewTargetHintsPage(
         const detail = JSON.parse(row[1] as string);
         const ref: string | undefined = detail.target_file_path ?? detail.grouping_value;
         if (ref) add(ref, 'high', 'unresolved review finding drift', sourceRef('drift', row[0] as string));
-      } catch {
-        /* skip malformed detail_json */
+      } catch (err) {
+        logger.error(`[listReviewTargetHints] malformed detail_json drift=${String(row[0])}: ${String(err)}`);
       }
     }
   } catch (err) {
-    logger.error(`[listReviewTargetHints] drift query failed: ${String(err)}`);
+    recordFailure('review_drift', err);
   }
 
   // High: files with regression fixes in the last 30 days
@@ -140,7 +158,7 @@ export function listReviewTargetHintsPage(
      ORDER BY bf.committed_at DESC`,
     'high',
     'regression fix in last 30 days',
-    'bug query failed',
+    'regression_fixes',
     (row) => sourceRef('commit', row[1] as string),
   );
 
@@ -153,7 +171,7 @@ export function listReviewTargetHintsPage(
      LIMIT ${ROUTE_CAP + 1}`,
     'medium',
     'code changed in last 7 days',
-    'code query failed',
+    'recent_code_changes',
     (row) => codeFactSource(row[1], row[2]),
     ROUTE_CAP,
   );
@@ -171,13 +189,26 @@ export function listReviewTargetHintsPage(
      LIMIT ${ROUTE_CAP + 1}`,
     'low',
     'no review in last 90 days',
-    'unreviewed query failed',
+    'unreviewed_files',
     (row) => codeFactSource(row[1], row[2]),
     ROUTE_CAP,
   );
 
   const items = selectWithinQuota(buckets, limit);
-  return routeCapped ? { items, total: seen.size, total_is_lower_bound: true } : { items, total: seen.size };
+  const page: ReviewTargetHintsPage = routeCapped
+    ? { items, total: seen.size, total_is_lower_bound: true }
+    : { items, total: seen.size };
+  if (failed.length === 0) return page;
+  return {
+    ...page,
+    incomplete: [
+      {
+        kind: 'section_failed',
+        sections: failed.map((f) => f.section),
+        detail: truncateDetail(failed.map((f) => `${f.section}: ${f.error}`).join('; ')),
+      },
+    ],
+  };
 }
 
 /**

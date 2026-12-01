@@ -35,7 +35,7 @@ describe('handleLinkReviewToCommit', () => {
 
   test('returns linked=false when called again without override (E5)', async () => {
     const { linkReviewToCommit: mockFn } = jest.requireMock('@anytime-markdown/trail-caravan-book/query');
-    mockFn.mockReturnValueOnce({ linked: false, previous_commit: 'abc123' });
+    mockFn.mockReturnValueOnce({ linked: false, finding_id: 'rf-1', reason: 'already_linked', previous_commit: 'abc123' });
 
     const result = await handleLinkReviewToCommit({
       finding_id: 'rf-1',
@@ -43,8 +43,7 @@ describe('handleLinkReviewToCommit', () => {
       override_auto: false,
     });
 
-    expect(result.linked).toBe(false);
-    expect(result.previous_commit).toBe('abc123');
+    expect(result).toEqual({ linked: false, finding_id: 'rf-1', reason: 'already_linked', previous_commit: 'abc123' });
   });
 
   test('passes override_auto=true through', async () => {

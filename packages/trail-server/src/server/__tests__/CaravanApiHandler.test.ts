@@ -317,6 +317,11 @@ describe('CaravanApiHandler', () => {
       expect(rows.length).toBe(1);
       expect(rows[0]?.id).toBe('rf-2');
     });
+
+    it('package は packages/<pkg>/ で始まる指摘に絞る（K9: 以前は受け取るだけで全件を返した）', async () => {
+      const rows = await handler.getReviewHistory({ package: 'web-app' });
+      expect(rows).toEqual([]);
+    });
   });
 
   describe('getFlightReviewFindingSummary', () => {

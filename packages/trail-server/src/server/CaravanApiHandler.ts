@@ -4,6 +4,7 @@ import {
   resolveDrift,
   tokenizeForFts5,
   isLowInformationEntity,
+  packagePathCondition,
 } from '@anytime-markdown/trail-caravan-book';
 import type {
   CaravanDbConnection,
@@ -1165,6 +1166,12 @@ export class CaravanApiHandler {
       if (params.targetFilePath) {
         conditions.push('rf.target_file_path = ?');
         bindValues.push(params.targetFilePath);
+      }
+      if (params.package) {
+        // 以前は受け取るだけで絞っていなかった（K9）。mcp-trail の get_review_history と同じ条件
+        const pkg = packagePathCondition('rf.target_file_path', params.package);
+        conditions.push(pkg.sql);
+        bindValues.push(...pkg.params);
       }
       const where = conditions.length > 0 ? `AND ${conditions.join(' AND ')}` : '';
       bindValues.push(limit);

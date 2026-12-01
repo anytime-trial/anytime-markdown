@@ -4,6 +4,7 @@ import { sourceRef, type SourceRef } from './sourceRef';
 import { totalOf, type Page } from './page';
 import type { Trust } from './trust';
 import { findingTrustSql, toTrust, trustExclusionSql } from './trustSql';
+import { packagePathCondition } from './packagePathSql';
 
 export type ReviewFindingSummary = {
   finding_id: string;
@@ -44,7 +45,7 @@ type QueryRows = ReturnType<CaravanDbConnection['exec']>;
 
 /** 絞り込み条件を WHERE 句とバインド値へ組み立てる（LIMIT は末尾に付く）。 */
 function buildHistoryQuery(
-  input: { target_file_path?: string; category?: string; exclude_trust?: readonly Trust[] },
+  input: { target_file_path?: string; package?: string; category?: string; exclude_trust?: readonly Trust[] },
   limit: number,
 ): { where: string; params: (string | number)[] } {
   const conditions: string[] = [];
@@ -53,6 +54,11 @@ function buildHistoryQuery(
   if (input.target_file_path != null) {
     conditions.push('rf.target_file_path = ?');
     params.push(input.target_file_path);
+  }
+  if (input.package != null) {
+    const pkg = packagePathCondition('rf.target_file_path', input.package);
+    conditions.push(pkg.sql);
+    params.push(...pkg.params);
   }
   if (input.category != null) {
     conditions.push('rf.category = ?');
