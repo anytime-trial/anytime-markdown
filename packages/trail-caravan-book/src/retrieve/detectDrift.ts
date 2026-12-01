@@ -10,6 +10,8 @@ export type DriftEventSummary = {
   detected_at: string;
   resolved_at: string | null;
   resolution_note: string;
+  /** 解消の区分（FR-50）。未解消・自動解決・migration 039 より前の解消は null（区分不明） */
+  resolution_kind: string | null;
   detail: Record<string, unknown>;
 };
 
@@ -57,7 +59,7 @@ export function detectDrift(input: DetectDriftInput): DriftEventSummary[] {
   try {
     rows = db.exec(
       `SELECT id, subject_entity_id, predicate, drift_type, severity,
-              detected_at, resolved_at, resolution_note, detail_json
+              detected_at, resolved_at, resolution_note, detail_json, resolution_kind
        FROM caravan_drift_events
        ${where}
        ORDER BY detected_at DESC
@@ -87,6 +89,7 @@ export function detectDrift(input: DetectDriftInput): DriftEventSummary[] {
       detected_at: row[5] as string,
       resolved_at: row[6] as string | null,
       resolution_note: row[7] as string,
+      resolution_kind: (row[9] as string | null) ?? null,
       detail,
     };
   });

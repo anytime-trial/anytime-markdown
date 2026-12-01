@@ -11,11 +11,13 @@ import {
 import { analyzeCurrentCodeWithProgress } from './client.js';
 import { probeServerAlive } from './probe.js';
 import type { RouteOpts } from './router.js';
-import { route } from './router.js';
+import { httpOnlyUnavailableError, route } from './router.js';
+import { applyToolAnnotations } from './toolAnnotations.js';
 import { resolveDefaultRepoName } from './repoName.js';
 import { DetectDriftInputSchema, handleDetectDrift } from './tools/detectDrift.js';
 import {
   capDependencies,
+  toDependencyPaths,
   capQueryResult,
   filterCochangePartners,
   filterCommunityNodes,
@@ -121,6 +123,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
     name: 'mcp-trail',
     version: '0.1.0',
   });
+  applyToolAnnotations(server);
 
   server.registerTool(
     'get_c4_model',
@@ -183,9 +186,9 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
         return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
       }
       // includeProgress !== false → WebSocket 進捗付きで HTTP 直呼び
-      const alive = opts.forceDirect ? false : await probeServerAlive(opts.serverUrl);
-      if (!alive) {
-        throw new Error('TrailDataServer not running. Start "Anytime Trail" sidebar in VS Code or run "Anytime Trail: コード解析" command first.');
+      const forceDirect = opts.forceDirect === true;
+      if (forceDirect || !(await probeServerAlive(opts.serverUrl))) {
+        throw httpOnlyUnavailableError('analyze_current_code', forceDirect);
       }
       const result = await analyzeCurrentCodeWithProgress(opts.serverUrl, { workspacePath, tsconfigPath });
       return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
@@ -358,9 +361,10 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
 
   server.registerTool(
     'resolve_drift',
-    { description: 'Mark a drift event as resolved with a resolution note', inputSchema: {
+    { description: 'Mark a drift event as resolved with a resolution note. kind is required: fixed (corrected) or accepted_deviation (kept on purpose); detect_drift returns it as resolution_kind.', inputSchema: {
       event_id: ResolveDriftInputSchema.shape.event_id,
       resolution_note: ResolveDriftInputSchema.shape.resolution_note,
+      kind: ResolveDriftInputSchema.shape.kind,
       resolved_at: ResolveDriftInputSchema.shape.resolved_at,
       workspacePath: ResolveDriftInputSchema.shape.workspacePath,
     }, },
@@ -817,7 +821,6 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
         kinds: GetVerificationStatusInputSchema.shape.kinds,
         workspacePath: GetVerificationStatusInputSchema.shape.workspacePath,
       },
-      annotations: { readOnlyHint: true },
     },
     async (args) => {
       const result = await handleGetVerificationStatus(args);
@@ -833,15 +836,18 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
     'get_code_dependencies',
     {
       description:
-        'Return the direct dependents (incoming) and dependencies (outgoing) of a code-graph node. Use to scope the blast radius of a change before editing, instead of grepping for imports. Returns { node, incoming, outgoing, incomingTotal, outgoingTotal, truncated } (depth 1; edges capped at `limit`, default 50). nodeId accepts a file path from get_important_files (e.g. packages/x/src/Foo.ts) or a raw node id (<repo>:<path-without-extension>); file paths resolve against repoName (default: the workspace repo).' + META_NOTE,
+        'Return the direct dependents (incoming) and dependencies (outgoing) of a code-graph node. Use to scope the blast radius of a change before editing, instead of grepping for imports. Returns { node, incoming, outgoing, incomingTotal, outgoingTotal, truncated } (depth 1; edges capped at `limit`, default 50). Pass detail="paths" to get only node ids and direction when you just need the file list. nodeId accepts a file path from get_important_files (e.g. packages/x/src/Foo.ts) or a raw node id (<repo>:<path-without-extension>); file paths resolve against repoName (default: the workspace repo).' + META_NOTE,
       inputSchema: {
         nodeId: z.string().describe('Code-graph node id or file path to inspect'),
         limit: z.number().int().min(1).max(500).default(50).describe('Max incoming/outgoing edges each (default 50)'),
+        detail: z
+          .enum(['full', 'paths'])
+          .default('full')
+          .describe('full (default) = node object and edge objects; paths = node ids only: { node, incoming: [dependent ids], outgoing: [dependency ids], ... }'),
         ...commonParams,
       },
-      annotations: { readOnlyHint: true },
     },
-    async ({ nodeId, limit, repoName, serverUrl }) => {
+    async ({ nodeId, limit, detail, repoName, serverUrl }) => {
       const opts = buildRouteOpts({ repoName, serverUrl }, options);
       const meta = await readResponseMeta('get_code_dependencies', { repoName: opts.repoName, workspacePath: opts.workspacePath });
       const resolvedId = toCodeGraphNodeId(resolveDefaultRepoName(opts), nodeId);
@@ -850,8 +856,8 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
         incoming?: unknown[];
         outgoing?: unknown[];
       };
-      const result = capDependencies(raw, limit);
-      return metaContent(result, meta);
+      const capped = capDependencies(raw, limit);
+      return metaContent(detail === 'paths' ? toDependencyPaths(capped) : capped, meta);
     },
   );
 
@@ -872,7 +878,6 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
           .describe('summary = rank/filePath/importanceScore only; full = include centralityScore/signals/reason'),
         ...commonParams,
       },
-      annotations: { readOnlyHint: true },
     },
     async ({ limit, filter, detail, repoName, serverUrl }) => {
       const opts = buildRouteOpts({ repoName, serverUrl }, options);
@@ -908,7 +913,6 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
           .describe('Minimum added lines for a change to count as substantial (default 20)'),
         ...commonParams,
       },
-      annotations: { readOnlyHint: true },
     },
     async ({ scope, sessionId, fromRef, toRef, minAddedLines, repoName, serverUrl }) => {
       const opts = buildRouteOpts({ repoName, serverUrl }, options);
@@ -939,7 +943,6 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
         limit: z.number().int().min(1).max(200).default(30).describe('Max nodes (default 30)'),
         ...commonParams,
       },
-      annotations: { readOnlyHint: true },
     },
     async ({ q, detail, depth, limit, repoName, serverUrl }) => {
       const opts = buildRouteOpts({ repoName, serverUrl }, options);
@@ -967,7 +970,6 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
         to: z.string().describe('End node id or file path'),
         ...commonParams,
       },
-      annotations: { readOnlyHint: true },
     },
     async ({ from, to, repoName, serverUrl }) => {
       const opts = buildRouteOpts({ repoName, serverUrl }, options);
@@ -986,17 +988,18 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
       description:
         'List files that historically change together with the given file (git temporal coupling). Use to find related files a change should touch, that the import graph misses. Returns { items, meta } where items is up to top_n { partner, jaccard } sorted by jaccard. file is a repo-relative path (e.g. packages/x/src/Foo.ts).' + META_NOTE,
       inputSchema: {
-        file: z.string().describe('Repo-relative file path'),
+        file: z.string().min(1).describe('Repo-relative file path'),
         top_n: z.number().int().min(1).max(100).default(10).describe('Max partners (default 10)'),
         windowDays: z.number().int().min(1).max(365).default(90).describe('History window in days (default 90)'),
         ...commonParams,
       },
-      annotations: { readOnlyHint: true },
     },
     async ({ file, top_n, windowDays, repoName, serverUrl }) => {
       const opts = buildRouteOpts({ repoName, serverUrl }, options);
       const meta = await readResponseMeta('get_cochange_partners', { repoName: opts.repoName, workspacePath: opts.workspacePath });
-      const raw = (await route('get_cochange_partners', { opts: { windowDays, topK: 500 } }, opts)) as {
+      // サーバーは file で絞ってから順位付けする（FR-33）。topK を 500 のままにし、クライアント側の絞り込みも
+      // 残すのは、file を無視する古いサーバーでも従来どおり動かすため。
+      const raw = (await route('get_cochange_partners', { opts: { windowDays, topK: 500, file } }, opts)) as {
         edges?: Array<{ source: string; target: string; jaccard?: number }>;
       };
       const result = filterCochangePartners(raw, file, top_n);

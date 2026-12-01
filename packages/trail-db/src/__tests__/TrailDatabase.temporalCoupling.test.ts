@@ -107,6 +107,32 @@ describe('TrailDatabase.fetchTemporalCoupling', () => {
     });
   });
 
+  // FR-33（mcp-trail K8）: 起点ファイルで絞ってから topK で切る
+  it('focusFile を渡すと、全体の上位に入らないファイルのペアも返す', () => {
+    const commits: Array<[string, string[]]> = [
+      ['h1', ['src/x.ts', 'src/y.ts']],
+      ['h2', ['src/x.ts', 'src/y.ts']],
+      ['h3', ['src/a.ts', 'src/b.ts']],
+      ['h4', ['src/a.ts']],
+      ['h5', ['src/b.ts']],
+    ];
+    commits.forEach(([h, files], i) => {
+      insertSessionCommit(db, 's1', h, isoDaysAgo(i + 1));
+      for (const f of files) insertCommitFile(db, h, f);
+    });
+    const base = { repoName: 'r', windowDays: 30, minChangeCount: 1, jaccardThreshold: 0, topK: 1 };
+
+    expect(db.fetchTemporalCoupling(base).map((e) => e.source)).toEqual(['src/x.ts']);
+    const edges = db.fetchTemporalCoupling({ ...base, focusFile: 'src/a.ts' });
+    expect(edges.map((e) => [e.source, e.target])).toEqual([['src/a.ts', 'src/b.ts']]);
+  });
+
+  it('focusFile は commit 粒度の無向でしか扱わず、それ以外は黙って無視せず例外にする', () => {
+    const base = { repoName: 'r', windowDays: 30, focusFile: 'src/a.ts' };
+    expect(() => db.fetchTemporalCoupling({ ...base, granularity: 'session' })).toThrow(/focusFile/);
+    expect(() => db.fetchTemporalCoupling({ ...base, directional: true })).toThrow(/focusFile/);
+  });
+
   it('excludes commits committed outside the window', () => {
     insertSessionCommit(db, 's1', 'h1', isoDaysAgo(1));
     insertSessionCommit(db, 's1', 'old', isoDaysAgo(100));

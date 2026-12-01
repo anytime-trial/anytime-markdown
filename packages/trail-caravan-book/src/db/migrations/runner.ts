@@ -5,6 +5,7 @@ import { applyTablePrefix, applyTablePrefixFts } from './023_table_prefix';
 import { applyFtsIdentifierTokens } from './030_fts_identifier_tokens';
 import { applyReviewTrust } from './037_review_trust';
 import { applyCommunitySummaryGeneratedBy } from './038_community_summary_generated_by';
+import { applyDriftResolutionKind } from './039_drift_resolution_kind';
 
 interface MigrationDef {
   readonly version: number;
@@ -55,6 +56,7 @@ const MIGRATIONS: MigrationDef[] = [
   { version: 36, file: '036_review_finding_category_inferred_by.sql' },
   { version: 37, apply: applyReviewTrust },
   { version: 38, apply: applyCommunitySummaryGeneratedBy },
+  { version: 39, apply: applyDriftResolutionKind },
 ]
 
 /**
