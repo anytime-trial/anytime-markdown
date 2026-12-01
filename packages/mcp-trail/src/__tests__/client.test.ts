@@ -24,13 +24,16 @@ import {
   getCodeGraphQuery,
   getCodeGraphPath,
   getTemporalCoupling,
+  TrailServerHttpError,
 } from '../client';
 
 const ORIGINAL_FETCH = globalThis.fetch;
 const URL = 'http://localhost:19841';
 const REPO = 'demo';
 
-function mockFetch(responses: Array<{ ok: boolean; status: number; body?: unknown; text?: string }>): jest.Mock {
+function mockFetch(
+  responses: Array<{ ok: boolean; status: number; body?: unknown; text?: string; headers?: Record<string, string> }>,
+): jest.Mock {
   const queue = [...responses];
   const fn = jest.fn(async () => {
     const r = queue.shift();
@@ -38,6 +41,7 @@ function mockFetch(responses: Array<{ ok: boolean; status: number; body?: unknow
     return {
       ok: r.ok,
       status: r.status,
+      headers: new Headers(r.headers ?? {}),
       json: async () => r.body,
       text: async () => r.text ?? '',
     } as unknown as Response;
@@ -70,6 +74,40 @@ describe('client.ts', () => {
     test('non-OK response throws with status + body text', async () => {
       mockFetch([{ ok: false, status: 500, text: 'boom' }]);
       await expect(getC4Model(URL, REPO)).rejects.toThrow(/500: boom/);
+    });
+
+    // NFR-03（K8）: レート制限では再試行してよいことと待ち時間を、呼び出し側が判断できる形で返す
+    test('429 は Retry-After の秒数を読み、再試行してよいとエラー文に書く', async () => {
+      mockFetch([{ ok: false, status: 429, headers: { 'Retry-After': '3' } }]);
+      const err: unknown = await getC4Model(URL, REPO).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(TrailServerHttpError);
+      expect(err).toMatchObject({ status: 429, retryable: true, retryAfterSeconds: 3 });
+      expect((err as Error).message).toMatch(/429/);
+      expect((err as Error).message).toMatch(/retry/i);
+      expect((err as Error).message).toMatch(/3 s/);
+    });
+
+    test('429 で Retry-After が HTTP 日付ならその時刻までの秒数にする', async () => {
+      const at = new Date(Date.now() + 10_000).toUTCString();
+      mockFetch([{ ok: false, status: 429, headers: { 'Retry-After': at } }]);
+      const err = (await getC4Model(URL, REPO).catch((e: unknown) => e)) as TrailServerHttpError;
+      expect(err.retryAfterSeconds).toBeGreaterThanOrEqual(8);
+      expect(err.retryAfterSeconds).toBeLessThanOrEqual(10);
+    });
+
+    test('429 で Retry-After が無い・読めないときも再試行してよいとし、秒数は付けない', async () => {
+      mockFetch([{ ok: false, status: 429, headers: { 'Retry-After': 'soon' } }]);
+      const err = (await getC4Model(URL, REPO).catch((e: unknown) => e)) as TrailServerHttpError;
+      expect(err.retryable).toBe(true);
+      expect(err.retryAfterSeconds).toBeUndefined();
+      expect(err.message).toMatch(/retry/i);
+    });
+
+    test('429 以外は再試行可とは書かない', async () => {
+      mockFetch([{ ok: false, status: 400, text: 'bad' }]);
+      const err = (await getC4Model(URL, REPO).catch((e: unknown) => e)) as TrailServerHttpError;
+      expect(err).toMatchObject({ status: 400, retryable: false });
+      expect(err.message).not.toMatch(/retry/i);
     });
 
     test('204 No Content returns undefined without parsing body', async () => {

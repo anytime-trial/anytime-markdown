@@ -11,7 +11,7 @@ import {
 import { analyzeCurrentCodeWithProgress } from './client.js';
 import { probeServerAlive } from './probe.js';
 import type { RouteOpts } from './router.js';
-import { route } from './router.js';
+import { httpOnlyUnavailableError, route } from './router.js';
 import { resolveDefaultRepoName } from './repoName.js';
 import { DetectDriftInputSchema, handleDetectDrift } from './tools/detectDrift.js';
 import {
@@ -184,9 +184,9 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
         return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
       }
       // includeProgress !== false → WebSocket 進捗付きで HTTP 直呼び
-      const alive = opts.forceDirect ? false : await probeServerAlive(opts.serverUrl);
-      if (!alive) {
-        throw new Error('TrailDataServer not running. Start "Anytime Trail" sidebar in VS Code or run "Anytime Trail: コード解析" command first.');
+      const forceDirect = opts.forceDirect === true;
+      if (forceDirect || !(await probeServerAlive(opts.serverUrl))) {
+        throw httpOnlyUnavailableError('analyze_current_code', forceDirect);
       }
       const result = await analyzeCurrentCodeWithProgress(opts.serverUrl, { workspacePath, tsconfigPath });
       return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };

@@ -12,6 +12,46 @@ export function resolveOptions(opts: Partial<TrailClientOptions>): TrailClientOp
   };
 }
 
+const HTTP_TOO_MANY_REQUESTS = 429;
+
+/**
+ * TrailDataServer が 2xx 以外を返したときのエラー。呼び出し側（エージェント）が再試行の要否を
+ * 判断できるよう、status と retryable、分かれば待ち秒数を持つ（NFR-03）。
+ * retryable はレート制限（429）だけを真にする。ほかの status は再試行しても結果が変わらないか、
+ * 変わるかどうかをこの層では判断できないため。
+ */
+export class TrailServerHttpError extends Error {
+  readonly status: number;
+  readonly retryable: boolean;
+  readonly retryAfterSeconds?: number;
+
+  constructor(params: { method: string; pathname: string; status: number; body: string; retryAfterSeconds?: number }) {
+    const { method, pathname, status, body, retryAfterSeconds } = params;
+    const retryable = status === HTTP_TOO_MANY_REQUESTS;
+    super(`TrailDataServer ${method} ${pathname} → ${status}: ${retryable ? rateLimitHint(retryAfterSeconds) : body}`);
+    this.name = 'TrailServerHttpError';
+    this.status = status;
+    this.retryable = retryable;
+    if (retryAfterSeconds !== undefined) this.retryAfterSeconds = retryAfterSeconds;
+  }
+}
+
+
+function rateLimitHint(retryAfterSeconds: number | undefined): string {
+  const wait = retryAfterSeconds === undefined ? 'a few seconds' : `${retryAfterSeconds} s`;
+  return `rate limited. The request was not processed; it is safe to retry the same call after ${wait}.`;
+}
+
+/** Retry-After（秒数か HTTP 日付）を秒に直す。読めなければ undefined。 */
+export function parseRetryAfter(value: string | null, now: number = Date.now()): number | undefined {
+  if (value === null) return undefined;
+  const trimmed = value.trim();
+  if (/^\d+$/.test(trimmed)) return Number(trimmed);
+  const at = Date.parse(trimmed);
+  if (Number.isNaN(at)) return undefined;
+  return Math.max(0, Math.ceil((at - now) / 1000));
+}
+
 async function request<T>(
   serverUrl: string,
   pathname: string,
@@ -25,7 +65,10 @@ async function request<T>(
   });
   if (!res.ok) {
     const text = await res.text().catch(() => '');
-    throw new Error(`TrailDataServer ${method} ${pathname} → ${res.status}: ${text}`);
+    const retryAfterSeconds = res.status === HTTP_TOO_MANY_REQUESTS
+      ? parseRetryAfter(res.headers.get('Retry-After'))
+      : undefined;
+    throw new TrailServerHttpError({ method, pathname, status: res.status, body: text, retryAfterSeconds });
   }
   if (res.status === 204) return undefined as T;
   return res.json() as Promise<T>;
