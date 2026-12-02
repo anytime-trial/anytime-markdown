@@ -165,9 +165,10 @@ export function createSectionLockPlugin(getUiState: () => SectionLockUiEntry[]):
 }
 
 /**
- * ホスト起点のコンテンツ差し替えをロック対象外 meta 付きで実行する共通ヘルパー。
+ * コンテンツ差し替えをロック対象外 meta 付きで実行する共通ヘルパー。
  * `editor.commands.setContent` の直接呼び出しはロック存在時に黙って破棄されるため、
- * 外部変更反映・パース退避 / 復元の経路は必ずこちらを使う。
+ * パース退避 / 復元の経路は必ずこちらを使う。ホストからの外部変更反映はレビューモードも
+ * 通す必要があるため `setContentFromHost`（hostContentReplace.ts）を使う。
  */
 export function setContentBypassingSectionLock(
   editor: Editor,
