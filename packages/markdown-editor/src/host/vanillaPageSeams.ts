@@ -13,7 +13,7 @@
 import type { Editor } from "@anytime-markdown/markdown-core";
 
 import { DEBOUNCE_MEDIUM } from "../constants/timing";
-import { setContentBypassingSectionLock } from "../extensions/sectionLockPlugin";
+import { setContentFromHost } from "../extensions/hostContentReplace";
 import { extractHeadings, getEditorStorage, type HeadingItem } from "../types";
 import { parseFrontmatter, preprocessMarkdown } from "../utils/frontmatterHelpers";
 import { getMarkdownFromEditorSafe } from "../utils/markdownSerializer";
@@ -216,9 +216,9 @@ export function installVSCodeContentSync(
     handlers.setFrontmatter(frontmatter);
     const currentMd = getMarkdownFromEditorSafe(editor);
     if (body === currentMd) return;
-    // ホスト起点の外部変更反映はロック検査の対象外（meta 付き）。ロック外経路の実変更は
+    // ホスト起点の外部変更反映はロック検査・レビューモードの対象外（meta 付き）。ロック外経路の実変更は
     // tamper 検知（不整合表示 + 記録）が受け持つ（cross-review 合意 #1）。
-    setContentBypassingSectionLock(editor, preserveBlankLines(sanitizeMarkdown(body)), {
+    setContentFromHost(editor, preserveBlankLines(sanitizeMarkdown(body)), {
       emitUpdate: false,
     });
     handlers.onEditorApplied?.();
