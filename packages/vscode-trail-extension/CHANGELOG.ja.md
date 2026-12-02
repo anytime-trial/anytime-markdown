@@ -6,6 +6,24 @@
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-02
+
+### セキュリティ
+
+- 同梱の `ws` を 8.21.0 から 8.23.1 へ更新した（pong 応答の無制限な自動送信によるメモリ枯渇。GHSA-37g9-w4hg-h9qr）。
+
+### Trail Core (trail-activity / trail-server / trail-viewer)
+
+- MCP（mcp-trail）: レビュー・知識ベースの取得結果の各項目に信頼区分を付けた。取得系 8 ツールに共通の引数 `exclude_trust` を足し、信頼できない区分を除ける。`search_caravan_book` の `source_type` 引数は外した。
+- MCP（mcp-trail）: 判定の記録に、ゲートへの入力・モデル・引用文書の版・人の理由と前提を残す列を足した。`get_acceptance_review` は検証結果と規範を集め、コミットやブランチも対象にできる。
+- MCP（mcp-trail）: `resolve_drift` で、是正と意図的な逸脱を区別して記録できる（caravan-book.db の migration 039）。`get_code_dependencies` に簡易形式を足し、`get_cochange_partners` は起点ファイルを含む組だけで順位を付ける。
+- MCP（mcp-trail）: 全 47 ツールに、読み取り専用・破壊的かなどの注釈を付けた。429 のときは再試行してよいかと待ち時間を返し、サーバーが起動していないときのエラーには代わりの経路を書く。
+- MCP（mcp-trail）: `detect_drift`・`explain_drift`・`list_recurring_bugs`・`resolve_drift`・`link_review_to_commit` は、DB の失敗を空や `false` で返さず、エラーにする。一部だけ読めなかったときは `incomplete` で知らせる。`resolve_drift`・`link_review_to_commit`・`record_human_decision` は記録の ID を返す。
+- MCP（mcp-trail）: `list_recurring_bugs` は絞り込みの条件が必須になり、`limit`（既定 20）で件数を切る。`get_review_history` の `package` は、指定しても絞り込まれていなかった。
+- MCP（mcp-trail）: `link_review_to_commit` が、レビューとコミットを結ぶ edge を一度も作れていなかった。
+- `list_caravan_communities` は読み取り専用になった。コミュニティの要約の付け替えは、知識グラフのレイアウト計算と要約の登録で行う。
+- 更新後に知識グラフのレイアウトを一度 `force` で計算し直すと、古いコミュニティ名に付いたままの要約が付け替わる。
+
 ## [1.9.0] - 2026-11-30
 
 ### 修正

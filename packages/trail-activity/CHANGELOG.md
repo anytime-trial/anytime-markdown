@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-02
+
+### Changed
+
+- `caravan_doctrine_judgments` gains five columns for reproducing a judgment later (`gate_inputs_json`, `model_id`, `doctrine_versions_json`, `human_reason`, `human_premises_json`), with ALTER statements for existing databases.
+- `computeTemporalCoupling` accepts `focusFile`; pairs that do not include that file are dropped before the top-K cut.
+
 ## [1.9.0] - 2026-11-30
 
 ### Changed

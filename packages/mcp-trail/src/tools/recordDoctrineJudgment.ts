@@ -8,6 +8,7 @@ import { resolveCitations, type ResolvedCitation } from '../doctrine/resolveCita
 import { evaluateCoverageGate, type CoverageGateResult } from '../doctrine/coverageGate';
 import { resolveOddConfig } from '../doctrine/oddRoots';
 import { readFileTyped } from '../doctrine/readFile';
+import { collectDoctrineVersions } from '../doctrine/doctrineVersions';
 import { findInstructionIdForSession } from '../sqlite/instructions';
 import {
   ensureAndMigrateDoctrineJudgments,
@@ -78,6 +79,13 @@ export const RecordDoctrineJudgmentInputSchema = z.object({
     .describe(
       'One line stating what will be done to which target (the action-scope statement checked against the origin instruction). Stored alongside tool_name',
     ),
+  model_id: z
+    .string()
+    .min(1)
+    .optional()
+    .describe(
+      'Model that made this judgment (e.g. claude-opus-5-5). Optional: the server cannot see the caller\'s model, so an omitted value is stored as NULL. Kept so the judgment can be reproduced later (FR-40)',
+    ),
   judged_at: z.string().optional().describe('ISO 8601 timestamp (defaults to now)'),
   workspacePath: workspacePathParam,
 });
@@ -95,6 +103,15 @@ export interface RecordDoctrineJudgmentResult extends DoctrineJudgmentRecordResu
 /** 判断記録は router (HTTP-first) を経由しない。better-sqlite3 のファイル直書きは
  * SQLite のロックで並行安全であり、拡張側の HTTP ハンドラ追加・再配布を待たずに
  * 記録を開始できることを優先する (D1 は計測段階で書込頻度も低い)。 */
+function readBytes(path: string): Buffer | null {
+  try {
+    return fs.readFileSync(path);
+  } catch {
+    // 不在・権限エラーは版を取れなかったものとして null を返す（記録側は blob: null で残す）
+    return null;
+  }
+}
+
 function readTextFile(path: string): string | null {
   try {
     return fs.readFileSync(path, 'utf8');
@@ -135,6 +152,11 @@ export async function handleRecordDoctrineJudgment(
     // FR-04/05: セッション → 指示の解決。宣言が無ければゲートが instruction_unknown で
     // escalate し、列には NULL を残す（宣言の不在そのものを監査可能にする）
     const instructionId = findInstructionIdForSession(opened.db, input.session_id);
+    const odd = resolveOddConfig({
+      workspacePath: workspacePath ?? process.cwd(),
+      homeDir: os.homedir(),
+      readFile: readFileTyped,
+    });
     const gate = evaluateCoverageGate({
       coverage: input.coverage,
       instructionDeclared: instructionId !== null,
@@ -144,11 +166,7 @@ export async function handleRecordDoctrineJudgment(
       operationKind: input.operation_kind,
       underspecifiedPoints: declaredPoints,
       resolvedPoints,
-      odd: resolveOddConfig({
-        workspacePath: workspacePath ?? process.cwd(),
-        homeDir: os.homedir(),
-        readFile: readFileTyped,
-      }),
+      odd,
     });
     const result = recordDoctrineJudgmentDirect(opened.db, {
       sessionId: input.session_id,
@@ -162,6 +180,19 @@ export async function handleRecordDoctrineJudgment(
       instructionId,
       toolName: input.tool_name ?? null,
       actionScope: input.action_scope ?? null,
+      // K5: 判定の再現用。ゲートへの申告は未申告も null として残す（「申告が無かった」も再現に要る）。
+      // 論点は和集合化する前の、この呼び出しの申告を残す（和集合は underspecified_points_json 列にある）
+      gateInputs: {
+        target_paths: input.target_paths ?? null,
+        severity: input.severity ?? null,
+        operation_kind: input.operation_kind ?? null,
+        underspecified_points: input.underspecified_points ?? null,
+        odd,
+      },
+      modelId: input.model_id ?? null,
+      // 引用の解決と同じ時点で版を取る。解決の読み込みとは別に読むため、その間に文書が書き換わると
+      // 版がずれ得る。記録は 1 回の呼び出しで完結し、間隔は ms 単位なので許容する
+      doctrineVersions: collectDoctrineVersions(resolved, readBytes),
       ...(input.judged_at === undefined ? {} : { judgedAt: input.judged_at }),
     });
     opened.save();

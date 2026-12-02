@@ -1,6 +1,8 @@
 import type { CaravanDbConnection } from '../db/connection/types';
 import { sourceRef, type SourceRef } from './sourceRef';
 import { totalOf } from './page';
+import { isTrustExcluded, type Trust } from './trust';
+import { edgeTrustSql, findingTrustSql, toTrust, trustExclusionSql } from './trustSql';
 
 /**
  * 因果カード取得（spec memory-core §7.6・proposal 20260809 U1b）。
@@ -15,6 +17,8 @@ export interface GetBugCausalityInput {
   commit_sha?: string;
   file_path?: string;
   limit?: number;
+  /** 除外する信頼区分（FR-22）。省略時は何も除外しない */
+  exclude_trust?: readonly Trust[];
 }
 
 export interface BugCausalityCard {
@@ -23,13 +27,23 @@ export interface BugCausalityCard {
   affected_files: string[];
   fix_commit: { sha: string; subject: string; why: string | null };
   introduced_commit: { sha: string; inferred: true } | null;
-  root_cause_episode: { id: string; excerpt: string; source: SourceRef } | null;
-  /** id は caravan_entities の ReviewFinding（caravan_review_findings の id ではない）ため、出典の種別は entity */
-  precursor_findings: Array<{ id: string; excerpt: string; source: SourceRef }>;
+  /** 会話の抜粋なので agent。agent を除外したときは null（原因の会話が無い場合と同じ形） */
+  root_cause_episode: { id: string; excerpt: string; source: SourceRef; trust: Trust } | null;
+  /**
+   * id は caravan_entities の ReviewFinding（caravan_review_findings の id ではない）ため、出典の種別は entity。
+   * 区分は指摘そのもの（親レビューと抽出経路）で決める
+   */
+  precursor_findings: Array<{ id: string; excerpt: string; source: SourceRef; trust: Trust }>;
   recurrence: { same_file_bug_count: number; same_category_count: number };
-  related_decisions: Array<{ id: string; display_name: string; source: SourceRef }>;
+  /**
+   * 区分は Bug と結び付けた edge の区分（「関連する」という主張の出自）。entity 全体の区分ではないので、
+   * 同じ Decision でも search（繋がる全 edge の最強）や get_plan_context と値が違い得る
+   */
+  related_decisions: Array<{ id: string; display_name: string; source: SourceRef; trust: Trust }>;
   /** 出典（FR-20）: 修正コミット */
   source: SourceRef;
+  /** 信頼区分（FR-22）: 修正コミットは一次記録 */
+  trust: Trust;
 }
 
 export interface GetBugCausalityResult {
@@ -113,44 +127,64 @@ function countSameFileBugs(
   return { sameFileBugCount, affectedFiles };
 }
 
-function loadPrecursorFindings(db: CaravanDbConnection, bugEntityId: string): BugCausalityCard['precursor_findings'] {
-  // 予兆: ReviewFinding --precedes--> Bug
+function loadPrecursorFindings(
+  db: CaravanDbConnection,
+  bugEntityId: string,
+  excludeTrust: readonly Trust[] | undefined,
+): BugCausalityCard['precursor_findings'] {
+  // 予兆: ReviewFinding --precedes--> Bug。指摘の行が引けない entity は findingTrustSql が external に倒す
+  const trustExpr = findingTrustSql('r', 'rf');
+  const exclusion = trustExclusionSql(trustExpr, excludeTrust);
   const findingRows = db.exec(
-    `SELECT f.id, f.display_name
+    `SELECT f.id, f.display_name, ${trustExpr}
        FROM caravan_edges e
        JOIN caravan_entities f ON f.id = e.subject_entity_id
-      WHERE e.predicate = 'precedes' AND e.object_entity_id = ? AND e.valid_to IS NULL
+       LEFT JOIN caravan_review_findings rf ON rf.finding_entity_id = f.id
+       LEFT JOIN caravan_reviews r ON r.id = rf.review_id
+      WHERE e.predicate = 'precedes' AND e.object_entity_id = ? AND e.valid_to IS NULL${exclusion.sql}
       ORDER BY e.valid_from DESC LIMIT 3`,
-    [bugEntityId],
+    [bugEntityId, ...exclusion.params],
   );
   return (findingRows[0]?.values ?? []).map((f) => ({
     id: f[0] as string,
     excerpt: truncate((f[1] as string) ?? '', EXCERPT_MAX_CHARS),
     source: sourceRef('entity', f[0] as string),
+    trust: toTrust(f[2]),
   }));
 }
 
-function loadRelatedDecisions(db: CaravanDbConnection, bugEntityId: string): BugCausalityCard['related_decisions'] {
+function loadRelatedDecisions(
+  db: CaravanDbConnection,
+  bugEntityId: string,
+  excludeTrust: readonly Trust[] | undefined,
+): BugCausalityCard['related_decisions'] {
   // 関連する決定: Bug と任意の述語で結ばれた Decision（向き不問）
+  const trustExpr = edgeTrustSql('e');
+  const exclusion = trustExclusionSql(trustExpr, excludeTrust);
   const decisionRows = db.exec(
-    `SELECT d.id, d.display_name
+    `SELECT d.id, d.display_name, ${trustExpr}
        FROM caravan_edges e
        JOIN caravan_entities d
          ON d.id = CASE WHEN e.subject_entity_id = ? THEN e.object_entity_id ELSE e.subject_entity_id END
       WHERE (e.subject_entity_id = ? OR e.object_entity_id = ?)
-        AND e.valid_to IS NULL AND d.type = 'Decision'
+        AND e.valid_to IS NULL AND d.type = 'Decision'${exclusion.sql}
       ORDER BY e.valid_from DESC LIMIT 3`,
-    [bugEntityId, bugEntityId, bugEntityId],
+    [bugEntityId, bugEntityId, bugEntityId, ...exclusion.params],
   );
   return (decisionRows[0]?.values ?? []).map((d) => ({
     id: d[0] as string,
     display_name: truncate((d[1] as string) ?? '', EXCERPT_MAX_CHARS),
     source: sourceRef('entity', d[0] as string),
+    trust: toTrust(d[2]),
   }));
 }
 
 /** 検索結果 1 行（bug_fixes JOIN entities JOIN episodes）から因果カード 1 件を組み立てる。 */
-function buildCard(db: CaravanDbConnection, row: readonly unknown[]): BugCausalityCard {
+function buildCard(
+  db: CaravanDbConnection,
+  row: readonly unknown[],
+  excludeTrust: readonly Trust[] | undefined,
+): BugCausalityCard {
   const bugFixId = row[0] as string;
   const commitSha = row[1] as string;
   const bugEntityId = row[2] as string;
@@ -165,7 +199,7 @@ function buildCard(db: CaravanDbConnection, row: readonly unknown[]): BugCausali
   const committedAt = row[11] as string;
   const affectedJson = (row[12] as string | null) ?? '[]';
 
-  const precursorFindings = loadPrecursorFindings(db, bugEntityId);
+  const precursorFindings = loadPrecursorFindings(db, bugEntityId, excludeTrust);
 
   // 再発性: 同カテゴリ（package × category）と同一ファイルを触った他のバグ修正
   const catRows = db.exec(
@@ -185,13 +219,19 @@ function buildCard(db: CaravanDbConnection, row: readonly unknown[]): BugCausali
     },
     introduced_commit: introducedSha === null || introducedSha === '' ? null : { sha: introducedSha, inferred: true },
     root_cause_episode:
-      episodeId === null
+      episodeId === null || isTrustExcluded('agent', excludeTrust)
         ? null
-        : { id: episodeId, excerpt: truncate(episodeExcerpt, EXCERPT_MAX_CHARS), source: sourceRef('episode', episodeId) },
+        : {
+            id: episodeId,
+            excerpt: truncate(episodeExcerpt, EXCERPT_MAX_CHARS),
+            source: sourceRef('episode', episodeId),
+            trust: 'agent',
+          },
     precursor_findings: precursorFindings,
     recurrence: { same_file_bug_count: sameFileBugCount, same_category_count: sameCategoryCount },
-    related_decisions: loadRelatedDecisions(db, bugEntityId),
+    related_decisions: loadRelatedDecisions(db, bugEntityId, excludeTrust),
     source: sourceRef('commit', commitSha),
+    trust: 'primary',
   };
 }
 
@@ -206,7 +246,8 @@ export function getBugCausalityPage(
   input: GetBugCausalityInput,
 ): GetBugCausalityResult & { readonly total: number } {
   const { conditions, params } = buildSearchConditions(input);
-  if (conditions.length === 0) {
+  // カードの本体（修正コミット）は primary。primary を除外したら返すカードは無い
+  if (conditions.length === 0 || isTrustExcluded('primary', input.exclude_trust)) {
     return { cards: [], matched: false, total: 0 };
   }
 
@@ -228,7 +269,7 @@ export function getBugCausalityPage(
 
   const cards: BugCausalityCard[] = [];
   for (const row of rows[0]?.values ?? []) {
-    cards.push(buildCard(db, row));
+    cards.push(buildCard(db, row, input.exclude_trust));
   }
 
   return { cards, matched: cards.length > 0, total: totalOf(rows) };

@@ -4,6 +4,7 @@ import { maxSeverity, type ParsedFinding } from './findingHelpers';
 import type { ParsedReviewDoc } from './parseReviewDoc';
 import type { ParsedReviewSession } from './parseReviewSession';
 import type { CaravanLogger } from '../../logger';
+import { isTrust, reviewTrust, weakestTrust } from '../../retrieve/trust';
 
 export type PersistReviewStats = {
   reviews_inserted: number;
@@ -294,7 +295,7 @@ export function upsertReviewDoc(
 
     // Check existing source_hash（後から足した列の欠落も同時に見る）
     const existingRows = db.exec(
-      `SELECT source_hash, body_excerpt, workspace FROM caravan_reviews
+      `SELECT source_hash, body_excerpt, workspace, trust FROM caravan_reviews
         WHERE source_kind='review_doc' AND source_ref=?`,
       [relPath],
     );
@@ -322,10 +323,10 @@ export function upsertReviewDoc(
       `INSERT OR IGNORE INTO caravan_reviews
          (id, source_kind, source_ref, source_hash, review_entity_id,
           target_kind, target_refs_json, title, reviewer, severity_overall,
-          summary, body_excerpt, reviewed_at, recorded_at)
+          summary, body_excerpt, reviewed_at, recorded_at, trust)
        VALUES (?, 'review_doc', ?, ?, ?,
                ?, ?, ?, ?, ?,
-               ?, ?, ?, ?)`,
+               ?, ?, ?, ?, ?)`,
       [
         reviewEntityId,
         relPath,
@@ -341,15 +342,21 @@ export function upsertReviewDoc(
         doc.bodyExcerpt ?? '',
         reviewedAt,
         recordedAt,
+        reviewTrust('review_doc', doc.frontmatter.reviewer ?? ''),
       ],
     );
     const reviewInserted = db.getRowsModified() > 0;
 
-    // If the row already existed but hash changed, update source_hash
+    // 既存行でハッシュが変わったら、source_hash と書き手（reviewer）・信頼区分（FR-22）を確定し直す。
+    // 区分は旧い区分より強くしない。旧版の指摘は行に残り得るため、Codex を外した改版でも
+    // 既に取り込んだ Codex の本文が agent として返らないようにする
     if (!reviewInserted && existingHash !== null && existingHash !== sourceHash) {
+      const reviewer = doc.frontmatter.reviewer ?? '';
+      const previousTrust = isTrust(existingRow?.[3]) ? existingRow[3] : 'external';
       db.run(
-        `UPDATE caravan_reviews SET source_hash=? WHERE source_kind='review_doc' AND source_ref=?`,
-        [sourceHash, relPath],
+        `UPDATE caravan_reviews SET source_hash=?, reviewer=?, trust=?
+          WHERE source_kind='review_doc' AND source_ref=?`,
+        [sourceHash, reviewer, weakestTrust(previousTrust, reviewTrust('review_doc', reviewer)), relPath],
       );
     }
 
@@ -427,10 +434,10 @@ export function upsertReviewSession(
       `INSERT OR IGNORE INTO caravan_reviews
          (id, source_kind, source_ref, source_hash, review_entity_id,
           target_kind, target_refs_json, title, reviewer, severity_overall,
-          summary, body_excerpt, reviewed_at, recorded_at)
+          summary, body_excerpt, reviewed_at, recorded_at, trust)
        VALUES (?, 'session', ?, '', ?,
                ?, ?, ?, ?, ?,
-               ?, ?, ?, ?)`,
+               ?, ?, ?, ?, ?)`,
       [
         reviewEntityId,
         sourceRef,
@@ -444,6 +451,7 @@ export function upsertReviewSession(
         session.body_excerpt ?? '',
         session.reviewed_at,
         recordedAt,
+        reviewTrust('session', session.reviewer),
       ],
     );
     const reviewInserted = db.getRowsModified() > 0;

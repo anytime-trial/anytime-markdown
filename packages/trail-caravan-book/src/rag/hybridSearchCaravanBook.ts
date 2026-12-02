@@ -13,6 +13,8 @@ import { fetchCommunityNames } from '../retrieve/communitySummaries';
 import { tokenizeForFts5 } from './tokenizeForFts5';
 import { reciprocalRankFusion, type FusedItem, type RankSource } from './reciprocalRankFusion';
 import { readIngestErrors, toIncompleteField, truncateDetail, type IncompleteReason } from '../retrieve/incomplete';
+import { isTrustExcluded, type Trust } from '../retrieve/trust';
+import { resolveEntityTrusts } from '../retrieve/trustSql';
 
 export interface HybridSearchInput extends SearchInput {
   /** BM25 で取得する候補数。default 30 */
@@ -44,6 +46,8 @@ export interface HybridSearchOptions {
 
 interface FusedEntity extends SearchEntity {
   readonly sources: ReadonlyArray<RankSource>;
+  /** 信頼区分（FR-22）: 繋がる edge のうち最も強い区分。どの edge にも繋がらなければ external */
+  trust: Trust;
   /** アームごとの生スコア（RRF は順位の逆数のみで確からしさを持たないため併記する。spec §7.5） */
   raw_scores?: { bm25_rank?: number; cosine?: number };
 }
@@ -151,8 +155,11 @@ function buildFusedEntities(
   fused: ReadonlyArray<FusedItem>,
   vecEntities: ReadonlyArray<SearchEntity>,
   bm25Hits: ReadonlyArray<{ id: string; rank: number }>,
-  finalLimit: number,
+  limits: { finalLimit: number; excludeTrust: readonly Trust[] | undefined },
 ): FusedEntity[] {
+  const { finalLimit } = limits;
+  // 区分は融合後の全候補について引き、最終件数で切る前に除外する（除外のせいで件数が減らないように）
+  const trustById = resolveEntityTrusts(db, fused.map((f) => f.id));
   const vecById = new Map(vecEntities.map((e) => [e.id, e]));
   const missingIds = fused.filter((f) => !vecById.has(f.id)).map((f) => f.id);
   const extraEntities = missingIds.length > 0 ? hydrateEntities(db, missingIds) : [];
@@ -166,11 +173,14 @@ function buildFusedEntities(
     if (!base) continue;
     // vec アームは vectorTopK 内で除外済みだが、BM25 のみで hit した id はここが唯一の関所
     if (isLowInformationEntity(base.display_name, base.summary)) continue;
+    const trust = trustById.get(f.id) ?? 'external';
+    if (isTrustExcluded(trust, limits.excludeTrust)) continue;
     entities.push({
       ...base,
       score: f.score,
       sources: f.sources,
       raw_scores: buildRawScores(bm25RankById.get(f.id), vecById.get(f.id)?.score),
+      trust,
     });
   }
 
@@ -248,7 +258,10 @@ export async function hybridSearchCaravanBook(opts: HybridSearchOptions): Promis
   }
 
   // 4. Hydrate + 低情報除外 + コミュニティ名の同梱
-  const entities = buildFusedEntities(db, fused, vecEntities, bm25Hits, finalLimit);
+  const entities = buildFusedEntities(db, fused, vecEntities, bm25Hits, {
+    finalLimit,
+    excludeTrust: input.exclude_trust,
+  });
 
   // 5. hops=1 のときは fused エンティティの周辺文脈を直接取得する
   //    （従来は searchCaravanBook を再実行してベクトル検索を二重に走らせ、
@@ -259,6 +272,7 @@ export async function hybridSearchCaravanBook(opts: HybridSearchOptions): Promis
 
   const { edges, episodes } = fetchGraphContext(db, entities.map((e) => e.id), {
     maxEpisodesPerEntity: input.episodes_per_entity,
+    excludeTrust: input.exclude_trust,
   });
   return withIncomplete({ entities, edges, episodes, matched: true });
 }

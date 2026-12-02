@@ -414,6 +414,26 @@ describe('C4ManualApiHandler', () => {
       await handler.upsertCommunitySummaries(req, res as unknown as http.ServerResponse, makeUrl('/api/c4/communities/summaries', { repo: 'r' }));
       expect(res.statusCode).toBe(200);
     });
+
+    // K5（FR-40）: 要約の書き手は文字列のときだけ保存する。HTTP の本文は型が保証されないため、
+    // 文字列以外（数値・空文字）は「書き手不明」として NULL に倒す
+    it('stores generatedBy only when it is a non-empty string', async () => {
+      const req = makeReq({
+        repoName: 'r',
+        summaries: [
+          { communityId: 0, name: 'A', summary: 'a', generatedBy: 'claude-opus-5-5' },
+          { communityId: 1, name: 'B', summary: 'b', generatedBy: 42 },
+          { communityId: 2, name: 'C', summary: 'c', generatedBy: '' },
+        ],
+      });
+      const res = makeRes();
+      await handler.upsertCommunitySummaries(req, res as unknown as http.ServerResponse, makeUrl('/api/c4/communities/summaries'));
+      expect(res.statusCode).toBe(200);
+      const byId = new Map(db.listCurrentCodeGraphCommunities('r').map((r) => [r.communityId, r.summaryGeneratedBy]));
+      expect(byId.get(0)).toBe('claude-opus-5-5');
+      expect(byId.get(1)).toBeNull();
+      expect(byId.get(2)).toBeNull();
+    });
   });
 
   describe('upsertCommunityMappings', () => {

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { workspacePathParam } from './workspaceParam';
+import { excludeTrustParam } from './trustParam';
 import {
   getPlanContext,
   openCaravanBookDb,
@@ -10,6 +11,7 @@ import { resolveCaravanDbPath, resolveDbPath } from '../dbPath';
 
 export const GetPlanContextInputSchema = z.object({
   workspacePath: workspacePathParam,
+  exclude_trust: excludeTrustParam,
   target_paths: z
     .array(z.string())
     .min(1)
@@ -39,6 +41,7 @@ export async function handleGetPlanContext(input: GetPlanContextToolInput): Prom
     return getPlanContext(memHandle.db, {
       target_paths: input.target_paths,
       token_budget: input.token_budget,
+      exclude_trust: input.exclude_trust,
     });
   } finally {
     memHandle.close();

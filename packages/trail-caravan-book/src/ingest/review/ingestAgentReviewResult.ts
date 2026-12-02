@@ -6,6 +6,7 @@ import { resolveReviewTargets } from './resolveReviewTargets';
 import { maxSeverity } from './findingHelpers';
 import type { OllamaClient } from '@anytime-markdown/agent-core';
 import type { CaravanLogger } from '../../logger';
+import { reviewTrust } from '../../retrieve/trust';
 
 const ALLOWED_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
 const MERGE_THRESHOLD = 0.85;
@@ -310,14 +311,14 @@ export async function ingestAgentReviewResult(input: {
     `INSERT OR IGNORE INTO caravan_reviews
        (id, source_kind, source_ref, review_entity_id,
         target_kind, target_refs_json, title, reviewer, severity_overall,
-        reviewed_at, recorded_at)
-     VALUES (?, 'agent', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        reviewed_at, recorded_at, trust)
+     VALUES (?, 'agent', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       reviewEntityId, parsed.run_id, reviewEntityId,
       parsed.target_kind, JSON.stringify(parsed.target_refs),
       `Agent review ${parsed.run_id.slice(0, 8)}`,
       parsed.model, maxSeverity(parsed.findings),
-      parsed.finished_at, recordedAt,
+      parsed.finished_at, recordedAt, reviewTrust('agent', parsed.model),
     ],
   );
 

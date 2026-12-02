@@ -3,6 +3,7 @@ import { entityId } from '../../canonical/entityId';
 import type { CaravanLogger } from '../../logger';
 import { maxSeverity, type ParsedFinding } from '../review/findingHelpers';
 import { upsertReviewFinding, toReviewedAt } from '../review/persist';
+import { reviewTrust } from '../../retrieve/trust';
 
 // ── Public types ─────────────────────────────────────────────────────────────
 
@@ -204,8 +205,8 @@ export function ingestPrReview(
         `INSERT INTO caravan_reviews
            (id, source_kind, source_ref, review_entity_id, target_kind, target_refs_json,
             title, reviewer, severity_overall, summary, body_excerpt, reviewed_at, recorded_at,
-            source_hash, workspace)
-         VALUES (?, 'pr_comment', ?, ?, 'code', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            source_hash, workspace, trust)
+         VALUES (?, 'pr_comment', ?, ?, 'code', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           reviewRowId,
           sourceRef,
@@ -220,6 +221,7 @@ export function ingestPrReview(
           recordedAt,
           input.bodyHash,
           workspace,
+          reviewTrust('pr_comment', input.author),
         ],
       );
     } else {

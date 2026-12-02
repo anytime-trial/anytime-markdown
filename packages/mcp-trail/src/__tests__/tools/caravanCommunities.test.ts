@@ -1,6 +1,7 @@
 import {
   handleListCaravanCommunities,
   handleUpsertCaravanCommunitySummaries,
+  UpsertCaravanCommunitySummariesInputSchema,
 } from '../../tools/caravanCommunities';
 
 const mockClose = jest.fn();
@@ -30,6 +31,7 @@ function makeCommunity(communityId: number, memberCount: number) {
     member_count: memberCount,
     name: null,
     summary: null,
+    generated_by: null,
     sample_members: [],
   };
 }
@@ -51,11 +53,8 @@ describe('caravanCommunities tools', () => {
     });
 
     expect(mockOpenCaravanBookDb).toHaveBeenCalledWith('/tmp/mcp-trail-test/caravan-book.db');
-    // 版キャッシュの追従（書き込み）は list の前に明示的に実行される
-    expect(mockReassociate).toHaveBeenCalledWith({});
-    expect(mockReassociate.mock.invocationCallOrder[0]).toBeLessThan(
-      mockListCaravanCommunities.mock.invocationCallOrder[0],
-    );
+    // 一覧は書き込まない。版キャッシュの追従は layout の書き替えと upsert が行う（K9・SEC-03）
+    expect(mockReassociate).not.toHaveBeenCalled();
     expect(mockListCaravanCommunities).toHaveBeenCalledWith(
       {},
       { minSize: 12, unsummarizedOnly: true, sampleSize: 5 },
@@ -97,5 +96,17 @@ describe('caravanCommunities tools', () => {
     expect(result.upserted).toBe(1);
     expect(result.skipped_stable_keys).toEqual(['dead000000000000']);
     expect(mockClose).toHaveBeenCalledTimes(1);
+  });
+
+  // K5（FR-40）: 要約の書き手は任意で受け取り、そのまま書き込み側へ渡す
+  test('upsert: the schema accepts an optional generated_by and keeps it', () => {
+    const parsed = UpsertCaravanCommunitySummariesInputSchema.parse({
+      summaries: [
+        { stable_key: 'key1000000000000', name: 'A', summary: 's', generated_by: 'claude-opus-5-5' },
+        { stable_key: 'key2000000000000', name: 'B', summary: 's' },
+      ],
+    });
+    expect(parsed.summaries[0].generated_by).toBe('claude-opus-5-5');
+    expect(parsed.summaries[1].generated_by).toBeUndefined();
   });
 });

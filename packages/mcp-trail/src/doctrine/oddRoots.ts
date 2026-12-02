@@ -27,7 +27,7 @@ export interface OddConfigInput {
 }
 
 /** docsRoot の単一の正はプロジェクト CLAUDE.md の `- docsRoot:` 行（preflight と同じ解決） */
-const DOCS_ROOT_PATTERN = /^- docsRoot:\s*(\S+)\s*$/m;
+export const DOCS_ROOT_PATTERN = /^- docsRoot:\s*(\S+)\s*$/m;
 
 /** ODD Policy Registry の配置。Trail の他の資産（`.anytime/trail/db/`）と同じ階層 */
 const REGISTRY_RELATIVE_PATH = path.join('.anytime', 'trail', 'odd.json');

@@ -282,13 +282,13 @@ describe('CaravanApiHandler — additional coverage', () => {
 
   describe('resolveDriftEvent', () => {
     it('calls resolveDrift and returns ok:true on success', async () => {
-      const result = await handler.resolveDriftEvent('drift-a', 'fixed by test');
+      const result = await handler.resolveDriftEvent('drift-a', 'fixed by test', 'fixed');
       expect(result).toEqual({ ok: true });
     });
 
     it('returns ok:false when db not available', async () => {
       const h = new CaravanApiHandler(makeMockLogger(), path.join(tmpDir, 'no-such.db'));
-      const result = await h.resolveDriftEvent('drift-a', 'note');
+      const result = await h.resolveDriftEvent('drift-a', 'note', null);
       expect(result).toEqual({ ok: false });
     });
   });

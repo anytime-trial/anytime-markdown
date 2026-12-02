@@ -6,6 +6,13 @@
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-02
+
+### 変更
+
+- `caravan_doctrine_judgments` に、判定を後から再現するための 5 列（`gate_inputs_json`・`model_id`・`doctrine_versions_json`・`human_reason`・`human_premises_json`）を足した。既存 DB へ足す ALTER も公開する。
+- `computeTemporalCoupling` に `focusFile` を足した。指定したファイルを含む組だけを残してから上位を切る。
+
 ## [1.9.0] - 2026-11-30
 
 ### 変更

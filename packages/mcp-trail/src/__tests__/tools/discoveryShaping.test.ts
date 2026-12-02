@@ -1,6 +1,7 @@
 // packages/mcp-trail/src/__tests__/tools/discoveryShaping.test.ts
 import {
   capDependencies,
+  toDependencyPaths,
   capQueryResult,
   filterCochangePartners,
   filterCommunityNodes,
@@ -163,5 +164,28 @@ describe('toSummaryRows', () => {
       { rank: 1, filePath: 'a.ts', importanceScore: 9, centralityScore: 3, signals: {}, reason: 'x' },
     ];
     expect(toSummaryRows(rows as never)).toEqual([{ rank: 1, filePath: 'a.ts', importanceScore: 9 }]);
+  });
+});
+
+// FR-31（K8）: パスと向きだけの簡易形式
+describe('toDependencyPaths', () => {
+  const edge = (source: string, target: string) => ({ source, target, confidence: 'EXTRACTED', confidence_score: 1, crossRepo: false });
+
+  test('ノードと辺を ID だけにし、向きは incoming / outgoing で表す', () => {
+    const capped = capDependencies({
+      node: { id: 'r:a', label: 'a', x: 1, y: 2 },
+      incoming: [edge('r:b', 'r:a'), edge('r:c', 'r:a')],
+      outgoing: [edge('r:a', 'r:d')],
+    }, 1);
+    expect(toDependencyPaths(capped)).toEqual({
+      node: 'r:a', incoming: ['r:b'], outgoing: ['r:d'],
+      incomingTotal: 2, outgoingTotal: 1, truncated: true,
+    });
+  });
+
+  test('node が無いときは null。端点の無い辺は一覧から外すが、総数は元の件数のまま', () => {
+    expect(toDependencyPaths(capDependencies({ incoming: [{ foo: 1 }] }, 5))).toEqual({
+      node: null, incoming: [], outgoing: [], incomingTotal: 1, outgoingTotal: 0, truncated: false,
+    });
   });
 });

@@ -517,6 +517,32 @@ describe('listCommunitiesDirect', () => {
     db.close();
   });
 
+  // K5（FR-40・相互レビュー C2）: MCP の一覧でも要約の書き手を見えるようにする。古い経路で書き手が
+  // 落ちたことに気づけるのは、この一覧で null が返るときだけ
+  it('summary_generated_by カラムがある場合は summaryGeneratedBy に値が入り、無い場合は null', () => {
+    const db = createTestDbWithStableKey();
+    db.exec('ALTER TABLE activity_current_code_graph_communities ADD COLUMN summary_generated_by TEXT');
+    execInsert(
+      db,
+      'INSERT INTO activity_current_code_graph_communities (repo_id, community_id, label, name, summary, mappings_json, stable_key, summary_generated_by, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [REPO_ID, 1, 'auth', 'Auth Module', 'Auth logic', '{}', 'sk_abc123', 'claude-opus-5-5', NOW],
+    );
+    expect(listCommunitiesDirect(db, REPO).communities[0]).toMatchObject({
+      stableKey: 'sk_abc123',
+      summaryGeneratedBy: 'claude-opus-5-5',
+    });
+    db.close();
+
+    const legacy = createTestDbWithStableKey();
+    execInsert(
+      legacy,
+      'INSERT INTO activity_current_code_graph_communities (repo_id, community_id, label, name, summary, mappings_json, stable_key, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      [REPO_ID, 1, 'auth', 'Auth Module', 'Auth logic', '{}', 'sk_abc123', NOW],
+    );
+    expect(listCommunitiesDirect(legacy, REPO).communities[0].summaryGeneratedBy).toBeNull();
+    legacy.close();
+  });
+
   it('stable_key カラムがある場合は stableKey に値が入る', () => {
     const db = createTestDbWithStableKey();
     execInsert(

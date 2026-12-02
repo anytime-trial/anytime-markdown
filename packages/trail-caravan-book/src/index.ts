@@ -105,6 +105,7 @@ export type { BugHistoryEntry, CausedByRef } from './retrieve/getBugHistory';
 export { listUnaddressedReviewFindings } from './retrieve/listUnaddressedReviewFindings';
 export type { UnaddressedReviewFinding } from './retrieve/listUnaddressedReviewFindings';
 export { getReviewHistory } from './retrieve/getReviewHistory';
+export { packagePathCondition } from './retrieve/packagePathSql';
 export type { ReviewHistoryEntry, ReviewFindingSummary } from './retrieve/getReviewHistory';
 export { linkReviewToCommit } from './retrieve/linkReviewToCommit';
 export type { LinkReviewToCommitResult } from './retrieve/linkReviewToCommit';
@@ -122,7 +123,8 @@ export type { DriftEventSummary, DetectDriftInput } from './retrieve/detectDrift
 export { explainDrift } from './retrieve/explainDrift';
 export type { ExplainDriftResult, DriftSourceEvidence } from './retrieve/explainDrift';
 export { resolveDrift } from './retrieve/resolveDrift';
-export type { ResolveDriftResult } from './retrieve/resolveDrift';
+export { DRIFT_RESOLUTION_KINDS, parseDriftResolutionKind } from './retrieve/resolveDrift';
+export type { ResolveDriftResult, DriftResolutionKind } from './retrieve/resolveDrift';
 
 export { runDriftDetection } from './pipeline/runDriftDetection';
 export type { DriftDetectionResult } from './pipeline/runDriftDetection';
@@ -226,3 +228,4 @@ export type {
   LepRunOnceResult,
   LepStage,
 } from './lep';
+export { reassociateCaravanCommunitySummaries } from './retrieve/communitySummaries';

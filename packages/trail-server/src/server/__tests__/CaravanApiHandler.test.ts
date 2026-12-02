@@ -317,6 +317,27 @@ describe('CaravanApiHandler', () => {
       expect(rows.length).toBe(1);
       expect(rows[0]?.id).toBe('rf-2');
     });
+
+    it('package は packages/<pkg>/ で始まる指摘に絞る（K9: 以前は受け取るだけで全件を返した）', async () => {
+      const db = new BetterSqlite3CaravanDb({ filePath: dbPath });
+      try {
+        db.run(
+          `INSERT INTO caravan_review_findings (id, review_id, finding_entity_id, finding_index, target_file_path, category, severity, finding_text, recorded_at)
+           VALUES ('rf-pkg', 'rev-1', 'ent-1', 9, 'packages/web-app/src/a.ts', 'logic', 'warn', 'x', ?)`,
+          [TS],
+        );
+      } finally {
+        db.close();
+      }
+      try {
+        expect((await handler.getReviewHistory({ package: 'web-app' })).map((r) => r.id)).toEqual(['rf-pkg']);
+        expect(await handler.getReviewHistory({ package: 'web' })).toEqual([]);
+      } finally {
+        const cleanup = new BetterSqlite3CaravanDb({ filePath: dbPath });
+        cleanup.run(`DELETE FROM caravan_review_findings WHERE id = 'rf-pkg'`);
+        cleanup.close();
+      }
+    });
   });
 
   describe('getFlightReviewFindingSummary', () => {

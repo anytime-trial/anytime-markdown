@@ -121,16 +121,16 @@ trail-caravan-book DB（`${TRAIL_HOME}/db/caravan-book.db`）を直接読み書�
 
 | ツール | 主要パラメータ | 用途 |
 | --- | --- | --- |
-| `detect_drift` | `unresolved_only?` / `severity?`（`info`/`warn`/`error`）/ `drift_type?` / `subject_id?` / `since?` / `limit?` | 保存済みドリフトイベントをフィルタ付きで照会する。既定は未解決のみ返す |
-| `explain_drift` | `event_id` | 特定ドリフトイベントの 5 ソース（会話・仕様・コード・バグ履歴・レビュー）エビデンスを返す |
-| `resolve_drift` | `event_id` / `resolution_note` / `resolved_at?` | ドリフトイベントを解決済みとしてマークし、解決メモを記録する |
+| `detect_drift` | `unresolved_only?` / `severity?`（`info`/`warn`/`error`）/ `drift_type?` / `subject_id?` / `since?` / `limit?` | 保存済みドリフトイベントをフィルタ付きで照会する。既定は未解決のみ返す。DB の失敗はエラーになる（空配列にしない） |
+| `explain_drift` | `event_id` | 特定ドリフトイベントの 5 ソース（会話・仕様・コード・バグ履歴・レビュー）エビデンスを返す。`null` はイベントが無いときだけ。読めなかったソースは `incomplete`（`section_failed`）で申告する |
+| `resolve_drift` | `event_id` / `resolution_note` / `kind`（`fixed` / `accepted_deviation`）/ `resolved_at?` | ドリフトイベントを解決済みとしてマークし、解決メモと区分を記録する。`{ resolved, event_id }` を返す。`resolved: false` は未解消のイベントが無いときだけで、DB の失敗はエラーになる |
 
 
 ### 4.5 レビュー対象の優先順位付け（trail-caravan-book）
 
 | ツール | 主要パラメータ | 用途 |
 | --- | --- | --- |
-| `list_review_target_hints` | `limit?` | ドリフトイベント・バグ修正・未レビューファイルに基づく優先レビュー対象候補を返す |
+| `list_review_target_hints` | `limit?` | ドリフトイベント・バグ修正・未レビューファイルに基づく優先レビュー対象候補を返す。読めなかった経路は `meta.incomplete`（`section_failed`）で申告する |
 
 > [!NOTE]
 > レビューの実行そのものはエージェント側（`code-reviewer` subagent 経由）が担います。MCP からの実行登録（旧 `run_review_agent` / `get_review_run_status` / `list_review_runs`）は 2026-08-19 に削除しました。
@@ -143,7 +143,7 @@ trail-caravan-book DB（`${TRAIL_HOME}/db/caravan-book.db`）を直接読み書�
 | ツール | 主要パラメータ | 用途 |
 | --- | --- | --- |
 | `get_bug_history` | `package?` / `file_path?` / `category?` / `limit?` | バグ修正履歴（影響ファイルパス・根本原因エンティティ参照付き）を取得する |
-| `list_recurring_bugs` | `package?` / `file_path?` / `caused_by_entity_id?` / `windowDays?` / `minCount?` | 一定期間内に繰り返し発生しているバググループを一覧する |
+| `list_recurring_bugs` | `package` / `file_path` / `caused_by_entity_id` のどれか 1 つ（必須）/ `windowDays?` / `minCount?` / `limit?`（既定 20） | 一定期間内に繰り返し発生しているバググループを一覧する。`bugs` は `limit` 件で切り、`bug_count` は切る前の件数。切ったら `meta.incomplete` で申告する |
 
 
 ### 4.7 レビュー所見（trail-caravan-book）
@@ -153,8 +153,8 @@ trail-caravan-book DB（`${TRAIL_HOME}/db/caravan-book.db`）を直接読み書�
 | ツール | 主要パラメータ | 用途 |
 | --- | --- | --- |
 | `list_unaddressed_review_findings` | `severity?` / `daysSinceMin?` / `target_file_path?` / `category?` / `limit?` | 未対応のレビュー所見を severity・経過日数・カテゴリでフィルタして一覧する |
-| `get_review_history` | `target_file_path?` / `package?` / `category?` / `include_precedes_bugs?` / `limit?` | レビュー履歴（所見付き）を取得する。`include_precedes_bugs` を有効にすると `precedes` エッジ経由のバグエンティティ ID も含む |
-| `link_review_to_commit` | `finding_id` / `commit_sha` / `addressed_at?` / `override_auto?` | レビュー所見を特定コミットで対応済みとしてマークし、`addresses` エッジを挿入する |
+| `get_review_history` | `target_file_path?` / `package?` / `category?` / `include_precedes_bugs?` / `limit?` | レビュー履歴（所見付き）を取得する。`package` はパッケージのディレクトリ名で、`target_file_path` が `packages/<package>/` で始まる所見に絞る。`include_precedes_bugs` を有効にすると `precedes` エッジ経由のバグエンティティ ID も含む |
+| `link_review_to_commit` | `finding_id` / `commit_sha` / `addressed_at?` / `override_auto?` | レビュー所見を特定コミットで対応済みとしてマークし、`addresses` エッジを挿入する（1 トランザクション）。成功は `{ linked: true, finding_id, edge_id }`、失敗は `reason`（`not_found` / `already_linked`）付きの `linked: false`。DB の失敗はエラーになる |
 
 
 ### 4.8 メモリグラフ検索（trail-caravan-book）

@@ -753,6 +753,32 @@ const DELEGATED_AT_CHECK = `CHECK (delegated_at IS NULL OR delegated_at GLOB ${T
  */
 const UNDERSPECIFIED_POINTS_COLUMN = `underspecified_points_json TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(underspecified_points_json))`;
 
+/**
+ * 判定を後から再現するための列（mcp-trail 提案 K5・FR-12/FR-40/SEC-04）。いずれも NULL 許容の純追加。
+ * K5 より前の行や、申告されなかった値は NULL のまま残る。NULL は「記録されなかった」ことを表す。
+ *
+ * - gate_inputs_json: ゲートへ渡した申告（target_paths・severity・operation_kind。未申告は null）
+ * - model_id: 判定したエージェントのモデル（呼び出し側の任意申告。サーバーはモデルを知らない）
+ * - doctrine_versions_json: 引用文書ごとの git blob ハッシュ（記録時点の作業ツリーの内容）
+ * - human_reason / human_premises_json: record_human_decision で人が示した理由と前提
+ */
+const REPRODUCTION_COLUMNS: ReadonlyArray<{ readonly name: string; readonly definition: string }> = [
+  {
+    name: 'gate_inputs_json',
+    definition: `gate_inputs_json TEXT CHECK (gate_inputs_json IS NULL OR json_valid(gate_inputs_json))`,
+  },
+  { name: 'model_id', definition: `model_id TEXT` },
+  {
+    name: 'doctrine_versions_json',
+    definition: `doctrine_versions_json TEXT CHECK (doctrine_versions_json IS NULL OR json_valid(doctrine_versions_json))`,
+  },
+  { name: 'human_reason', definition: `human_reason TEXT` },
+  {
+    name: 'human_premises_json',
+    definition: `human_premises_json TEXT CHECK (human_premises_json IS NULL OR json_valid(human_premises_json))`,
+  },
+];
+
 export const CREATE_DOCTRINE_JUDGMENTS = `CREATE TABLE IF NOT EXISTS caravan_doctrine_judgments (
   id INTEGER PRIMARY KEY,
   session_id TEXT NOT NULL,
@@ -786,8 +812,21 @@ export const CREATE_DOCTRINE_JUDGMENTS = `CREATE TABLE IF NOT EXISTS caravan_doc
   instruction_id TEXT,
   tool_name TEXT,
   action_scope TEXT,
+  ${REPRODUCTION_COLUMNS.map((c) => c.definition).join(',\n  ')},
   UNIQUE (session_id, subject)
 ) STRICT`;
+
+/**
+ * 既存 DB へ判定の再現用 5 列（K5）を足す ALTER。列定義は CREATE 文と共有する
+ * （手書きで写すと新規 DB と移行 DB で CHECK が食い違う）。
+ */
+export const ALTER_DOCTRINE_JUDGMENTS_ADD_REPRODUCTION_COLUMNS: ReadonlyArray<{
+  readonly name: string;
+  readonly ddl: string;
+}> = REPRODUCTION_COLUMNS.map((c) => ({
+  name: c.name,
+  ddl: `ALTER TABLE caravan_doctrine_judgments ADD COLUMN ${c.definition}`,
+}));
 
 /** 既存 DB へ行動範囲検証の 3 列を足す ALTER（純追加・既存行は NULL のまま）。 */
 export const ALTER_DOCTRINE_JUDGMENTS_ADD_INSTRUCTION_ID = `ALTER TABLE caravan_doctrine_judgments ADD COLUMN instruction_id TEXT`;

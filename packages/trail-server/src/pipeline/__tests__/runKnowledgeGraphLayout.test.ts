@@ -6,6 +6,7 @@ import {
   runMigrations,
   type CaravanDbConnection,
 } from '@anytime-markdown/trail-caravan-book';
+import { computeStableKey } from '@anytime-markdown/trail-activity/codeGraph';
 import { runKnowledgeGraphLayout } from '../runKnowledgeGraphLayout';
 
 const TS = '2026-08-08T00:00:00.000Z';
@@ -178,6 +179,26 @@ describe('runKnowledgeGraphLayout', () => {
     expect(result.detail).toBe('disk full');
     // 古くても揃っている座標が残る（0 件でも部分でもない）
     expect(db.exec(`SELECT entity_id, x FROM caravan_entity_layout ORDER BY entity_id`)[0]?.values).toEqual(before);
+  });
+
+  it('書き替えと同じトランザクションで要約の版キャッシュを新しい layout へ追従させる（K9）', () => {
+    runKnowledgeGraphLayout({ db, recordedAt: TS });
+    const layout = db.exec(`SELECT entity_id, community_id, graph_version FROM caravan_entity_layout`)[0]?.values ?? [];
+    const communityOfA = layout.find((r) => r[0] === 'a')?.[1];
+    const members = layout.filter((r) => r[1] === communityOfA).map((r) => String(r[0]));
+    const version = String(layout[0]?.[2]);
+    // 前の layout の版・番号を持つ要約（一覧のツールが書き込んでいた頃に追従させていたもの）
+    db.run(
+      `INSERT INTO caravan_community_summaries
+         (stable_key, name, summary, member_count, graph_version, community_id, generated_at, updated_at)
+       VALUES (?, 'A 群', 's', ?, 'stale-version', 999, ?, ?)`,
+      [computeStableKey(members), members.length, TS, TS],
+    );
+
+    runKnowledgeGraphLayout({ db, recordedAt: TS, force: true });
+
+    const row = db.exec(`SELECT graph_version, community_id FROM caravan_community_summaries`)[0]?.values[0];
+    expect(row).toEqual([version, communityOfA]);
   });
 
   it('recomputes when forced even though the graph is unchanged', () => {

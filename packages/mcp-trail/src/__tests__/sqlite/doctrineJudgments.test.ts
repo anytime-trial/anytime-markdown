@@ -117,6 +117,16 @@ describe('doctrineJudgments', () => {
     expect(mismatched.agreement).toBe(false);
   });
 
+  it('session_id + subject で引いても、書き込んだ判断レコードの id を返す（K9・FR-11）', () => {
+    const recorded = recordDoctrineJudgmentDirect(db, judgment());
+    const result = recordHumanDecisionDirect(db, {
+      sessionId: 'session-1',
+      subject: judgment().subject,
+      decision: 'approve',
+    });
+    expect(result.id).toBe(recorded.id);
+  });
+
   it('escalate 判断への人の判断は一致率の対象外（agreement=null）', () => {
     recordDoctrineJudgmentDirect(db, judgment({ judgment: 'escalate', coverage: 'silent' }));
     const result = recordHumanDecisionDirect(db, {

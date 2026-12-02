@@ -51,17 +51,36 @@ export function isHttpOnlyTool(toolName: string): boolean {
   return HTTP_ONLY_TOOLS.has(toolName);
 }
 
+/**
+ * HTTP 専用ツールが使えないときのエラー（FR-02）。代わりに DB を直接読むツールの名前を示す。
+ * forceDirect（MCP_TRAIL_FORCE_DIRECT=1）では HTTP を試していないので「未起動」とは書かない。
+ */
+export function httpOnlyUnavailableError(toolName: string, forceDirect: boolean): Error {
+  const directTools = [...READ_TOOLS, ...WRITE_TOOLS].join(', ');
+  const alternatives =
+    `Tools that work without TrailDataServer (read/write the DB directly): ${directTools}. ` +
+    'Tools outside the code-graph and analysis group (record_*, detect_drift, search_caravan_book, ...) never need it.';
+  if (forceDirect) {
+    return new Error(
+      `${toolName} needs TrailDataServer over HTTP, but MCP_TRAIL_FORCE_DIRECT=1 disables HTTP for this MCP server. ` +
+        `Unset MCP_TRAIL_FORCE_DIRECT to use it. ${alternatives}`,
+    );
+  }
+  return new Error(
+    'TrailDataServer not running. Start "Anytime Trail" sidebar in VS Code or run "Anytime Trail: コード解析" command first. ' +
+      alternatives,
+  );
+}
+
 export async function route(
   toolName: string,
   args: Record<string, unknown>,
   opts: RouteOpts,
 ): Promise<unknown> {
   if (HTTP_ONLY_TOOLS.has(toolName)) {
-    const alive = opts.forceDirect ? false : await probeServerAlive(opts.serverUrl);
-    if (!alive) {
-      throw new Error(
-        'TrailDataServer not running. Start "Anytime Trail" sidebar in VS Code or run "Anytime Trail: コード解析" command first.',
-      );
+    const forceDirect = opts.forceDirect === true;
+    if (forceDirect || !(await probeServerAlive(opts.serverUrl))) {
+      throw httpOnlyUnavailableError(toolName, forceDirect);
     }
     return invokeHttp(toolName, args, opts);
   }
@@ -224,7 +243,7 @@ async function invokeHttp(
       return httpClient.getTemporalCoupling(
         serverUrl,
         repoName,
-        (args as { opts?: { windowDays?: number; topK?: number; granularity?: string } }).opts ?? {},
+        (args as { opts?: { windowDays?: number; topK?: number; granularity?: string; file?: string } }).opts ?? {},
       );
     case 'check_alignment':
       return httpClient.getAlignmentReport(serverUrl, args as unknown as httpClient.AlignmentQuery);

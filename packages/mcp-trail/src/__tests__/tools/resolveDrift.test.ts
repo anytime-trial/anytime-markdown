@@ -8,6 +8,7 @@ jest.mock('../../dbPath', () => ({
 }));
 
 jest.mock('@anytime-markdown/trail-caravan-book/query', () => ({
+  DRIFT_RESOLUTION_KINDS: ['fixed', 'accepted_deviation'],
   noopLogger: { info: () => {}, error: () => {}, warn: () => {} },
   openCaravanBookDb: jest.fn().mockResolvedValue({
     db: {},
@@ -24,7 +25,7 @@ describe('handleResolveDrift', () => {
   test('calls resolveDrift and returns resolved=true', async () => {
     const { resolveDrift: mockFn } = jest.requireMock('@anytime-markdown/trail-caravan-book/query');
 
-    const result = await handleResolveDrift({ event_id: 'ev-1', resolution_note: 'fixed in PR #42' });
+    const result = await handleResolveDrift({ event_id: 'ev-1', resolution_note: 'fixed in PR #42', kind: 'fixed' });
 
     expect(mockFn).toHaveBeenCalledWith(expect.objectContaining({
       event_id: 'ev-1',
@@ -37,7 +38,7 @@ describe('handleResolveDrift', () => {
     const { resolveDrift: mockFn } = jest.requireMock('@anytime-markdown/trail-caravan-book/query');
     mockFn.mockReturnValueOnce({ resolved: false });
 
-    const result = await handleResolveDrift({ event_id: 'nonexistent', resolution_note: 'n/a' });
+    const result = await handleResolveDrift({ event_id: 'nonexistent', resolution_note: 'n/a', kind: 'fixed' });
 
     expect(result.resolved).toBe(false);
   });
@@ -48,6 +49,7 @@ describe('handleResolveDrift', () => {
     await handleResolveDrift({
       event_id: 'ev-1',
       resolution_note: 'done',
+      kind: 'fixed',
       resolved_at: '2026-05-10T12:00:00.000Z',
     });
 
@@ -59,9 +61,30 @@ describe('handleResolveDrift', () => {
   test('closes db handle after call', async () => {
     const { openCaravanBookDb } = jest.requireMock('@anytime-markdown/trail-caravan-book/query');
 
-    await handleResolveDrift({ event_id: 'ev-1', resolution_note: 'done' });
+    await handleResolveDrift({ event_id: 'ev-1', resolution_note: 'done', kind: 'fixed' });
 
     const handle = await openCaravanBookDb.mock.results[0].value;
     expect(handle.close).toHaveBeenCalledTimes(1);
+  });
+});
+
+// FR-50（K8）: 是正と意図的な逸脱を区別する。kind は必須
+describe('ResolveDriftInputSchema.kind', () => {
+  const { ResolveDriftInputSchema } = jest.requireActual('../../tools/resolveDrift') as typeof import('../../tools/resolveDrift');
+  const base = { event_id: 'ev-1', resolution_note: 'n' };
+
+  test('kind を省くと拒否する', () => {
+    expect(ResolveDriftInputSchema.safeParse(base).success).toBe(false);
+  });
+
+  test('fixed / accepted_deviation だけを受け付ける', () => {
+    expect(ResolveDriftInputSchema.safeParse({ ...base, kind: 'accepted_deviation' }).success).toBe(true);
+    expect(ResolveDriftInputSchema.safeParse({ ...base, kind: 'ignored' }).success).toBe(false);
+  });
+
+  test('kind を resolveDrift へ渡す', async () => {
+    const { resolveDrift: mockFn } = jest.requireMock('@anytime-markdown/trail-caravan-book/query');
+    await handleResolveDrift({ ...base, kind: 'accepted_deviation' });
+    expect(mockFn).toHaveBeenCalledWith(expect.objectContaining({ kind: 'accepted_deviation' }));
   });
 });

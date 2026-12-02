@@ -243,8 +243,32 @@ describe('ANALYZE tools: probe dead → throw', () => {
 
   test('analyze_current_code with forceDirect: true → throws (forceDirect has no effect for analyze)', async () => {
     await expect(route('analyze_current_code', {}, { ...BASE_OPTS, forceDirect: true })).rejects.toThrow(
-      'TrailDataServer not running',
+      'MCP_TRAIL_FORCE_DIRECT',
     );
+  });
+});
+
+// FR-02（K8）: 未起動のときは代わりに使える経路を示し、forceDirect のときは未起動と言わない
+describe('HTTP-only tool unavailable message', () => {
+  const DIRECT_TOOLS = ['get_c4_model', 'list_elements', 'list_groups', 'list_communities', 'list_community_nodes'];
+
+  test('未起動のときは、DB を直接読むツールの名前を挙げる', async () => {
+    jest.spyOn(probe, 'probeServerAlive').mockResolvedValue(false);
+    const err = (await route('get_code_dependencies', { nodeId: 'r:a' }, BASE_OPTS).catch((e: unknown) => e)) as Error;
+    expect(err.message).toMatch(/TrailDataServer not running/);
+    for (const name of DIRECT_TOOLS) expect(err.message).toContain(name);
+  });
+
+  test('forceDirect のときは probe せず、MCP_TRAIL_FORCE_DIRECT が原因だと書く', async () => {
+    const spy = jest.spyOn(probe, 'probeServerAlive');
+    spy.mockClear();
+    const err = (await route('get_code_dependencies', { nodeId: 'r:a' }, { ...BASE_OPTS, forceDirect: true })
+      .catch((e: unknown) => e)) as Error;
+    expect(spy).not.toHaveBeenCalled();
+    expect(err.message).not.toMatch(/not running/);
+    expect(err.message).toMatch(/MCP_TRAIL_FORCE_DIRECT=1/);
+    expect(err.message).toContain('get_code_dependencies');
+    for (const name of DIRECT_TOOLS) expect(err.message).toContain(name);
   });
 });
 

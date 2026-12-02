@@ -49,6 +49,24 @@ describe('TrailDatabase Community CRUD', () => {
     });
   });
 
+  // K5（FR-40）: 要約の書き手を summary_generated_by に残す。任意で、未指定は NULL
+  describe('upsertCurrentCodeGraphCommunitySummaries の書き手', () => {
+    it('generatedBy を保存し、一覧で返す。省いた上書きは前の書き手を持ち越さない', () => {
+      db.upsertCurrentCodeGraphCommunitySummaries('repo-A', [
+        { communityId: 0, name: 'Foo', summary: 'foo', generatedBy: 'claude-opus-5-5' },
+      ]);
+      expect(db.listCurrentCodeGraphCommunities('repo-A')[0].summaryGeneratedBy).toBe('claude-opus-5-5');
+      db.upsertCurrentCodeGraphCommunitySummaries('repo-A', [{ communityId: 0, name: 'Foo2', summary: 'foo2' }]);
+      expect(db.listCurrentCodeGraphCommunities('repo-A')[0].summaryGeneratedBy).toBeNull();
+    });
+
+    it('列の無い旧 DB では一覧が null を返す（読み取りで ALTER しない）', () => {
+      db.upsertCurrentCodeGraphCommunitySummaries('repo-A', [{ communityId: 0, name: 'Foo', summary: 'foo' }]);
+      inner(db).run('ALTER TABLE activity_current_code_graph_communities DROP COLUMN summary_generated_by');
+      expect(db.listCurrentCodeGraphCommunities('repo-A')[0].summaryGeneratedBy).toBeNull();
+    });
+  });
+
   describe('upsertCurrentCodeGraphCommunityMappings', () => {
     it('mappings_json カラム未存在時に ALTER TABLE で追加して書き込む', () => {
       // schema には mappings_json が定義されていない前提だが、

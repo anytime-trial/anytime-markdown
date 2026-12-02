@@ -18,6 +18,7 @@ export function computeTemporalCoupling(
     maxFilesPerCommit,
     excludePairs,
     pathFilter,
+    focusFile,
   } = options;
 
   const groupedRows = rows.map((r) => ({
@@ -36,6 +37,7 @@ export function computeTemporalCoupling(
   for (const [key, co] of coChange) {
     const [a, b] = key.split(PAIR_KEY_SEPARATOR);
     const [source, target] = normalizePair(a, b);
+    if (focusFile !== undefined && source !== focusFile && target !== focusFile) continue;
     const sourceChangeCount = fileChangeCount.get(source) ?? 0;
     const targetChangeCount = fileChangeCount.get(target) ?? 0;
     const union = sourceChangeCount + targetChangeCount - co;

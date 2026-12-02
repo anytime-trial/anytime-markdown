@@ -54,7 +54,7 @@ const PROTECTED_ROOT_PATTERNS = [/\/vscode-server\//, /\/\.vscode\b/, /\/\.claud
  * fail-closed だから。本ツールは「台帳が無い＝needsRun」へ倒す fail-open の契約なので、
  * 不在を例外にせず呼び出し側へ `reason: 'no-db'` として返す必要がある。
  */
-function resolveDbPath(workspaceRoot: string): string {
+export function resolveDbPath(workspaceRoot: string): string {
   const home = process.env.TRAIL_HOME ?? path.join(workspaceRoot, '.anytime', 'trail');
   if (PROTECTED_ROOT_PATTERNS.some((p) => p.test(home))) {
     throw new Error(
@@ -72,7 +72,7 @@ function resolveDbPath(workspaceRoot: string): string {
  * worktree のパスをそのまま使うと、実施済みでも `no-db` / needsRun に落ちて読み書きが噛み合わない。
  * git 管理外なら渡された値へ縮退する（fail-open の契約を壊さない）。
  */
-async function resolveLedgerWorkspaceRoot(workspacePath: string): Promise<string> {
+export async function resolveLedgerWorkspaceRoot(workspacePath: string): Promise<string> {
   try {
     const { stdout } = await execFileAsync(resolveGitExecutable(), ['rev-parse', '--git-common-dir'], {
       cwd: workspacePath,

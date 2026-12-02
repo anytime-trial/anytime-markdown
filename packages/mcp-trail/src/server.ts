@@ -11,11 +11,13 @@ import {
 import { analyzeCurrentCodeWithProgress } from './client.js';
 import { probeServerAlive } from './probe.js';
 import type { RouteOpts } from './router.js';
-import { route } from './router.js';
+import { httpOnlyUnavailableError, route } from './router.js';
+import { applyToolAnnotations } from './toolAnnotations.js';
 import { resolveDefaultRepoName } from './repoName.js';
 import { DetectDriftInputSchema, handleDetectDrift } from './tools/detectDrift.js';
 import {
   capDependencies,
+  toDependencyPaths,
   capQueryResult,
   filterCochangePartners,
   filterCommunityNodes,
@@ -121,6 +123,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
     name: 'mcp-trail',
     version: '0.1.0',
   });
+  applyToolAnnotations(server);
 
   server.registerTool(
     'get_c4_model',
@@ -183,9 +186,9 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
         return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
       }
       // includeProgress !== false → WebSocket 進捗付きで HTTP 直呼び
-      const alive = opts.forceDirect ? false : await probeServerAlive(opts.serverUrl);
-      if (!alive) {
-        throw new Error('TrailDataServer not running. Start "Anytime Trail" sidebar in VS Code or run "Anytime Trail: コード解析" command first.');
+      const forceDirect = opts.forceDirect === true;
+      if (forceDirect || !(await probeServerAlive(opts.serverUrl))) {
+        throw httpOnlyUnavailableError('analyze_current_code', forceDirect);
       }
       const result = await analyzeCurrentCodeWithProgress(opts.serverUrl, { workspacePath, tsconfigPath });
       return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
@@ -281,6 +284,11 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
             communityId: z.number().int().describe('community_id from activity_current_code_graphs.graph_json'),
             name: z.string().describe('Short name (3 words)'),
             summary: z.string().describe('One-sentence summary (max 60 chars)'),
+            generatedBy: z
+              .string()
+              .min(1)
+              .optional()
+              .describe('Who wrote this summary (e.g. the model id). Optional; omitted = NULL, and a re-upsert without it does not keep the previous author (FR-40)'),
           }),
         )
         .describe('List of community summaries to upsert'),
@@ -327,7 +335,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
 
   server.registerTool(
     'detect_drift',
-    { description: 'Query persisted drift events with optional filters for severity, drift_type, subject entity, and time range', inputSchema: {
+    { description: 'Query persisted drift events with optional filters for severity, drift_type, subject entity, and time range. A database failure is an error, never an empty list', inputSchema: {
       unresolved_only: DetectDriftInputSchema.shape.unresolved_only,
       severity: DetectDriftInputSchema.shape.severity,
       drift_type: DetectDriftInputSchema.shape.drift_type,
@@ -344,7 +352,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
 
   server.registerTool(
     'explain_drift',
-    { description: 'Return the 5-source (conversation/spec/code/bug_history/review) evidence for a specific drift event', inputSchema: { event_id: ExplainDriftInputSchema.shape.event_id, workspacePath: ExplainDriftInputSchema.shape.workspacePath } },
+    { description: 'Return the 5-source (conversation/spec/code/bug_history/review) evidence for a specific drift event. null only when the event does not exist; a failure to read the event is an error. Sources that failed to read are listed in incomplete (section_failed)', inputSchema: { event_id: ExplainDriftInputSchema.shape.event_id, workspacePath: ExplainDriftInputSchema.shape.workspacePath } },
     async (args) => {
       const result = await handleExplainDrift(args);
       return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
@@ -353,9 +361,10 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
 
   server.registerTool(
     'resolve_drift',
-    { description: 'Mark a drift event as resolved with a resolution note', inputSchema: {
+    { description: 'Mark a drift event as resolved with a resolution note. kind is required: fixed (corrected) or accepted_deviation (kept on purpose); detect_drift returns it as resolution_kind. Returns { resolved, event_id }: resolved is false only when no unresolved event has that id; a database failure is an error.', inputSchema: {
       event_id: ResolveDriftInputSchema.shape.event_id,
       resolution_note: ResolveDriftInputSchema.shape.resolution_note,
+      kind: ResolveDriftInputSchema.shape.kind,
       resolved_at: ResolveDriftInputSchema.shape.resolved_at,
       workspacePath: ResolveDriftInputSchema.shape.workspacePath,
     }, },
@@ -383,6 +392,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
       underspecified_points: RecordDoctrineJudgmentInputSchema.shape.underspecified_points,
       tool_name: RecordDoctrineJudgmentInputSchema.shape.tool_name,
       action_scope: RecordDoctrineJudgmentInputSchema.shape.action_scope,
+      model_id: RecordDoctrineJudgmentInputSchema.shape.model_id,
       judged_at: RecordDoctrineJudgmentInputSchema.shape.judged_at,
       workspacePath: RecordDoctrineJudgmentInputSchema.shape.workspacePath,
     }, },
@@ -462,11 +472,13 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
 
   server.registerTool(
     'record_human_decision',
-    { description: "Record the human's actual decision for a previously recorded doctrine judgment (lookup by id, or by session_id + subject) and return the agreement result. Errors if no matching judgment exists.", inputSchema: {
+    { description: "Record the human's actual decision for a previously recorded doctrine judgment (lookup by id, or by session_id + subject) and return the judgment id and the agreement result. Errors if no matching judgment exists.", inputSchema: {
       id: RecordHumanDecisionInputSchema.shape.id,
       session_id: RecordHumanDecisionInputSchema.shape.session_id,
       subject: RecordHumanDecisionInputSchema.shape.subject,
       decision: RecordHumanDecisionInputSchema.shape.decision,
+      reason: RecordHumanDecisionInputSchema.shape.reason,
+      premises: RecordHumanDecisionInputSchema.shape.premises,
       decided_at: RecordHumanDecisionInputSchema.shape.decided_at,
       workspacePath: RecordHumanDecisionInputSchema.shape.workspacePath,
     }, },
@@ -557,8 +569,10 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
 
   server.registerTool(
     'get_acceptance_review',
-    { description: 'Assemble the acceptance-review material for a session (DCT-13): the delegated judgments, the doctrine clauses each judgment cited (verbatim quote + approval state + resolution result), the artifact diff, and the escalations with their reasons. Returns both structured data and a Markdown rendering meant to be pasted into the completion report. Read-only. The diff is taken from git directly (not the lagging activity_session_commits import); a git failure degrades to available=false with a reason instead of failing the whole call.', inputSchema: {
+    { description: 'Assemble acceptance-review material for optional session, commit, branch, or refs (DCT-13): delegated judgments with agent trust, cited clauses, artifact diff, escalations, verification ledger evidence, and all doctrine clauses. Partial read failures are reported in incomplete. Returns both structured data and a Markdown rendering meant to be pasted into the completion report. Read-only. The diff is taken from git directly (not the lagging activity_session_commits import); a git failure degrades to available=false with a reason instead of failing the whole call.', inputSchema: {
       session_id: GetAcceptanceReviewInputSchema.shape.session_id,
+      commit: GetAcceptanceReviewInputSchema.shape.commit,
+      branch: GetAcceptanceReviewInputSchema.shape.branch,
       base_ref: GetAcceptanceReviewInputSchema.shape.base_ref,
       head_ref: GetAcceptanceReviewInputSchema.shape.head_ref,
       include_diff: GetAcceptanceReviewInputSchema.shape.include_diff,
@@ -592,7 +606,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
 
   server.registerTool(
     'list_review_target_hints',
-    { description: 'List prioritized review target candidates based on drift events, recent bug fixes, and unreviewed files' + META_NOTE, inputSchema: { limit: ListReviewTargetHintsInputSchema.shape.limit, workspacePath: ListReviewTargetHintsInputSchema.shape.workspacePath } },
+    { description: 'List prioritized review target candidates based on drift events, recent bug fixes, and unreviewed files. A candidate route that failed to read is reported in meta.incomplete as section_failed (the other routes are still returned)' + META_NOTE, inputSchema: { limit: ListReviewTargetHintsInputSchema.shape.limit, exclude_trust: ListReviewTargetHintsInputSchema.shape.exclude_trust, workspacePath: ListReviewTargetHintsInputSchema.shape.workspacePath } },
     async (args) => {
       const meta = await readResponseMeta('list_review_target_hints', { workspacePath: args.workspacePath });
       const result = await handleListReviewTargetHints(args);
@@ -606,12 +620,14 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
 
   server.registerTool(
     'list_recurring_bugs',
-    { description: 'List recurring bug groups filtered by package, file path, or root-cause entity within a time window' + META_NOTE, inputSchema: {
+    { description: 'List recurring bug groups for one of package, file path, or root-cause entity (one is required) within a time window. bugs is capped by limit (default 20) and bug_count keeps the full count; a cap is reported in meta.incomplete. A database failure is an error, never an empty list' + META_NOTE, inputSchema: {
       package: ListRecurringBugsInputSchema.shape.package,
       file_path: ListRecurringBugsInputSchema.shape.file_path,
       caused_by_entity_id: ListRecurringBugsInputSchema.shape.caused_by_entity_id,
       windowDays: ListRecurringBugsInputSchema.shape.windowDays,
       minCount: ListRecurringBugsInputSchema.shape.minCount,
+      limit: ListRecurringBugsInputSchema.shape.limit,
+      exclude_trust: ListRecurringBugsInputSchema.shape.exclude_trust,
       workspacePath: ListRecurringBugsInputSchema.shape.workspacePath,
     }, },
     async (args) => {
@@ -628,6 +644,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
       file_path: GetBugHistoryInputSchema.shape.file_path,
       category: GetBugHistoryInputSchema.shape.category,
       limit: GetBugHistoryInputSchema.shape.limit,
+      exclude_trust: GetBugHistoryInputSchema.shape.exclude_trust,
       workspacePath: GetBugHistoryInputSchema.shape.workspacePath,
     }, },
     async (args) => {
@@ -650,6 +667,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
       category: ListUnaddressedReviewFindingsInputSchema.shape.category,
       checklist_ref: ListUnaddressedReviewFindingsInputSchema.shape.checklist_ref,
       limit: ListUnaddressedReviewFindingsInputSchema.shape.limit,
+      exclude_trust: ListUnaddressedReviewFindingsInputSchema.shape.exclude_trust,
       workspacePath: ListUnaddressedReviewFindingsInputSchema.shape.workspacePath,
     }, },
     async (args) => {
@@ -667,6 +685,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
       category: GetReviewHistoryInputSchema.shape.category,
       include_precedes_bugs: GetReviewHistoryInputSchema.shape.include_precedes_bugs,
       limit: GetReviewHistoryInputSchema.shape.limit,
+      exclude_trust: GetReviewHistoryInputSchema.shape.exclude_trust,
       workspacePath: GetReviewHistoryInputSchema.shape.workspacePath,
     }, },
     async (args) => {
@@ -678,7 +697,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
 
   server.registerTool(
     'link_review_to_commit',
-    { description: 'Mark a review finding as addressed by a specific commit, inserting an addresses edge', inputSchema: {
+    { description: 'Mark a review finding as addressed by a specific commit, inserting an addresses edge (both in one transaction). Returns { linked: true, finding_id, edge_id } or { linked: false, finding_id, reason: not_found | already_linked }; a database failure is an error.', inputSchema: {
       finding_id: LinkReviewToCommitInputSchema.shape.finding_id,
       commit_sha: LinkReviewToCommitInputSchema.shape.commit_sha,
       addressed_at: LinkReviewToCommitInputSchema.shape.addressed_at,
@@ -719,11 +738,11 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
     { description: 'Search the memory graph for entities, relationships, and conversation episodes related to the query. When `meta.incomplete` is present the result is degraded (e.g. vector arm unavailable → lexical BM25 only, ingest pipeline in error), so an empty or sparse result does not mean "nothing recorded"' + META_NOTE, inputSchema: {
       query: SearchCaravanBookInputSchema.shape.query,
       entity_types: SearchCaravanBookInputSchema.shape.entity_types,
-      source_type: SearchCaravanBookInputSchema.shape.source_type,
       since: SearchCaravanBookInputSchema.shape.since,
       limit: SearchCaravanBookInputSchema.shape.limit,
       hops: SearchCaravanBookInputSchema.shape.hops,
       detail: SearchCaravanBookInputSchema.shape.detail,
+      exclude_trust: SearchCaravanBookInputSchema.shape.exclude_trust,
       workspacePath: SearchCaravanBookInputSchema.shape.workspacePath,
     }, },
     async (args) => {
@@ -740,6 +759,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
       commit_sha: GetBugCausalityInputSchema.shape.commit_sha,
       file_path: GetBugCausalityInputSchema.shape.file_path,
       limit: GetBugCausalityInputSchema.shape.limit,
+      exclude_trust: GetBugCausalityInputSchema.shape.exclude_trust,
       workspacePath: GetBugCausalityInputSchema.shape.workspacePath,
     }, },
     async (args) => {
@@ -754,6 +774,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
     { description: 'Pack the past context relevant to files you are about to change — unaddressed review findings, recurring bugs, decisions, must-constraints and cochange partners — into one token-budgeted response (default 2000). Planning entry point; dropped items are reported in `truncated`; sections that could not be read (activity.db not attached, ingest pipeline in error) are listed in `meta.incomplete` — an empty section is only "none" when `meta.incomplete` is absent (spec memory-core §7.7)' + META_NOTE, inputSchema: {
       target_paths: GetPlanContextInputSchema.shape.target_paths,
       token_budget: GetPlanContextInputSchema.shape.token_budget,
+      exclude_trust: GetPlanContextInputSchema.shape.exclude_trust,
       workspacePath: GetPlanContextInputSchema.shape.workspacePath,
     }, },
     async (args) => {
@@ -801,7 +822,6 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
         kinds: GetVerificationStatusInputSchema.shape.kinds,
         workspacePath: GetVerificationStatusInputSchema.shape.workspacePath,
       },
-      annotations: { readOnlyHint: true },
     },
     async (args) => {
       const result = await handleGetVerificationStatus(args);
@@ -817,15 +837,18 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
     'get_code_dependencies',
     {
       description:
-        'Return the direct dependents (incoming) and dependencies (outgoing) of a code-graph node. Use to scope the blast radius of a change before editing, instead of grepping for imports. Returns { node, incoming, outgoing, incomingTotal, outgoingTotal, truncated } (depth 1; edges capped at `limit`, default 50). nodeId accepts a file path from get_important_files (e.g. packages/x/src/Foo.ts) or a raw node id (<repo>:<path-without-extension>); file paths resolve against repoName (default: the workspace repo).' + META_NOTE,
+        'Return the direct dependents (incoming) and dependencies (outgoing) of a code-graph node. Use to scope the blast radius of a change before editing, instead of grepping for imports. Returns { node, incoming, outgoing, incomingTotal, outgoingTotal, truncated } (depth 1; edges capped at `limit`, default 50). Pass detail="paths" to get only node ids and direction when you just need the file list. nodeId accepts a file path from get_important_files (e.g. packages/x/src/Foo.ts) or a raw node id (<repo>:<path-without-extension>); file paths resolve against repoName (default: the workspace repo).' + META_NOTE,
       inputSchema: {
         nodeId: z.string().describe('Code-graph node id or file path to inspect'),
         limit: z.number().int().min(1).max(500).default(50).describe('Max incoming/outgoing edges each (default 50)'),
+        detail: z
+          .enum(['full', 'paths'])
+          .default('full')
+          .describe('full (default) = node object and edge objects; paths = node ids only: { node, incoming: [dependent ids], outgoing: [dependency ids], ... }'),
         ...commonParams,
       },
-      annotations: { readOnlyHint: true },
     },
-    async ({ nodeId, limit, repoName, serverUrl }) => {
+    async ({ nodeId, limit, detail, repoName, serverUrl }) => {
       const opts = buildRouteOpts({ repoName, serverUrl }, options);
       const meta = await readResponseMeta('get_code_dependencies', { repoName: opts.repoName, workspacePath: opts.workspacePath });
       const resolvedId = toCodeGraphNodeId(resolveDefaultRepoName(opts), nodeId);
@@ -834,8 +857,8 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
         incoming?: unknown[];
         outgoing?: unknown[];
       };
-      const result = capDependencies(raw, limit);
-      return metaContent(result, meta);
+      const capped = capDependencies(raw, limit);
+      return metaContent(detail === 'paths' ? toDependencyPaths(capped) : capped, meta);
     },
   );
 
@@ -856,7 +879,6 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
           .describe('summary = rank/filePath/importanceScore only; full = include centralityScore/signals/reason'),
         ...commonParams,
       },
-      annotations: { readOnlyHint: true },
     },
     async ({ limit, filter, detail, repoName, serverUrl }) => {
       const opts = buildRouteOpts({ repoName, serverUrl }, options);
@@ -892,7 +914,6 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
           .describe('Minimum added lines for a change to count as substantial (default 20)'),
         ...commonParams,
       },
-      annotations: { readOnlyHint: true },
     },
     async ({ scope, sessionId, fromRef, toRef, minAddedLines, repoName, serverUrl }) => {
       const opts = buildRouteOpts({ repoName, serverUrl }, options);
@@ -923,7 +944,6 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
         limit: z.number().int().min(1).max(200).default(30).describe('Max nodes (default 30)'),
         ...commonParams,
       },
-      annotations: { readOnlyHint: true },
     },
     async ({ q, detail, depth, limit, repoName, serverUrl }) => {
       const opts = buildRouteOpts({ repoName, serverUrl }, options);
@@ -951,7 +971,6 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
         to: z.string().describe('End node id or file path'),
         ...commonParams,
       },
-      annotations: { readOnlyHint: true },
     },
     async ({ from, to, repoName, serverUrl }) => {
       const opts = buildRouteOpts({ repoName, serverUrl }, options);
@@ -970,17 +989,18 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
       description:
         'List files that historically change together with the given file (git temporal coupling). Use to find related files a change should touch, that the import graph misses. Returns { items, meta } where items is up to top_n { partner, jaccard } sorted by jaccard. file is a repo-relative path (e.g. packages/x/src/Foo.ts).' + META_NOTE,
       inputSchema: {
-        file: z.string().describe('Repo-relative file path'),
+        file: z.string().min(1).describe('Repo-relative file path'),
         top_n: z.number().int().min(1).max(100).default(10).describe('Max partners (default 10)'),
         windowDays: z.number().int().min(1).max(365).default(90).describe('History window in days (default 90)'),
         ...commonParams,
       },
-      annotations: { readOnlyHint: true },
     },
     async ({ file, top_n, windowDays, repoName, serverUrl }) => {
       const opts = buildRouteOpts({ repoName, serverUrl }, options);
       const meta = await readResponseMeta('get_cochange_partners', { repoName: opts.repoName, workspacePath: opts.workspacePath });
-      const raw = (await route('get_cochange_partners', { opts: { windowDays, topK: 500 } }, opts)) as {
+      // サーバーは file で絞ってから順位付けする（FR-33）。topK を 500 のままにし、クライアント側の絞り込みも
+      // 残すのは、file を無視する古いサーバーでも従来どおり動かすため。
+      const raw = (await route('get_cochange_partners', { opts: { windowDays, topK: 500, file } }, opts)) as {
         edges?: Array<{ source: string; target: string; jaccard?: number }>;
       };
       const result = filterCochangePartners(raw, file, top_n);

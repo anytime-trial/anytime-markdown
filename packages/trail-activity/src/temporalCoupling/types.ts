@@ -34,6 +34,11 @@ export type ComputeTemporalCouplingOptions = {
   maxFilesPerCommit: number;
   excludePairs?: ReadonlyArray<readonly [string, string]>;
   pathFilter?: (filePath: string) => boolean;
+  /**
+   * 指定すると、このファイルを含むペアだけを残してから topK で切る（FR-33）。
+   * 全体の上位で切った後に絞ると、上位に入らないファイルの相手が返らないため。
+   */
+  focusFile?: string;
 };
 
 export type CouplingDirection = 'A→B' | 'B→A' | 'undirected';

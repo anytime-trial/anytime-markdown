@@ -2,7 +2,6 @@ import { z } from 'zod';
 import { workspacePathParam } from './workspaceParam';
 import {
   listCaravanCommunities,
-  reassociateCaravanCommunitySummaries,
   upsertCaravanCommunitySummaries,
   openCaravanBookDb,
 } from '@anytime-markdown/trail-caravan-book/query';
@@ -49,10 +48,7 @@ export async function handleListCaravanCommunities(
     resolveCaravanDbPath({ workspacePath: input.workspacePath }),
   );
   try {
-    // 版キャッシュの追従（書き込み）は list 本体から分離してある。この MCP 経路は
-    // read-write 接続なのでここで明示的に実行する（fetchCommunityNames / API の
-    // (graph_version, community_id) 結合が layout 洗い替え後も名前を引けるように）
-    reassociateCaravanCommunitySummaries(memHandle.db);
+    // 読み取りだけにする。版キャッシュの追従（書き込み）は layout の書き替えと upsert が行う（K9・SEC-03）
     const communities = listCaravanCommunities(memHandle.db, {
       minSize: input.min_size,
       unsummarizedOnly: input.unsummarized_only,
@@ -77,6 +73,13 @@ export const UpsertCaravanCommunitySummariesInputSchema = z.object({
         stable_key: z.string().min(1).describe('stable_key from list_caravan_communities'),
         name: z.string().min(1).describe('Short community name (a few words)'),
         summary: z.string().describe('1-3 sentence description of what connects the members'),
+        generated_by: z
+          .string()
+          .min(1)
+          .optional()
+          .describe(
+            'Who wrote this summary (e.g. the model id). Optional; omitted = NULL, and a re-upsert without it does not keep the previous author (FR-40)',
+          ),
       }),
     )
     .min(1)

@@ -12,6 +12,46 @@ export function resolveOptions(opts: Partial<TrailClientOptions>): TrailClientOp
   };
 }
 
+const HTTP_TOO_MANY_REQUESTS = 429;
+
+/**
+ * TrailDataServer が 2xx 以外を返したときのエラー。呼び出し側（エージェント）が再試行の要否を
+ * 判断できるよう、status と retryable、分かれば待ち秒数を持つ（NFR-03）。
+ * retryable はレート制限（429）だけを真にする。ほかの status は再試行しても結果が変わらないか、
+ * 変わるかどうかをこの層では判断できないため。
+ */
+export class TrailServerHttpError extends Error {
+  readonly status: number;
+  readonly retryable: boolean;
+  readonly retryAfterSeconds?: number;
+
+  constructor(params: { method: string; pathname: string; status: number; body: string; retryAfterSeconds?: number }) {
+    const { method, pathname, status, body, retryAfterSeconds } = params;
+    const retryable = status === HTTP_TOO_MANY_REQUESTS;
+    super(`TrailDataServer ${method} ${pathname} → ${status}: ${retryable ? rateLimitHint(retryAfterSeconds) : body}`);
+    this.name = 'TrailServerHttpError';
+    this.status = status;
+    this.retryable = retryable;
+    if (retryAfterSeconds !== undefined) this.retryAfterSeconds = retryAfterSeconds;
+  }
+}
+
+
+function rateLimitHint(retryAfterSeconds: number | undefined): string {
+  const wait = retryAfterSeconds === undefined ? 'a few seconds' : `${retryAfterSeconds} s`;
+  return `rate limited. The request was not processed; it is safe to retry the same call after ${wait}.`;
+}
+
+/** Retry-After（秒数か HTTP 日付）を秒に直す。読めなければ undefined。 */
+export function parseRetryAfter(value: string | null, now: number = Date.now()): number | undefined {
+  if (value === null) return undefined;
+  const trimmed = value.trim();
+  if (/^\d+$/.test(trimmed)) return Number(trimmed);
+  const at = Date.parse(trimmed);
+  if (Number.isNaN(at)) return undefined;
+  return Math.max(0, Math.ceil((at - now) / 1000));
+}
+
 async function request<T>(
   serverUrl: string,
   pathname: string,
@@ -25,7 +65,10 @@ async function request<T>(
   });
   if (!res.ok) {
     const text = await res.text().catch(() => '');
-    throw new Error(`TrailDataServer ${method} ${pathname} → ${res.status}: ${text}`);
+    const retryAfterSeconds = res.status === HTTP_TOO_MANY_REQUESTS
+      ? parseRetryAfter(res.headers.get('Retry-After'))
+      : undefined;
+    throw new TrailServerHttpError({ method, pathname, status: res.status, body: text, retryAfterSeconds });
   }
   if (res.status === 204) return undefined as T;
   return res.json() as Promise<T>;
@@ -351,15 +394,19 @@ export async function getCodeGraphPath(
   );
 }
 
-/** /api/temporal-coupling。リポジトリ全体の共変更ペア。 */
+/**
+ * /api/temporal-coupling。共変更ペア。file を渡すと、サーバー側でそのファイルを含むペアに絞ってから
+ * topK で切る（FR-33）。file に対応しない古いサーバーは file を無視して全体の上位を返す。
+ */
 export async function getTemporalCoupling(
   serverUrl: string,
   repoName: string,
-  opts: { windowDays?: number; topK?: number; granularity?: string } = {},
+  opts: { windowDays?: number; topK?: number; granularity?: string; file?: string } = {},
 ): Promise<{ edges?: Array<{ source: string; target: string; jaccard?: number }> }> {
   const params = new URLSearchParams({ repo: repoName, granularity: opts.granularity ?? 'commit' });
   if (opts.windowDays !== undefined) params.set('windowDays', String(opts.windowDays));
   if (opts.topK !== undefined) params.set('topK', String(opts.topK));
+  if (opts.file !== undefined) params.set('file', opts.file);
   return request(serverUrl, `/api/temporal-coupling?${params.toString()}`, 'GET');
 }
 
@@ -378,12 +425,16 @@ export interface CommunityRow {
    * 古いスキーマでは空文字。AI 付与した name / summary / mappings を community_id 再採番から守る引き継ぎキー。
    */
   stableKey: string;
+  /** 要約の書き手（K5）。不明・列の無い旧 DB は null */
+  summaryGeneratedBy: string | null;
 }
 
 export interface CommunitySummaryInput {
   communityId: number;
   name: string;
   summary: string;
+  /** 要約の書き手（K5・任意）。省略は NULL */
+  generatedBy?: string;
 }
 
 export type CommunityRole = 'primary' | 'secondary' | 'dependency';

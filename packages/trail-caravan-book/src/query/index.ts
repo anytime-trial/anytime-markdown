@@ -47,11 +47,12 @@ export type { IncompleteReason, PipelineStateRow, IngestAsOf } from '../retrieve
 export { ingestErrorsFromRows, oldestIngest, truncationReasons } from '../retrieve/incomplete';
 export type { Page } from '../retrieve/page';
 export type { SourceKind, SourceRef, CappedSources } from '../retrieve/sourceRef';
+export type { Trust } from '../retrieve/trust';
 
 // バグ履歴
 export { getBugCausality, getBugCausalityPage } from '../retrieve/getBugCausality';
 export type { GetBugCausalityInput, GetBugCausalityResult, BugCausalityCard } from '../retrieve/getBugCausality';
-export { listRecurringBugs } from '../retrieve/listRecurringBugs';
+export { listRecurringBugs, DEFAULT_RECURRING_BUGS_LIMIT } from '../retrieve/listRecurringBugs';
 export type { RecurringBugGroup, BugFixSummary } from '../retrieve/listRecurringBugs';
 export { getBugHistory, getBugHistoryPage } from '../retrieve/getBugHistory';
 export type { BugHistoryEntry, CausedByRef } from '../retrieve/getBugHistory';
@@ -60,6 +61,7 @@ export type { BugHistoryEntry, CausedByRef } from '../retrieve/getBugHistory';
 export { listUnaddressedReviewFindings, listUnaddressedReviewFindingsPage } from '../retrieve/listUnaddressedReviewFindings';
 export type { UnaddressedReviewFinding } from '../retrieve/listUnaddressedReviewFindings';
 export { getReviewHistory, getReviewHistoryPage } from '../retrieve/getReviewHistory';
+export { packagePathCondition } from '../retrieve/packagePathSql';
 export type { ReviewHistoryEntry, ReviewFindingSummary } from '../retrieve/getReviewHistory';
 export { linkReviewToCommit } from '../retrieve/linkReviewToCommit';
 export type { LinkReviewToCommitResult } from '../retrieve/linkReviewToCommit';
@@ -77,4 +79,5 @@ export type { DriftEventSummary, DetectDriftInput } from '../retrieve/detectDrif
 export { explainDrift } from '../retrieve/explainDrift';
 export type { ExplainDriftResult, DriftSourceEvidence } from '../retrieve/explainDrift';
 export { resolveDrift } from '../retrieve/resolveDrift';
-export type { ResolveDriftResult } from '../retrieve/resolveDrift';
+export { DRIFT_RESOLUTION_KINDS, parseDriftResolutionKind } from '../retrieve/resolveDrift';
+export type { ResolveDriftResult, DriftResolutionKind } from '../retrieve/resolveDrift';

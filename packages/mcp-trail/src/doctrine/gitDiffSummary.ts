@@ -98,14 +98,16 @@ export async function summarizeGitDiff(options: GitDiffSummaryOptions): Promise<
   const { cwd, baseRef, headRef } = options;
   const timeout = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   try {
+    // --end-of-options は ref をオプションと読ませない。末尾の -- は解決できない ref を pathspec と読んで
+    // 「差分なし」で成功させない（不正な ref が差分ゼロに見える誤読を防ぐ）
     const { stdout: log } = await execFileAsync(
       'git',
-      ['log', '--format=%h%x09%s', `${baseRef}..${headRef}`],
+      ['log', '--format=%h%x09%s', '--end-of-options', `${baseRef}..${headRef}`, '--'],
       { cwd, timeout },
     );
     const { stdout: numstat } = await execFileAsync(
       'git',
-      ['diff', '--numstat', `${baseRef}...${headRef}`],
+      ['diff', '--numstat', '--end-of-options', `${baseRef}...${headRef}`, '--'],
       { cwd, timeout },
     );
     return {

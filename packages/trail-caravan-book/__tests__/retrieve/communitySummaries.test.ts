@@ -209,6 +209,25 @@ describe('upsertCaravanCommunitySummaries', () => {
     }
   });
 
+  // K5（FR-40）: 要約を誰が作ったかを残す。任意で、未指定は NULL。再 upsert は最新の書き手で上書きする
+  test('records generated_by, and stores NULL when omitted on a later upsert', () => {
+    const db = makeDb();
+    try {
+      seedCommunity(db, 1, 'v1', NAMES_A);
+      const [c] = listCaravanCommunities(db, { minSize: 10 });
+      upsertCaravanCommunitySummaries(db, [
+        { stable_key: c.stable_key, name: 'A 群', summary: 's', generated_by: 'claude-opus-5-5' },
+      ]);
+      expect(db.exec(`SELECT generated_by FROM caravan_community_summaries`)[0]?.values[0][0]).toBe('claude-opus-5-5');
+      expect(listCaravanCommunities(db, { minSize: 10 })[0].generated_by).toBe('claude-opus-5-5');
+      // 書き手を示さない上書きは、前の書き手を持ち越さない（内容と書き手が食い違うため）
+      upsertCaravanCommunitySummaries(db, [{ stable_key: c.stable_key, name: 'A 群 2', summary: 's2' }]);
+      expect(db.exec(`SELECT generated_by FROM caravan_community_summaries`)[0]?.values[0][0]).toBeNull();
+    } finally {
+      db.close();
+    }
+  });
+
   test('skips stable_keys not present in the current layout and reports them', () => {
     const db = makeDb();
     try {
@@ -219,6 +238,45 @@ describe('upsertCaravanCommunitySummaries', () => {
       expect(result.upserted).toBe(0);
       expect(result.skipped_stable_keys).toEqual(['ffffffffffffffff']);
       expect(db.exec(`SELECT COUNT(*) FROM caravan_community_summaries`)[0]?.values[0][0]).toBe(0);
+    } finally {
+      db.close();
+    }
+  });
+});
+
+describe('再関連付けの呼び出し元（K9: 一覧から外した書き込みの移設先）', () => {
+  test('upsert は書き込む行以外の要約も現行版へ追従させる', () => {
+    const db = makeDb();
+    try {
+      seedCommunity(db, 1, 'v1', NAMES_A);
+      seedCommunity(db, 2, 'v1', NAMES_B);
+      const [a, b] = listCaravanCommunities(db, { minSize: 10 }).sort((x, y) => x.community_id - y.community_id);
+      upsertCaravanCommunitySummaries(db, [{ stable_key: a.stable_key, name: 'A 群', summary: 's' }]);
+
+      // layout 洗い替え後、B だけを upsert する
+      db.run(`DELETE FROM caravan_entity_layout`);
+      NAMES_A.forEach((name, i) => insertLayout(db, `e1x${i}${name.length}`.padEnd(16, '0'), 7, 'v2'));
+      NAMES_B.forEach((name, i) => insertLayout(db, `e2x${i}${name.length}`.padEnd(16, '0'), 8, 'v2'));
+      upsertCaravanCommunitySummaries(db, [{ stable_key: b.stable_key, name: 'B 群', summary: 's' }]);
+
+      const rows = db.exec(
+        `SELECT name, graph_version, community_id FROM caravan_community_summaries ORDER BY name`,
+      )[0]?.values;
+      expect(rows).toEqual([
+        ['A 群', 'v2', 7],
+        ['B 群', 'v2', 8],
+      ]);
+    } finally {
+      db.close();
+    }
+  });
+
+  test('要約テーブルが無い DB（migration 028 未適用）では何もしない', () => {
+    const db = makeDb();
+    try {
+      seedCommunity(db, 1, 'v1', NAMES_A);
+      db.run(`DROP TABLE caravan_community_summaries`);
+      expect(reassociateCaravanCommunitySummaries(db)).toEqual({ refreshed: 0 });
     } finally {
       db.close();
     }
