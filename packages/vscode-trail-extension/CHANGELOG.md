@@ -6,6 +6,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-02
+
+### Security
+
+- Updated the bundled `ws` from 8.21.0 to 8.23.1 (memory exhaustion via unbounded automatic pong responses, GHSA-37g9-w4hg-h9qr).
+
+### Trail Core (trail-activity / trail-server / trail-viewer)
+
+- MCP (mcp-trail): each item returned from reviews and the knowledge base now carries a trust class. Eight query tools take a shared `exclude_trust` argument to drop untrusted classes. The `source_type` argument of `search_caravan_book` was removed.
+- MCP (mcp-trail): judgment records now keep the gate inputs, the model, the versions of cited documents, and the human's reason and premises. `get_acceptance_review` gathers verification results and doctrine, and can target a commit or a branch.
+- MCP (mcp-trail): `resolve_drift` records whether a drift was corrected or is an intentional deviation (caravan-book.db migration 039). `get_code_dependencies` gains a compact format, and `get_cochange_partners` ranks only the pairs that include the focus file.
+- MCP (mcp-trail): all 47 tools carry annotations such as read-only and destructive. On HTTP 429 the tools report whether to retry and how long to wait, and the error for a server that is not running names an alternative.
+- MCP (mcp-trail): `detect_drift`, `explain_drift`, `list_recurring_bugs`, `resolve_drift` and `link_review_to_commit` no longer turn database failures into empty results or `false`; they raise an error, and partial failures are reported through `incomplete`. `resolve_drift`, `link_review_to_commit` and `record_human_decision` return the ID of the record.
+- MCP (mcp-trail): `list_recurring_bugs` requires a filter and caps the list with `limit` (default 20). The `package` argument of `get_review_history` was accepted but not applied.
+- MCP (mcp-trail): `link_review_to_commit` never created the edge linking the review to the commit.
+- `list_caravan_communities` is now read-only. Community summaries are reassociated by the knowledge-graph layout and by summary upserts.
+- After updating, recompute the knowledge-graph layout once with `force` so that summaries still attached to old community names are reassociated.
+
 ## [1.9.0] - 2026-11-30
 
 ### Fixed
