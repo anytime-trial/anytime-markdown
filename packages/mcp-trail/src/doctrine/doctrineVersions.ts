@@ -13,7 +13,7 @@ export interface DoctrineVersion {
  * また、記録のたびに子プロセスを起こさないため。
  */
 export function gitBlobHash(content: Buffer): string {
-  return createHash('sha1')
+  return createHash('sha1') // NOSONAR(typescript:S4790): git hash-object 互換の blob ID
     .update(`blob ${content.length}\0`)
     .update(content)
     .digest('hex');

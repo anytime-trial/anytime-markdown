@@ -21,7 +21,8 @@ export function isTrust(value: unknown): value is Trust {
 /** 複数の記録に由来する項目は、最も弱い区分を採る */
 export function weakestTrust(...trusts: Trust[]): Trust {
   if (trusts.length === 0) return 'external';
-  return trusts.reduce((a, b) => (RANK[a] >= RANK[b] ? a : b));
+  // 初期値は最も強い区分。どの要素と比べても弱い側が残るので、空でない入力の結果は変わらない
+  return trusts.reduce<Trust>((a, b) => (RANK[a] >= RANK[b] ? a : b), 'primary');
 }
 
 /** 出自の列を持たない entity は、繋がる edge のうち最も強い区分を採る（論点 2 の人の判断） */
