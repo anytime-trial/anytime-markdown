@@ -76,3 +76,27 @@ export function preprocessFootnoteRefs(md: string): string {
     })
     .join("");
 }
+
+/**
+ * シリアライズ後の Markdown で、エスケープされた脚注定義行を元の記法へ戻す。
+ *
+ * 脚注定義は専用ノードを持たず段落テキスト `[^id]: ...` として保持される。
+ * テキストの直列化は `[` `]` 等を一律にエスケープするため、保存結果が
+ * `\[^id\]: ...` になる。行頭の定義記法に限り、ID 内のエスケープも含めて外す。
+ * コードブロック内は対象外。
+ *
+ * 制約: 元文書で意図的にエスケープした行頭の `\[^id]:`（定義にしない指定）も
+ * 定義行へ戻る。読込後の文書モデルに両者を区別する情報が残らないため。
+ */
+export function restoreFootnoteDefinitions(md: string): string {
+  return splitByCodeBlocks(md)
+    .map((part) =>
+      part.startsWith("```")
+        ? part
+        : part.replaceAll(
+            /^\\\[\^((?:\\.|[^\\\]\n])+)\\\]:/gm,
+            (_, id: string) => `[^${id.replaceAll(/\\(.)/g, "$1")}]:`,
+          ),
+    )
+    .join("");
+}

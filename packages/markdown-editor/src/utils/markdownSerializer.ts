@@ -7,7 +7,7 @@ import type { InlineComment } from "./commentHelpers";
 import { appendCommentData } from "./commentHelpers";
 import { getTrailingNewline } from "./editorContentLoader";
 import { postprocessMathBlock } from "./mathHelpers";
-import { normalizeCodeSpanDelimitersInLine, restoreBlankLines } from "./sanitizeMarkdown";
+import { normalizeCodeSpanDelimitersInLine, restoreBlankLines, restoreFootnoteDefinitions } from "./sanitizeMarkdown";
 
 /**
  * 画像アノテーションを Markdown 末尾に `<!-- image-comments -->` ブロックとして埋め込む。
@@ -68,6 +68,8 @@ export function getMarkdownFromEditor(editor: Editor): string {
   // ZWSP マーカー段落を除去し、元の空行を復元する
   // ※ コードフェンス修正より先に実行する（ZWSP が残っていると正規表現が一致しないため）
   md = restoreBlankLines(md);
+  // 段落テキストとして保持した脚注定義行のエスケープ（\[^id\]:）を元の記法へ戻す
+  md = restoreFootnoteDefinitions(md);
   // blockquote 内のハードブレイク（\↩）後に > が欠落する tiptap-markdown の不具合を補正
   // 例: "> line1\\\nline2" → "> line1\\\n> line2"
   md = md.replaceAll(/^(> .+)\\\n(?!>)/gm, "$1\\\n> ");

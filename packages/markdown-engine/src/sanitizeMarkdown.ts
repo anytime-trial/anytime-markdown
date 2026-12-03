@@ -53,11 +53,21 @@ const isBlockquoteStart = (line: string) => /^>\s?/.test(line);
 const isHR = (line: string) => /^(?:---+|___+|\*\*\*+)\s*$/.test(line);
 const isIndented = (line: string) => /^[ \t]/.test(line);
 const isTableRow = (line: string) => line.trimStart().startsWith("|");
+/**
+ * 脚注定義行 `[^id]:` か。sanitizeMarkdown（preprocessFootnoteRefs）の後では
+ * 先頭の [ がエスケープされた `\[^id]:` になっているため両方を受け付ける。
+ */
+const isFootnoteDefinition = (line: string) => /^\\?\[\^[^\]\s]+\]:/.test(line);
 /** 新しいブロックを開始する行か */
 const isBlockStart = (line: string) =>
-  isHeading(line) || isListStart(line) || isBlockquoteStart(line) || isHR(line);
-/** 1行で完結するブロックか（見出し・水平線） */
-const isOneLineBlock = (line: string) => isHeading(line) || isHR(line);
+  isHeading(line) || isListStart(line) || isBlockquoteStart(line) || isHR(line) || isFootnoteDefinition(line);
+/**
+ * 1行で完結するブロックか（見出し・水平線・脚注定義）。
+ * 脚注定義は専用ノードを持たず段落テキストとして保持されるため、連続する定義行を
+ * 1 段落にまとめてハードブレイクで繋ぐと保存時に行末 `\` が残る。
+ * 行ごとに別段落とし、tight transition マーカーで元の改行（空行なし）を復元する。
+ */
+const isOneLineBlock = (line: string) => isHeading(line) || isHR(line) || isFootnoteDefinition(line);
 
 /** ZWNJ を行末に付与する（強調末尾はスペースを挟む） */
 function appendMarker(line: string): string {
@@ -108,7 +118,12 @@ function markTightBlockTransitions(text: string): string {
 
     if (cur === "" || nxt === "") continue;
     if (isSameBlockContinuation(cur, nxt)) continue;
-    if (needsTightMark(cur, nxt)) marked[i] = appendMarker(cur);
+    if (!needsTightMark(cur, nxt)) continue;
+    // 脚注定義行は markdown-it 上ではブロックでなくただのテキスト行のため、
+    // マーカーだけでは段落が分かれない。空行を挟んで別段落にし、
+    // restoreBlankLines（ZWNJ + \n\n → \n）で元の改行に戻す。
+    const splitsParagraph = isFootnoteDefinition(cur) || isFootnoteDefinition(nxt);
+    marked[i] = appendMarker(cur) + (splitsParagraph ? "\n" : "");
   }
 
   return marked.join("\n");
