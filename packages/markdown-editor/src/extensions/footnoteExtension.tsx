@@ -16,6 +16,7 @@ import { InputRule, Node } from "@anytime-markdown/markdown-core";
 import type { NodeViewRendererProps } from "@anytime-markdown/markdown-core";
 import type { Node as ProseMirrorNode } from "@anytime-markdown/markdown-pm/model";
 import type { NodeView } from "@anytime-markdown/markdown-pm/view";
+import { BLANK_LINE_MARKER, TIGHT_TRANSITION_MARKER } from "@anytime-markdown/markdown-engine";
 
 /** ProseMirror ドキュメントから脚注定義テキスト（[^id]: 以降）を検索 */
 export function findFootnoteDefinition(
@@ -27,7 +28,11 @@ export function findFootnoteDefinition(
   doc.descendants((node) => {
     if (result !== null) return false;
     if (node.type.name === "paragraph") {
-      const text = node.textContent;
+      // 読込時の改行保持マーカー（preserveBlankLines）はモデルに残り保存時に除去される。
+      // 定義文として表示・URL 抽出する前に取り除く。
+      const text = node.textContent
+        .replaceAll(TIGHT_TRANSITION_MARKER, "")
+        .replaceAll(BLANK_LINE_MARKER, "");
       const idx = text.indexOf(pattern);
       if (idx >= 0) {
         let defText = text.slice(idx + pattern.length).trim();

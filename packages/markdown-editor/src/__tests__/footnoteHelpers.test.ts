@@ -1,6 +1,6 @@
 // preprocessFootnoteRefs の実体は markdown-engine（sanitizeMarkdown が本番使用）。
 // 旧 utils/footnoteHelpers.ts シムは dead code のため削除し、直接 import する。
-import { preprocessFootnoteRefs } from "@anytime-markdown/markdown-engine";
+import { preprocessFootnoteRefs, restoreFootnoteDefinitions } from "@anytime-markdown/markdown-engine";
 
 /* ------------------------------------------------------------------ */
 /*  preprocessFootnoteRefs                                            */
@@ -86,5 +86,33 @@ describe("preprocessFootnoteRefs", () => {
     const startedAt = performance.now();
     expect(preprocessFootnoteRefs(input)).toBe(input);
     expect(performance.now() - startedAt).toBeLessThan(300);
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/*  restoreFootnoteDefinitions                                        */
+/* ------------------------------------------------------------------ */
+describe("restoreFootnoteDefinitions", () => {
+  test("シリアライザがエスケープした定義行 \\[^id\\]: を [^id]: に戻す", () => {
+    expect(restoreFootnoteDefinitions("\\[^1\\]: 定義")).toBe("[^1]: 定義");
+  });
+
+  test("複数行の定義をすべて戻す", () => {
+    const input = "本文\n\n\\[^1\\]: a\n\\[^note\\]: b\n";
+    expect(restoreFootnoteDefinitions(input)).toBe("本文\n\n[^1]: a\n[^note]: b\n");
+  });
+
+  test("ID 内のエスケープ（\\_ 等）も外す", () => {
+    expect(restoreFootnoteDefinitions("\\[^my\\_note\\]: x")).toBe("[^my_note]: x");
+  });
+
+  test("行頭以外の \\[^id\\]: は変更しない", () => {
+    const input = "文中 \\[^1\\]: x";
+    expect(restoreFootnoteDefinitions(input)).toBe(input);
+  });
+
+  test("コードブロック内は変更しない", () => {
+    const input = "```\n\\[^1\\]: x\n```";
+    expect(restoreFootnoteDefinitions(input)).toBe(input);
   });
 });
