@@ -57,7 +57,7 @@ const isTableRow = (line: string) => line.trimStart().startsWith("|");
  * 脚注定義行 `[^id]:` か。sanitizeMarkdown（preprocessFootnoteRefs）の後では
  * 先頭の [ がエスケープされた `\[^id]:` になっているため両方を受け付ける。
  */
-const isFootnoteDefinition = (line: string) => /^\\?\[\^[^\]\s]+\]:/.test(line);
+const isFootnoteDefinition = (line: string) => /^\\?\[\^[^\]]+\]:/.test(line);
 /** 新しいブロックを開始する行か */
 const isBlockStart = (line: string) =>
   isHeading(line) || isListStart(line) || isBlockquoteStart(line) || isHR(line) || isFootnoteDefinition(line);
@@ -66,6 +66,8 @@ const isBlockStart = (line: string) =>
  * 脚注定義は専用ノードを持たず段落テキストとして保持されるため、連続する定義行を
  * 1 段落にまとめてハードブレイクで繋ぐと保存時に行末 `\` が残る。
  * 行ごとに別段落とし、tight transition マーカーで元の改行（空行なし）を復元する。
+ * インデントの無い継続行（lazy continuation）は別段落になる。保存結果は変わらないが、
+ * 脚注ツールチップの定義文には含まれない。
  */
 const isOneLineBlock = (line: string) => isHeading(line) || isHR(line) || isFootnoteDefinition(line);
 

@@ -8,7 +8,7 @@ import { Editor } from "@anytime-markdown/markdown-core";
 import { createTestEditor } from "../testUtils/createTestEditor";
 import { applyMarkdownToEditor } from "../utils/editorContentLoader";
 import { getMarkdownFromEditor } from "../types";
-import { FootnoteRef } from "../extensions/footnoteExtension";
+import { FootnoteRef, findFootnoteDefinition, extractUrlFromText } from "../extensions/footnoteExtension";
 
 describe("脚注定義行のラウンドトリップ", () => {
   let editor: Editor;
@@ -42,5 +42,19 @@ describe("脚注定義行のラウンドトリップ", () => {
     const once = roundTrip(md);
     editor.destroy();
     expect(roundTrip(once)).toBe(md);
+  });
+  test("URL だけの定義行が連続しても、定義文と URL に不可視マーカーが混ざらない", () => {
+    const md = "本文[^1][^2]。\n\n[^1]: https://example.com/a\n[^2]: https://example.com/b\n";
+    editor = createTestEditor({ withMarkdown: true, extraExtensions: [FootnoteRef] });
+    applyMarkdownToEditor(editor, md);
+    const def1 = findFootnoteDefinition(editor.state.doc, "1");
+    const def2 = findFootnoteDefinition(editor.state.doc, "2");
+    expect(def1).toBe("https://example.com/a");
+    expect(def2).toBe("https://example.com/b");
+    expect(extractUrlFromText(def1 ?? "")).toBe("https://example.com/a");
+  });
+
+  test("意図的にエスケープした行頭の \\[^id]: は保存後に定義行へ戻る（既知の制約）", () => {
+    expect(roundTrip("\\[^1]: literal\n")).toBe("[^1]: literal\n");
   });
 });
