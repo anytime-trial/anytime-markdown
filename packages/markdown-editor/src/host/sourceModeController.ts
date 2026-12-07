@@ -56,6 +56,8 @@ export interface CreateSourceModeControllerOptions {
    * {@link SourceModeController.attachStandaloneUi} で明示的に行う。
    */
   isExternallyManaged?: () => boolean;
+  // 検索の置換可否（review / readonly / ホスト readOnly）は本コントローラでなくホストが
+  // editor.commands.setSearchReplaceDisabled で決める。
 }
 
 /** {@link createSourceModeController} の戻り値。 */
@@ -240,7 +242,12 @@ export function createSourceModeController(
     if (typeof editor.commands.refreshSearch === "function") editor.commands.refreshSearch();
   };
 
+  // 置換ループ中は execCommand が範囲ごとに input を同期発火する。再検索・再描画・保存を
+  // 範囲数だけ繰り返すと全置換が O(N²) になるため、ループ中は抑止して最後に 1 回だけ流す。
+  let suppressSourceInput = false;
+
   const onSourceInput = (): void => {
+    if (suppressSourceInput) return;
     sourceText = textarea?.value ?? sourceText;
     refreshSearch();
     renderLines();
@@ -263,15 +270,24 @@ export function createSourceModeController(
         const previousFocus = document.activeElement;
         textarea.focus();
         let completed = true;
-        for (const range of descending) {
-          textarea.setSelectionRange(range.from, range.to);
-          if (!document.execCommand("insertText", false, replacement)) {
-            completed = false;
-            break;
+        suppressSourceInput = true;
+        try {
+          for (const range of descending) {
+            textarea.setSelectionRange(range.from, range.to);
+            if (!document.execCommand("insertText", false, replacement)) {
+              completed = false;
+              break;
+            }
           }
+        } finally {
+          suppressSourceInput = false;
         }
         if (previousFocus instanceof HTMLElement && previousFocus !== textarea) previousFocus.focus();
-        if (completed) return;
+        if (completed) {
+          onSourceInput();
+          return;
+        }
+        // 途中で insertText が失敗した場合は代入で全置換し直す（適用済みの分は Undo 履歴に残る）。
       }
       let text = originalText;
       for (const range of descending) text = text.slice(0, range.from) + replacement + text.slice(range.to);

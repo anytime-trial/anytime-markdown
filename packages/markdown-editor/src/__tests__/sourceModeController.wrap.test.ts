@@ -198,7 +198,7 @@ describe("search across editor modes", () => {
     controller.destroy();
   });
 
-  it('uses insertText from the last source range and saves once per replacement', () => {
+  it('uses insertText from the last source range and saves once per replace-all', () => {
     const original = Object.getOwnPropertyDescriptor(document, 'execCommand');
     const { controller, onSourceSave } = makeController();
     controller.switchTo('source');
@@ -221,7 +221,7 @@ describe("search across editor modes", () => {
       expect(insertText.mock.calls).toEqual([['insertText', false, 'dog'], ['insertText', false, 'dog']]);
       expect(selections).toEqual([[4, 7], [0, 3]]);
       expect(textarea.value).toBe('dog dog');
-      expect(onSourceSave).toHaveBeenCalledTimes(2);
+      expect(onSourceSave).toHaveBeenCalledTimes(1);
     } finally {
       if (original) Object.defineProperty(document, 'execCommand', original);
       else Reflect.deleteProperty(document, 'execCommand');
