@@ -15,6 +15,8 @@ import {
 
 function createMockContext() {
   const storage: SearchReplaceStorage = {
+      textTarget: null,
+      replaceDisabled: false,
     searchTerm: "",
     replaceTerm: "",
     results: [],
@@ -408,7 +410,7 @@ describe("replaceCurrentMatch - match is undefined (index out of range)", () => 
     storage.results = [{ from: 0, to: 3 }];
     storage.currentIndex = 5; // out of range
     const commands = addCommands.call({ storage, editor: mockEditor });
-    const result = commands.replaceCurrentMatch()();
+    const result = commands.replaceCurrentMatch()({ tr: mockEditor.state.tr, dispatch: mockEditor.view.dispatch });
     expect(result).toBe(false);
   });
 });
@@ -479,6 +481,8 @@ describe("Escape with replaceTerm set", () => {
       },
     };
     const storage: SearchReplaceStorage = {
+      textTarget: null,
+      replaceDisabled: false,
       searchTerm: "",
       replaceTerm: "something",
       results: [],

@@ -59,7 +59,8 @@ function ensureSearchToggleStyles(): void {
   style.textContent =
     '.am-search-toggle-btn[aria-pressed="true"]{' +
     "background-color:var(--am-color-primary-light);" +
-    "color:var(--am-color-primary-contrast);}";
+    "color:var(--am-color-primary-contrast);}" +
+    ".am-search-replace-toggle[hidden]{display:none;}";
   document.head.appendChild(style);
 }
 
@@ -163,6 +164,8 @@ export function createSearchReplaceBar(
     },
   });
 
+  replaceToggleBtn.el.classList.add("am-search-replace-toggle");
+
   const searchInput = mkInput(t("searchPlaceholder"), t("searchPlaceholder"));
 
   const clearBtn = mkBtn({
@@ -222,12 +225,15 @@ export function createSearchReplaceBar(
 
   /** バーを閉じて検索状態をクリアする（旧 handleClearAndBlur）。 */
   const closeBar = (): void => {
+    if (focusTimer) clearTimeout(focusTimer);
+    if (debounceTimer) clearTimeout(debounceTimer);
     searchInput.value = "";
     replaceInput.value = "";
     showReplace = false;
     root.style.display = "none";
+    if (storage.textTarget) storage.textTarget.focus();
+    else editor.commands.focus();
     editor.commands.closeSearch();
-    editor.commands.focus();
   };
 
   const closeBtn = mkBtn({
@@ -276,6 +282,7 @@ export function createSearchReplaceBar(
   const onSearchInput = (): void => {
     if (debounceTimer) clearTimeout(debounceTimer);
     debounceTimer = setTimeout(() => {
+      debounceTimer = null;
       editor.commands.setSearchTerm(searchInput.value);
     }, SEARCH_DEBOUNCE_MS);
   };
@@ -347,6 +354,8 @@ export function createSearchReplaceBar(
     nextBtn.update?.({ disabled: !hasResults });
     replaceBtn.update?.({ disabled: !hasResults });
     replaceAllBtn.update?.({ disabled: !hasResults });
+    if (s.replaceDisabled) showReplace = false;
+    replaceToggleBtn.el.hidden = s.replaceDisabled;
     // 置換行と折りたたみトグルアイコン。
     replaceRow.style.display = showReplace ? "flex" : "none";
     replaceToggleBtn.el.setAttribute("aria-pressed", String(showReplace));
@@ -356,27 +365,34 @@ export function createSearchReplaceBar(
   };
 
   /** extension からの状態変更通知（旧 React useEffect handler の移植）。 */
-  const onStateChange = (): void => {
+  const onStateChange = (openRequested = false): void => {
     const s = storage;
-    if (s.isOpen && s.showReplace) showReplace = true;
-    if (s.isOpen) {
-      s.isOpen = false; // consume the flag（旧実装と同一）
-      root.style.display = "flex";
+    const opening = s.isOpen && root.style.display === "none";
+    if (opening) showReplace = s.showReplace;
+    // 表示中の Ctrl+H は置換行を開く（Ctrl+F の再押下では畳まない）。
+    else if (s.isOpen && openRequested && s.showReplace) showReplace = true;
+    root.style.display = s.isOpen ? "flex" : "none";
+    if (opening || (s.isOpen && openRequested)) {
       if (focusTimer) clearTimeout(focusTimer);
-      focusTimer = setTimeout(() => searchInput.focus(), 50);
-      // 選択テキストを初期検索語として使用。
-      const { from, to } = editor.state.selection;
-      if (from !== to) {
-        const selectedText = editor.state.doc.textBetween(from, to);
-        if (selectedText && selectedText.length < 200 && !selectedText.includes("\n")) {
-          searchInput.value = selectedText;
-          editor.commands.setSearchTerm(selectedText);
-        }
-      }
-    } else if (!s.searchTerm && !s.replaceTerm) {
-      // closeSearch で非表示。
-      root.style.display = "none";
+      focusTimer = setTimeout(() => {
+        searchInput.focus();
+        searchInput.select();
+        focusTimer = null;
+      }, 50);
     }
+    if (opening) {
+      // モード切替後などで保持している検索語を表示し、選択語があればそれで置き換える。
+      searchInput.value = s.searchTerm;
+      const { from, to } = editor.state.selection;
+      const selectedText = s.textTarget
+        ? s.textTarget.getSelectedText()
+        : from !== to ? editor.state.doc.textBetween(from, to) : "";
+      if (selectedText && selectedText.length < 200 && !selectedText.includes("\n")) {
+        searchInput.value = selectedText;
+        editor.commands.setSearchTerm(selectedText);
+      }
+    }
+    if (!s.isOpen) searchInput.value = "";
     applyState();
   };
   storage.onSearchStateChange = onStateChange;

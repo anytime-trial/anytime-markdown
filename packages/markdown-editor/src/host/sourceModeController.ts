@@ -13,6 +13,8 @@ import type { Editor } from "@anytime-markdown/markdown-core";
 
 import { STORAGE_KEY_EDITOR_MODE } from "../constants/storageKeys";
 import { reviewModeStorage } from "../extensions/reviewModeExtension";
+import type { TextSearchTarget } from "../searchReplaceExtension";
+import { sourceSearchHighlight } from "../utils/sourceSearchHighlight";
 import type { TranslationFn } from "../types";
 import { applyMarkdownToEditor } from "../utils/editorContentLoader";
 import { prependFrontmatter } from "../utils/frontmatterHelpers";
@@ -54,6 +56,8 @@ export interface CreateSourceModeControllerOptions {
    * {@link SourceModeController.attachStandaloneUi} で明示的に行う。
    */
   isExternallyManaged?: () => boolean;
+  // 検索の置換可否（review / readonly / ホスト readOnly）は本コントローラでなくホストが
+  // editor.commands.setSearchReplaceDisabled で決める。
 }
 
 /** {@link createSourceModeController} の戻り値。 */
@@ -164,6 +168,8 @@ export function createSourceModeController(
   // textContainer の幅変化（＝折り返し再計算）を監視し、行高同期を再実行する。
   let resizeObserver: ResizeObserver | null = null;
   let syncScheduled = false;
+  let searchResults: readonly { from: number; to: number }[] = [];
+  let searchIndex = 0;
   // source モード中に退避する contentEl の overflow（sourceWrap を唯一のスクローラにするため）。
   let prevContentOverflow: string | null = null;
 
@@ -177,6 +183,7 @@ export function createSourceModeController(
   const renderLines = (): void => {
     if (!gutter || !mirror) return;
     const lines = splitLines(textarea?.value ?? sourceText);
+    const highlighted = sourceSearchHighlight(lines, searchResults, searchIndex);
     gutter.textContent = "";
     mirror.textContent = "";
     for (let i = 0; i < lines.length; i++) {
@@ -185,7 +192,16 @@ export function createSourceModeController(
       gutter.appendChild(numEl);
       // 空行も 1 行分の高さを確保するため半角スペースで代替する。
       const lineEl = document.createElement("div");
-      lineEl.textContent = lines[i] || " ";
+      for (const segment of highlighted[i]) {
+        if (segment.kind === "plain") lineEl.append(document.createTextNode(segment.text));
+        else {
+          const mark = document.createElement("mark");
+          mark.dataset.amSourceSearch = segment.kind;
+          mark.textContent = segment.text;
+          lineEl.append(mark);
+        }
+      }
+      if (!lineEl.textContent) lineEl.textContent = " ";
       mirror.appendChild(lineEl);
     }
   };
@@ -220,6 +236,79 @@ export function createSourceModeController(
     };
     if (typeof requestAnimationFrame === "function") requestAnimationFrame(run);
     else run();
+  };
+
+  const refreshSearch = (): void => {
+    if (typeof editor.commands.refreshSearch === "function") editor.commands.refreshSearch();
+  };
+
+  // 置換ループ中は execCommand が範囲ごとに input を同期発火する。再検索・再描画・保存を
+  // 範囲数だけ繰り返すと全置換が O(N²) になるため、ループ中は抑止して最後に 1 回だけ流す。
+  let suppressSourceInput = false;
+
+  const onSourceInput = (): void => {
+    if (suppressSourceInput) return;
+    sourceText = textarea?.value ?? sourceText;
+    refreshSearch();
+    renderLines();
+    scheduleSync();
+    options.onSourceSave?.(sourceText);
+  };
+
+  const textTarget: TextSearchTarget = {
+    getText: () => textarea?.value ?? sourceText,
+    getSelectedText: () => {
+      const text = textarea?.value.slice(textarea.selectionStart, textarea.selectionEnd) ?? "";
+      return text.length < 200 && !text.includes("\n") ? text : "";
+    },
+    replaceRanges: (ranges, replacement) => {
+      if (!textarea) return;
+      const originalText = textarea.value;
+      const descending = [...ranges].sort((a, b) => b.from - a.from);
+      if (typeof document.execCommand === "function") {
+        // execCommand は対象にフォーカスが要る。置換後は元のフォーカス（検索バーの入力欄等）へ戻す。
+        const previousFocus = document.activeElement;
+        textarea.focus();
+        let completed = true;
+        suppressSourceInput = true;
+        try {
+          for (const range of descending) {
+            textarea.setSelectionRange(range.from, range.to);
+            if (!document.execCommand("insertText", false, replacement)) {
+              completed = false;
+              break;
+            }
+          }
+        } finally {
+          suppressSourceInput = false;
+        }
+        if (previousFocus instanceof HTMLElement && previousFocus !== textarea) previousFocus.focus();
+        if (completed) {
+          onSourceInput();
+          return;
+        }
+        // 途中で insertText が失敗した場合は代入で全置換し直す（適用済みの分は Undo 履歴に残る）。
+      }
+      let text = originalText;
+      for (const range of descending) text = text.slice(0, range.from) + replacement + text.slice(range.to);
+      textarea.value = text;
+      onSourceInput();
+    },
+    render: (results, currentIndex, scroll) => {
+      searchResults = results;
+      searchIndex = currentIndex;
+      renderLines();
+      if (scroll) mirror?.querySelector('[data-am-source-search="current"]')?.scrollIntoView({ block: "center" });
+    },
+    focus: () => {
+      textarea?.focus();
+      const match = searchResults[searchIndex];
+      if (match) textarea?.setSelectionRange(match.from, match.to);
+    },
+  };
+
+  const setSearchTarget = (target: TextSearchTarget | null): void => {
+    if (typeof editor.commands.setSearchTextTarget === "function") editor.commands.setSearchTextTarget(target);
   };
 
   const persist = (next: VanillaEditorMode): void => {
@@ -285,12 +374,7 @@ export function createSourceModeController(
     textarea.spellcheck = false;
     textarea.style.cssText = TEXTAREA_CSS;
     textarea.value = sourceText;
-    textarea.addEventListener("input", () => {
-      sourceText = textarea?.value ?? "";
-      renderLines();
-      scheduleSync();
-      options.onSourceSave?.(sourceText);
-    });
+    textarea.addEventListener("input", onSourceInput);
 
     textContainer.append(mirror, textarea);
     sourceInner = document.createElement("div");
@@ -306,6 +390,7 @@ export function createSourceModeController(
     prevContentOverflow = contentEl.style.overflow;
     contentEl.style.overflow = "hidden";
     contentEl.appendChild(sourceWrap);
+    setSearchTarget(textTarget);
     renderLines();
     scheduleSync();
     // textContainer の幅変化（パネル幅変更・サイドバー開閉）で折り返しが変わるため再同期する。
@@ -317,6 +402,7 @@ export function createSourceModeController(
   };
 
   const doHideTextarea = (): void => {
+    setSearchTarget(null);
     resizeObserver?.disconnect();
     resizeObserver = null;
     // 保留中の rAF（発火前に非表示化）を破棄扱いにして、次の showTextarea の
@@ -368,9 +454,6 @@ export function createSourceModeController(
   /** 新モードの適用（textarea 表示・review/readonly の DOM フラグ・アナウンス）。 */
   const enterMode = (next: VanillaEditorMode): void => {
     if (next === "source") {
-      if (typeof editor.commands.closeSearch === "function") {
-        editor.commands.closeSearch();
-      }
       sourceText = prependFrontmatter(
         getMarkdownFromEditorSafe(editor) ?? "",
         options.getFrontmatter(),
@@ -415,6 +498,7 @@ export function createSourceModeController(
       sourceText = text;
       if (textarea) {
         textarea.value = text;
+        refreshSearch();
         renderLines();
         scheduleSync();
       }
