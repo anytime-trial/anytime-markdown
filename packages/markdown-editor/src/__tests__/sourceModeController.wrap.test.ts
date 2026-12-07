@@ -12,6 +12,12 @@ import { Editor } from "@anytime-markdown/markdown-core";
 
 import { createSourceModeController } from "../host/sourceModeController";
 
+import { Markdown } from "@anytime-markdown/markdown-md";
+import { ReviewModeExtension } from "../extensions/reviewModeExtension";
+import { SearchReplaceExtension, type TextSearchTarget } from "../searchReplaceExtension";
+import { createSearchReplaceBar } from "../components-vanilla/SearchReplaceBar";
+import { installGlobalShortcuts } from "../host/chrome/editorShortcuts";
+
 const t = (key: string): string => key;
 
 function createController(contentEl: HTMLElement) {
@@ -105,4 +111,272 @@ describe("sourceModeController 折り返し", () => {
       raf.mockRestore();
     }
   });
+});
+
+// 実 Editor で source / WYSIWYG / review / readonly 間の検索連携を検証する。
+describe("search across editor modes", () => {
+  let editor: Editor;
+  beforeEach(() => {
+    editor = new Editor({ extensions: [StarterKit, Markdown, ReviewModeExtension, SearchReplaceExtension], content: '<p>cat cat</p>' });
+    document.body.append(editor.view.dom);
+    HTMLElement.prototype.scrollIntoView = jest.fn();
+  });
+  afterEach(() => {
+    editor.destroy();
+    document.body.replaceChildren();
+    jest.useRealTimers();
+  });
+
+  function makeTarget() {
+    let text = 'Cat cat\ncat';
+    const render = jest.fn();
+    const target: TextSearchTarget = {
+      getText: () => text,
+      getSelectedText: () => 'Cat',
+      replaceRanges: (ranges, replacement) => {
+        for (const range of [...ranges].reverse()) text = text.slice(0, range.from) + replacement + text.slice(range.to);
+      },
+      render,
+      focus: jest.fn(),
+    };
+    return { target, render };
+  }
+
+  it('searches, navigates, replaces and restores the PM document with the same term', () => {
+    const { target, render } = makeTarget();
+    editor.commands.openSearch();
+    editor.commands.setSearchTerm('cat');
+    editor.commands.setSearchTextTarget(target);
+    expect(editor.storage.searchReplace.results).toEqual([{from: 0, to: 3}, {from: 4, to: 7}, {from: 8, to: 11}]);
+    expect(editor.view.dom.querySelector('.search-match-current')).toBeNull();
+    editor.commands.goToNextMatch();
+    expect(render).toHaveBeenCalledWith(expect.any(Array), 1, true);
+    editor.commands.goToPrevMatch();
+    expect(editor.storage.searchReplace.currentIndex).toBe(0);
+    editor.commands.setReplaceTerm('dog');
+    editor.commands.replaceCurrentMatch();
+    expect(target.getText()).toBe('dog cat\ncat');
+    editor.commands.replaceAllMatches();
+    expect(target.getText()).toBe('dog dog\ndog');
+    editor.commands.setSearchTextTarget(null);
+    expect(render).toHaveBeenCalledWith([], 0, false);
+    expect(editor.storage.searchReplace.searchTerm).toBe('cat');
+    expect(editor.storage.searchReplace.results).toHaveLength(2);
+    expect(editor.storage.searchReplace.isOpen).toBe(true);
+  });
+
+  it('preserves conditions, refreshes without scrolling, clears on close, and rejects risky regex', () => {
+    const { target, render } = makeTarget();
+    editor.commands.setSearchTextTarget(target);
+    editor.commands.setSearchTerm('cat');
+    editor.commands.toggleCaseSensitive();
+    editor.commands.toggleWholeWord();
+    expect(editor.storage.searchReplace.results).toHaveLength(2);
+    render.mockClear();
+    editor.commands.refreshSearch();
+    expect(render).toHaveBeenCalledWith(expect.any(Array), 0, false);
+    expect(render).not.toHaveBeenCalledWith(expect.any(Array), expect.any(Number), true);
+    editor.commands.setSearchTextTarget(null);
+    expect(editor.storage.searchReplace.caseSensitive).toBe(true);
+    expect(editor.storage.searchReplace.wholeWord).toBe(true);
+    editor.commands.setSearchTextTarget(target);
+    editor.commands.toggleUseRegex();
+    editor.commands.setSearchTerm('(a+)+');
+    expect(editor.storage.searchReplace.results).toEqual([]);
+    editor.commands.closeSearch();
+    expect(render).toHaveBeenLastCalledWith([], 0, false);
+  });
+
+  it.each([false, true])('blocks both replacement commands for disabled target=%s', (rawText) => {
+    if (rawText) editor.commands.setSearchTextTarget(makeTarget().target);
+    editor.commands.setSearchTerm('cat');
+    editor.commands.setReplaceTerm('dog');
+    editor.commands.setSearchReplaceDisabled(true);
+    editor.commands.openSearchReplace();
+    expect(editor.storage.searchReplace.showReplace).toBe(false);
+    expect(editor.commands.replaceCurrentMatch()).toBe(false);
+    expect(editor.commands.replaceAllMatches()).toBe(false);
+    expect(editor.state.doc.textContent).toBe('cat cat');
+  });
+
+  function makeController() {
+    const onSourceSave = jest.fn();
+    const controller = createSourceModeController({ editor, contentEl: document.body, t,
+      getFrontmatter: () => null, setFrontmatter: () => {}, onModeApplied: () => {},
+      onSourceSave, persistMode: false });
+    return { controller, onSourceSave };
+  }
+
+  it('retains search on source entry, highlights, saves replacements and syncs back', () => {
+    const { controller, onSourceSave } = makeController();
+    editor.commands.openSearchReplace();
+    editor.commands.setSearchTerm('cat');
+    controller.switchTo('source');
+    const textarea = controller.getTextarea();
+    if (!textarea) throw new Error('Missing source textarea');
+    expect(editor.storage.searchReplace.searchTerm).toBe('cat');
+    expect(editor.storage.searchReplace.results).toHaveLength(2);
+    expect(document.querySelectorAll('mark[data-am-source-search]')).toHaveLength(2);
+    editor.commands.setReplaceTerm('dog');
+    editor.commands.replaceCurrentMatch();
+    expect(textarea.value).toContain('dog cat');
+    expect(onSourceSave).toHaveBeenLastCalledWith(textarea.value);
+    editor.commands.goToNextMatch();
+    expect(HTMLElement.prototype.scrollIntoView).toHaveBeenCalledWith({block: 'center'});
+    editor.commands.replaceAllMatches();
+    expect(textarea.value).toContain('dog dog');
+    expect(onSourceSave).toHaveBeenLastCalledWith(textarea.value);
+    textarea.value = 'cat cat cat';
+    textarea.dispatchEvent(new Event('input'));
+    expect(editor.storage.searchReplace.results).toHaveLength(3);
+    expect(document.querySelectorAll('mark[data-am-source-search]')).toHaveLength(3);
+    controller.switchTo('wysiwyg');
+    expect(editor.state.doc.textContent).toBe('cat cat cat');
+    expect(editor.storage.searchReplace.textTarget).toBeNull();
+    expect(editor.storage.searchReplace.results).toHaveLength(3);
+    controller.destroy();
+  });
+
+  it('detaches and restores the source target and disables replacement in review/readonly', () => {
+    const { controller } = makeController();
+    controller.switchTo('source');
+    controller.setSourceText('cat\ncat');
+    editor.commands.setSearchTerm('cat');
+    controller.detachStandaloneUi();
+    expect(editor.storage.searchReplace.textTarget).toBeNull();
+    controller.attachStandaloneUi();
+    expect(editor.storage.searchReplace.textTarget).not.toBeNull();
+    expect(document.querySelectorAll('mark[data-am-source-search]')).toHaveLength(2);
+    controller.switchTo('review');
+    expect(editor.storage.searchReplace.replaceDisabled).toBe(true);
+    controller.switchTo('readonly');
+    expect(editor.storage.searchReplace.replaceDisabled).toBe(true);
+    controller.switchTo('wysiwyg');
+    expect(editor.storage.searchReplace.replaceDisabled).toBe(false);
+    controller.destroy();
+  });
+
+  it('hides replacement UI, retains the open bar across modes and focuses the source selection on close', () => {
+    jest.useFakeTimers();
+    const { controller } = makeController();
+    const bar = createSearchReplaceBar({ editor, t });
+    document.body.append(bar.el);
+    editor.commands.openSearchReplace();
+    editor.commands.setSearchTerm('cat');
+    controller.switchTo('source');
+    expect(bar.el.style.display).toBe('flex');
+    expect(editor.storage.searchReplace.isOpen).toBe(true);
+    const input = bar.el.querySelector('input');
+    expect(input?.value).toBe('cat');
+    controller.switchTo('review');
+    expect(bar.el.querySelector('button[aria-label="replace"]')?.hasAttribute('hidden')).toBe(true);
+    expect(bar.el.querySelector('input[aria-label="replacePlaceholder"]')?.parentElement?.style.display).toBe('none');
+    controller.switchTo('source');
+    editor.commands.goToNextMatch();
+    input?.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));
+    expect(document.activeElement).toBe(controller.getTextarea());
+    expect(controller.getTextarea()?.selectionStart).toBeGreaterThan(0);
+    expect(bar.el.style.display).toBe('none');
+    bar.destroy();
+    controller.destroy();
+  });
+
+  it('uses source selection when opened and refocuses an already open search bar', () => {
+    jest.useFakeTimers();
+    const { controller } = makeController();
+    controller.switchTo('source');
+    controller.setSourceText('selected other');
+    controller.getTextarea()?.setSelectionRange(0, 8);
+    const bar = createSearchReplaceBar({editor, t});
+    document.body.append(bar.el);
+    editor.commands.openSearch();
+    expect(editor.storage.searchReplace.searchTerm).toBe('selected');
+    jest.advanceTimersByTime(60);
+    expect(document.activeElement).toBe(bar.el.querySelector('input'));
+    controller.getTextarea()?.focus();
+    editor.commands.openSearch();
+    jest.advanceTimersByTime(60);
+    expect(document.activeElement).toBe(bar.el.querySelector('input'));
+    bar.destroy();
+    controller.destroy();
+  });
+
+  it('opens search from an unrelated input and respects prevented/modified shortcuts', () => {
+    const openSearch = jest.fn();
+    const dispose = installGlobalShortcuts({t, openSearch,
+      fileHandlers: {onDownload: () => {}, onImport: () => {}, onClear: () => {}},
+      modeHandlers: {onToggleOutline: () => {}, onMerge: () => {}, onSwitchToWysiwyg: () => {}, onSwitchToSource: () => {}},
+      modeState: {outlineOpen: false, inlineMergeOpen: false, sourceMode: false, reviewMode: false, readonlyMode: false},
+      isHostReadOnly: () => false, isReadonlyNow: () => false,
+      getFullMarkdown: () => '', liveRegion: document.createElement('div')});
+    const input = document.createElement('input');
+    document.body.append(input);
+    input.focus();
+    for (const key of ['f', 'H']) {
+      const event = new KeyboardEvent('keydown', {key, ctrlKey: true, bubbles: true, cancelable: true});
+      input.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(true);
+    }
+    expect(openSearch.mock.calls).toEqual([[false], [true]]);
+    openSearch.mockClear();
+    const prevented = new KeyboardEvent('keydown', {key: 'f', metaKey: true, bubbles: true, cancelable: true});
+    prevented.preventDefault();
+    input.dispatchEvent(prevented);
+    input.dispatchEvent(new KeyboardEvent('keydown', {key: 'f', ctrlKey: true, shiftKey: true, bubbles: true}));
+    input.dispatchEvent(new KeyboardEvent('keydown', {key: 'h', ctrlKey: true, altKey: true, bubbles: true}));
+    expect(openSearch).not.toHaveBeenCalled();
+    input.dispatchEvent(new KeyboardEvent('keydown', {key: 'f', metaKey: true, bubbles: true}));
+    expect(openSearch).toHaveBeenCalledWith(false);
+    dispose();
+  });
+
+  it('still runs file shortcuts whose keys the editor keymap already handled (preventDefault)', () => {
+    const onSaveAsFile = jest.fn();
+    const dispose = installGlobalShortcuts({t, openSearch: jest.fn(),
+      fileHandlers: {onDownload: () => {}, onImport: () => {}, onClear: () => {}, onSaveAsFile},
+      modeHandlers: {onToggleOutline: () => {}, onMerge: () => {}, onSwitchToWysiwyg: () => {}, onSwitchToSource: () => {}},
+      modeState: {outlineOpen: false, inlineMergeOpen: false, sourceMode: false, reviewMode: false, readonlyMode: false},
+      isHostReadOnly: () => false, isReadonlyNow: () => false,
+      getFullMarkdown: () => '', liveRegion: document.createElement('div')});
+    // 本文の Mod-Shift-s（取り消し線）keymap が先に preventDefault しても名前を付けて保存は動く。
+    const event = new KeyboardEvent('keydown', {key: 'S', ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true});
+    event.preventDefault();
+    document.body.dispatchEvent(event);
+    expect(onSaveAsFile).toHaveBeenCalledTimes(1);
+    dispose();
+  });
+
+  it('keeps WYSIWYG search live while the bar is open and supports replacement', () => {
+    const bar = createSearchReplaceBar({editor, t});
+    document.body.append(bar.el);
+    editor.commands.openSearchReplace();
+    editor.commands.setSearchTerm('cat');
+    editor.commands.setReplaceTerm('dog');
+    editor.commands.replaceCurrentMatch();
+    expect(editor.state.doc.textContent).toBe('dog cat');
+    expect(editor.storage.searchReplace.results).toHaveLength(1);
+    editor.commands.replaceAllMatches();
+    expect(editor.state.doc.textContent).toBe('dog dog');
+    editor.commands.setContent('<p>cat cat cat</p>');
+    expect(editor.storage.searchReplace.results).toHaveLength(3);
+    expect(bar.el.style.display).toBe('flex');
+    bar.destroy();
+  });
+
+  it('rejects multiline/long source selections and splits multiline matches into marks', () => {
+    const {controller} = makeController();
+    controller.switchTo('source');
+    controller.setSourceText('cat\ncat ' + 'x'.repeat(200));
+    const textarea = controller.getTextarea();
+    if (!textarea) throw new Error('Missing source textarea');
+    textarea.setSelectionRange(0, 7);
+    expect(editor.storage.searchReplace.textTarget?.getSelectedText()).toBe('');
+    textarea.setSelectionRange(8, 208);
+    expect(editor.storage.searchReplace.textTarget?.getSelectedText()).toBe('');
+    editor.commands.setSearchTerm('cat\ncat');
+    expect(editor.storage.searchReplace.results).toHaveLength(1);
+    expect(document.querySelectorAll('mark[data-am-source-search="current"]')).toHaveLength(2);
+    controller.destroy();
+  });
+
 });

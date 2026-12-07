@@ -1,9 +1,19 @@
-import { type Editor,Extension } from "@anytime-markdown/markdown-core";
+import { type CommandProps, type Editor,Extension } from "@anytime-markdown/markdown-core";
 import type { Node as PMNode } from "@anytime-markdown/markdown-pm/model";
 import { Plugin, PluginKey } from "@anytime-markdown/markdown-pm/state";
 import { Decoration, DecorationSet } from "@anytime-markdown/markdown-pm/view";
 
+export interface TextSearchTarget {
+  getText(): string;
+  getSelectedText(): string;
+  replaceRanges(ranges: readonly { from: number; to: number }[], replacement: string): void;
+  render(results: readonly { from: number; to: number }[], currentIndex: number, scroll: boolean): void;
+  focus(): void;
+}
+
 export interface SearchReplaceStorage {
+  textTarget: TextSearchTarget | null;
+  replaceDisabled: boolean;
   searchTerm: string;
   replaceTerm: string;
   results: { from: number; to: number }[];
@@ -13,7 +23,7 @@ export interface SearchReplaceStorage {
   useRegex: boolean;
   isOpen: boolean;
   showReplace: boolean;
-  onSearchStateChange?: () => void;
+  onSearchStateChange?: (openRequested?: boolean) => void;
 }
 
 const searchReplacePluginKey = new PluginKey("searchReplace");
@@ -100,6 +110,18 @@ function getRegex(storage: SearchReplaceStorage): RegExp | null {
 
 const MAX_MATCH_ITERATIONS = 10000;
 
+/** Search raw text using UTF-16 offsets without changing the caller's regex. */
+export function findTextMatches(text: string, regex: RegExp): { from: number; to: number }[] {
+  const matcher = new RegExp(regex.source, regex.flags.includes("g") ? regex.flags : regex.flags + "g");
+  const results: { from: number; to: number }[] = [];
+  let match: RegExpExecArray | null;
+  while (results.length < MAX_MATCH_ITERATIONS && (match = matcher.exec(text)) !== null) {
+    if (match[0].length === 0) break;
+    results.push({ from: match.index, to: match.index + match[0].length });
+  }
+  return results;
+}
+
 function findMatches(
   doc: PMNode,
   regex: RegExp,
@@ -127,6 +149,8 @@ export const SearchReplaceExtension = Extension.create<Record<string, never>, Se
 
   addStorage() {
     return {
+      textTarget: null,
+      replaceDisabled: false,
       searchTerm: "",
       replaceTerm: "",
       results: [],
@@ -142,6 +166,23 @@ export const SearchReplaceExtension = Extension.create<Record<string, never>, Se
 
   addCommands() {
     return {
+      setSearchTextTarget: (target: TextSearchTarget | null) => () => {
+        this.storage.textTarget?.render([], 0, false);
+        this.storage.textTarget = target;
+        this.storage.currentIndex = 0;
+        updateSearchResults(this.editor, false);
+        return true;
+      },
+      setSearchReplaceDisabled: (disabled: boolean) => () => {
+        this.storage.replaceDisabled = disabled;
+        if (disabled) this.storage.showReplace = false;
+        this.storage.onSearchStateChange?.();
+        return true;
+      },
+      refreshSearch: () => () => {
+        updateSearchResults(this.editor, false);
+        return true;
+      },
       setSearchTerm:
         (term: string) =>
         () => {
@@ -203,35 +244,40 @@ export const SearchReplaceExtension = Extension.create<Record<string, never>, Se
         },
       replaceCurrentMatch:
         () =>
-        () => {
+        ({ tr, dispatch }: CommandProps) => {
           const s = this.storage;
           if (s.results.length === 0) return false;
+          if (s.replaceDisabled) return false;
           const match = s.results[s.currentIndex];
           if (!match) return false;
 
-          const { state } = this.editor;
-          const tr = state.tr.insertText(s.replaceTerm, match.from, match.to);
-          this.editor.view.dispatch(tr);
-          updateSearchResults(this.editor);
+          if (s.textTarget) {
+            s.textTarget.replaceRanges([match], s.replaceTerm);
+            updateSearchResults(this.editor);
+            return true;
+          }
+          if (dispatch) tr.insertText(s.replaceTerm, match.from, match.to);
           return true;
         },
       replaceAllMatches:
         () =>
-        () => {
+        ({ tr, dispatch }: CommandProps) => {
           const s = this.storage;
           if (s.results.length === 0) return false;
 
-          const { state } = this.editor;
-          let tr = state.tr;
-          // 後ろから置換して位置のずれを回避
-          for (let i = s.results.length - 1; i >= 0; i--) {
-            const match = s.results[i];
-            tr = tr.insertText(s.replaceTerm, match.from, match.to);
+          if (s.replaceDisabled) return false;
+          if (s.textTarget) {
+            s.textTarget.replaceRanges(s.results, s.replaceTerm);
+            updateSearchResults(this.editor);
+            return true;
           }
-          this.editor.view.dispatch(tr);
-          s.results = [];
-          s.currentIndex = 0;
-          updateDecorations(this.editor);
+          if (dispatch) {
+            // 後ろから置換して位置のずれを回避。dispatch は CommandManager に委ねる。
+            for (let i = s.results.length - 1; i >= 0; i--) {
+              const match = s.results[i];
+              tr.insertText(s.replaceTerm, match.from, match.to);
+            }
+          }
           return true;
         },
       openSearch:
@@ -239,15 +285,15 @@ export const SearchReplaceExtension = Extension.create<Record<string, never>, Se
         () => {
           this.storage.isOpen = true;
           this.storage.showReplace = false;
-          this.storage.onSearchStateChange?.();
+          this.storage.onSearchStateChange?.(true);
           return true;
         },
       openSearchReplace:
         () =>
         () => {
           this.storage.isOpen = true;
-          this.storage.showReplace = true;
-          this.storage.onSearchStateChange?.();
+          this.storage.showReplace = !this.storage.replaceDisabled;
+          this.storage.onSearchStateChange?.(true);
           return true;
         },
       closeSearch:
@@ -313,7 +359,7 @@ export const SearchReplaceExtension = Extension.create<Record<string, never>, Se
           return {
             update: (view, prevState) => {
               const storage = this.storage;
-              if (!storage.isOpen || !storage.searchTerm) return;
+              if (storage.textTarget || !storage.searchTerm) return;
               if (view.state.doc.eq(prevState.doc)) return;
               const regex = getRegex(storage);
               if (!regex) return;
@@ -334,7 +380,7 @@ export const SearchReplaceExtension = Extension.create<Record<string, never>, Se
   },
 });
 
-function updateSearchResults(editor: Editor) {
+function updateSearchResults(editor: Editor, scroll = true) {
   const storage = editor.storage.searchReplace;
   const regex = getRegex(storage);
   if (!regex) {
@@ -343,11 +389,13 @@ function updateSearchResults(editor: Editor) {
     updateDecorations(editor);
     return;
   }
-  storage.results = findMatches(editor.state.doc, regex);
+  storage.results = storage.textTarget
+    ? findTextMatches(storage.textTarget.getText(), regex)
+    : findMatches(editor.state.doc, regex);
   if (storage.currentIndex >= storage.results.length) {
     storage.currentIndex = 0;
   }
-  scrollToMatch(editor);
+  if (scroll) scrollToMatch(editor);
   updateDecorations(editor);
 }
 
@@ -355,7 +403,9 @@ function updateDecorations(editor: Editor) {
   const storage = editor.storage.searchReplace;
   const decorations: Decoration[] = [];
 
-  storage.results.forEach((match, i) => {
+  storage.textTarget?.render(storage.results, storage.currentIndex, false);
+  const results = storage.textTarget ? [] : storage.results;
+  results.forEach((match, i) => {
     const className =
       i === storage.currentIndex ? "search-match-current" : "search-match";
     decorations.push(
@@ -371,6 +421,10 @@ function updateDecorations(editor: Editor) {
 
 function scrollToMatch(editor: Editor) {
   const storage = editor.storage.searchReplace;
+  if (storage.textTarget) {
+    storage.textTarget.render(storage.results, storage.currentIndex, true);
+    return;
+  }
   if (storage.results.length === 0) return;
   const match = storage.results[storage.currentIndex];
   if (!match) return;
@@ -390,6 +444,9 @@ function scrollToMatch(editor: Editor) {
 declare module "@anytime-markdown/markdown-core" {
   interface Commands<ReturnType> {
     searchReplace: {
+      setSearchTextTarget: (target: TextSearchTarget | null) => ReturnType;
+      setSearchReplaceDisabled: (disabled: boolean) => ReturnType;
+      refreshSearch: () => ReturnType;
       setSearchTerm: (term: string) => ReturnType;
       setReplaceTerm: (term: string) => ReturnType;
       toggleCaseSensitive: () => ReturnType;

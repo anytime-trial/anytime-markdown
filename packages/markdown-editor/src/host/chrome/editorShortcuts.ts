@@ -44,6 +44,7 @@ export function installEditorDomShortcuts(options: EditorDomShortcutOptions): ()
 }
 
 export interface GlobalShortcutOptions {
+  readonly openSearch: (withReplace: boolean) => void;
   readonly t: TranslationFn;
   readonly fileHandlers: ToolbarFileHandlers;
   readonly modeHandlers: ToolbarModeHandlers;
@@ -123,6 +124,15 @@ export function installGlobalShortcuts(options: GlobalShortcutOptions): () => vo
   const onKeyDown = (e: KeyboardEvent): void => {
     if (!(e.ctrlKey || e.metaKey)) return;
     const key = e.key.toLowerCase();
+    if (!e.shiftKey && !e.altKey && (key === "f" || key === "h")) {
+      // 本文フォーカス時は ProseMirror keymap（Mod-f / Mod-h）が先に開いて preventDefault する。
+      // 二重起動を避けるためこの分岐に限って defaultPrevented を見る（他のショートカットへ
+      // 広げると、本文側 keymap と同じキーのファイル系操作が効かなくなる）。
+      if (e.defaultPrevented) return;
+      e.preventDefault();
+      options.openSearch(key === "h");
+      return;
+    }
     if (e.shiftKey && !e.altKey) {
       handleModShift(e, key);
       return;

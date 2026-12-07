@@ -59,7 +59,8 @@ function ensureSearchToggleStyles(): void {
   style.textContent =
     '.am-search-toggle-btn[aria-pressed="true"]{' +
     "background-color:var(--am-color-primary-light);" +
-    "color:var(--am-color-primary-contrast);}";
+    "color:var(--am-color-primary-contrast);}" +
+    ".am-search-replace-toggle[hidden]{display:none;}";
   document.head.appendChild(style);
 }
 
@@ -163,6 +164,8 @@ export function createSearchReplaceBar(
     },
   });
 
+  replaceToggleBtn.el.classList.add("am-search-replace-toggle");
+
   const searchInput = mkInput(t("searchPlaceholder"), t("searchPlaceholder"));
 
   const clearBtn = mkBtn({
@@ -222,12 +225,15 @@ export function createSearchReplaceBar(
 
   /** バーを閉じて検索状態をクリアする（旧 handleClearAndBlur）。 */
   const closeBar = (): void => {
+    if (focusTimer) clearTimeout(focusTimer);
+    if (debounceTimer) clearTimeout(debounceTimer);
     searchInput.value = "";
     replaceInput.value = "";
     showReplace = false;
     root.style.display = "none";
+    if (storage.textTarget) storage.textTarget.focus();
+    else editor.commands.focus();
     editor.commands.closeSearch();
-    editor.commands.focus();
   };
 
   const closeBtn = mkBtn({
@@ -347,6 +353,8 @@ export function createSearchReplaceBar(
     nextBtn.update?.({ disabled: !hasResults });
     replaceBtn.update?.({ disabled: !hasResults });
     replaceAllBtn.update?.({ disabled: !hasResults });
+    if (s.replaceDisabled) showReplace = false;
+    replaceToggleBtn.el.hidden = s.replaceDisabled;
     // 置換行と折りたたみトグルアイコン。
     replaceRow.style.display = showReplace ? "flex" : "none";
     replaceToggleBtn.el.setAttribute("aria-pressed", String(showReplace));
@@ -356,27 +364,24 @@ export function createSearchReplaceBar(
   };
 
   /** extension からの状態変更通知（旧 React useEffect handler の移植）。 */
-  const onStateChange = (): void => {
+  const onStateChange = (openRequested = false): void => {
     const s = storage;
-    if (s.isOpen && s.showReplace) showReplace = true;
-    if (s.isOpen) {
-      s.isOpen = false; // consume the flag（旧実装と同一）
-      root.style.display = "flex";
+    const opening = s.isOpen && (openRequested || root.style.display === "none");
+    if (opening) showReplace = s.showReplace;
+    root.style.display = s.isOpen ? "flex" : "none";
+    if (opening) {
       if (focusTimer) clearTimeout(focusTimer);
       focusTimer = setTimeout(() => searchInput.focus(), 50);
-      // 選択テキストを初期検索語として使用。
       const { from, to } = editor.state.selection;
-      if (from !== to) {
-        const selectedText = editor.state.doc.textBetween(from, to);
-        if (selectedText && selectedText.length < 200 && !selectedText.includes("\n")) {
-          searchInput.value = selectedText;
-          editor.commands.setSearchTerm(selectedText);
-        }
+      const selectedText = s.textTarget
+        ? s.textTarget.getSelectedText()
+        : from !== to ? editor.state.doc.textBetween(from, to) : "";
+      if (selectedText && selectedText.length < 200 && !selectedText.includes("\n")) {
+        searchInput.value = selectedText;
+        editor.commands.setSearchTerm(selectedText);
       }
-    } else if (!s.searchTerm && !s.replaceTerm) {
-      // closeSearch で非表示。
-      root.style.display = "none";
     }
+    searchInput.value = s.searchTerm || (opening ? searchInput.value : "");
     applyState();
   };
   storage.onSearchStateChange = onStateChange;

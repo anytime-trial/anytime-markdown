@@ -1389,6 +1389,10 @@ export function mountVanillaMarkdownEditor(
       // === shortcuts（document への keydown・旧 useEditorShortcuts のファイル/モード系） ===
       disposers.push(
         installGlobalShortcuts({
+          openSearch: (withReplace) => {
+            if (withReplace) editor.commands.openSearchReplace();
+            else editor.commands.openSearch();
+          },
           t,
           fileHandlers,
           modeHandlers,

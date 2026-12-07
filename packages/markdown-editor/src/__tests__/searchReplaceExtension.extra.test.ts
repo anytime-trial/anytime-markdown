@@ -12,6 +12,8 @@ import {
 describe("SearchReplaceExtension addCommands", () => {
   function createMockContext() {
     const storage: SearchReplaceStorage = {
+      textTarget: null,
+      replaceDisabled: false,
       searchTerm: "",
       replaceTerm: "",
       results: [],
@@ -152,30 +154,30 @@ describe("SearchReplaceExtension addCommands", () => {
     const addCommands = SearchReplaceExtension.config.addCommands as Function;
     const { storage, mockEditor } = createMockContext();
     const commands = addCommands.call({ storage, editor: mockEditor });
-    const result = commands.replaceCurrentMatch()();
+    const result = commands.replaceCurrentMatch()({ tr: mockEditor.state.tr, dispatch: mockEditor.view.dispatch });
     expect(result).toBe(false);
   });
 
-  it("replaceCurrentMatch dispatches replacement", () => {
+  it("replaceCurrentMatch adds replacement to the command transaction", () => {
     const addCommands = SearchReplaceExtension.config.addCommands as Function;
     const { storage, mockEditor } = createMockContext();
     storage.results = [{ from: 0, to: 5 }];
     storage.replaceTerm = "bye";
     const commands = addCommands.call({ storage, editor: mockEditor });
-    const result = commands.replaceCurrentMatch()();
+    const result = commands.replaceCurrentMatch()({ tr: mockEditor.state.tr, dispatch: mockEditor.view.dispatch });
     expect(result).toBe(true);
-    expect(mockEditor.view.dispatch).toHaveBeenCalled();
+    expect(mockEditor.state.tr.insertText).toHaveBeenCalledWith("bye", 0, 5);
   });
 
   it("replaceAllMatches returns false when no results", () => {
     const addCommands = SearchReplaceExtension.config.addCommands as Function;
     const { storage, mockEditor } = createMockContext();
     const commands = addCommands.call({ storage, editor: mockEditor });
-    const result = commands.replaceAllMatches()();
+    const result = commands.replaceAllMatches()({ tr: mockEditor.state.tr, dispatch: mockEditor.view.dispatch });
     expect(result).toBe(false);
   });
 
-  it("replaceAllMatches dispatches replacement for all matches", () => {
+  it("replaceAllMatches queues replacements in reverse order", () => {
     const addCommands = SearchReplaceExtension.config.addCommands as Function;
     const { storage, mockEditor } = createMockContext();
     storage.results = [
@@ -184,10 +186,9 @@ describe("SearchReplaceExtension addCommands", () => {
     ];
     storage.replaceTerm = "x";
     const commands = addCommands.call({ storage, editor: mockEditor });
-    const result = commands.replaceAllMatches()();
+    const result = commands.replaceAllMatches()({ tr: mockEditor.state.tr, dispatch: mockEditor.view.dispatch });
     expect(result).toBe(true);
-    expect(storage.results).toEqual([]);
-    expect(storage.currentIndex).toBe(0);
+    expect(mockEditor.state.tr.insertText.mock.calls).toEqual([["x", 5, 8], ["x", 0, 3]]);
   });
 
   it("openSearch sets isOpen and showReplace", () => {
@@ -246,6 +247,8 @@ describe("SearchReplaceExtension addKeyboardShortcuts", () => {
       },
     };
     const storage: SearchReplaceStorage = {
+      textTarget: null,
+      replaceDisabled: false,
       searchTerm: "",
       replaceTerm: "",
       results: [],
@@ -272,6 +275,8 @@ describe("SearchReplaceExtension addKeyboardShortcuts", () => {
       },
     };
     const storage: SearchReplaceStorage = {
+      textTarget: null,
+      replaceDisabled: false,
       searchTerm: "",
       replaceTerm: "",
       results: [],
@@ -298,6 +303,8 @@ describe("SearchReplaceExtension addKeyboardShortcuts", () => {
       },
     };
     const storage: SearchReplaceStorage = {
+      textTarget: null,
+      replaceDisabled: false,
       searchTerm: "",
       replaceTerm: "",
       results: [],
@@ -324,6 +331,8 @@ describe("SearchReplaceExtension addKeyboardShortcuts", () => {
       },
     };
     const storage: SearchReplaceStorage = {
+      textTarget: null,
+      replaceDisabled: false,
       searchTerm: "",
       replaceTerm: "",
       results: [],
@@ -350,6 +359,8 @@ describe("SearchReplaceExtension addKeyboardShortcuts", () => {
       },
     };
     const storage: SearchReplaceStorage = {
+      textTarget: null,
+      replaceDisabled: false,
       searchTerm: "test",
       replaceTerm: "",
       results: [],

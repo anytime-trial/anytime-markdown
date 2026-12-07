@@ -13,6 +13,8 @@ import type { Editor } from "@anytime-markdown/markdown-core";
 
 import { STORAGE_KEY_EDITOR_MODE } from "../constants/storageKeys";
 import { reviewModeStorage } from "../extensions/reviewModeExtension";
+import type { TextSearchTarget } from "../searchReplaceExtension";
+import { sourceSearchHighlight } from "../utils/sourceSearchHighlight";
 import type { TranslationFn } from "../types";
 import { applyMarkdownToEditor } from "../utils/editorContentLoader";
 import { prependFrontmatter } from "../utils/frontmatterHelpers";
@@ -164,6 +166,8 @@ export function createSourceModeController(
   // textContainer の幅変化（＝折り返し再計算）を監視し、行高同期を再実行する。
   let resizeObserver: ResizeObserver | null = null;
   let syncScheduled = false;
+  let searchResults: readonly { from: number; to: number }[] = [];
+  let searchIndex = 0;
   // source モード中に退避する contentEl の overflow（sourceWrap を唯一のスクローラにするため）。
   let prevContentOverflow: string | null = null;
 
@@ -177,6 +181,7 @@ export function createSourceModeController(
   const renderLines = (): void => {
     if (!gutter || !mirror) return;
     const lines = splitLines(textarea?.value ?? sourceText);
+    const highlighted = sourceSearchHighlight(lines, searchResults, searchIndex);
     gutter.textContent = "";
     mirror.textContent = "";
     for (let i = 0; i < lines.length; i++) {
@@ -185,7 +190,16 @@ export function createSourceModeController(
       gutter.appendChild(numEl);
       // 空行も 1 行分の高さを確保するため半角スペースで代替する。
       const lineEl = document.createElement("div");
-      lineEl.textContent = lines[i] || " ";
+      for (const segment of highlighted[i]) {
+        if (segment.kind === "plain") lineEl.append(document.createTextNode(segment.text));
+        else {
+          const mark = document.createElement("mark");
+          mark.dataset.amSourceSearch = segment.kind;
+          mark.textContent = segment.text;
+          lineEl.append(mark);
+        }
+      }
+      if (!lineEl.textContent) lineEl.textContent = " ";
       mirror.appendChild(lineEl);
     }
   };
@@ -220,6 +234,50 @@ export function createSourceModeController(
     };
     if (typeof requestAnimationFrame === "function") requestAnimationFrame(run);
     else run();
+  };
+
+  const refreshSearch = (): void => {
+    if (typeof editor.commands.refreshSearch === "function") editor.commands.refreshSearch();
+  };
+
+  const onSourceInput = (): void => {
+    sourceText = textarea?.value ?? sourceText;
+    refreshSearch();
+    renderLines();
+    scheduleSync();
+    options.onSourceSave?.(sourceText);
+  };
+
+  const textTarget: TextSearchTarget = {
+    getText: () => textarea?.value ?? sourceText,
+    getSelectedText: () => {
+      const text = textarea?.value.slice(textarea.selectionStart, textarea.selectionEnd) ?? "";
+      return text.length < 200 && !text.includes("\n") ? text : "";
+    },
+    replaceRanges: (ranges, replacement) => {
+      if (!textarea) return;
+      let text = textarea.value;
+      for (const range of [...ranges].sort((a, b) => b.from - a.from)) {
+        text = text.slice(0, range.from) + replacement + text.slice(range.to);
+      }
+      textarea.value = text;
+      onSourceInput();
+    },
+    render: (results, currentIndex, scroll) => {
+      searchResults = results;
+      searchIndex = currentIndex;
+      renderLines();
+      if (scroll) mirror?.querySelector('[data-am-source-search="current"]')?.scrollIntoView({ block: "center" });
+    },
+    focus: () => {
+      textarea?.focus();
+      const match = searchResults[searchIndex];
+      if (match) textarea?.setSelectionRange(match.from, match.to);
+    },
+  };
+
+  const setSearchTarget = (target: TextSearchTarget | null): void => {
+    if (typeof editor.commands.setSearchTextTarget === "function") editor.commands.setSearchTextTarget(target);
   };
 
   const persist = (next: VanillaEditorMode): void => {
@@ -285,12 +343,7 @@ export function createSourceModeController(
     textarea.spellcheck = false;
     textarea.style.cssText = TEXTAREA_CSS;
     textarea.value = sourceText;
-    textarea.addEventListener("input", () => {
-      sourceText = textarea?.value ?? "";
-      renderLines();
-      scheduleSync();
-      options.onSourceSave?.(sourceText);
-    });
+    textarea.addEventListener("input", onSourceInput);
 
     textContainer.append(mirror, textarea);
     sourceInner = document.createElement("div");
@@ -306,6 +359,7 @@ export function createSourceModeController(
     prevContentOverflow = contentEl.style.overflow;
     contentEl.style.overflow = "hidden";
     contentEl.appendChild(sourceWrap);
+    setSearchTarget(textTarget);
     renderLines();
     scheduleSync();
     // textContainer の幅変化（パネル幅変更・サイドバー開閉）で折り返しが変わるため再同期する。
@@ -317,6 +371,7 @@ export function createSourceModeController(
   };
 
   const doHideTextarea = (): void => {
+    setSearchTarget(null);
     resizeObserver?.disconnect();
     resizeObserver = null;
     // 保留中の rAF（発火前に非表示化）を破棄扱いにして、次の showTextarea の
@@ -367,10 +422,10 @@ export function createSourceModeController(
 
   /** 新モードの適用（textarea 表示・review/readonly の DOM フラグ・アナウンス）。 */
   const enterMode = (next: VanillaEditorMode): void => {
+    if (typeof editor.commands.setSearchReplaceDisabled === "function") {
+      editor.commands.setSearchReplaceDisabled(next === "review" || next === "readonly");
+    }
     if (next === "source") {
-      if (typeof editor.commands.closeSearch === "function") {
-        editor.commands.closeSearch();
-      }
       sourceText = prependFrontmatter(
         getMarkdownFromEditorSafe(editor) ?? "",
         options.getFrontmatter(),
@@ -415,6 +470,7 @@ export function createSourceModeController(
       sourceText = text;
       if (textarea) {
         textarea.value = text;
+        refreshSearch();
         renderLines();
         scheduleSync();
       }

@@ -49,6 +49,8 @@ describe("SearchReplaceExtension", () => {
 describe("SearchReplaceStorage type", () => {
   it("can construct a valid SearchReplaceStorage", () => {
     const storage: SearchReplaceStorage = {
+      textTarget: null,
+      replaceDisabled: false,
       searchTerm: "hello",
       replaceTerm: "world",
       results: [{ from: 0, to: 5 }],

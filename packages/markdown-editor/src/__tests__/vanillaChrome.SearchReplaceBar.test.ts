@@ -106,8 +106,8 @@ describe("createSearchReplaceBar", () => {
     const { handle, storage } = mount();
     fireOpen(storage);
     expect(handle.el.style.display).not.toBe("none");
-    // isOpen フラグは consume される（旧 React 実装と同一）。
-    expect(storage.isOpen).toBe(false);
+    // モード切替・文書更新後の再検索に備えて開状態を保持する。
+    expect(storage.isOpen).toBe(true);
     jest.advanceTimersByTime(60);
     const input = handle.el.querySelector<HTMLInputElement>(
       'input[aria-label="searchPlaceholder"]',
