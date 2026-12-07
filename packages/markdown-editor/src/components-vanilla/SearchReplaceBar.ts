@@ -282,6 +282,7 @@ export function createSearchReplaceBar(
   const onSearchInput = (): void => {
     if (debounceTimer) clearTimeout(debounceTimer);
     debounceTimer = setTimeout(() => {
+      debounceTimer = null;
       editor.commands.setSearchTerm(searchInput.value);
     }, SEARCH_DEBOUNCE_MS);
   };
@@ -366,12 +367,22 @@ export function createSearchReplaceBar(
   /** extension からの状態変更通知（旧 React useEffect handler の移植）。 */
   const onStateChange = (openRequested = false): void => {
     const s = storage;
-    const opening = s.isOpen && (openRequested || root.style.display === "none");
+    const opening = s.isOpen && root.style.display === "none";
     if (opening) showReplace = s.showReplace;
+    // 表示中の Ctrl+H は置換行を開く（Ctrl+F の再押下では畳まない）。
+    else if (s.isOpen && openRequested && s.showReplace) showReplace = true;
     root.style.display = s.isOpen ? "flex" : "none";
-    if (opening) {
+    if (opening || (s.isOpen && openRequested)) {
       if (focusTimer) clearTimeout(focusTimer);
-      focusTimer = setTimeout(() => searchInput.focus(), 50);
+      focusTimer = setTimeout(() => {
+        searchInput.focus();
+        searchInput.select();
+        focusTimer = null;
+      }, 50);
+    }
+    if (opening) {
+      // モード切替後などで保持している検索語を表示し、選択語があればそれで置き換える。
+      searchInput.value = s.searchTerm;
       const { from, to } = editor.state.selection;
       const selectedText = s.textTarget
         ? s.textTarget.getSelectedText()
@@ -381,7 +392,7 @@ export function createSearchReplaceBar(
         editor.commands.setSearchTerm(selectedText);
       }
     }
-    searchInput.value = s.searchTerm || (opening ? searchInput.value : "");
+    if (!s.isOpen) searchInput.value = "";
     applyState();
   };
   storage.onSearchStateChange = onStateChange;

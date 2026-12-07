@@ -143,6 +143,24 @@ describe("createSearchReplaceBar", () => {
     handle.destroy();
   });
 
+  it("debounce 中の移動と条件変更で入力語を維持する", () => {
+    jest.useFakeTimers();
+    const { handle, storage, calls } = mount();
+    fireOpen(storage);
+    storage.searchTerm = "old";
+    const input = handle.el.querySelector<HTMLInputElement>('input[aria-label="searchPlaceholder"]');
+    if (!input) throw new Error("Missing search input");
+    input.value = "new";
+    input.dispatchEvent(new Event("input"));
+    for (const method of ["goToNextMatch", "toggleCaseSensitive"]) {
+      storage.onSearchStateChange?.();
+      expect(input.value).toBe("new");
+    }
+    jest.advanceTimersByTime(200);
+    expect(calls).toContainEqual({ method: "setSearchTerm", args: ["new"] });
+    handle.destroy();
+  });
+
   it("Enter / Shift+Enter で next / prev、Escape で closeSearch + 非表示", () => {
     const { handle, storage, calls } = mount();
     fireOpen(storage);

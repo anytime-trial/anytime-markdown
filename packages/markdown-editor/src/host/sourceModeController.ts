@@ -256,10 +256,25 @@ export function createSourceModeController(
     },
     replaceRanges: (ranges, replacement) => {
       if (!textarea) return;
-      let text = textarea.value;
-      for (const range of [...ranges].sort((a, b) => b.from - a.from)) {
-        text = text.slice(0, range.from) + replacement + text.slice(range.to);
+      const originalText = textarea.value;
+      const descending = [...ranges].sort((a, b) => b.from - a.from);
+      if (typeof document.execCommand === "function") {
+        // execCommand は対象にフォーカスが要る。置換後は元のフォーカス（検索バーの入力欄等）へ戻す。
+        const previousFocus = document.activeElement;
+        textarea.focus();
+        let completed = true;
+        for (const range of descending) {
+          textarea.setSelectionRange(range.from, range.to);
+          if (!document.execCommand("insertText", false, replacement)) {
+            completed = false;
+            break;
+          }
+        }
+        if (previousFocus instanceof HTMLElement && previousFocus !== textarea) previousFocus.focus();
+        if (completed) return;
       }
+      let text = originalText;
+      for (const range of descending) text = text.slice(0, range.from) + replacement + text.slice(range.to);
       textarea.value = text;
       onSourceInput();
     },
@@ -422,9 +437,6 @@ export function createSourceModeController(
 
   /** 新モードの適用（textarea 表示・review/readonly の DOM フラグ・アナウンス）。 */
   const enterMode = (next: VanillaEditorMode): void => {
-    if (typeof editor.commands.setSearchReplaceDisabled === "function") {
-      editor.commands.setSearchReplaceDisabled(next === "review" || next === "readonly");
-    }
     if (next === "source") {
       sourceText = prependFrontmatter(
         getMarkdownFromEditorSafe(editor) ?? "",

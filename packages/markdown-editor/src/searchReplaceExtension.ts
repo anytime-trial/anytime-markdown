@@ -112,7 +112,8 @@ const MAX_MATCH_ITERATIONS = 10000;
 
 /** Search raw text using UTF-16 offsets without changing the caller's regex. */
 export function findTextMatches(text: string, regex: RegExp): { from: number; to: number }[] {
-  const matcher = new RegExp(regex.source, regex.flags.includes("g") ? regex.flags : regex.flags + "g");
+  const flags = regex.flags + (regex.flags.includes("g") ? "" : "g") + (regex.flags.includes("m") ? "" : "m");
+  const matcher = new RegExp(regex.source, flags);
   const results: { from: number; to: number }[] = [];
   let match: RegExpExecArray | null;
   while (results.length < MAX_MATCH_ITERATIONS && (match = matcher.exec(text)) !== null) {
@@ -166,10 +167,20 @@ export const SearchReplaceExtension = Extension.create<Record<string, never>, Se
 
   addCommands() {
     return {
-      setSearchTextTarget: (target: TextSearchTarget | null) => () => {
+      setSearchTextTarget: (target: TextSearchTarget | null) => ({ tr }: CommandProps) => {
+        // 検索を伴わない no-op 経路では CommandManager の空 tr dispatch も止める
+        // （source の毎キー入力・モード切替で非表示の PM を更新しない）。
+        if (this.storage.textTarget === target) {
+          tr.setMeta("preventDispatch", true);
+          return true;
+        }
         this.storage.textTarget?.render([], 0, false);
         this.storage.textTarget = target;
         this.storage.currentIndex = 0;
+        if (!this.storage.searchTerm && this.storage.results.length === 0) {
+          tr.setMeta("preventDispatch", true);
+          return true;
+        }
         updateSearchResults(this.editor, false);
         return true;
       },
@@ -179,7 +190,11 @@ export const SearchReplaceExtension = Extension.create<Record<string, never>, Se
         this.storage.onSearchStateChange?.();
         return true;
       },
-      refreshSearch: () => () => {
+      refreshSearch: () => ({ tr }: CommandProps) => {
+        if (!this.storage.searchTerm && this.storage.results.length === 0) {
+          tr.setMeta("preventDispatch", true);
+          return true;
+        }
         updateSearchResults(this.editor, false);
         return true;
       },
@@ -227,8 +242,8 @@ export const SearchReplaceExtension = Extension.create<Record<string, never>, Se
           const s = this.storage;
           if (s.results.length === 0) return false;
           s.currentIndex = (s.currentIndex + 1) % s.results.length;
-          scrollToMatch(this.editor);
-          updateDecorations(this.editor);
+          if (!s.textTarget) scrollToMatch(this.editor);
+          updateDecorations(this.editor, true);
           return true;
         },
       goToPrevMatch:
@@ -238,8 +253,8 @@ export const SearchReplaceExtension = Extension.create<Record<string, never>, Se
           if (s.results.length === 0) return false;
           s.currentIndex =
             (s.currentIndex - 1 + s.results.length) % s.results.length;
-          scrollToMatch(this.editor);
-          updateDecorations(this.editor);
+          if (!s.textTarget) scrollToMatch(this.editor);
+          updateDecorations(this.editor, true);
           return true;
         },
       replaceCurrentMatch:
@@ -283,8 +298,9 @@ export const SearchReplaceExtension = Extension.create<Record<string, never>, Se
       openSearch:
         () =>
         () => {
+          // 表示中の再押下では置換行を畳まない。閉じた状態から開くときだけ検索のみへ戻す。
+          if (!this.storage.isOpen) this.storage.showReplace = false;
           this.storage.isOpen = true;
-          this.storage.showReplace = false;
           this.storage.onSearchStateChange?.(true);
           return true;
         },
@@ -395,15 +411,15 @@ function updateSearchResults(editor: Editor, scroll = true) {
   if (storage.currentIndex >= storage.results.length) {
     storage.currentIndex = 0;
   }
-  if (scroll) scrollToMatch(editor);
-  updateDecorations(editor);
+  if (scroll && !storage.textTarget) scrollToMatch(editor);
+  updateDecorations(editor, scroll);
 }
 
-function updateDecorations(editor: Editor) {
+function updateDecorations(editor: Editor, scroll = false) {
   const storage = editor.storage.searchReplace;
   const decorations: Decoration[] = [];
 
-  storage.textTarget?.render(storage.results, storage.currentIndex, false);
+  storage.textTarget?.render(storage.results, storage.currentIndex, scroll);
   const results = storage.textTarget ? [] : storage.results;
   results.forEach((match, i) => {
     const className =
@@ -421,10 +437,6 @@ function updateDecorations(editor: Editor) {
 
 function scrollToMatch(editor: Editor) {
   const storage = editor.storage.searchReplace;
-  if (storage.textTarget) {
-    storage.textTarget.render(storage.results, storage.currentIndex, true);
-    return;
-  }
   if (storage.results.length === 0) return;
   const match = storage.results[storage.currentIndex];
   if (!match) return;

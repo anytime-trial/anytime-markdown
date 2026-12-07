@@ -165,6 +165,90 @@ describe("search across editor modes", () => {
     expect(editor.storage.searchReplace.isOpen).toBe(true);
   });
 
+  it('renders the source target once when moving to the next match', () => {
+    const { target, render } = makeTarget();
+    editor.commands.setSearchTextTarget(target);
+    editor.commands.setSearchTerm('cat');
+    render.mockClear();
+    editor.commands.goToNextMatch();
+    expect(render).toHaveBeenCalledTimes(1);
+    expect(render).toHaveBeenCalledWith(expect.any(Array), 1, true);
+  });
+
+  it('finds each source heading with a line anchor', () => {
+    const { controller } = makeController();
+    controller.switchTo('source');
+    controller.setSourceText('# One\nbody\n# Two');
+    editor.commands.toggleUseRegex();
+    editor.commands.setSearchTerm('^#');
+    expect(editor.storage.searchReplace.results).toEqual([{ from: 0, to: 1 }, { from: 11, to: 12 }]);
+    controller.destroy();
+  });
+
+  it('does not dispatch a ProseMirror transaction for source input with an empty search', () => {
+    const { controller } = makeController();
+    controller.switchTo('source');
+    const textarea = controller.getTextarea();
+    if (!textarea) throw new Error('Missing source textarea');
+    const dispatch = jest.spyOn(editor.view, 'dispatch');
+    textarea.value = 'changed';
+    textarea.dispatchEvent(new Event('input'));
+    expect(dispatch).not.toHaveBeenCalled();
+    dispatch.mockRestore();
+    controller.destroy();
+  });
+
+  it('uses insertText from the last source range and saves once per replacement', () => {
+    const original = Object.getOwnPropertyDescriptor(document, 'execCommand');
+    const { controller, onSourceSave } = makeController();
+    controller.switchTo('source');
+    controller.setSourceText('cat cat');
+    const textarea = controller.getTextarea();
+    if (!textarea) throw new Error('Missing source textarea');
+    const selections: Array<[number, number]> = [];
+    const insertText = jest.fn((_command: string, _ui: boolean, replacement: string) => {
+      selections.push([textarea.selectionStart, textarea.selectionEnd]);
+      textarea.setRangeText(replacement);
+      textarea.dispatchEvent(new Event('input'));
+      return true;
+    });
+    Object.defineProperty(document, 'execCommand', { configurable: true, value: insertText });
+    try {
+      editor.commands.setSearchTerm('cat');
+      editor.commands.setReplaceTerm('dog');
+      onSourceSave.mockClear();
+      editor.commands.replaceAllMatches();
+      expect(insertText.mock.calls).toEqual([['insertText', false, 'dog'], ['insertText', false, 'dog']]);
+      expect(selections).toEqual([[4, 7], [0, 3]]);
+      expect(textarea.value).toBe('dog dog');
+      expect(onSourceSave).toHaveBeenCalledTimes(2);
+    } finally {
+      if (original) Object.defineProperty(document, 'execCommand', original);
+      else Reflect.deleteProperty(document, 'execCommand');
+      controller.destroy();
+    }
+  });
+
+  it('preserves source replacement through the assignment fallback when insertText is unavailable', () => {
+    const original = Object.getOwnPropertyDescriptor(document, 'execCommand');
+    Object.defineProperty(document, 'execCommand', { configurable: true, value: undefined });
+    const { controller, onSourceSave } = makeController();
+    try {
+      controller.switchTo('source');
+      controller.setSourceText('cat cat');
+      editor.commands.setSearchTerm('cat');
+      editor.commands.setReplaceTerm('dog');
+      onSourceSave.mockClear();
+      editor.commands.replaceAllMatches();
+      expect(controller.getTextarea()?.value).toBe('dog dog');
+      expect(onSourceSave).toHaveBeenCalledTimes(1);
+    } finally {
+      if (original) Object.defineProperty(document, 'execCommand', original);
+      else Reflect.deleteProperty(document, 'execCommand');
+      controller.destroy();
+    }
+  });
+
   it('preserves conditions, refreshes without scrolling, clears on close, and rejects risky regex', () => {
     const { target, render } = makeTarget();
     editor.commands.setSearchTextTarget(target);
@@ -197,6 +281,52 @@ describe("search across editor modes", () => {
     expect(editor.commands.replaceCurrentMatch()).toBe(false);
     expect(editor.commands.replaceAllMatches()).toBe(false);
     expect(editor.state.doc.textContent).toBe('cat cat');
+  });
+
+  it('keeps the replace row on a repeated Ctrl+F but opens plain search after closing', () => {
+    jest.useFakeTimers();
+    const bar = createSearchReplaceBar({ editor, t });
+    document.body.append(bar.el);
+    const replaceRow = (): HTMLElement | null | undefined =>
+      bar.el.querySelector('input[aria-label="replacePlaceholder"]')?.parentElement;
+    editor.commands.openSearchReplace();
+    expect(replaceRow()?.style.display).toBe('flex');
+    editor.commands.openSearch();
+    expect(replaceRow()?.style.display).toBe('flex');
+    editor.commands.closeSearch();
+    editor.commands.openSearch();
+    expect(replaceRow()?.style.display).toBe('none');
+    editor.commands.openSearchReplace();
+    expect(replaceRow()?.style.display).toBe('flex');
+    bar.destroy();
+  });
+
+  it('returns focus to the search bar after an insertText source replacement', () => {
+    const original = Object.getOwnPropertyDescriptor(document, 'execCommand');
+    const { controller } = makeController();
+    controller.switchTo('source');
+    controller.setSourceText('cat cat');
+    const textarea = controller.getTextarea();
+    if (!textarea) throw new Error('Missing source textarea');
+    Object.defineProperty(document, 'execCommand', { configurable: true, value: (_c: string, _u: boolean, text: string) => {
+      textarea.setRangeText(text);
+      textarea.dispatchEvent(new Event('input'));
+      return true;
+    } });
+    const searchInput = document.createElement('input');
+    document.body.append(searchInput);
+    try {
+      editor.commands.setSearchTerm('cat');
+      editor.commands.setReplaceTerm('dog');
+      searchInput.focus();
+      editor.commands.replaceCurrentMatch();
+      expect(textarea.value).toBe('dog cat');
+      expect(document.activeElement).toBe(searchInput);
+    } finally {
+      if (original) Object.defineProperty(document, 'execCommand', original);
+      else Reflect.deleteProperty(document, 'execCommand');
+      controller.destroy();
+    }
   });
 
   function makeController() {
@@ -237,7 +367,7 @@ describe("search across editor modes", () => {
     controller.destroy();
   });
 
-  it('detaches and restores the source target and disables replacement in review/readonly', () => {
+  it('detaches and restores the source target across review/readonly modes', () => {
     const { controller } = makeController();
     controller.switchTo('source');
     controller.setSourceText('cat\ncat');
@@ -248,11 +378,11 @@ describe("search across editor modes", () => {
     expect(editor.storage.searchReplace.textTarget).not.toBeNull();
     expect(document.querySelectorAll('mark[data-am-source-search]')).toHaveLength(2);
     controller.switchTo('review');
-    expect(editor.storage.searchReplace.replaceDisabled).toBe(true);
+    expect(editor.storage.searchReplace.textTarget).toBeNull();
     controller.switchTo('readonly');
-    expect(editor.storage.searchReplace.replaceDisabled).toBe(true);
+    expect(editor.storage.searchReplace.textTarget).toBeNull();
     controller.switchTo('wysiwyg');
-    expect(editor.storage.searchReplace.replaceDisabled).toBe(false);
+    expect(editor.storage.searchReplace.textTarget).toBeNull();
     controller.destroy();
   });
 
@@ -261,17 +391,19 @@ describe("search across editor modes", () => {
     const { controller } = makeController();
     const bar = createSearchReplaceBar({ editor, t });
     document.body.append(bar.el);
-    editor.commands.openSearchReplace();
     editor.commands.setSearchTerm('cat');
+    editor.commands.openSearchReplace();
     controller.switchTo('source');
     expect(bar.el.style.display).toBe('flex');
     expect(editor.storage.searchReplace.isOpen).toBe(true);
     const input = bar.el.querySelector('input');
     expect(input?.value).toBe('cat');
     controller.switchTo('review');
+    editor.commands.setSearchReplaceDisabled(true);
     expect(bar.el.querySelector('button[aria-label="replace"]')?.hasAttribute('hidden')).toBe(true);
     expect(bar.el.querySelector('input[aria-label="replacePlaceholder"]')?.parentElement?.style.display).toBe('none');
     controller.switchTo('source');
+    editor.commands.setSearchReplaceDisabled(false);
     editor.commands.goToNextMatch();
     input?.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));
     expect(document.activeElement).toBe(controller.getTextarea());
@@ -297,6 +429,29 @@ describe("search across editor modes", () => {
     editor.commands.openSearch();
     jest.advanceTimersByTime(60);
     expect(document.activeElement).toBe(bar.el.querySelector('input'));
+    bar.destroy();
+    controller.destroy();
+  });
+
+  it('keeps the replacement row and typed term when search is reopened', () => {
+    jest.useFakeTimers();
+    const { controller } = makeController();
+    const bar = createSearchReplaceBar({ editor, t });
+    document.body.append(bar.el);
+    editor.commands.openSearchReplace();
+    editor.commands.setSearchTerm('cat');
+    const input = bar.el.querySelector<HTMLInputElement>('input[aria-label="searchPlaceholder"]');
+    if (!input) throw new Error('Missing search input');
+    input.value = 'typed';
+    input.dispatchEvent(new Event('input'));
+    editor.commands.setTextSelection({ from: 1, to: 4 });
+    editor.commands.openSearch();
+    jest.advanceTimersByTime(60);
+    expect(bar.el.querySelector<HTMLInputElement>('input[aria-label="replacePlaceholder"]')?.parentElement?.style.display).toBe('flex');
+    expect(input.value).toBe('typed');
+    expect(document.activeElement).toBe(input);
+    expect(input.selectionStart).toBe(0);
+    expect(input.selectionEnd).toBe(5);
     bar.destroy();
     controller.destroy();
   });

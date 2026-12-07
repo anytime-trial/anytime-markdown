@@ -715,6 +715,11 @@ export function mountVanillaMarkdownEditor(
       const effectiveSettings = (): EditorSettings => applySettingsOverrides(settings, current);
       const modeState: ToolbarModeState = createInitialModeState(current);
       const readonlyNow = (): boolean => (current.readOnly ?? false) || modeState.readonlyMode === true;
+      const applySearchReplaceDisabled = (mode: VanillaEditorMode): void => {
+        // SearchReplaceExtension 未搭載の構成（最小 embed 等）ではコマンドが無い。
+        if (typeof editor.commands.setSearchReplaceDisabled !== "function") return;
+        editor.commands.setSearchReplaceDisabled(readonlyNow() || mode === "review");
+      };
       const notifyMode = (): void => current.onModeChange?.({ ...modeState });
       const appearance = createEditorAppearance({
         editor,
@@ -1068,6 +1073,7 @@ export function mountVanillaMarkdownEditor(
           // かつ controller の内部 mode が "wysiwyg" のままなので「編集」への切替が no-op になる。
           modeState.readonlyMode = mode === "readonly";
           editor.setEditable(!readonlyNow() && mode !== "review");
+          applySearchReplaceDisabled(mode);
           // source モードは WYSIWYG 本文を隠すため、ミニマップも畳む（マーカーが上端に集中して
           // 表示されるグリッチを防ぐ）。WYSIWYG/review/readonly では本文が見えるので表示する。
           minimap.setActive(mode !== "source");
@@ -1085,6 +1091,7 @@ export function mountVanillaMarkdownEditor(
         isExternallyManaged: () => modeState.inlineMergeOpen === true,
       });
       disposers.push(() => sourceController?.destroy());
+      applySearchReplaceDisabled(sourceController.getMode());
 
       // === Ctrl/Cmd + ホイールで全体ズーム（本文テキスト + 図を一括拡縮） ==========
       disposers.push(
@@ -1445,6 +1452,7 @@ export function mountVanillaMarkdownEditor(
           modeState.hostReadOnly = next;
           modeState.readonlyMode = sourceController?.getMode() === "readonly";
           editor.setEditable(!readonlyNow() && sourceController?.getMode() !== "review");
+          applySearchReplaceDisabled(sourceController?.getMode() ?? "wysiwyg");
           remakeBubble();
           refreshToolbarMode();
         },
