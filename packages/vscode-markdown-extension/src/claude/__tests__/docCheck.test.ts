@@ -13,7 +13,7 @@ describe('doc-check target selection', () => {
     expect(check.isTargetDoc(null)).toBe(false);
     for (const path of [
       '/repo/.claude/projects/a/memory/note.md', '/repo/CHANGELOG.md',
-      '/repo/.tickets/a.md', '/repo/node_modules/a.md', '/repo/scratchpad/a.md',
+      '/repo/.tickets/a.md', '/repo/node_modules/a.md', '/repo/scratchpad/a.md', 'C:\\repo\\CHANGELOG.md',
     ]) { expect(check.isTargetDoc(path)).toBe(false); }
   });
 
@@ -77,5 +77,41 @@ describe('doc-check decision', () => {
     const fallback = deps();
     check.decide(input, fallback);
     expect(fallback.exists).toHaveBeenCalledWith(`/workspace/${check.RULES_REL_PATH}`);
+  });
+});
+
+describe('doc-check command line', () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const { spawnSync } = require('node:child_process');
+  const script = path.resolve(__dirname, '../../../skills/anytime-doc-authoring/scripts/doc-check.cjs');
+  let dir: string;
+
+  beforeEach(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'doc-check-cli-'));
+    const rules = path.join(dir, check.RULES_REL_PATH);
+    fs.mkdirSync(path.dirname(rules), { recursive: true });
+    fs.writeFileSync(rules, '');
+    fs.writeFileSync(path.join(dir, 't.jsonl'), [user('go'), assistant(tool('Edit', '/x/a.md'))].join('\n'));
+  });
+  afterEach(() => { fs.rmSync(dir, { recursive: true, force: true }); });
+
+  const run = (stdin: string) => spawnSync(process.execPath, [script], {
+    input: stdin, encoding: 'utf8', env: { ...process.env, CLAUDE_PROJECT_DIR: dir },
+  });
+
+  it('prints a block decision for an edited document', () => {
+    const result = run(JSON.stringify({ transcript_path: path.join(dir, 't.jsonl'), cwd: dir }));
+    expect(result.status).toBe(0);
+    expect(JSON.parse(result.stdout).decision).toBe('block');
+  });
+
+  it('prints nothing and exits 0 for invalid input or an active Stop hook', () => {
+    for (const stdin of ['{broken', JSON.stringify({ transcript_path: path.join(dir, 't.jsonl'), stop_hook_active: true })]) {
+      const result = run(stdin);
+      expect(result.status).toBe(0);
+      expect(result.stdout).toBe('');
+    }
   });
 });

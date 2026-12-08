@@ -81,6 +81,9 @@ if (require.main === module) {
         projectDir: process.env.CLAUDE_PROJECT_DIR,
       });
       if (output !== null) process.stdout.write(output);
-    } catch { /* fail-open */ }
+    } catch (error) {
+      // fail-open: 応答は止めず、原因だけを stderr に残す（Claude Code の詳細表示で見える）
+      process.stderr.write(`doc-check: ${error instanceof Error ? error.message : String(error)}\n`);
+    }
   });
 }

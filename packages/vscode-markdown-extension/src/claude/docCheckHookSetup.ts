@@ -2,6 +2,9 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 
 export const DOC_CHECK_MARKER = 'anytime-doc-authoring/scripts/doc-check.cjs';
+/** ワークスペース内のスクリプトの位置（スキル配置先からの相対）。 */
+export const DOC_CHECK_SCRIPT_REL_PATH = '.claude/skills/anytime-doc-authoring/scripts/doc-check.cjs';
+// Claude Code はフックを bash 系シェルで実行する前提（Windows は Git Bash）で $CLAUDE_PROJECT_DIR を展開する。
 export const DOC_CHECK_COMMAND = 'node "$CLAUDE_PROJECT_DIR/.claude/skills/anytime-doc-authoring/scripts/doc-check.cjs"';
 
 type Settings = Record<string, unknown>;
@@ -79,15 +82,17 @@ export function reconcileDocCheckHook(opts: {
       }
       settings = parsed;
     }
-    const result = opts.enabled ? upsertDocCheckHook(settings) : removeDocCheckHook(settings);
+    // スクリプトが無いまま登録すると、Stop のたびに node が起動に失敗してエラーを出すため外す。
+    const register = opts.enabled && fs.existsSync(path.join(opts.workspaceFsPath, DOC_CHECK_SCRIPT_REL_PATH));
+    const result = register ? upsertDocCheckHook(settings) : removeDocCheckHook(settings);
     if (!result.changed) { return 'unchanged'; }
     fs.mkdirSync(dir, { recursive: true });
     temporary = path.join(dir, `.settings.local.json.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`);
     fs.writeFileSync(temporary, `${JSON.stringify(result.settings, null, 2)}\n`);
     fs.renameSync(temporary, file);
     temporary = undefined;
-    opts.log('info', `Claude Code 文書点検フックを${opts.enabled ? '登録' : '削除'}しました: ${file}`);
-    return opts.enabled ? 'registered' : 'removed';
+    opts.log('info', `Claude Code 文書点検フックを${register ? '登録' : '削除'}しました: ${file}`);
+    return register ? 'registered' : 'removed';
   } catch (error) {
     opts.log('error', `Claude Code 文書点検フックの設定に失敗しました: ${String(error)}`);
     return 'skipped';

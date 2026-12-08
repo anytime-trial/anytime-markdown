@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import {
-  DOC_CHECK_COMMAND, DOC_CHECK_MARKER, upsertDocCheckHook,
+  DOC_CHECK_COMMAND, DOC_CHECK_MARKER, DOC_CHECK_SCRIPT_REL_PATH, upsertDocCheckHook,
   removeDocCheckHook, reconcileDocCheckHook,
 } from '../docCheckHookSetup';
 
@@ -42,10 +42,19 @@ describe('hook settings transforms', () => {
 
 describe('reconcileDocCheckHook', () => {
   const dirs: string[] = [];
-  const workspace = () => {
+  const workspace = (withScript = true) => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'doc-check-'));
     dirs.push(dir);
+    if (withScript) {
+      const script = path.join(dir, DOC_CHECK_SCRIPT_REL_PATH);
+      fs.mkdirSync(path.dirname(script), { recursive: true });
+      fs.writeFileSync(script, '');
+    }
     return dir;
+  };
+  const settingsFile = (dir: string) => path.join(dir, '.claude', 'settings.local.json');
+  const writeSettings = (dir: string, content: string) => {
+    fs.writeFileSync(settingsFile(dir), content);
   };
   afterEach(() => {
     for (const dir of dirs.splice(0)) { fs.rmSync(dir, { recursive: true, force: true }); }
@@ -64,13 +73,41 @@ describe('reconcileDocCheckHook', () => {
   it('leaves invalid JSON untouched and reports skipped', () => {
     const workspaceFsPath = workspace();
     const dir = path.join(workspaceFsPath, '.claude');
-    fs.mkdirSync(dir);
     const file = path.join(dir, 'settings.local.json');
     fs.writeFileSync(file, '{invalid');
     const log = jest.fn();
     expect(reconcileDocCheckHook({ workspaceFsPath, enabled: true, log })).toBe('skipped');
     expect(fs.readFileSync(file, 'utf8')).toBe('{invalid');
     expect(log).toHaveBeenCalledWith('error', expect.any(String));
+  });
+
+  it('keeps existing keys and other hooks when registering through the file', () => {
+    const workspaceFsPath = workspace();
+    writeSettings(workspaceFsPath, JSON.stringify({ permissions: { allow: ['x'] }, hooks: { PreToolUse: [other], Stop: [other] } }));
+    expect(reconcileDocCheckHook({ workspaceFsPath, enabled: true, log: jest.fn() })).toBe('registered');
+    expect(JSON.parse(fs.readFileSync(settingsFile(workspaceFsPath), 'utf8'))).toEqual({
+      permissions: { allow: ['x'] }, hooks: { PreToolUse: [other], Stop: [other, desired] },
+    });
+  });
+
+  it('skips settings whose top level is not an object', () => {
+    const workspaceFsPath = workspace();
+    writeSettings(workspaceFsPath, '[]');
+    const log = jest.fn();
+    expect(reconcileDocCheckHook({ workspaceFsPath, enabled: true, log })).toBe('skipped');
+    expect(fs.readFileSync(settingsFile(workspaceFsPath), 'utf8')).toBe('[]');
+    expect(log).toHaveBeenCalledWith('error', expect.any(String));
+  });
+
+  it('does not register, and removes an existing hook, when the script is missing', () => {
+    const workspaceFsPath = workspace(false);
+    const log = jest.fn();
+    expect(reconcileDocCheckHook({ workspaceFsPath, enabled: true, log })).toBe('unchanged');
+    expect(fs.existsSync(settingsFile(workspaceFsPath))).toBe(false);
+    fs.mkdirSync(path.dirname(settingsFile(workspaceFsPath)), { recursive: true });
+    writeSettings(workspaceFsPath, JSON.stringify({ hooks: { Stop: [other, desired] } }));
+    expect(reconcileDocCheckHook({ workspaceFsPath, enabled: true, log })).toBe('removed');
+    expect(JSON.parse(fs.readFileSync(settingsFile(workspaceFsPath), 'utf8'))).toEqual({ hooks: { Stop: [other] } });
   });
 
   it('does not write settings when unchanged', () => {
