@@ -672,10 +672,17 @@ ${tiptap(".comment-point-marker")} {
   cursor: pointer;
   user-select: none;
 }
+${SCOPE} [data-am-source-mirror] mark[data-am-source-search] {
+  color: transparent;
+  padding: 0;
+  font: inherit;
+}
+${SCOPE} [data-am-source-mirror] mark[data-am-source-search="match"],
 ${tiptap(".search-match")} {
   background-color: ${alpha(getWarningLight(isDark), isDark ? 0.3 : 0.5)};
   border-radius: 2px;
 }
+${SCOPE} [data-am-source-mirror] mark[data-am-source-search="current"],
 ${tiptap(".search-match-current")} {
   background-color: ${alpha(getWarningMain(isDark), isDark ? 0.5 : 0.4)};
   border-radius: 2px;

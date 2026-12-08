@@ -1,6 +1,6 @@
 {
   "name": "anytime-markdown-monorepo",
-  "version": "1.27.0",
+  "version": "1.28.0",
   "license": "MIT",
   "private": true,
   "scripts": {
@@ -112,7 +112,7 @@
     "fast-xml-parser": "5.12.1",
     "markdown-it": "14.3.3",
     "linkify-it": "5.0.2",
-    "dompurify": "3.4.17",
+    "dompurify": "3.5.1",
     "sharp": "0.35.5",
     "proxy-addr": "2.0.8",
     "source-map-js": "1.2.2",

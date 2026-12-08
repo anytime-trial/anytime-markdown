@@ -10,6 +10,7 @@ import { MarkdownLogger } from './utils/MarkdownLogger';
 import { DocIngestRunner } from './docCore/DocIngestRunner';
 import { resolveDocDbPath } from './docCore/docDbPath';
 import { installSkills } from './claude/skillInstaller';
+import { reconcileDocCheckHook } from './claude/docCheckHookSetup';
 import { registerSelectPlantUmlJarCommand } from './plantuml/plantUmlHost';
 
 export function activate(context: vscode.ExtensionContext) {
@@ -34,6 +35,18 @@ export function activate(context: vscode.ExtensionContext) {
 	// 既存エントリ・パース不能ファイルには触れない。スキル自動配置と同じ「インストールで完結」方針）。
 	reconcileMcpServerRegistration(extensionDistPath);
 
+	// 編集した Markdown の点検を求める Stop フックを .claude/settings.local.json へ登録・削除する。
+	// 未信頼ワークスペースでは、リポジトリ由来のスクリプトをフックに載せないため登録しない（既存の登録は外す）。
+	const reconcileDocCheckHookForWorkspace = (wsRoot: string): void => {
+		reconcileDocCheckHook({
+			workspaceFsPath: wsRoot,
+			enabled:
+				vscode.workspace.isTrusted &&
+				vscode.workspace.getConfiguration('anytimeMarkdown').get<boolean>('claudeDocCheckHook', true),
+			log: (level, message) =>
+				level === 'error' ? MarkdownLogger.error(message) : MarkdownLogger.info(message),
+		});
+	};
 	// 同梱した Claude Code スキル（anytime-markdown-*・anytime-mermaid）を
 	// ワークスペースの .claude/skills/ へ配置する（manifest のバージョン差分で上書き）。
 	const installSkillsForWorkspace = (force: boolean): void => {
@@ -52,8 +65,23 @@ export function activate(context: vscode.ExtensionContext) {
 		if (result.removedOld.length > 0) {
 			MarkdownLogger.info(`廃止スキルを削除しました: ${result.removedOld.join(', ')}`);
 		}
+		reconcileDocCheckHookForWorkspace(wsRoot);
 	};
 	installSkillsForWorkspace(false);
+	const reconcileDocCheckHookForOpenWorkspace = (): void => {
+		const wsRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+		if (wsRoot) {
+			reconcileDocCheckHookForWorkspace(wsRoot);
+		}
+	};
+	context.subscriptions.push(
+		vscode.workspace.onDidChangeConfiguration((event) => {
+			if (event.affectsConfiguration('anytimeMarkdown.claudeDocCheckHook')) {
+				reconcileDocCheckHookForOpenWorkspace();
+			}
+		}),
+		vscode.workspace.onDidGrantWorkspaceTrust(reconcileDocCheckHookForOpenWorkspace),
+	);
 	context.subscriptions.push(registerSelectPlantUmlJarCommand());
 	context.subscriptions.push(
 		vscode.commands.registerCommand('anytime-markdown.reinstallSkills', () => {

@@ -7,9 +7,10 @@
 
 import { StarterKit } from "@anytime-markdown/markdown-starter-kit";
 import { Markdown } from "@anytime-markdown/markdown-md";
+import { SearchReplaceExtension } from "../searchReplaceExtension";
 
 jest.mock("../buildEditorExtensions", () => ({
-  buildEditorExtensions: () => [StarterKit, Markdown],
+  buildEditorExtensions: () => [StarterKit, Markdown, SearchReplaceExtension],
 }));
 
 jest.mock("../constants/templates", () => ({
@@ -232,6 +233,20 @@ describe("mountVanillaMarkdownEditor: 新 seam", () => {
     expect(handle.editor.isEditable).toBe(false);
     handle.update({ readOnly: false });
     expect(handle.editor.isEditable).toBe(true);
+    handle.destroy();
+  });
+
+  it("readOnly mount and live update keep replacement disabled in wysiwyg", () => {
+    const handle = mountVanillaMarkdownEditor(container, { t, initialContent: "cat", readOnly: true });
+    const bar = container.querySelector<HTMLElement>('[role="search"]');
+    handle.editor.commands.setSearchTerm('cat');
+    handle.editor.commands.openSearchReplace();
+    expect(bar?.querySelector('button[aria-label="replace"]')?.hasAttribute('hidden')).toBe(true);
+    expect(handle.editor.commands.replaceCurrentMatch()).toBe(false);
+    handle.update({ readOnly: false });
+    handle.editor.commands.openSearchReplace();
+    expect(bar?.querySelector('button[aria-label="replace"]')?.hasAttribute('hidden')).toBe(false);
+    expect(handle.editor.storage.searchReplace.replaceDisabled).toBe(false);
     handle.destroy();
   });
 

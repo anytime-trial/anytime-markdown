@@ -106,8 +106,8 @@ describe("createSearchReplaceBar", () => {
     const { handle, storage } = mount();
     fireOpen(storage);
     expect(handle.el.style.display).not.toBe("none");
-    // isOpen フラグは consume される（旧 React 実装と同一）。
-    expect(storage.isOpen).toBe(false);
+    // モード切替・文書更新後の再検索に備えて開状態を保持する。
+    expect(storage.isOpen).toBe(true);
     jest.advanceTimersByTime(60);
     const input = handle.el.querySelector<HTMLInputElement>(
       'input[aria-label="searchPlaceholder"]',
@@ -140,6 +140,24 @@ describe("createSearchReplaceBar", () => {
     expect(calls.find((c) => c.method === "setSearchTerm")).toBeUndefined();
     jest.advanceTimersByTime(200);
     expect(calls).toContainEqual({ method: "setSearchTerm", args: ["foo"] });
+    handle.destroy();
+  });
+
+  it("debounce 中の移動と条件変更で入力語を維持する", () => {
+    jest.useFakeTimers();
+    const { handle, storage, calls } = mount();
+    fireOpen(storage);
+    storage.searchTerm = "old";
+    const input = handle.el.querySelector<HTMLInputElement>('input[aria-label="searchPlaceholder"]');
+    if (!input) throw new Error("Missing search input");
+    input.value = "new";
+    input.dispatchEvent(new Event("input"));
+    for (const method of ["goToNextMatch", "toggleCaseSensitive"]) {
+      storage.onSearchStateChange?.();
+      expect(input.value).toBe("new");
+    }
+    jest.advanceTimersByTime(200);
+    expect(calls).toContainEqual({ method: "setSearchTerm", args: ["new"] });
     handle.destroy();
   });
 

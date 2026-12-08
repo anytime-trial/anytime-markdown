@@ -32,6 +32,7 @@ jest.mock("../utils/mathHelpers", () => ({
 jest.mock("../utils/sanitizeMarkdown", () => ({
   normalizeCodeSpanDelimitersInLine: (line: string) => line,
   restoreBlankLines: (md: string) => md,
+  restoreFootnoteDefinitions: (md: string) => md,
 }));
 
 function createEditor(md: string, nodes: any[] = []) {
