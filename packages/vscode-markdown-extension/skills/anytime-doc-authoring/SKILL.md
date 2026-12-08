@@ -66,7 +66,7 @@ type フォルダおよびその全サブフォルダの直下に索引 `index.[
 
 1. **書く前**: 初稿の前に `writing-standards.ja.md` と `simplicity.ja.md` を Read する。読み手、読み手が答える問い、分量の上限（global CLAUDE.md の目安か規約の指定）を 1 行ずつ決める。
 2. **骨組み**: 本文の前に、見出しと各節の要点 1 行だけを作る。上限を超えるならこの段階で節や項目を落とし、本文を書いてから削らない。
-3. **書いた後**: `writing-standards.ja.md` 末尾の推敲チェックリストで点検し、引っかかった箇所だけを Edit で直す。Write での全文再出力や全面書き直しはしない（推敲は可能なら別セッションで行う。書き手は自分の文を削りにくい）。`.md` を変えた応答の終わりには、Stop フック `scripts/doc-check.cjs` が `simplicity.ja.md` による点検を求める。
+3. **書いた後**: `writing-standards.ja.md` 末尾の推敲チェックリストで点検し、引っかかった箇所だけを Edit で直す。Write での全文再出力や全面書き直しはしない（推敲は可能なら別セッションで行う。書き手は自分の文を削りにくい）。`.md` を変えた応答の終わりには、Stop フック `.claude/skills/anytime-doc-authoring/scripts/doc-check.cjs` が `simplicity.ja.md` による点検を求める。
 
 読み物寄りの type（tech の解説記事、manual の解説部、proposal / report の論述部）では、`references/cognitive-rhythm.ja.md`（認知リズム、すなわち緩急の設計）を併用する。文の拍、段落の密度波形、冒頭と節の入り方、未回収の緊張の管理、緩みと駄文の判別（その文が更新するのは状況か文書か）を扱う。参照して拾い読みされる spec の機能仕様・test のケース表・plan のタスク一覧・review の指摘には適用しない。両者が衝突したら `writing-standards.ja.md` の「演出の抑制」「冗長の排除」「LLM っぽい表現の禁止」を優先する。
 

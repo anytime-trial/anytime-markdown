@@ -1,6 +1,6 @@
 # 文書のシンプル化規約
 
-「シンプルに」の定義と、書いた後の点検の正本。Markdown 文書を書く・直したら、変えた箇所をこの規約で点検してから渡す。`.md` を変えた応答の終わりに、Stop フック `scripts/doc-check.cjs` が点検を求める。
+「シンプルに」の定義と、書いた後の点検の正本。Markdown 文書を書く・直したら、変えた箇所をこの規約で点検してから渡す。`.md` を変えた応答の終わりに、Stop フック `.claude/skills/anytime-doc-authoring/scripts/doc-check.cjs` が点検を求める。
 
 文体・論証・見出しなど文章の質は `writing-standards.ja.md`、構文・整形は `anytime-markdown-output` が扱う。
 
