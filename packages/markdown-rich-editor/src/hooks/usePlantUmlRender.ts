@@ -87,7 +87,8 @@ function toSanitizedSvgDataUrl(svg: string): string {
     USE_PROFILES: { svg: true, svgFilters: true },
     RETURN_DOM_FRAGMENT: true,
   });
-  const svgEl = fragment.querySelector("svg");
+  // DOMPurify 3.5 以降の型では、無害化に失敗したとき null を返し得る。
+  const svgEl = fragment?.querySelector("svg");
   if (!svgEl) throw new Error("PlantUML: SVG が出力されませんでした");
   const serialized = new XMLSerializer().serializeToString(svgEl);
   return `${SVG_DATA_URL_PREFIX}${encodeURIComponent(serialized)}`;
