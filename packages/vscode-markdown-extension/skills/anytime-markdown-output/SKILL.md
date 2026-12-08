@@ -671,7 +671,7 @@ type 別の記載内容（component spec の外部仕様原則・spec/e2e 2 フ�
 `format_markdown` では判定できない。文意を読んで確認する。
 
 - [ ] 変数名、ファイル名、ボタン名、テーブル名等のシステム固有名称がコードスパン（`` ` ``）で囲まれているか（§3.5）
-- [ ] 補足が対象の表や段落の下の「（メモ）」に `<small>` の箇条書きで書かれているか（`anytime-doc-authoring` の `references/simplicity.ja.md`「補足と注記」）
+- [ ] 補足が対象の表や段落の下の「（メモ）」の箇条書きで書かれているか（`anytime-doc-authoring` の `references/simplicity.ja.md`「補足と注記」）
 - [ ] 複雑なロジックが Mermaid 図で図解されているか（該当する場合。§5）
 - [ ] 「。」の後に文章が続く場合、意図通りのハードブレーク／段落分けになっているか（`format_markdown` は `hardBreakAfterPeriod` で警告するのみ・自動修正しない。§3.14）
 - [ ] コードスパン内のバックスラッシュが不要にエスケープされていないか（リテラル扱い。§3.12）
