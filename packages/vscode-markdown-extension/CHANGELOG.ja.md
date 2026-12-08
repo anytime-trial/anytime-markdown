@@ -6,6 +6,29 @@
 
 ## [Unreleased]
 
+## [1.28.0] - 2026-12-08
+
+### 追加
+
+- 同梱スキル `anytime-doc-authoring` に、シンプル化規約（`references/simplicity.ja.md`）と Claude Code の Stop フック（`scripts/doc-check.cjs`）を入れた。スキルの配置時に、ワークスペースの `.claude/settings.local.json` へフックを登録する。Claude がその応答で Markdown を編集すると、変えた箇所を規約で点検するよう求める。
+  - 設定 `anytimeMarkdown.claudeDocCheckHook`（既定 `true`）を追加した。`false` にするとフックを外す。
+  - 未信頼のワークスペースと、スクリプトが無いときは登録しない。
+
+### 変更
+
+- 同梱スキル: 「シンプルに」の定義を `anytime-doc-authoring/references/simplicity.ja.md` だけに置いた。補足は、対象の表や段落のすぐ下に「（メモ）」の箇条書きで書く。
+
+### セキュリティ
+
+- `dompurify` を 3.5.1 へ更新した（無害化した出力を再解析すると `SAFE_FOR_TEMPLATES` をすり抜ける）。
+
+### Editor Core (markdown-editor / markdown-rich-editor)
+
+- Ctrl+F / Ctrl+H で、どのモードでもフォーカスの位置に依らず検索バーを開く。ソースモードでも検索・置換できる。
+- 脚注定義行を保存すると、括弧のエスケープと行末の `\` が付く不具合を直した。
+- レビューモード中でも、外部変更（Claude の編集など）を表示へ反映する。
+
+
 ## [1.27.0] - 2026-11-30
 
 ### 追加

@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.28.0] - 2026-12-08
+
+### Added
+
+- The bundled `anytime-doc-authoring` skill now includes simplicity rules (`references/simplicity.ja.md`) and a Claude Code Stop hook (`scripts/doc-check.cjs`). When skills are installed, the extension registers the hook in the workspace's `.claude/settings.local.json`. After Claude edits Markdown in a turn, the hook asks it to review the edited parts against the rules.
+  - New setting `anytimeMarkdown.claudeDocCheckHook` (default `true`). Set it to `false` to remove the hook.
+  - The hook is not registered in untrusted workspaces or when the script is missing.
+
+### Changed
+
+- Bundled skills: the definition of "simple" now lives only in `anytime-doc-authoring/references/simplicity.ja.md`. Supplementary notes are written as a "（メモ）" list right below the table or paragraph they belong to.
+
+### Security
+
+- Updated `dompurify` to 3.5.1 (`SAFE_FOR_TEMPLATES` bypass when sanitized output is reparsed).
+
+### Editor Core (markdown-editor / markdown-rich-editor)
+
+- Ctrl+F / Ctrl+H open the search bar in every mode, wherever the focus is. Source mode can now search and replace too.
+- Fixed footnote definition lines getting escaped brackets and a trailing `\` on save.
+- External changes (such as edits by Claude) are now shown while in review mode.
+
+
 ## [1.27.0] - 2026-11-30
 
 ### Added

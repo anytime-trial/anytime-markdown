@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.28.0] - 2026-12-08
+
+### Added
+
+- Ctrl+F / Ctrl+H open the search bar in every mode, regardless of focus. Source mode searches the raw text, highlights matches and supports replace; review and read-only modes open search only. The query and options carry over when switching modes.
+
+### Fixed
+
+- Footnote definition lines (`[^1]: ...`) got escaped brackets and a trailing hard break on save. Footnote tooltips no longer include invisible marker characters in the definition text or URLs.
+- In review mode, content replaced by the host (such as external edits by Claude) was discarded and not shown.
+
+### Changed
+
+- Replace all in source mode re-runs search and save once instead of once per match.
+
+### Security
+
+- Updated `dompurify` to 3.5.1 (`SAFE_FOR_TEMPLATES` bypass when sanitized output is reparsed).
+
+
 ## [1.27.0] - 2026-11-30
 
 ### Added
