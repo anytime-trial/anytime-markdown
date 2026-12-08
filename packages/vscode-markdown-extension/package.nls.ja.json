@@ -34,6 +34,7 @@
   "configuration.docsRoot.description": "ドキュメントリポジトリのルート（例: /Shared/anytime-markdown-docs）。絶対パスで指定。ドキュメント検索の索引とノート網パネルの双方で使用します。空の場合はドキュメント索引を無効化し、ノート網パネルは現在のドキュメントが属する git リポジトリにフォールバックします。",
   "configuration.docSearch.dbPath.description": "ドキュメント検索 DB（catalog.db）のパス。空の場合は <workspace>/.anytime/markdown/catalog.db を使用します。",
   "configuration.docSearch.intervalMinutes.description": "自動再索引の間隔（分）。0 で定期再索引を無効化（手動再構築は常に可能）。",
+  "configuration.claudeDocCheckHook.description": "編集した Markdown を anytime-doc-authoring のシンプル化規約で点検させる Claude Code の Stop フックを .claude/settings.local.json に登録する。",
   "command.selectPlantUmlJar": "Anytime Markdown: PlantUML の jar を選択",
   "configuration.plantuml.renderer.description": "PlantUML 図の描画方式。「server」は図のソースを www.plantuml.com へ送って描画します（送信前に同意を確認）。「local」は anytimeMarkdown.plantuml.jarPath の plantuml.jar で描画し、外部へ送信しません（Java が必要。制限モードでは無効）。",
   "configuration.plantuml.renderer.server": "PlantUML Web サーバー（www.plantuml.com）で描画する",

@@ -261,6 +261,11 @@
           "type": "number",
           "default": 30,
           "description": "%configuration.docSearch.intervalMinutes.description%"
+        },
+        "anytimeMarkdown.claudeDocCheckHook": {
+          "type": "boolean",
+          "default": true,
+          "description": "%configuration.claudeDocCheckHook.description%"
         }
       }
     },
