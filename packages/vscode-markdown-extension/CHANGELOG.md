@@ -29,7 +29,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Fixed footnote definition lines getting escaped brackets and a trailing `\` on save.
 - External changes (such as edits by Claude) are now shown while in review mode.
 
-
 ## [1.27.0] - 2026-11-30
 
 ### Added
