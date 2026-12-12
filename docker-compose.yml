@@ -23,6 +23,7 @@ services:
       - ${HOME}/.claude:/home/user/.claude:cached              # Claude Code 設定を共有（CLAUDE.md など）
       - ${HOME}/.gemini:/home/user/.gemini:cached              # gemini 設定を共有（AGENT.md など）
       - ${HOME}/.codex:/home/user/.codex:cached                # codex 設定・認証を共有
+      - ${HOME}/.kiro:/home/user/.kiro:cached                  # Kiro CLI 設定・サインインを共有
       - ${HOME}/Shared:/Shared                                 # Shared
 
 

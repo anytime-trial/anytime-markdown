@@ -40,7 +40,7 @@ ENV PATH="/home/user/.npm-global/bin:/home/user/.local/bin:${PATH}"
 
 # user ユーザーのホームディレクトリを準備
 # (.npm-global フォルダもあらかじめ root 権限で作って所有者を user に変えておきます)
-RUN mkdir -p /home/user/.ssh /home/user/.claude /home/user/.npm-global && \
+RUN mkdir -p /home/user/.ssh /home/user/.claude /home/user/.kiro /home/user/.npm-global && \
     chown -R user:user /home/user /anytime-markdown
 
 USER user
@@ -51,6 +51,11 @@ RUN npm install -g \
         @anthropic-ai/claude-code \
         @openai/codex \
         @google/gemini-cli
+
+# Kiro CLI（npm 配布ではないため公式のインストールスクリプトで入れる。~/.local/bin/kiro-cli に置かれる）
+# sh の既定ではパイプ先の bash が成功すると curl の失敗が隠れるため、pipefail 付きで実行し、最後に起動を確かめる
+RUN bash -o pipefail -c 'curl -fsSL https://cli.kiro.dev/install | bash' && \
+    kiro-cli --version
 
 # Playwright ブラウザのインストール（user ユーザーで実行）
 RUN npx playwright install
