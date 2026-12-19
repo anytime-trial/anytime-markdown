@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Removed
+
+- Removed the Chat tab.
+
 ### Added
 
 - A Knowledge Graph tab renders the memory-core knowledge graph as a cooccurrence network.

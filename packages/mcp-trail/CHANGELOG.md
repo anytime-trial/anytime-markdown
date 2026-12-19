@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Removed
+
+- Dropped vector search and the `OLLAMA_BASE_URL` variable from `search_caravan_book`, which is now keyword search only.
+
 ### Fixed
 
 - Every database-backed tool failed in the published `anytime-trail` VSIX with `Cannot read properties of undefined (reading 'indexOf')`. The production webpack build minified the vendored `bindings` package, dropping the side-effect-free `dummy.stack` reference it uses to resolve the native binary path. Database opens are now centralised in `openBetterSqlite3`, which passes the bundled `.node` file explicitly through `nativeBinding` so the `bindings` resolution path is never taken.

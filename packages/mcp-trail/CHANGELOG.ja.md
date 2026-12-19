@@ -6,6 +6,10 @@
 
 ## [Unreleased]
 
+### 削除
+
+- `search_caravan_book` のベクトル検索と環境変数 `OLLAMA_BASE_URL` を廃止し、キーワード検索だけにした。
+
 ### 修正
 
 - 配布した `anytime-trail` VSIX で DB 系ツールが全滅し、`Cannot read properties of undefined (reading 'indexOf')` を返していた。production の webpack ビルドが vendored な `bindings` を minify し、native バイナリの解決に使う副作用の無い `dummy.stack` 参照を落としていたため。DB の open を `openBetterSqlite3` へ集約し、バンドル済みの `.node` を `nativeBinding` で明示して `bindings` の解決経路を通らないようにした。

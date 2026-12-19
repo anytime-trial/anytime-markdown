@@ -6,7 +6,7 @@ description: "コードレビュー結果を出力する際の Markdown 書式�
 
 # レビュー指摘の書式
 
-更新日: 2026-08-07
+更新日: 2026-12-19
 
 コードレビュー結果を出力する際の Markdown 書式。`trail-caravan-book/src/ingest/review` パーサ（Route A: review .md doc / Route B: session 抽出 / Route C: agent review）がこの書式を前提に finding を抽出するため、**指摘を確実に Memory に蓄積したい場合は本書式に従う**こと。
 
@@ -67,8 +67,6 @@ description: "コードレビュー結果を出力する際の Markdown 書式�
 | code-reviewer subagent 出力 | `subagent_type = 'code-reviewer'` または `subagent_type LIKE '%:code-reviewer'`（`pr-review-toolkit:code-reviewer` 等のプラグイン名前空間付きを含む）のメッセージ全文 |
 | requesting-code-review skill 出力 | `skill='superpowers:requesting-code-review'` の subagent 呼び出し結果 |
 | security-review / code-review-checklist | `skill IN ('security-review', 'code-review-checklist')` |
-
-ultra-review (review-agent) は構造化 payload で別経路のため本書式の対象外。
 
 ## 1. ドキュメント全体構造
 
@@ -300,7 +298,7 @@ session 抽出は trail.activity_messages の `text_content` 全体に対して 
 
 既存の review .md で本書式に従っていないものは、書き直すか、書式変換スクリプトで `**問題:**` / `**提案:**` ペアに置換する。
 
-session レビュー（subagent 出力）は activity.db のメッセージが正本で書き直せないため、**取り込み後に LLM で本文から指摘を再抽出する**救済経路がある（`runReviewFindingExtraction`）。抽出した finding は `caravan_review_findings.extracted_by` に抽出元（`llm:<model>`）が入るので、書式準拠で取り込まれた finding（空文字）と区別できる。
+session レビュー（subagent 出力）は activity.db のメッセージが正本で書き直せない。**書式から外れた指摘を後から拾い直す経路は無い**ため、書式準拠で出し直すか、レビュードキュメントとして保存する。
 
 > [!IMPORTANT]
-> LLM 再抽出は救済であって代替ではない。本文に無い内容を作らないよう抽出結果は原文との一致を検査してから登録するが、重大度・対象パスの精度は書式準拠の指摘に劣る。**書式を守るほうが常に精度が高い。**
+> `**カテゴリ:**` を省くとカテゴリは空のまま記録される。本文からの推論はしない。
