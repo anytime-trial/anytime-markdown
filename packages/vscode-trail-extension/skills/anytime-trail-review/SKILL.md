@@ -8,7 +8,7 @@ description: "コードレビュー結果を出力する際の Markdown 書式�
 
 更新日: 2026-12-19
 
-コードレビュー結果を出力する際の Markdown 書式。`trail-caravan-book/src/ingest/review` パーサ（Route A: review .md doc / Route B: session 抽出 / Route C: agent review）がこの書式を前提に finding を抽出するため、**指摘を確実に Memory に蓄積したい場合は本書式に従う**こと。
+コードレビュー結果を出力する際の Markdown 書式。`trail-caravan-book/src/ingest/review` パーサ（Route A: review .md doc / Route B: session 抽出）がこの書式を前提に finding を抽出するため、**指摘を確実に Memory に蓄積したい場合は本書式に従う**こと。
 
 ## 0. 最小要件（これだけは外さない）
 
@@ -301,4 +301,4 @@ session 抽出は trail.activity_messages の `text_content` 全体に対して 
 session レビュー（subagent 出力）は activity.db のメッセージが正本で書き直せない。**書式から外れた指摘を後から拾い直す経路は無い**ため、書式準拠で出し直すか、レビュードキュメントとして保存する。
 
 > [!IMPORTANT]
-> `**カテゴリ:**` を省くとカテゴリは空のまま記録される。本文からの推論はしない。
+> `**カテゴリ:**` を省くか語彙外の値を書くと、見出しの語から推論し、決まらなければ `other` になる。本文からの推論はしない。
