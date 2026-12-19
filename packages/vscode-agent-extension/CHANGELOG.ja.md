@@ -6,6 +6,12 @@
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-19
+
+### 修正
+
+- `~/.claude/settings.json` の書き込みが途中で失敗しても、元の内容が残るようにしました。
+
 ### 非推奨
 
 - `anytimeAgent.budget.*` は Anytime Trail 2.1.0 の `anytimeTrail.budget.*` へ移りました。新しい設定が未設定の間は、設定済みの値を引き続き使います。

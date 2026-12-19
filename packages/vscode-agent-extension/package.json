@@ -2,7 +2,7 @@
   "name": "anytime-agent",
   "displayName": "%displayName%",
   "description": "%description%",
-  "version": "1.21.2",
+  "version": "2.0.0",
   "license": "MIT",
   "publisher": "anytime-trial",
   "repository": {

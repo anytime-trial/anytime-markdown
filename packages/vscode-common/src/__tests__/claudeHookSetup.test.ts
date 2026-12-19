@@ -672,7 +672,7 @@ describe('setupClaudeHooks', () => {
       JSON.stringify({
         hooks: {
           UserPromptSubmit: [
-            { hooks: [{ type: 'command', command: 'bash ~/.claude/scripts/session-guard.sh', timeout: 5 }] },
+            { hooks: [{ type: 'command', command: bashCmd('session-guard.sh'), timeout: 5 }] },
             own,
           ],
         },

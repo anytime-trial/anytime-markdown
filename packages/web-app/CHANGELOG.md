@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.58.2] - 2026-12-19
+
+### Changed
+
+- Removed the Ollama entry from the architecture diagram at `/architecture`.
+
 ## [0.58.1] - 2026-12-19
 
 ### Changed

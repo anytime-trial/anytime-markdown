@@ -91,7 +91,7 @@ describe('setupTrailHooks', () => {
       model: 'opus',
       hooks: {
         PreToolUse: [own],
-        Stop: [own, { hooks: [{ command: '~/.claude/scripts/trail-token-budget.sh' }] }],
+        Stop: [own, { hooks: [{ command: path.join('~', '.claude', 'scripts', 'trail-token-budget.sh') }] }],
       },
     });
     fs.mkdirSync(path.dirname(scriptPath('x')), { recursive: true });
@@ -113,7 +113,7 @@ describe('setupTrailHooks', () => {
     expect(fs.existsSync(scriptPath('token-budget.sh'))).toBe(false);
   });
 
-  test('~/.claude が無ければ作らずに false を返す', () => {
+  test('設定ディレクトリが無ければ作らずに false を返す', () => {
     fs.rmSync(path.join(home, '.claude'), { recursive: true });
     expect(setupTrail()).toBe(false);
     expect(fs.existsSync(path.join(home, '.claude'))).toBe(false);
