@@ -16,6 +16,7 @@
 
 import type { CaravanDbConnection } from '../db/connection/types';
 import { noopLogger, type CaravanLogger } from '../logger';
+import { buildEntityAliasesText } from '../rag/ftsSync';
 
 const FTS_TOKENIZE = "tokenize='unicode61 remove_diacritics 2'";
 
@@ -29,6 +30,33 @@ export interface RebuildContentlessFtsResult {
 function countRows(db: CaravanDbConnection, table: string): number {
   const rows = db.exec(`SELECT COUNT(*) FROM ${table}`);
   return (rows[0]?.values?.[0]?.[0] as number | undefined) ?? 0;
+}
+
+/**
+ * 全エンティティを索引へ入れる。
+ *
+ * SQL の INSERT … SELECT では識別子の分割語を作れず、作り直した途端に部分識別子の検索が
+ * 効かなくなる。通常の取り込みと同じ `buildEntityAliasesText` を通す。
+ */
+function insertEntityRows(db: CaravanDbConnection): void {
+  const rows =
+    db.exec(`SELECT rowid, display_name, canonical_name, summary, aliases_json FROM caravan_entities`)[0]?.values ?? [];
+  const insert = db.prepare(
+    `INSERT INTO caravan_entities_fts (rowid, display_name, summary, aliases_text) VALUES (?, ?, ?, ?)`,
+  );
+  for (const [rowid, displayName, canonicalName, summary, aliasesJson] of rows) {
+    insert.run(
+      rowid,
+      displayName ?? '',
+      summary ?? '',
+      buildEntityAliasesText(
+        displayName as string | null,
+        canonicalName as string | null,
+        aliasesJson as string | null,
+      ),
+    );
+  }
+  insert.free?.();
 }
 
 /**
@@ -53,22 +81,11 @@ export function rebuildContentlessFtsIndexes(
            content='', contentless_delete=1, ${FTS_TOKENIZE})`,
         `CREATE VIRTUAL TABLE caravan_episodes_fts USING fts5(
            raw_excerpt, content='', contentless_delete=1, ${FTS_TOKENIZE})`,
-        // aliases_text は rag/ftsSync.ts の aliasesJsonToText と同じ契約
-        // （JSON 配列の文字列要素のみを空白結合。配列以外・非文字列要素は無視）
-        `INSERT INTO caravan_entities_fts (rowid, display_name, summary, aliases_text)
-         SELECT rowid, display_name, COALESCE(summary, ''),
-           CASE
-             WHEN json_valid(aliases_json) AND json_type(aliases_json) = 'array' THEN COALESCE(
-               (SELECT group_concat(je.value, ' ') FROM json_each(aliases_json) AS je
-                 WHERE je.type = 'text'),
-               '')
-             ELSE ''
-           END
-         FROM caravan_entities`,
         `INSERT INTO caravan_episodes_fts (rowid, raw_excerpt)
          SELECT rowid, COALESCE(raw_excerpt, '') FROM caravan_episodes`,
       ].join(';\n'),
     );
+    insertEntityRows(db);
     db.run('COMMIT');
   } catch (err) {
     db.run('ROLLBACK');

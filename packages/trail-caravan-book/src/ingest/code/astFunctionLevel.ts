@@ -131,11 +131,7 @@ function upsertFileEntity(
 }
 
 /**
- * Compute content hash for a Function entity. Used for embedding invalidation:
- * when filePath / symbolName / parent change, embedding is set to NULL so the
- * next runEmbeddingBackfill regenerates it.
- *
- * Future enhancement: include signature + docstring once trail-activity exposes them.
+ * Compute content hash for a Function entity (repo / filePath / symbolName / parent).
  */
 function computeFunctionHash(
   repoName: string,
@@ -151,8 +147,8 @@ function computeFunctionHash(
 
 /**
  * Upsert a caravan_entities row for a Function entity.
- * Identity: (repo, filePath, symbolName, parent). Content hash invalidates
- * embedding when any of these change.
+ * Identity: (repo, filePath, symbolName, parent). The content hash records
+ * which of these the row was written from.
  *
  * Returns the entity ID (always defined, even on partial failure).
  */
@@ -185,12 +181,6 @@ function upsertFunctionEntity(
          last_updated_at = excluded.last_updated_at,
          valid_until     = NULL,
          repo_name       = excluded.repo_name,
-         embedding       = CASE
-           WHEN caravan_entities.content_hash IS NULL
-             OR caravan_entities.content_hash != excluded.content_hash
-             THEN NULL
-           ELSE caravan_entities.embedding
-         END,
          content_hash    = excluded.content_hash`,
       [eId, canonName, symbolName, summary, contentHash, repoName, recordedAt, recordedAt, recordedAt]
     );

@@ -52,7 +52,6 @@ describe('parseReviewDoc', () => {
     expect(result!.findings).toHaveLength(1);
     const f = result!.findings[0];
     expect(f.category).toBe('a11y');
-    expect(f.is_category_inferred).toBe(false);
     expect(f.severity).toBe('info');
     expect(f.chapter_path).toBe('1.2 CTA カラーのコントラスト比未検証');
   });
@@ -90,8 +89,8 @@ lang: "ja"
     expect(result!.findings).toHaveLength(0);
   });
 
-  // Test 6: chapter title not matching any keyword → category='other', is_category_inferred=true
-  test('infers category=other and is_category_inferred=true for unrecognized chapter', () => {
+  // Test 6: chapter title not matching any keyword → category='other'
+  test('infers category=other for unrecognized chapter', () => {
     const content =
       reviewFm() +
       `\n# レビュー\n\n## 1. その他の事項\n\n**問題:** 何か問題がある。\n\n**提案:** 解決策。\n`;
@@ -100,7 +99,15 @@ lang: "ja"
     expect(result!.findings).toHaveLength(1);
     const f = result!.findings[0];
     expect(f.category).toBe('other');
-    expect(f.is_category_inferred).toBe(true);
+  });
+
+  test('明示された「カテゴリ」行を見出しの推論より優先し、語彙外の値は推論へ戻す', () => {
+    const chapter = (category: string) => `\n### 1. カラーの指摘\n\n- 重大度: warn\n- **カテゴリ**: ${category}\n\n**問題:** 本文\n\n**提案:** 直す\n`;
+    const categoryOf = (category: string) =>
+      parseReviewDoc({ rel_path: 'review/test.md', content: reviewFm() + chapter(category) })?.findings[0].category;
+    expect(categoryOf('logic')).toBe('logic');
+    expect(categoryOf('Security')).toBe('security');
+    expect(categoryOf('設計')).toBe('design');
   });
 
   // Test 7: two chapters each with one 問題: pair → 2 findings, indices 0 and 1

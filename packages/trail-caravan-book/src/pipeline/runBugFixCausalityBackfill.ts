@@ -1,6 +1,5 @@
 import type { CaravanDbConnection } from '../db/connection/types';
 import { extractCommitBody } from '../ingest/bug-history/extractCommitBody';
-import { relinkNullRootCauseEpisodes } from '../ingest/bug-history/linkRootCauseEpisode';
 import { inferIntroducedBy } from '../ingest/bug-history/inferIntroducedBy';
 import { backfillBugFixWorkspace } from './runBugHistoryIncremental';
 import { entityId } from '../canonical/entityId';
@@ -11,7 +10,6 @@ const PROGRESS_LOG_INTERVAL = 100;
 export interface BugFixCausalityBackfillResult {
   status: 'success' | 'partial';
   body_filled: number;
-  episodes_relinked: number;
   introduced_attempted: number;
   introduced_inferred: number;
   failures: number;
@@ -61,7 +59,7 @@ function parseAffectedFilePaths(raw: string, id: string, logger: CaravanLogger):
   return [];
 }
 
-/** 3. introduced_commit_sha: SZZ 簡易推定の再実行。 */
+/** 2. introduced_commit_sha: SZZ 簡易推定の再実行。 */
 function backfillIntroducedCommits(
   db: CaravanDbConnection,
   repoName: string,
@@ -120,8 +118,7 @@ function backfillIntroducedCommits(
 }
 
 /**
- * `caravan_bug_fixes` の因果 3 列（body_excerpt / root_cause_episode_id /
- * introduced_commit_sha）を既存行へ充填する operator 駆動バックフィル
+ * `caravan_bug_fixes` の因果 2 列（body_excerpt / introduced_commit_sha）を既存行へ充填する operator 駆動バックフィル
  * （spec memory-core §6.7。常駐パイプラインには組み込まない）。
  *
  * 冪等: 各列とも「未充填の行」だけを対象にするため、再実行は 0 件更新に収束する。
@@ -150,10 +147,7 @@ export function runBugFixCausalityBackfill(opts: {
   // ── 1. body_excerpt ─────────────────────────────────────────────────────
   const body = backfillBodyExcerpts(db, repoName, logger);
 
-  // ── 2. root_cause_episode_id: 再リンク ──────────────────────────────────
-  const episodesRelinked = relinkNullRootCauseEpisodes(db, { workspace: repoName, logger });
-
-  // ── 3. introduced_commit_sha ────────────────────────────────────────────
+  // ── 2. introduced_commit_sha ────────────────────────────────────────────
   const introduced =
     opts.inferIntroduced === false
       ? { attempted: 0, inferred: 0, failures: 0 }
@@ -169,7 +163,6 @@ export function runBugFixCausalityBackfill(opts: {
   return {
     status: failures > 0 ? 'partial' : 'success',
     body_filled: body.filled,
-    episodes_relinked: episodesRelinked,
     introduced_attempted: introduced.attempted,
     introduced_inferred: introduced.inferred,
     failures,

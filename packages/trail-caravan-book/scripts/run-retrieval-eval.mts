@@ -11,9 +11,6 @@
  * 使い方:
  *   npx tsx scripts/run-retrieval-eval.mts \
  *     <caravan-book.db のコピー> [activity.db のコピー]
- *
- * ollama（bge-m3）は OLLAMA_BASE_URL（既定 http://localhost:11434）。
- * 不通の場合、検索タスクは BM25 のみへ縮退した状態を計測する（縮退も実測対象）。
  */
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -55,19 +52,6 @@ const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const tasksPath = path.join(scriptDir, '..', 'eval', 'golden-tasks.json');
 const tasks: GoldenTask[] = (JSON.parse(fs.readFileSync(tasksPath, 'utf8')) as { tasks: GoldenTask[] }).tasks;
 
-const ollamaBaseUrl = process.env['OLLAMA_BASE_URL'] ?? 'http://localhost:11434';
-const ollama = {
-  async embeddings(req: { model: string; prompt: string }): Promise<{ embedding: number[] }> {
-    const res = await fetch(`${ollamaBaseUrl}/api/embeddings`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(req),
-    });
-    if (!res.ok) throw new Error(`ollama embeddings failed: ${res.status}`);
-    return (await res.json()) as { embedding: number[] };
-  },
-};
-
 function estimateTokens(json: string): number {
   return Math.ceil(json.length / 3);
 }
@@ -90,9 +74,8 @@ try {
     let firstHitRank: number | null = null;
     try {
       if (task.kind === 'search') {
-        const raw = await hybridSearchCaravanBook({
+        const raw = hybridSearchCaravanBook({
           db,
-          ollama: ollama as never,
           input: { query: String(task.input['query'] ?? ''), ...task.input },
         });
         const shaped = shapeSearchResponse(raw, 'compact');

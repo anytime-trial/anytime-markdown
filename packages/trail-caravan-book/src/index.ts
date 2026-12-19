@@ -1,4 +1,3 @@
-export { searchCaravanBook, vectorTopK } from './retrieve/searchCaravanBook';
 export type { SearchInput, SearchResult, SearchEntity, SearchEdge, SearchEpisode } from './retrieve/searchCaravanBook';
 export { openCaravanBookDb } from './db/connection';
 // テストが実 migration でスキーマを組めるようにする（手書き DDL だと
@@ -46,22 +45,13 @@ export {
   unsafeRepairDanglingReferences,
 } from './maintenance/repairDanglingReferences';
 export type { DanglingReferenceCounts } from './maintenance/repairDanglingReferences';
+export {
+  countLlmGeneratedMemory,
+  unsafePurgeLlmGeneratedMemory,
+} from './maintenance/purgeLlmGeneratedMemory';
+export type { LlmGeneratedMemoryCounts } from './maintenance/purgeLlmGeneratedMemory';
 export { rebuildContentlessFtsIndexes } from './maintenance/rebuildContentlessFts';
 export type { RebuildContentlessFtsResult } from './maintenance/rebuildContentlessFts';
-export { runConversationIncremental } from './pipeline/runConversationIncremental';
-export type { IncrementalResult } from './pipeline/runConversationIncremental';
-export {
-  runConversationBackfill,
-  DEFAULT_CONVERSATION_BACKFILL_DAYS,
-} from './pipeline/runConversationBackfill';
-export type { BackfillResult } from './pipeline/runConversationBackfill';
-export { detectBackfillWindowExpansion } from './pipeline/detectBackfillWindowExpansion';
-export type {
-  DetectBackfillWindowExpansionInput,
-  DetectBackfillWindowExpansionResult,
-} from './pipeline/detectBackfillWindowExpansion';
-export { runConversationFailedItemsRetry } from './pipeline/runConversationFailedItemsRetry';
-export type { FailedItemsRetryResult } from './pipeline/runConversationFailedItemsRetry';
 export { runPipelineWatchdog } from './pipeline/pipelineWatchdog';
 export type { PipelineWatchdogResult } from './pipeline/pipelineWatchdog';
 export type { CodeIncrementalResult } from './pipeline/runCodeIncremental';
@@ -74,8 +64,6 @@ export { extractCommitRationale } from './ingest/code/extractCommitRationale';
 export type { ExtractRationaleInput, ExtractRationaleStats } from './ingest/code/extractCommitRationale';
 export { runReviewIncremental } from './pipeline/runReviewIncremental';
 export type { ReviewIncrementalResult } from './pipeline/runReviewIncremental';
-export { ingestAgentReviewResult } from './ingest/review/ingestAgentReviewResult';
-export type { IngestAgentReviewResult } from './ingest/review/ingestAgentReviewResult';
 export { ingestPrReview, buildPrReviewSourceRef, parsePrReviewSourceRef } from './ingest/pr-review/ingestPrReview';
 export type {
   PrReviewIngestInput,
@@ -83,16 +71,10 @@ export type {
   PrReviewFindingInput,
   ParsedPrReviewSourceRef,
 } from './ingest/pr-review/ingestPrReview';
-export { runAgentRunWatchdog } from './ingest/review/agentRunWatchdog';
-export type { AgentRunWatchdogResult } from './ingest/review/agentRunWatchdog';
-export { AgentReviewInputSchema, AgentReviewFindingSchema } from './types/AgentReviewInput';
-export type { AgentReviewInput, AgentReviewFinding } from './types/AgentReviewInput';
 
 export { runSpecIncremental } from './pipeline/runSpecIncremental';
 export type { SpecIncrementalResult } from './pipeline/runSpecIncremental';
 export { runReviewBackfill } from './pipeline/runReviewBackfill';
-export { runReviewFindingExtraction } from './pipeline/runReviewFindingExtraction';
-export type { ReviewFindingExtractionResult } from './pipeline/runReviewFindingExtraction';
 export type { ReviewBackfillResult } from './pipeline/runReviewBackfill';
 export { runSpecReconciliation } from './pipeline/runSpecReconciliation';
 export type { SpecReconciliationResult } from './pipeline/runSpecReconciliation';
@@ -110,11 +92,6 @@ export type { ReviewHistoryEntry, ReviewFindingSummary } from './retrieve/getRev
 export { linkReviewToCommit } from './retrieve/linkReviewToCommit';
 export type { LinkReviewToCommitResult } from './retrieve/linkReviewToCommit';
 
-export { runReviewAgent } from './retrieve/runReviewAgent';
-export type { RunReviewAgentResult } from './retrieve/runReviewAgent';
-export { getReviewRunStatus } from './retrieve/getReviewRunStatus';
-export type { ReviewRunStatus } from './retrieve/getReviewRunStatus';
-export { listReviewRuns } from './retrieve/listReviewRuns';
 export { listReviewTargetHints } from './retrieve/listReviewTargetHints';
 export type { ReviewTargetHint } from './retrieve/listReviewTargetHints';
 
@@ -128,9 +105,6 @@ export type { ResolveDriftResult, DriftResolutionKind } from './retrieve/resolve
 
 export { runDriftDetection } from './pipeline/runDriftDetection';
 export type { DriftDetectionResult } from './pipeline/runDriftDetection';
-
-export { runEmbeddingBackfill } from './pipeline/runEmbeddingBackfill';
-export type { EmbeddingBackfillResult } from './pipeline/runEmbeddingBackfill';
 
 export { runCodeReconciliation } from './pipeline/runCodeReconciliation';
 export type { CodeReconciliationResult } from './pipeline/runCodeReconciliation';
@@ -164,8 +138,6 @@ export {
 export { tokenizeForFts5 } from './rag/tokenizeForFts5';
 export { splitIdentifierSubtokens } from './rag/identifierTokens';
 export { isLowInformationEntity } from './canonical/entityQuality';
-export { reciprocalRankFusion } from './rag/reciprocalRankFusion';
-export type { RankedItem, FusedItem, RankSource } from './rag/reciprocalRankFusion';
 export { hybridSearchCaravanBook } from './rag/hybridSearchCaravanBook';
 export type {
   HybridSearchInput,
@@ -173,20 +145,12 @@ export type {
   HybridSearchResult,
 } from './rag/hybridSearchCaravanBook';
 
-export type { ChatMessage, ChatTurnInput, ChatChunk, ChatFilters } from './chat/types';
-export { buildPrompt } from './chat/promptBuilder';
-export type { BuildPromptInput, PromptSource } from './chat/promptBuilder';
-export { CitationStreamParser } from './chat/citationParser';
-export { ChatService } from './chat/ChatService';
-export type { ChatServiceOptions } from './chat/ChatService';
-
 export type { CaravanBookService } from './service/CaravanBookService';
 export type {
   CaravanDbSession,
   ScopeResult,
   CaravanBookScopeRunner,
   CaravanDbSessionDeps,
-  RunReviewOptions,
 } from './service/CaravanDbSession';
 export { defaultState, readState, writeState, STATE_SCHEMA_VERSION } from './service/state';
 export type { ReadStateOptions } from './service/state';

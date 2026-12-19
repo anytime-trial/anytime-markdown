@@ -2,6 +2,7 @@ import matter from 'gray-matter';
 import {
   type ParsedFinding,
   inferCategory,
+  parseCategoryMarker,
   inferSeverity,
   inferSeverityFromHeading,
   extractBacktickPaths,
@@ -78,7 +79,6 @@ type ChapterContext = {
   readonly heading: string;
   readonly category: ParsedFinding['category'];
   readonly severity: ParsedFinding['severity'];
-  readonly is_category_inferred: boolean;
   readonly checklistRef: string | null;
   /** チャプター全体から取れた `- **対象**:`。 */
   readonly chapterTarget: string | null;
@@ -108,7 +108,6 @@ function buildFinding(
     finding_text: args.findingText,
     suggestion_text: args.suggestionText,
     chapter_path: ctx.heading,
-    is_category_inferred: ctx.is_category_inferred,
     checklist_ref: ctx.checklistRef,
   };
 }
@@ -118,13 +117,12 @@ function resolveChapterAttributes(
   heading: string,
   chapterBody: string,
 ): Omit<ChapterContext, 'findingCount'> {
-  const { category, is_category_inferred } = inferCategory(heading);
+  const category = parseCategoryMarker(chapterBody) ?? inferCategory(heading);
   const bodyBasedSeverity = inferSeverity(chapterBody);
   const headingSeverity = inferSeverityFromHeading(heading);
   return {
     heading,
     category,
-    is_category_inferred,
     // chapter heading severity (Important/Critical 等) を優先、body admonition で上書き許容
     severity: bodyBasedSeverity === 'info' ? headingSeverity : bodyBasedSeverity,
     // 観点キー（severity と同じ chapter 粒度。マーカー無しは null＝未記録）

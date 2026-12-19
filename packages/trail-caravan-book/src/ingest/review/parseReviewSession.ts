@@ -3,6 +3,7 @@ import { workspaceScopeSql, type MemoryWorkspaceScope } from '../workspaceScope'
 import type { ParsedFinding } from './findingHelpers';
 import {
   inferCategory,
+  parseCategoryMarker,
   inferSeverity,
   inferSeverityFromHeading,
   parseSeverityMarker,
@@ -30,7 +31,7 @@ export type ParsedReviewSession = {
   summary: string;
   /**
    * 切り詰め前の本文全体。保存はしない（DB へ入るのは body_excerpt）が、
-   * LLM 再抽出（runReviewFindingExtraction）は全文を読む必要があるため公開する。
+   * 全文を要する呼び出し元のために公開する。
    */
   full_body: string;
   findings: ParsedFinding[];
@@ -125,7 +126,6 @@ interface ChapterMeta {
   category: ParsedFinding['category'];
   severity: ParsedFinding['severity'];
   chapterHeading: string;
-  is_category_inferred: boolean;
   checklistRef: string | null;
 }
 
@@ -136,7 +136,7 @@ function makeFinding(
   suggestionText: string,
   meta: ChapterMeta,
 ): ParsedFinding {
-  const { category, severity, chapterHeading, is_category_inferred, checklistRef } = meta;
+  const { category, severity, chapterHeading, checklistRef } = meta;
   return {
     finding_index: findingIndex,
     target_file_path: target,
@@ -148,7 +148,6 @@ function makeFinding(
     finding_text: findingText,
     suggestion_text: suggestionText,
     chapter_path: chapterHeading,
-    is_category_inferred,
     checklist_ref: checklistRef,
   };
 }
@@ -166,7 +165,7 @@ function extractFindings(bodyText: string): ParsedFinding[] {
     if (!chapter.heading) continue;
 
     const chapterBody = chapter.lines.join('\n');
-    const { category, is_category_inferred } = inferCategory(chapter.heading);
+    const category = parseCategoryMarker(chapterBody) ?? inferCategory(chapter.heading);
     // 明示マーカー `重大度:` を最優先。無ければ本文キーワード→見出しの順で推論する。
     const markerSeverity = parseSeverityMarker(chapterBody);
     const bodyBasedSeverity = inferSeverity(chapterBody);
@@ -184,7 +183,6 @@ function extractFindings(bodyText: string): ParsedFinding[] {
       category,
       severity,
       chapterHeading: chapter.heading,
-      is_category_inferred,
       checklistRef,
     };
 

@@ -75,8 +75,4 @@ describe('buildBugEntity', () => {
     expect(row.type).toBe('Bug');
   });
 
-  test('embedding is null', () => {
-    const row = buildBugEntity(baseInput);
-    expect(row.embedding).toBeNull();
-  });
 });

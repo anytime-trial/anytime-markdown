@@ -239,10 +239,10 @@ export class PipelineRunLedger {
    * （起動していないので `running` の窓を開けない。watchdog の対象にもしない）。
    *
    * 理由コードを先頭に固定するのは、`error_detail` を自由文だけにすると
-   * 集計側が skip の内訳（LLM 不在 / 設定不足 / 対象なし）を機械的に数えられず、
+   * 集計側が skip の内訳（設定不足 / 対象なし）を機械的に数えられず、
    * 「なぜ止まっているか」を人がログから読むしかなくなるため。
    *
-   * @param reasonCode `llm_unavailable` のような snake_case の理由コード
+   * @param reasonCode `docs_root_missing` のような snake_case の理由コード
    * @param detail     人向けの補足（省略可）
    * @returns 書けた run ID。書き込みに失敗した場合も null は返さない（fail-open のため
    *          呼び出し側は成否を分岐せず、失敗は logger にだけ出る）

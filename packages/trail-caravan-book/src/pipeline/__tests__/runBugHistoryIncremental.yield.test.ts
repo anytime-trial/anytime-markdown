@@ -15,10 +15,6 @@ jest.mock('../../ingest/bug-history/linkAffectedFiles', () => ({
 jest.mock('../../ingest/bug-history/inferIntroducedBy', () => ({
   inferIntroducedBy: jest.fn(() => ({ edges_inserted: 0, introduced_commit_sha: null })),
 }));
-jest.mock('../../ingest/bug-history/linkRootCauseEpisode', () => ({
-  linkRootCauseEpisode: jest.fn(),
-  relinkNullRootCauseEpisodes: jest.fn(() => 0),
-}));
 jest.mock('../../ingest/bug-history/persist', () => ({
   upsertBugEntity: jest.fn(),
   upsertCommitEntity: jest.fn(() => 'commitId'),

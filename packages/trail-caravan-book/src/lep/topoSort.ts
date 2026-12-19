@@ -8,7 +8,6 @@ import type { Analyzer } from './types';
  * - 循環依存を検出した場合は {@link Error} を throw する。
  *
  * Wave 3 (memory) の実行順制御に使う。例: Drift は全 content analyzer の後、
- * EmbeddingBackfill は全 analyzer の後に並ぶ。
  */
 export function topoSortByDependsOn<T extends Pick<Analyzer, 'id' | 'dependsOn'>>(
   analyzers: readonly T[],

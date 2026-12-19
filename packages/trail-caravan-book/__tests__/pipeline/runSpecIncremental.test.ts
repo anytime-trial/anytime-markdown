@@ -5,31 +5,7 @@ import * as fs from 'fs';
 import { openCaravanBookDb } from '../../src/db/connection';
 import { attachTrailDbFromHandle } from '../../src/db/attach';
 import { runSpecIncremental } from '../../src/pipeline/runSpecIncremental';
-import type { OllamaClient } from '@anytime-markdown/agent-core';
 import { noopLogger } from '../../src/logger';
-
-// ── Mock OllamaClient ─────────────────────────────────────────────────────────
-
-function makeMockOllama(claimsOverride?: object): OllamaClient {
-  return {
-    generate: jest.fn().mockResolvedValue({
-      response: JSON.stringify({
-        summary: 'test spec',
-        claims: claimsOverride ?? [
-          {
-            subject: { type: 'Package', name: 'pkg_web-app' },
-            predicate: 'depends_on',
-            object: { type: 'Library', name: 'sql.js' },
-            modality: 'mandatory',
-            line_hint: 1,
-            confidence: 0.95,
-          },
-        ],
-      }),
-    }),
-    embeddings: jest.fn().mockResolvedValue({ embedding: new Float32Array(0) }),
-  };
-}
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -132,14 +108,11 @@ describe('runSpecIncremental', () => {
     const { dir, cleanup: dirCleanup } = makeTmpSpecDir([
       { name: 'foo.md', content: VALID_SPEC_CONTENT },
     ]);
-    const mockOllama = makeMockOllama();
 
     try {
       const result = await runSpecIncremental({
         db,
         specRoot: dir,
-        ollama: mockOllama,
-        model: 'test-model',
         logger: noopLogger,
       });
 
@@ -152,53 +125,17 @@ describe('runSpecIncremental', () => {
     }
   });
 
-  test('inserts edge with source_type=spec, modality=mandatory, predicate=depends_on', async () => {
-    const { db, cleanup } = await openTestDb();
-    const { dir, cleanup: dirCleanup } = makeTmpSpecDir([
-      { name: 'foo.md', content: VALID_SPEC_CONTENT },
-    ]);
-    const mockOllama = makeMockOllama();
-
-    try {
-      await runSpecIncremental({
-        db,
-        specRoot: dir,
-        ollama: mockOllama,
-        model: 'test-model',
-        logger: noopLogger,
-      });
-
-      const rows = db.exec(
-        `SELECT source_type, modality, predicate FROM caravan_edges
-         WHERE source_type = 'spec' AND predicate = 'depends_on' AND modality = 'mandatory'`,
-      );
-
-      expect(rows.length).toBeGreaterThan(0);
-      expect(rows[0].values.length).toBeGreaterThan(0);
-      const row = rows[0].values[0];
-      expect(row[0]).toBe('spec');
-      expect(row[1]).toBe('mandatory');
-      expect(row[2]).toBe('depends_on');
-    } finally {
-      dirCleanup();
-      cleanup();
-    }
-  });
-
   test('second run skips unchanged file → items_skipped=1', async () => {
     const { db, cleanup } = await openTestDb();
     const { dir, cleanup: dirCleanup } = makeTmpSpecDir([
       { name: 'foo.md', content: VALID_SPEC_CONTENT },
     ]);
-    const mockOllama = makeMockOllama();
 
     try {
       // First run — process the file
       const result1 = await runSpecIncremental({
         db,
         specRoot: dir,
-        ollama: mockOllama,
-        model: 'test-model',
         logger: noopLogger,
       });
       expect(result1.items_processed).toBe(1);
@@ -207,8 +144,6 @@ describe('runSpecIncremental', () => {
       const result2 = await runSpecIncremental({
         db,
         specRoot: dir,
-        ollama: mockOllama,
-        model: 'test-model',
         logger: noopLogger,
       });
       expect(result2.items_processed).toBe(0);
@@ -225,14 +160,11 @@ describe('runSpecIncremental', () => {
     const { dir, cleanup: dirCleanup } = makeTmpSpecDir([
       { name: 'no-fm.md', content: NO_FRONTMATTER_CONTENT },
     ]);
-    const mockOllama = makeMockOllama();
 
     try {
       const result = await runSpecIncremental({
         db,
         specRoot: dir,
-        ollama: mockOllama,
-        model: 'test-model',
         logger: noopLogger,
       });
 
@@ -264,14 +196,11 @@ describe('runSpecIncremental', () => {
       { name: 'bad4.md', content: INVALID_FRONTMATTER_CONTENT },
       { name: 'bad5.md', content: INVALID_FRONTMATTER_CONTENT },
     ]);
-    const mockOllama = makeMockOllama();
 
     try {
       const result = await runSpecIncremental({
         db,
         specRoot: dir,
-        ollama: mockOllama,
-        model: 'test-model',
         logger: noopLogger,
       });
 
@@ -298,14 +227,11 @@ describe('runSpecIncremental', () => {
       { name: 'good1.md', content: VALID_SPEC_CONTENT },
       { name: 'good2.md', content: VALID_SPEC_CONTENT },
     ]);
-    const mockOllama = makeMockOllama();
 
     try {
       const result = await runSpecIncremental({
         db,
         specRoot: dir,
-        ollama: mockOllama,
-        model: 'test-model',
         logger: noopLogger,
       });
 
@@ -326,14 +252,11 @@ describe('runSpecIncremental', () => {
     const { dir, cleanup: dirCleanup } = makeTmpSpecDir([
       { name: 'bad.md', content: INVALID_FRONTMATTER_CONTENT },
     ]);
-    const mockOllama = makeMockOllama();
 
     try {
       const result = await runSpecIncremental({
         db,
         specRoot: dir,
-        ollama: mockOllama,
-        model: 'test-model',
         logger: noopLogger,
       });
 
@@ -357,137 +280,16 @@ describe('runSpecIncremental', () => {
       { name: 'bad.md', content: NO_FRONTMATTER_CONTENT },
       { name: 'good.md', content: VALID_SPEC_CONTENT },
     ]);
-    const mockOllama = makeMockOllama();
 
     try {
       const result = await runSpecIncremental({
         db,
         specRoot: dir,
-        ollama: mockOllama,
-        model: 'test-model',
         logger: noopLogger,
       });
 
       expect(result.items_processed).toBeGreaterThanOrEqual(1);
       expect(result.status).toBe('success');
-    } finally {
-      dirCleanup();
-      cleanup();
-    }
-  });
-
-  // LLM returns null (extractClaims failure) → items_failed recorded
-  test('extractClaims returning null → items_failed=1, items_processed=0', async () => {
-    const { db, cleanup } = await openTestDb();
-    const { dir, cleanup: dirCleanup } = makeTmpSpecDir([
-      { name: 'llm-fail.md', content: VALID_SPEC_CONTENT },
-    ]);
-
-    // Ollama generate returns invalid JSON → extractClaims returns null
-    const failOllama: OllamaClient = {
-      generate: jest.fn().mockResolvedValue({ response: 'not valid json at all' }),
-      embeddings: jest.fn().mockResolvedValue({ embedding: new Float32Array(0) }),
-    };
-
-    try {
-      const result = await runSpecIncremental({
-        db,
-        specRoot: dir,
-        ollama: failOllama,
-        model: 'test-model',
-        logger: noopLogger,
-      });
-
-      expect(['success', 'partial']).toContain(result.status);
-      expect(result.items_failed).toBe(1);
-      expect(result.items_processed).toBe(0);
-
-      const failedRows = db.exec(
-        `SELECT reason FROM caravan_failed_items WHERE scope='spec' AND item_key='llm-fail.md'`,
-      );
-      expect(failedRows[0]?.values?.length ?? 0).toBe(1);
-      expect(failedRows[0].values[0][0]).toBe('llm_error');
-    } finally {
-      dirCleanup();
-      cleanup();
-    }
-  });
-
-  // 5 LLM failures → quarantine (partial), consecutive failures path
-  test('5 LLM extraction failures → status=partial (quarantine)', async () => {
-    const { db, cleanup } = await openTestDb();
-    const { dir, cleanup: dirCleanup } = makeTmpSpecDir([
-      { name: 'f1.md', content: VALID_SPEC_CONTENT },
-      { name: 'f2.md', content: VALID_SPEC_CONTENT },
-      { name: 'f3.md', content: VALID_SPEC_CONTENT },
-      { name: 'f4.md', content: VALID_SPEC_CONTENT },
-      { name: 'f5.md', content: VALID_SPEC_CONTENT },
-    ]);
-
-    const failOllama: OllamaClient = {
-      generate: jest.fn().mockResolvedValue({ response: '{}' }), // returns {} which has no claims — still processed
-      embeddings: jest.fn().mockResolvedValue({ embedding: new Float32Array(0) }),
-    };
-
-    // Force all 5 to fail by making generate throw on 'llm_error' path
-    // We get null from extractClaims when JSON is unparseable
-    const badOllama: OllamaClient = {
-      generate: jest.fn().mockResolvedValue({ response: 'not-json-____' }),
-      embeddings: jest.fn().mockResolvedValue({ embedding: new Float32Array(0) }),
-    };
-
-    try {
-      const result = await runSpecIncremental({
-        db,
-        specRoot: dir,
-        ollama: badOllama,
-        model: 'test-model',
-        logger: noopLogger,
-      });
-
-      expect(result.status).toBe('partial');
-      expect(result.items_failed).toBe(5);
-    } finally {
-      dirCleanup();
-      cleanup();
-    }
-  });
-
-  // LLM returns null for all specs (llm_error path) — all 4 fail, 5th triggers quarantine
-  test('LLM always returns null → after 5 consecutive failures, status=partial (llm_error quarantine)', async () => {
-    const { db, cleanup } = await openTestDb();
-    const { dir, cleanup: dirCleanup } = makeTmpSpecDir([
-      { name: 'q1.md', content: VALID_SPEC_CONTENT },
-      { name: 'q2.md', content: VALID_SPEC_CONTENT },
-      { name: 'q3.md', content: VALID_SPEC_CONTENT },
-      { name: 'q4.md', content: VALID_SPEC_CONTENT },
-      { name: 'q5.md', content: VALID_SPEC_CONTENT },
-    ]);
-
-    const alwaysNullOllama: OllamaClient = {
-      // Returns something JSON-invalid so extractClaims returns null
-      generate: jest.fn().mockResolvedValue({ response: 'null-is-not-claims' }),
-      embeddings: jest.fn().mockResolvedValue({ embedding: new Float32Array(0) }),
-    };
-
-    try {
-      const result = await runSpecIncremental({
-        db,
-        specRoot: dir,
-        ollama: alwaysNullOllama,
-        model: 'test-model',
-        logger: noopLogger,
-      });
-
-      expect(result.status).toBe('partial');
-      expect(result.items_failed).toBe(5);
-
-      const failedRows = db.exec(`SELECT reason FROM caravan_failed_items WHERE scope='spec'`);
-      expect(failedRows[0]?.values?.length ?? 0).toBe(5);
-      // All failed as llm_error
-      for (const row of failedRows[0].values) {
-        expect(row[0]).toBe('llm_error');
-      }
     } finally {
       dirCleanup();
       cleanup();
@@ -508,14 +310,11 @@ describe('runSpecIncremental', () => {
       content: VALID_SPEC_CONTENT + `\n<!-- unique: ${i} -->`,
     }));
     const { dir, cleanup: dirCleanup } = makeTmpSpecDir(uniqueFiles);
-    const mockOllama = makeMockOllama();
 
     try {
       const result = await runSpecIncremental({
         db,
         specRoot: dir,
-        ollama: mockOllama,
-        model: 'test-model',
         logger: noopLogger,
       });
 
@@ -531,14 +330,11 @@ describe('runSpecIncremental', () => {
   // specRoot does not exist → discoverChangedSpecs throws → fatal error path
   test('non-existent specRoot → fatal error, status=error', async () => {
     const { db, cleanup } = await openTestDb();
-    const mockOllama = makeMockOllama();
 
     try {
       const result = await runSpecIncremental({
         db,
         specRoot: '/nonexistent-spec-root-xyz987',
-        ollama: mockOllama,
-        model: 'test-model',
         logger: noopLogger,
       });
 

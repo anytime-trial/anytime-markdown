@@ -67,10 +67,8 @@ describe('CaravanBookService — additional coverage', () => {
     it('returns a PipelineRunnerContext with all configured fields', () => {
       const opts = makeOpts(dir, {
         gitRoot: '/repo',
-        backfillDays: 30,
         backupGenerations: 3,
         backupIntervalDays: 2,
-        llm: { baseUrl: 'http://ollama:11434', chatModel: 'qwen', embedModel: 'bge' },
       });
       const svc = new CaravanBookService(opts);
       const ctx = svc.buildPipelineContext();
@@ -78,12 +76,8 @@ describe('CaravanBookService — additional coverage', () => {
       expect(ctx.trailDbPath).toBe(opts.trailDbPath);
       expect(ctx.dbPath).toBe(opts.dbPath);
       expect(ctx.gitRoot).toBe('/repo');
-      expect(ctx.backfillDays).toBe(30);
       expect(ctx.backupGenerations).toBe(3);
       expect(ctx.backupIntervalDays).toBe(2);
-      expect(ctx.llm?.baseUrl).toBe('http://ollama:11434');
-      expect(ctx.llm?.chatModel).toBe('qwen');
-      expect(ctx.llm?.embedModel).toBe('bge');
     });
 
     it('logger.info forwards through logSink with [INFO] prefix', () => {
@@ -176,14 +170,13 @@ describe('CaravanBookService — additional coverage', () => {
 
     it('passes the PipelineRunnerContext built from serviceOpts', async () => {
       mockOpenCaravanDbSession.mockResolvedValue(null);
-      const opts = makeOpts(dir, { gitRoot: '/workspace', backfillDays: 7 });
+      const opts = makeOpts(dir, { gitRoot: '/workspace', });
       const svc = new CaravanBookService(opts);
 
       await svc.openScopeSession();
 
       const ctx = mockOpenCaravanDbSession.mock.calls[0]?.[0];
       expect(ctx?.gitRoot).toBe('/workspace');
-      expect(ctx?.backfillDays).toBe(7);
     });
   });
 
@@ -224,7 +217,6 @@ describe('CaravanBookService — additional coverage', () => {
       const opts = makeOpts(dir, {
         pipelineRunner,
         gitRoot: '/my-repo',
-        llm: { chatModel: 'my-model' },
       });
       const svc = new CaravanBookService(opts);
       await svc.runOnce('manual');
@@ -232,7 +224,6 @@ describe('CaravanBookService — additional coverage', () => {
       expect(pipelineRunner).toHaveBeenCalledTimes(1);
       const ctx = capturedCtxs[0] as Record<string, unknown>;
       expect(ctx.gitRoot).toBe('/my-repo');
-      expect((ctx.llm as Record<string, unknown>)?.chatModel).toBe('my-model');
     });
 
     it('uses defaultPipelineRunner (defaultCaravanBookPipelineRunner) when pipelineRunner is not provided', async () => {

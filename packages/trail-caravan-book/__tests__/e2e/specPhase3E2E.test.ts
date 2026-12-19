@@ -2,9 +2,8 @@
  * E2E tests for trail-caravan-book Phase 3: runSpecIncremental pipeline.
  *
  * Tests:
- *   1. Success: 3 spec docs processed, claims extracted, C4 scope linked
+ *   1. Success: 3 spec docs processed, C4 scope linked
  *   2. Idempotency: 2nd run skips already-processed docs (source_hash match)
- *   3. searchCaravanBook: sql.js entity/edge retrievable after pipeline
  */
 
 import * as fs from 'fs';
@@ -16,9 +15,7 @@ import { createHash } from 'crypto';
 import { attachTrailDbFromHandle } from '../../src/db/attach';
 import { runMigrations } from '../../src/db/migrations/runner';
 import { runSpecIncremental } from '../../src/pipeline/runSpecIncremental';
-import { searchCaravanBook } from '../../src/retrieve/searchCaravanBook';
 import { noopLogger } from '../../src/logger';
-import type { OllamaClient } from '@anytime-markdown/agent-core';
 
 // ── Test directory ────────────────────────────────────────────────────────────
 
@@ -60,37 +57,10 @@ let memDb: BetterSqlite3CaravanDb;
 let trailDb: BetterSqlite3CaravanDb;
 let specRoot: string;
 
-const MOCK_CLAIMS_RESPONSE = JSON.stringify({
-  summary: 'trail-caravan-book spec',
-  claims: [
-    {
-      subject: { type: 'Package', name: 'pkg_trail-caravan-book' },
-      predicate: 'depends_on',
-      object: { type: 'Library', name: 'sql.js' },
-      modality: 'mandatory',
-      line_hint: 1,
-      confidence: 0.95,
-    },
-    {
-      subject: { type: 'Package', name: 'pkg_trail-caravan-book' },
-      predicate: 'depends_on',
-      object: { type: 'Library', name: 'activity.db' },
-      modality: 'forbidden',
-      line_hint: 2,
-      confidence: 0.95,
-    },
-  ],
-});
-
-// Unit vector for embedding (dim=4, L2=1)
-const UNIT_VEC = Float32Array.from([1, 0, 0, 0]);
-
 /** Compute entity ID the same way as the implementation */
 function makeEntityId(type: string, canonicalName: string): string {
   return createHash('sha1').update(`${type}:${canonicalName}`).digest('hex').slice(0, 16);
 }
-
-let mockOllama: OllamaClient & { generate: jest.MockedFunction<OllamaClient['generate']> };
 
 beforeAll(async () => {
   // 1. Create temp directory structure
@@ -126,12 +96,6 @@ beforeAll(async () => {
 
   // 5. ATTACH trail DB to memory DB
   attachTrailDbFromHandle(memDb, trailDb);
-
-  // 6. Mock OllamaClient
-  mockOllama = {
-    generate: jest.fn().mockResolvedValue({ response: MOCK_CLAIMS_RESPONSE }),
-    embeddings: jest.fn().mockResolvedValue({ embedding: UNIT_VEC }),
-  } as unknown as OllamaClient & { generate: jest.MockedFunction<OllamaClient['generate']> };
 }, 60000);
 
 afterAll(() => {
@@ -149,8 +113,6 @@ describe('runSpecIncremental E2E — Phase 3', () => {
     result = await runSpecIncremental({
       db: memDb,
       specRoot,
-      ollama: mockOllama,
-      model: 'qwen3.5:9b',
       logger: noopLogger,
     });
     expect(result.status).toBe('success');
@@ -164,45 +126,6 @@ describe('runSpecIncremental E2E — Phase 3', () => {
     const rows = memDb.exec('SELECT type FROM caravan_spec_documents ORDER BY type');
     const types = (rows[0]?.values ?? []).map((r) => r[0] as string).sort();
     expect(types).toEqual(['proposal', 'spec', 'tech']);
-  }, 60000);
-
-  it('calls mockOllama.generate 4 times (1 claim extraction + 1 doc summary per 3 docs)', () => {
-    // claim 抽出は modality キーワードを持つ spec.md のみ（1 回）。
-    // 文書全体要約は処理した 3 doc すべてに対して実行する（3 回）。
-    expect(mockOllama.generate).toHaveBeenCalledTimes(4);
-  }, 60000);
-
-  it('populates summary for all 3 spec documents', () => {
-    const rows = memDb.exec(
-      `SELECT summary FROM caravan_spec_documents WHERE summary != ''`,
-    );
-    expect((rows[0]?.values ?? []).length).toBe(3);
-  }, 60000);
-
-  it('inserts mandatory edge for sql.js dependency', () => {
-    // Claims are stored as edges with object_entity_id pointing to sql.js entity
-    // The entity display_name or canonical_name is 'sql.js'
-    const sqlJsEntityId = makeEntityId('Library', 'sql.js');
-    const rows = memDb.exec(
-      `SELECT modality, predicate, object_entity_id FROM caravan_edges
-       WHERE source_type = 'spec'
-         AND modality = 'mandatory'
-         AND object_entity_id = ?`,
-      [sqlJsEntityId]
-    );
-    expect((rows[0]?.values ?? []).length).toBeGreaterThanOrEqual(1);
-  }, 60000);
-
-  it('inserts forbidden edge for activity.db', () => {
-    const trailDbEntityId = makeEntityId('Library', 'activity.db');
-    const rows = memDb.exec(
-      `SELECT modality, predicate, object_entity_id FROM caravan_edges
-       WHERE source_type = 'spec'
-         AND modality = 'forbidden'
-         AND object_entity_id = ?`,
-      [trailDbEntityId]
-    );
-    expect((rows[0]?.values ?? []).length).toBeGreaterThanOrEqual(1);
   }, 60000);
 
   it('links pkg_trail-caravan-book in caravan_spec_doc_entities', () => {
@@ -220,37 +143,6 @@ describe('runSpecIncremental E2E — Phase 3', () => {
     expect(result.duration_ms).toBeLessThan(5000);
   }, 60000);
 
-  it('searchCaravanBook returns sql.js related data after pipeline', async () => {
-    // Directly verify that sql.js entity is in the DB with a display_name match
-    const sqlJsEntityId = makeEntityId('Library', 'sql.js');
-    const entityRows = memDb.exec(
-      `SELECT id, display_name FROM caravan_entities WHERE id = ?`,
-      [sqlJsEntityId]
-    );
-    const entityExists = (entityRows[0]?.values ?? []).length > 0;
-    expect(entityExists).toBe(true);
-
-    // Also verify mandatory edge is queryable
-    const edgeRows = memDb.exec(
-      `SELECT id, modality FROM caravan_edges
-       WHERE source_type = 'spec' AND modality = 'mandatory' AND object_entity_id = ?`,
-      [sqlJsEntityId]
-    );
-    expect((edgeRows[0]?.values ?? []).length).toBeGreaterThanOrEqual(1);
-
-    // searchCaravanBook requires embeddings; since mock returns UNIT_VEC and entities may not have
-    // embeddings stored (upsertSpecClaims does not write embedding blob), we call it
-    // with awareness that it may return [] entities but should not throw
-    const searchResult = await searchCaravanBook({
-      db: memDb,
-      ollama: mockOllama,
-      input: { query: 'sql.js', limit: 10 },
-    });
-    // The function must return a valid structure (does not throw)
-    expect(searchResult).toHaveProperty('entities');
-    expect(searchResult).toHaveProperty('edges');
-    expect(searchResult).toHaveProperty('episodes');
-  }, 60000);
 });
 
 describe('runSpecIncremental E2E — idempotency', () => {
@@ -258,8 +150,6 @@ describe('runSpecIncremental E2E — idempotency', () => {
     const result2 = await runSpecIncremental({
       db: memDb,
       specRoot,
-      ollama: mockOllama,
-      model: 'qwen3.5:9b',
       logger: noopLogger,
     });
     expect(result2.items_skipped).toBeGreaterThanOrEqual(1);

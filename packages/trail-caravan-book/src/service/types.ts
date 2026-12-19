@@ -13,7 +13,6 @@ import type {
   RunnerStatus as BaseRunnerStatus,
 } from '../runner/types';
 import type { WorkspaceScopeMode } from '../ingest/workspaceScope';
-import type { OllamaClient } from '@anytime-markdown/agent-core';
 
 // 後方互換: 既存 import パスを維持するため alias で re-export する
 export type RunReason = BaseRunReason;
@@ -26,28 +25,12 @@ export type CaravanBookServiceStartOptions = BaseRunnerStartOptions;
  * デフォルトの pipelineRunner は trail-caravan-book の全パイプラインを順次実行する。
  * テストでは pipelineRunner オプションを差し替えて副作用を排除する。
  */
-/**
- * LLM (Ollama) 解決済み設定。lep.json から解決した値を ingest パイプラインへ通し、
- * health-check と同一の baseUrl / model を使う (split-brain 防止)。
- * 全フィールド省略可: 省略時は env / 内蔵既定にフォールバックする。
- */
-export interface CaravanLlmConfig {
-  /** Ollama baseUrl (resolveOllamaBaseUrl の入力に使う lep.json 値)。 */
-  baseUrl?: string;
-  /** 生成モデル (env MEMORY_CORE_GEN_MODEL を畳み込んだ解決済み値)。 */
-  chatModel?: string;
-  /** 埋め込みモデル。 */
-  embedModel?: string;
-}
-
 export interface PipelineRunnerContext {
   logger: PipelineLogger;
   trailDbPath: string;
   dbPath?: string;
   nativeBinding?: string;
   gitRoot?: string;
-  /** 初回 backfill 期間 (日)。省略時は runner 側 default (5)。 */
-  backfillDays?: number;
   /**
    * 記憶へ昇格させる対象ワークスペース (lep.json `memory.workspaceScope`)。
    * 'own' = gitRoot のリポジトリのみ / 'all' = activity.db の全ワークスペース。
@@ -60,11 +43,6 @@ export interface PipelineRunnerContext {
    * しない (設定漏れが「他リポジトリを読んで 0 件成功」に化けるため)。
    */
   docsRoot?: string;
-
-  /** LLM 接続先・モデル (省略時は env / 内蔵既定)。 */
-  llm?: CaravanLlmConfig;
-  /** Ollama クライアント生成口 (省略時 openCaravanDbSession が createOllamaClient で生成)。 */
-  ollamaFactory?: () => OllamaClient;
   /**
    * caravan-book.db の世代バックアップ設定。
    * - backupGenerations: 保持世代数 (0 以下で無効、既定 1)
@@ -103,11 +81,6 @@ export interface CaravanBookServiceOptions {
    */
   pipelineRunner?: (ctx: PipelineRunnerContext) => Promise<void>;
   /**
-   * 初回 backfill (caravan_pipeline_state.last_processed_at が空の場合) で
-   * activity.db から遡って読み込む日数。省略時は 5 日。
-   */
-  backfillDays?: number;
-  /**
    * 記憶へ昇格させる対象ワークスペース (lep.json `memory.workspaceScope`)。
    * 'own' = gitRoot のリポジトリのみ / 'all' = activity.db の全ワークスペース。
    * 省略時は 'own'。
@@ -119,11 +92,6 @@ export interface CaravanBookServiceOptions {
    * しない (設定漏れが「他リポジトリを読んで 0 件成功」に化けるため)。
    */
   docsRoot?: string;
-
-  /** LLM 接続先・モデル (lep.json から解決した値)。省略時は env / 内蔵既定。 */
-  llm?: CaravanLlmConfig;
-  /** Ollama クライアント生成口。trail-server が throttle 用 decorator を注入する。 */
-  ollamaFactory?: () => OllamaClient;
   /**
    * caravan-book.db の世代バックアップ設定。anytimeDatabase.backup.* と
    * 同じ値を渡す想定。省略時は generations=1, intervalDays=1 (database-core
