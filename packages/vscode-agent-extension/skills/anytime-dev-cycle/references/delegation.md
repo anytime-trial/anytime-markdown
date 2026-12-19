@@ -64,7 +64,7 @@ Codex は **Claude のセッション文脈を継承しない**。渡し忘れ�
 - 委譲見積: [codex:gpt-6-sol] out≈8k / wall≈15m / カテゴリ=定型実装 — 根拠: 類似3件の中央値
 - 委譲結果: 雛形v5 [codex:gpt-6-sol] 採用 — <1 行所感（任意）>
 - 委譲実測: [codex:gpt-6-sol] out≈12k / wall≈22m
-- 委譲結果: 雛形v5 [qwen3:8b] 差し戻し — <乖離内容を 1 行>
+- 委譲結果: 雛形v5 [codex:gpt-6-luna] 差し戻し — <乖離内容を 1 行>
 - 委譲結果: 雛形v5 [codex:gpt-6-sol] abstain — <abstainReason の要約>
 - 委譲見送り: [E2] 1 ファイル 12 行のため main 直執行
 ```
@@ -73,7 +73,7 @@ Codex は **Claude のセッション文脈を継承しない**。渡し忘れ�
 - **差し戻し**: 検証で乖離を検出し、再委任または Claude 自作に切り替えた（虚偽完了・仕様取り違え・検証失敗を含む）。
 - **abstain**: 実行系が正規の中断（§2.1）で返した。
 - `雛形vN` は本ファイル冒頭の現行版数を書く（記録時点の契約書式を固定するため）。
-- `[model]` は委譲を実行したモデル／実行系（例: `[codex:gpt-6-sol]`・`[qwen3:8b]`）を角括弧で記す。Codex は `codex:<slug>` とし、`-m` で指定した slug を書く（dev-cycle `SKILL.md` §3.1「Codex の相当モデル」）。v3 以前の `[codex]` はモデル未指定（`~/.codex/config.toml` の既定。2026-09-29 時点は `gpt-6-astra` / `low`、それ以前の既定は記録なし）の実行で、`codex:<slug>` とは別系列として集計する。結果行では**任意**で、`anytime-dev-retro` が版数別に加えモデル別（`delegation.byModel`）でも集計し、委譲先の役割分担（§1）の見直し材料にする。省略した旧書式も後方互換で有効（モデル未指定は `(unspecified)` に集計）。見積り・実測行ではペアリングキーのため**必須**。
+- `[model]` は委譲を実行したモデル／実行系（例: `[codex:gpt-6-sol]`・`[sonnet]`）を角括弧で記す。Codex は `codex:<slug>` とし、`-m` で指定した slug を書く（dev-cycle `SKILL.md` §3.1「Codex の相当モデル」）。v3 以前の `[codex]` はモデル未指定（`~/.codex/config.toml` の既定。2026-09-29 時点は `gpt-6-astra` / `low`、それ以前の既定は記録なし）の実行で、`codex:<slug>` とは別系列として集計する。結果行では**任意**で、`anytime-dev-retro` が版数別に加えモデル別（`delegation.byModel`）でも集計し、委譲先の役割分担（§1）の見直し材料にする。省略した旧書式も後方互換で有効（モデル未指定は `(unspecified)` に集計）。見積り・実測行ではペアリングキーのため**必須**。
 - `[EN]` は見送り行の除外条件 ID（`SKILL.md` §3 の E1〜E5）。見送り行は `anytime-dev-retro` の `grounding.cjs` が集計し、`delegation.delegationRatePct`（委譲 / (委譲 + 見送り)）と `declinedByExclusion` になる。
 
 ### 2.3. 較正表（見積りの初期値）
