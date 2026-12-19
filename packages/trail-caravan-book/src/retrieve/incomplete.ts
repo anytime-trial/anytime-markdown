@@ -1,5 +1,6 @@
 import type { CaravanDbConnection } from '../db/connection/types';
 import { tableExists } from '../db/tableExists';
+import { RETIRED_PIPELINE_SCOPES } from '../service/pipelineScopes';
 
 /**
  * 応答が不完全である理由（mcp-trail 要件 FR-23）。
@@ -9,8 +10,6 @@ import { tableExists } from '../db/tableExists';
  * 信用できない失敗は、ここへ載せずに例外として投げる（空結果に畳まない）。
  */
 export type IncompleteReason =
-  /** ベクトル検索のアームが使えず、語彙一致（BM25）だけで検索した */
-  | { readonly kind: 'vector_arm_unavailable'; readonly detail: string }
   /** activity.db が接続されておらず、それに依存するセクションを空で返した */
   | { readonly kind: 'trail_db_unavailable'; readonly sections: readonly string[]; readonly detail: string }
   /** 補助セクションの取得が失敗し、そのセクションだけを空で返した（他セクションは信用できる） */
@@ -69,6 +68,7 @@ export function ingestErrorsFromRows(
   scopes?: readonly string[],
 ): IncompleteReason[] {
   return rows.flatMap((r): IncompleteReason[] => {
+    if (RETIRED_PIPELINE_SCOPES.includes(r.scope)) return [];
     if (!isStoppedStatus(r.status) || (scopes !== undefined && !scopes.includes(r.scope))) return [];
     return [{
       kind: 'ingest_error',

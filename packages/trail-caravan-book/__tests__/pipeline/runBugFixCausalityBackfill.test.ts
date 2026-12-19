@@ -66,7 +66,7 @@ async function openTestDb(commits: Array<{ sha: string; message: string; at: str
 }
 
 describe('runBugFixCausalityBackfill', () => {
-  test('fills body_excerpt for legacy rows and relinks late episodes; idempotent on rerun', async () => {
+  test('fills body_excerpt for legacy rows; idempotent on rerun', async () => {
     const { db, close } = await openTestDb([
       {
         sha: 'fix_bf_body_aabb11',
@@ -83,15 +83,8 @@ describe('runBugFixCausalityBackfill', () => {
 
     await runBugHistoryIncremental({ db, repoName: REPO, repoRoot: REPOROOT, logger: noopLogger });
 
-    // 旧実装で取り込まれた状態（body_excerpt 未充填・episode 未リンク）を再現する
-    db.run(`UPDATE caravan_bug_fixes SET body_excerpt = '', root_cause_episode_id = NULL`);
-    db.run(
-      `INSERT INTO caravan_episodes
-         (id, session_id, message_uuid_start, message_uuid_end,
-          agent_runtime, model, valid_from, recorded_at, raw_excerpt)
-       VALUES ('ep_bf', 'sess_bf', 'm1', 'm2', 'claude_code', 'test',
-               '2026-05-31T00:00:00.000Z', '2026-06-03T00:00:00.000Z', '原因の議論')`
-    );
+    // 旧実装で取り込まれた状態（body_excerpt 未充填）を再現する
+    db.run(`UPDATE caravan_bug_fixes SET body_excerpt = ''`);
 
     const result = runBugFixCausalityBackfill({
       db, repoName: REPO, repoRoot: REPOROOT, inferIntroduced: false, logger: noopLogger,
@@ -99,19 +92,15 @@ describe('runBugFixCausalityBackfill', () => {
 
     expect(result.status).toBe('success');
     expect(result.body_filled).toBe(1); // 本文なしコミットは充填されない
-    expect(result.episodes_relinked).toBe(1);
 
     const body = db.exec(`SELECT body_excerpt FROM caravan_bug_fixes WHERE commit_sha = 'fix_bf_body_aabb11'`);
     expect(body[0].values[0][0]).toBe('why: 丸め誤差のため。');
-    const ep = db.exec(`SELECT root_cause_episode_id FROM caravan_bug_fixes WHERE commit_sha = 'fix_bf_body_aabb11'`);
-    expect(ep[0].values[0][0]).toBe('ep_bf');
 
     // 再実行は 0 件更新に収束する（冪等）
     const second = runBugFixCausalityBackfill({
       db, repoName: REPO, repoRoot: REPOROOT, inferIntroduced: false, logger: noopLogger,
     });
     expect(second.body_filled).toBe(0);
-    expect(second.episodes_relinked).toBe(0);
 
     close();
   }, 30000);

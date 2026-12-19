@@ -6,6 +6,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Removed
+
+- Dropped every feature that depended on a local LLM (ollama): conversation ingestion, spec summaries and claim extraction, category inference and re-extraction for review findings, embeddings and vector search, and the viewer's Chat tab.
+- `llm`, `throttle`, `memory.rag` and `memory.conversation` in `lep.json` are no longer used. Leaving them in place only logs a warning.
+
+### Added
+
+- `caravan purge-llm-generated` counts the data left by the removed ingestion and deletes it only with `--apply`, after taking a backup.
+
+### Changed
+
+- `search_caravan_book` is now keyword search only. Paraphrases do not match.
+- Review finding categories are read from the `**カテゴリ:**` line in the text.
+
+### Fixed
+
+- Rebuilding the full-text index dropped the split words of identifiers.
+
 ## [1.10.0] - 2026-12-02
 
 ### Security

@@ -84,7 +84,7 @@ describe('PipelineProvider.getChildren() — trail-caravan-book pipelines (Wave 
       updated_at: '2026-05-11T22:00:00.000Z',
       run_id: 'r1',
       pipelines: [
-        { scope: 'embedding_backfill', state: 'running', started_at: '2026-05-11T22:00:00.000Z', items_processed: 150, items_total: 2484, items_failed: 0 },
+        { scope: 'spec_incremental', state: 'running', started_at: '2026-05-11T22:00:00.000Z', items_processed: 150, items_total: 2484, items_failed: 0 },
         { scope: 'spec_incremental', state: 'success', started_at: '2026-05-11T21:55:00.000Z', finished_at: '2026-05-11T21:56:30.000Z', items_processed: 12, items_failed: 0 },
         { scope: 'drift_detection', state: 'pending' },
       ],
@@ -99,7 +99,7 @@ describe('PipelineProvider.getChildren() — trail-caravan-book pipelines (Wave 
 
     const children = await getGroupChildren(provider, WAVE3_GROUP_LABEL);
     expect(children).toHaveLength(3);
-    expect(children[0].label).toBe('embedding_backfill');
+    expect(children[0].label).toBe('spec_incremental');
     expect(children[0].description).toMatch(/^150\/2484 \(/);
     expect(children[1].description).toBe('12 done in 1m30s');
     expect(children[2].description).toBe('');
@@ -142,7 +142,7 @@ describe('PipelineProvider.getChildren() — Wave グルーピング', () => {
     mockReadFileSync.mockReturnValue(JSON.stringify({
       updated_at: '2026-05-11T22:00:00.000Z',
       run_id: 'r1',
-      pipelines: [{ scope: 'embedding_backfill', state: 'pending' }],
+      pipelines: [{ scope: 'spec_incremental', state: 'pending' }],
     }));
 
     provider = new PipelineProvider({ statusFilePath: statusPath, dbFilePath, caravanDbFilePath: memDbPath });
@@ -193,7 +193,7 @@ describe('PipelineProvider.getChildren() — Wave グルーピング', () => {
     mockReadFileSync.mockReturnValue(JSON.stringify({
       updated_at: '2026-05-11T22:00:00.000Z',
       run_id: 'r1',
-      pipelines: [{ scope: 'embedding_backfill', state: 'pending' }],
+      pipelines: [{ scope: 'spec_incremental', state: 'pending' }],
     }));
     provider = new PipelineProvider({ statusFilePath: statusPath });
 
@@ -217,12 +217,12 @@ describe('PipelineProvider.getChildren() — Wave グルーピング', () => {
     mockReadFileSync.mockReturnValue(JSON.stringify({
       updated_at: '2026-05-11T22:00:00.000Z',
       run_id: 'r1',
-      pipelines: [{ scope: 'conversation_incremental', state: 'pending' }],
+      pipelines: [{ scope: 'code_incremental', state: 'pending' }],
     }));
     provider = new PipelineProvider({ statusFilePath: statusPath, dbFilePath });
 
     const wave3 = await getGroupChildren(provider, WAVE3_GROUP_LABEL);
-    expect(wave3.map((c) => c.label)).toContain('conversation_incremental');
+    expect(wave3.map((c) => c.label)).toContain('code_incremental');
   });
 });
 
@@ -275,7 +275,7 @@ describe('PipelineProvider.getChildren() — backup pipeline entry', () => {
       updated_at: '2026-05-11T22:00:00.000Z',
       run_id: 'r1',
       pipelines: [
-        { scope: 'embedding_backfill', state: 'success', started_at: '2026-05-11T22:00:00.000Z', finished_at: '2026-05-11T22:01:00.000Z', items_processed: 10, items_failed: 0 },
+        { scope: 'spec_incremental', state: 'success', started_at: '2026-05-11T22:00:00.000Z', finished_at: '2026-05-11T22:01:00.000Z', items_processed: 10, items_failed: 0 },
       ],
     }));
 
@@ -290,7 +290,7 @@ describe('PipelineProvider.getChildren() — backup pipeline entry', () => {
     ]);
     expect((await getGroupChildren(provider, WAVE1_GROUP_LABEL)).map((c) => c.label)).toEqual([...WAVE1_SOURCE_IDS]);
     expect((await getGroupChildren(provider, WAVE2_GROUP_LABEL)).map((c) => c.label)).toEqual(['activity.db backup', ...IMPORT_ALL_PHASE_ORDER]);
-    expect((await getGroupChildren(provider, WAVE3_GROUP_LABEL)).map((c) => c.label)).toEqual(['embedding_backfill']);
+    expect((await getGroupChildren(provider, WAVE3_GROUP_LABEL)).map((c) => c.label)).toEqual(['spec_incremental']);
     expect((await getGroupChildren(provider, WAVE4_GROUP_LABEL)).map((c) => c.label)).toEqual([...WAVE4_DERIVED_IDS]);
   });
 
@@ -333,7 +333,7 @@ describe('PipelineProvider.getChildren() — backup pipeline entry', () => {
       updated_at: '2026-05-11T22:00:00.000Z',
       run_id: 'r1',
       pipelines: [
-        { scope: 'embedding_backfill', state: 'success', started_at: '2026-05-11T22:00:00.000Z', finished_at: '2026-05-11T22:01:00.000Z', items_processed: 10, items_failed: 0 },
+        { scope: 'spec_incremental', state: 'success', started_at: '2026-05-11T22:00:00.000Z', finished_at: '2026-05-11T22:01:00.000Z', items_processed: 10, items_failed: 0 },
       ],
     }));
 
@@ -344,7 +344,7 @@ describe('PipelineProvider.getChildren() — backup pipeline entry', () => {
     });
 
     const wave3 = await getGroupChildren(provider, WAVE3_GROUP_LABEL);
-    expect(wave3.map((c) => c.label)).toEqual(['memory backup', 'embedding_backfill']);
+    expect(wave3.map((c) => c.label)).toEqual(['memory backup', 'spec_incremental']);
   });
 });
 
@@ -515,7 +515,7 @@ describe('helper functions', () => {
     const now = new Date('2026-05-11T22:10:00.000Z').getTime();
     const desc = formatPipelineDescription(
       {
-        scope: 'embedding_backfill',
+        scope: 'spec_incremental',
         state: 'running',
         started_at: '2026-05-11T22:00:00.000Z',
         items_processed: 100,

@@ -107,8 +107,8 @@ describe('AnalyzeAllRunner (LEP integration)', () => {
 
     const allLines = logSink.lines.join('\n');
     expect(allLines).toContain('[Persist] activity.db saved');
-    expect(allLines).toContain('[ConversationCaravanAnalyzer] start');
-    expect(allLines).toContain('[EmbeddingBackfillAnalyzer] done');
+    expect(allLines).toContain('[CodeCaravanAnalyzer] start');
+    expect(allLines).toContain('[DriftCaravanAnalyzer] done');
     expect(allLines).not.toContain('[CaravanBookLegacy]');
   });
 
@@ -130,7 +130,7 @@ describe('AnalyzeAllRunner (LEP integration)', () => {
 
   it('preserves error combination when both save and a memory scope throw', async () => {
     const save = jest.fn(() => { throw new Error('save boom'); });
-    const fake = makeFakeScopeSession({ errorOnScope: 'runConversation', errorMessage: 'mem boom' });
+    const fake = makeFakeScopeSession({ errorOnScope: 'runCode', errorMessage: 'mem boom' });
     const runner = new AnalyzeAllRunner({
       logSink: makeLogSink(),
       statePath: join(dir, 'analyze-all-runner.json'),
@@ -155,7 +155,7 @@ describe('AnalyzeAllRunner (LEP integration)', () => {
     });
 
     await runner.runOnce('manual');
-    expect(fake.calls.length).toBe(7); // 7 scope すべて実行
+    expect(fake.calls.length).toBe(5); // 7 scope すべて実行
   });
 
   it('getLastImportResult aggregates analyzer counters (empty mock → all zero)', async () => {
@@ -191,7 +191,7 @@ describe('AnalyzeAllRunner (LEP integration)', () => {
     });
 
     await runner.runOnce('manual');
-    expect(fake.calls.length).toBe(7);
+    expect(fake.calls.length).toBe(5);
   });
 
   it('activity.db missing → session unavailable → memory scopes skipped (no crash)', async () => {
@@ -260,7 +260,7 @@ describe('AnalyzeAllRunner (LEP integration)', () => {
     expect(save).not.toHaveBeenCalled();
     expect(runner.getLastImportResult()).toBeNull();
     // memory は走る
-    expect(fake.calls.length).toBe(7);
+    expect(fake.calls.length).toBe(5);
   });
 
   it('stage=primary skips Wave 3 (memory not run)', async () => {
@@ -294,8 +294,8 @@ describe('AnalyzeAllRunner (LEP integration)', () => {
     const file = JSON.parse(readFileSync(statusPath, 'utf-8')) as PipelineStatusFile;
     expect(file.pipelines.length).toBeGreaterThan(0);
     expect(file.pipelines.every((p) => p.state === 'skipped')).toBe(true);
-    expect(file.pipelines.map((p) => p.scope)).toContain('conversation_incremental');
-    expect(file.pipelines.map((p) => p.scope)).toContain('embedding_backfill');
+    expect(file.pipelines.map((p) => p.scope)).toContain('code_incremental');
+    expect(file.pipelines.map((p) => p.scope)).toContain('drift_detection');
   });
 
   it('stage=primary+memory does NOT write skipped status (Wave 3 writer owns it)', async () => {
@@ -315,7 +315,7 @@ describe('AnalyzeAllRunner (LEP integration)', () => {
     // memory wave を含む stage では runner は skipped を書かない (Wave 3 側 writer に委ねる)。
     // fake session は status を書かないため、ファイルは作られない。
     expect(existsSync(statusPath)).toBe(false);
-    expect(fake.calls.length).toBe(7); // memory は走る
+    expect(fake.calls.length).toBe(5); // memory は走る
   });
 
   it('stage=disabled also marks memory scopes skipped when status path given', async () => {
@@ -347,7 +347,7 @@ describe('AnalyzeAllRunner (LEP integration)', () => {
       stage: 'memory',
     });
     await runner.runOnce('manual');
-    expect(fake.calls.length).toBe(7); // memory は走る
+    expect(fake.calls.length).toBe(5); // memory は走る
     expect(save).not.toHaveBeenCalled(); // Wave 2 (PersistAnalyzer) は走らない
   });
 

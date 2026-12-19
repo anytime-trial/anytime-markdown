@@ -1,21 +1,11 @@
 import * as path from 'node:path';
 
-import type { OllamaClient } from '@anytime-markdown/agent-core';
-
 import type { CaravanBookDb } from '../db/connection';
-import {
-  DEFAULT_CONVERSATION_BACKFILL_DAYS,
-  runConversationBackfill,
-} from '../pipeline/runConversationBackfill';
-import { detectBackfillWindowExpansion } from '../pipeline/detectBackfillWindowExpansion';
-import { ingestableMessageSql } from '../ingest/conversation/messageFilter';
 import {
   resolveWorkspaceScope,
   type MemoryWorkspaceScope,
   type WorkspaceScopeMode,
 } from '../ingest/workspaceScope';
-import { runConversationIncremental } from '../pipeline/runConversationIncremental';
-import { runConversationFailedItemsRetry } from '../pipeline/runConversationFailedItemsRetry';
 import { runCodeIncremental } from '../pipeline/runCodeIncremental';
 import { runCodeReconciliation } from '../pipeline/runCodeReconciliation';
 import { runBugHistoryIncremental } from '../pipeline/runBugHistoryIncremental';
@@ -24,10 +14,8 @@ import { runReviewBackfill } from '../pipeline/runReviewBackfill';
 import { runSpecIncremental } from '../pipeline/runSpecIncremental';
 import { runSpecReconciliation } from '../pipeline/runSpecReconciliation';
 import { runDriftDetection } from '../pipeline/runDriftDetection';
-import { runEmbeddingBackfill } from '../pipeline/runEmbeddingBackfill';
 import { PipelineRunLedger } from '../pipeline/PipelineRunLedger';
 import type { PipelineStatusWriter } from '../status/PipelineStatusWriter';
-import type { PipelineScope } from './pipelineScopes';
 import type { PipelineLogger } from './types';
 
 /**
@@ -43,51 +31,25 @@ export interface ScopeResult {
 }
 
 /**
- * trail-caravan-book の 9 pipeline scope を 7 ドメインメソッドにグルーピングした実行 API。
+ * trail-caravan-book の 6 pipeline scope を 5 ドメインメソッドにグルーピングした実行 API。
  *
- * - `runConversation`: conversation backfill/incremental + failed-items retry
  * - `runCode`:         code incremental + reconciliation (current_entity_ids を内部受け渡し)
  * - `runBugHistory`:   bug history incremental
  * - `runReview`:       review incremental
  * - `runSpec`:         spec incremental
  * - `runDrift`:        多源 drift detection
- * - `runEmbeddingBackfill`: NULL embedding 補完
  */
-/** conversation scope の実行オプション。 */
-export interface RunConversationOptions {
-  /**
-   * 会話ループ境界で確認する中断ゲート。true を返すと incremental/backfill を
-   * 途中で打ち切り、failed-items retry も skip して partial を返す
-   * (Ollama throttle COOLING 時の会話スキップ用)。cursor は据え置き。
-   */
-  shouldStop?: () => boolean;
-}
-
-/** review scope の実行オプション。 */
-export interface RunReviewOptions {
-  /**
-   * chat model が使える状態か。false のときは category 推論 (LLM) を 1 度も呼ばず、
-   * 決定論パースの結果だけを取り込む。省略時は true（従来動作）。
-   */
-  chatAvailable?: boolean;
-}
-
 export interface CaravanBookScopeRunner {
-  runConversation(opts?: RunConversationOptions): Promise<ScopeResult>;
   runCode(): Promise<ScopeResult>;
   runBugHistory(): Promise<ScopeResult>;
-  runReview(opts?: RunReviewOptions): Promise<ScopeResult>;
+  runReview(): Promise<ScopeResult>;
   runSpec(): Promise<ScopeResult>;
   runDrift(): Promise<ScopeResult>;
-  runEmbeddingBackfill(): Promise<ScopeResult>;
-  recordScopeSkipped(scope: PipelineScope, reasonCode: string, detail?: string): void;
 }
 
 export interface CaravanDbSessionDeps {
   /** open 済み trail-caravan-book DB (activity.db を ATTACH 済みであること)。 */
   memDb: CaravanBookDb;
-  /** chat / embedding 用 Ollama クライアント。LLM 非依存 scope では未使用。 */
-  ollama: OllamaClient;
   logger: PipelineLogger;
   /** UI 表示用 status writer。省略時は status を書かない (テスト等)。 */
   statusWriter?: PipelineStatusWriter;
@@ -102,15 +64,6 @@ export interface CaravanDbSessionDeps {
    * (2026-08-21 anytime-trade 実測)。
    */
   docsRoot?: string;
-  /** 初回 backfill 期間 (日)。 */
-  backfillDays?: number;
-  /**
-   * 生成モデル (lep.json + env MEMORY_CORE_GEN_MODEL を解決した値)。
-   * 省略時は各 run\* の env / 内蔵既定 (`qwen2.5:7b`) にフォールバック。
-   */
-  chatModel?: string;
-  /** 埋め込みモデル。省略時は `bge-m3` (DEFAULT_EMBED_MODEL)。 */
-  embedModel?: string;
   /**
    * activity.db から記憶へ昇格させる対象ワークスペース (lep.json `memory.workspaceScope`)。
    *
@@ -152,7 +105,7 @@ export class CaravanDbSession implements CaravanBookScopeRunner {
   }
 
   /**
-   * 会話・レビュー会話の取込対象ワークスペース。
+   * レビュー会話の取込対象ワークスペース。
    *
    * 未指定を `'own'` へ倒すのは、activity.db が複数ワークスペース分を持つ器であり、
    * 「設定を書き忘れた」が「他ワークスペースの会話まで記憶へ入る」を意味しないように
@@ -160,38 +113,6 @@ export class CaravanDbSession implements CaravanBookScopeRunner {
    */
   private get workspaceScope(): MemoryWorkspaceScope {
     return resolveWorkspaceScope(this.deps.workspaceScopeMode ?? 'own', this.repoName);
-  }
-
-  /**
-   * 解決したスコープを 1 行ログする。
-   *
-   * repoName は `basename(gitRoot)` で、gitRoot が渡らない経路では `basename(cwd)` に
-   * なる（openCaravanDbSession のフォールバック）。`ownWorkspaceScope` は空文字しか
-   * 弾けないので、**非空だが実在しない repo 名**は素通りし、取込が恒久的に 0 件になっても
-   * エラーもログも出ない。解決値と、0 件だった場合の実在 repo 一覧を出して、
-   * 「限定した結果 0 件」と「配線ミスで 0 件」を人が区別できるようにする。
-   */
-  private logWorkspaceScope(scope: MemoryWorkspaceScope, targetCount: number): void {
-    if (scope.kind === 'all_workspaces') {
-      this.logger.info('[anytime-memory] workspace scope: all（全ワークスペースを取り込む）');
-      return;
-    }
-    this.logger.info(
-      `[anytime-memory] workspace scope: own (repo=${scope.repoName}, 対象 ${targetCount} 件)`,
-    );
-    if (targetCount > 0) return;
-    try {
-      const rows = this.deps.memDb.db.exec(
-        `SELECT r.repo_name FROM trail.activity_repos r ORDER BY r.repo_name`,
-      );
-      const known = (rows[0]?.values ?? []).map((row) => String(row[0])).join(', ');
-      this.logger.error(
-        `[anytime-memory] workspace scope: repo="${scope.repoName}" に一致する取込対象が 0 件。` +
-          `activity.db に実在する repo: [${known}]（gitRoot の指定を確認すること）`,
-      );
-    } catch (err) {
-      this.logger.error('[anytime-memory] workspace scope: repo 一覧の取得に失敗', err);
-    }
   }
 
   /**
@@ -209,26 +130,6 @@ export class CaravanDbSession implements CaravanBookScopeRunner {
     return path.join(this.deps.gitRoot, 'docs', subdir);
   }
 
-  /**
-   * scope を起動しないと判断したことを台帳 (`caravan_pipeline_runs`) へ 1 行残す。
-   *
-   * 起動しない scope が run 行を残さないと、「まだ動いていない」と「動いて 0 件だった」が
-   * 利用側から区別できない。レビュー取込が全期間にわたり全損していたことに誰も気づけなかった
-   * のはこの区別が無かったためで、特定 scope の個別対応ではなく全 scope 共通の規約として置く。
-   */
-  recordScopeSkipped(scope: PipelineScope, reasonCode: string, detail = ''): void {
-    const ledger = new PipelineRunLedger({
-      db: this.deps.memDb.db,
-      scope,
-      wave: 'memory',
-      tier: 3,
-      logger: this.logger,
-    });
-    ledger.skip(reasonCode, detail);
-    this.status?.finish(scope, 'skipped', 0, 0, `skipped: ${reasonCode}`);
-    this.save();
-  }
-
   private save(): void {
     this.deps.memDb.save();
   }
@@ -237,145 +138,6 @@ export class CaravanDbSession implements CaravanBookScopeRunner {
   close(): void {
     this.deps.memDb.save();
     this.deps.memDb.close();
-  }
-
-  // ── conversation (backfill/incremental + failed-items retry) ────────────────
-  async runConversation(opts: RunConversationOptions = {}): Promise<ScopeResult> {
-    const { memDb, ollama, backfillDays, chatModel } = this.deps;
-    const logger = this.logger;
-    const sinceDays = backfillDays ?? DEFAULT_CONVERSATION_BACKFILL_DAYS;
-    const workspaceScope = this.workspaceScope;
-
-    // backfill window 拡張検知: cursor を空にして backfill 経路に倒す
-    try {
-      const expansion = detectBackfillWindowExpansion({ db: memDb.db, sinceDays, workspaceScope });
-      if (expansion.shouldExpand) {
-        logger.info(`Backfill window expanded — ${expansion.reason}`);
-        // scope は列挙で絞る。'review_body_backfill' はここでは last_processed_at が
-        // 前進カーソルではなく一回限りの完了印なので、含めると是正が黙って再実行される
-        // （runReviewBackfillOnce の docstring 参照）。
-        memDb.db.run(
-          `UPDATE caravan_pipeline_state
-              SET last_processed_at = ''
-            WHERE scope IN ('conversation_backfill', 'conversation_incremental')`,
-        );
-      }
-    } catch (err) {
-      logger.error('Backfill window expansion detection failed (continuing)', err);
-    }
-
-    const stmt = memDb.db.prepare(
-      `SELECT last_processed_at FROM caravan_pipeline_state WHERE scope = ?`,
-    );
-    const stateRow = stmt.get('conversation_incremental');
-    const lastProcessedAt = (stateRow?.['last_processed_at'] as string) ?? '';
-    stmt.free?.();
-    const isFirstRun = !lastProcessedAt;
-
-    let convTotalEstimate = 0;
-    try {
-      // ETA の分母は「エピソードになり得る user 行」で数える（取込側と同じ定義）。
-      const ingestable = ingestableMessageSql(workspaceScope);
-      const c = memDb.db.prepare(
-        `SELECT COUNT(*) AS c FROM trail.activity_messages
-          WHERE timestamp >= ? AND ${ingestable.sql}`,
-      );
-      const countRow = c.get(
-        lastProcessedAt || '1970-01-01T00:00:00.000Z',
-        ...ingestable.params,
-      );
-      convTotalEstimate = (countRow?.['c'] as number) ?? 0;
-      c.free?.();
-    } catch (err) {
-      // 概算 ETA 用なので処理は続行するが、無言で 0 に縮退させない。
-      // activity.db のスキーマ不整合（列欠落）はここが最初に踏む場所になり得る。
-      logger.error(
-        '[anytime-memory] conversation pre-count failed — ETA 分母を 0 として続行する',
-        err,
-      );
-    }
-
-    this.logWorkspaceScope(workspaceScope, convTotalEstimate);
-    this.status?.start('conversation_incremental', convTotalEstimate || undefined);
-    let convResult: ScopeResult;
-    try {
-      if (isFirstRun) {
-        logger.info(`First run detected — running backfill (${sinceDays} days)`);
-        const result = await runConversationBackfill({
-          db: memDb.db,
-          ollama,
-          workspaceScope,
-          model: chatModel,
-          sinceDays,
-          logger,
-          save: () => this.save(),
-          onTotal: (total) => this.status?.start('conversation_incremental', total),
-          progress: (processed, failed) =>
-            this.status?.update('conversation_incremental', processed, failed),
-          shouldStop: opts.shouldStop,
-        });
-        this.status?.finish('conversation_incremental', result.status, result.items_processed, result.items_failed);
-        convResult = {
-          scope: 'conversation_incremental',
-          status: result.status,
-          itemsProcessed: result.items_processed,
-          itemsFailed: result.items_failed,
-        };
-      } else {
-        logger.info(`Running incremental (since ${lastProcessedAt})`);
-        const result = await runConversationIncremental({
-          db: memDb.db,
-          ollama,
-          workspaceScope,
-          model: chatModel,
-          logger,
-          save: () => this.save(),
-          progress: (processed, failed) =>
-            this.status?.update('conversation_incremental', processed, failed),
-          shouldStop: opts.shouldStop,
-        });
-        this.status?.finish('conversation_incremental', result.status, result.items_processed, result.items_failed);
-        convResult = {
-          scope: 'conversation_incremental',
-          status: result.status,
-          itemsProcessed: result.items_processed,
-          itemsFailed: result.items_failed,
-        };
-      }
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      this.status?.finish('conversation_incremental', 'error', 0, 0, msg);
-      return { scope: 'conversation_incremental', status: 'error', itemsProcessed: 0, itemsFailed: 0, error: msg };
-    }
-    this.save();
-
-    // throttle COOLING 中は failed-items retry も skip し、Wave 3 を次 scope へ進める。
-    // cursor は incremental/backfill 側で据え置き済みなので次 run で続行する。
-    if (opts.shouldStop?.()) {
-      this.status?.finish('conversation_failed_items_retry', 'skipped', 0, 0);
-      this.logger.info('runConversation: throttle COOLING — skipping failed-items retry');
-      return convResult;
-    }
-
-    // failed-items retry
-    this.status?.start('conversation_failed_items_retry');
-    try {
-      const retryResult = await runConversationFailedItemsRetry({
-        db: memDb.db,
-        ollama,
-        workspaceScope,
-        model: chatModel,
-        logger,
-        save: () => this.save(),
-      });
-      this.status?.finish('conversation_failed_items_retry', retryResult.status, retryResult.items_retried, retryResult.items_failed);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      this.status?.finish('conversation_failed_items_retry', 'error', 0, 0, msg);
-      return { scope: 'conversation_failed_items_retry', status: 'error', itemsProcessed: convResult.itemsProcessed, itemsFailed: convResult.itemsFailed, error: msg };
-    }
-    this.save();
-    return convResult;
   }
 
   // ── code (incremental + reconciliation, in-memory entity_ids 受け渡し) ───────
@@ -523,12 +285,10 @@ export class CaravanDbSession implements CaravanBookScopeRunner {
     }
   }
 
-  async runReview(opts: RunReviewOptions = {}): Promise<ScopeResult> {
-    const { memDb, ollama } = this.deps;
+  async runReview(): Promise<ScopeResult> {
+    const { memDb } = this.deps;
     const logger = this.logger;
     const reviewDir = this.resolveDocsSubdir('MEMORY_CORE_REVIEW_DIR', 'review');
-    const model = this.deps.chatModel ?? process.env['MEMORY_CORE_GEN_MODEL'] ?? 'qwen2.5:7b';
-    const chatAvailable = opts.chatAvailable ?? true;
     this.status?.start('review_incremental');
     try {
       // カーソルより古い session review 行の是正。runReviewIncremental は
@@ -541,9 +301,6 @@ export class CaravanDbSession implements CaravanBookScopeRunner {
         repoName: this.repoName,
         workspaceScope: this.workspaceScope,
         reviewDir,
-        ollama,
-        model,
-        chatAvailable,
         logger,
       });
       this.status?.finish('review_incremental', reviewResult.status, reviewResult.items_processed, 0);
@@ -558,13 +315,12 @@ export class CaravanDbSession implements CaravanBookScopeRunner {
 
   // ── spec ──────────────────────────────────────────────────────────────────
   async runSpec(): Promise<ScopeResult> {
-    const { memDb, ollama } = this.deps;
+    const { memDb } = this.deps;
     const logger = this.logger;
     const specRoot = this.resolveDocsSubdir('MEMORY_CORE_SPEC_DIR', 'spec');
-    const model = this.deps.chatModel ?? process.env['MEMORY_CORE_GEN_MODEL'] ?? 'qwen2.5:7b';
     this.status?.start('spec_incremental');
     try {
-      const specResult = await runSpecIncremental({ db: memDb.db, specRoot, ollama, model, logger });
+      const specResult = await runSpecIncremental({ db: memDb.db, specRoot, logger });
       // 取込（追加・更新）の後に削除側を突き合わせる。discoverChangedSpecs は今ある
       // ファイルしか見ないため、これが無いと消えた設計書の行が永久に残る。
       const reconResult = runSpecReconciliation({
@@ -633,35 +389,6 @@ export class CaravanDbSession implements CaravanBookScopeRunner {
       const msg = err instanceof Error ? err.message : String(err);
       this.status?.finish('drift_detection', 'error', 0, 0, msg);
       return { scope: 'drift_detection', status: 'error', itemsProcessed: 0, itemsFailed: 0, error: msg };
-    }
-  }
-
-  // ── embedding backfill ──────────────────────────────────────────────────────
-  async runEmbeddingBackfill(): Promise<ScopeResult> {
-    const { memDb, ollama } = this.deps;
-    const logger = this.logger;
-    this.status?.start('embedding_backfill');
-    try {
-      const embedResult = await runEmbeddingBackfill({
-        db: memDb.db,
-        ollama,
-        embedModel: this.deps.embedModel,
-        logger,
-        onTotal: (total) => this.status?.start('embedding_backfill', total),
-        progress: (processed, failed) => this.status?.update('embedding_backfill', processed, failed),
-      });
-      this.status?.finish('embedding_backfill', embedResult.status, embedResult.items_processed, embedResult.items_failed);
-      this.save();
-      return {
-        scope: 'embedding_backfill',
-        status: embedResult.status,
-        itemsProcessed: embedResult.items_processed,
-        itemsFailed: embedResult.items_failed,
-      };
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      this.status?.finish('embedding_backfill', 'error', 0, 0, msg);
-      return { scope: 'embedding_backfill', status: 'error', itemsProcessed: 0, itemsFailed: 0, error: msg };
     }
   }
 }

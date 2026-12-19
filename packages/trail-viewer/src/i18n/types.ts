@@ -588,24 +588,6 @@ export interface TrailI18n {
   'caravan.runs.status.error': string;
   'caravan.runs.status.skipped': string;
 
-  // memory > chat
-  'caravan.chat.placeholder': string;
-  'caravan.chat.send': string;
-  'caravan.chat.abort': string;
-  'caravan.chat.rebuild': string;
-  'caravan.chat.sources.title': string;
-  'caravan.chat.sources.empty': string;
-  'caravan.chat.filters.title': string;
-  'caravan.chat.filters.allRepos': string;
-  'caravan.chat.filters.currentRepo': string;
-  'caravan.chat.setup.title': string;
-  'caravan.chat.setup.step1': string;
-  'caravan.chat.setup.step2': string;
-  'caravan.chat.setup.step3': string;
-  'caravan.chat.setup.recheck': string;
-  'caravan.chat.empty': string;
-  'caravan.chat.error': string;
-  'caravan.chat.interrupted': string;
 
   // metrics
   'metrics.deploymentFrequency.name': string;
@@ -672,7 +654,6 @@ export interface TrailI18n {
   'emergency.unknown.notice': string;
   // flightReview (Phase 6 S3: Flight Review UI)
   'viewer.tab.flightRecord': string;
-  'viewer.tab.chat': string;
   'viewer.tab.knowledgeGraph': string;
   'knowledgeGraph.loading': string;
   'knowledgeGraph.loadFailed': string;

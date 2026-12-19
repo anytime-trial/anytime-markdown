@@ -18,7 +18,6 @@ import { listReviewTargetHints } from '../../src/retrieve/listReviewTargetHints'
 import { listUnaddressedReviewFindings } from '../../src/retrieve/listUnaddressedReviewFindings';
 import { shapeSearchResponse } from '../../src/retrieve/shapeSearchResponse';
 import { TRUSTS, type Trust } from '../../src/retrieve/trust';
-import { createMockOllamaClient } from '../helpers/MockOllamaClient';
 
 const NOW = new Date().toISOString();
 const FILE = 'packages/web-app/src/auth.ts';
@@ -146,7 +145,6 @@ async function callAll(exclude: Trust[] | undefined): Promise<Record<string, unk
   const db = handle.db;
   const search = await hybridSearchCaravanBook({
     db,
-    ollama: createMockOllamaClient({ fixedEmbedding: Float32Array.from([1, 0, 0]) }),
     input: { query: 'authguard', final_limit: 20, exclude_trust: exclude },
   });
   return {

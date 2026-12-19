@@ -19,7 +19,6 @@ describe('trailDaemonProtocol JSON round-trip', () => {
         trailDbPath: '/a',
         gitRoot: '/b',
         stage: 'primary+memory',
-        ollamaBaseUrl: 'http://l',
         importAllStatusFilePath: '/i',
         pipelineStatusFilePath: '/p',
         caravanBook: null,
@@ -293,34 +292,6 @@ describe('trailDaemonProtocol JSON round-trip', () => {
     const rt = JSON.parse(JSON.stringify(payload)) as SerializableTokenBudgetExceededPayload;
     expect(rt.dailyLimitTokens).toBeNull();
     expect(rt.sessionLimitTokens).toBeNull();
-  });
-
-  // ---- M1 追加: SerializableHttpServerOptions 拡張フィールドの round-trip ----
-
-  it('startHttpServer: chatBridge config が JSON round-trip 可', () => {
-    const msg: HostMessage = {
-      type: 'request',
-      id: 'r-http-cb',
-      method: 'startHttpServer',
-      params: {
-        distPath: '/ext/dist',
-        trailDbPath: '/ext/dist/activity.db',
-        chatBridge: {
-          caravanDbPath: '/home/user/.anytime/memory.db',
-          caravanNativeBinding: '/ext/dist/node_modules/better-sqlite3/build/Release/better_sqlite3.node',
-          staticConfig: {
-            baseUrl: 'http://localhost:11434',
-            chatModel: 'llama3',
-            embedModel: 'nomic-embed-text',
-            bm25Limit: 10,
-            vecLimit: 5,
-            finalLimit: 8,
-            rrfK: 60,
-          },
-        },
-      } satisfies SerializableHttpServerOptions,
-    };
-    expect(JSON.parse(JSON.stringify(msg))).toEqual(msg);
   });
 
   it('startHttpServer: logService config が JSON round-trip 可', () => {

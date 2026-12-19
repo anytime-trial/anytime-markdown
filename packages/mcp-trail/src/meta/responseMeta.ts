@@ -32,7 +32,6 @@ export type MetaSource =
 
 const REVIEW_SCOPES = ['review_incremental', 'review_session_incremental'] as const;
 const BUG_SCOPES = ['bug_history_incremental'] as const;
-const CONVERSATION_SCOPES = ['conversation_incremental'] as const;
 
 const ingest = (...scopes: readonly string[]): MetaSource => ({ kind: 'ingest', scopes });
 const CODE_GRAPH: MetaSource = { kind: 'code_graph' };
@@ -44,12 +43,12 @@ const CODE_GRAPH: MetaSource = { kind: 'code_graph' };
 export const META_SOURCES = {
   // R2 取得
   search_caravan_book: ingest(
-    ...CONVERSATION_SCOPES, 'code_incremental', ...BUG_SCOPES, ...REVIEW_SCOPES, 'spec_incremental',
+    'code_incremental', ...BUG_SCOPES, ...REVIEW_SCOPES, 'spec_incremental',
   ),
-  get_plan_context: ingest(...REVIEW_SCOPES, ...BUG_SCOPES, ...CONVERSATION_SCOPES, 'spec_incremental'),
+  get_plan_context: ingest(...REVIEW_SCOPES, ...BUG_SCOPES, 'spec_incremental'),
   get_bug_history: ingest(...BUG_SCOPES),
   list_recurring_bugs: ingest(...BUG_SCOPES),
-  get_bug_causality: ingest(...BUG_SCOPES, ...REVIEW_SCOPES, ...CONVERSATION_SCOPES),
+  get_bug_causality: ingest(...BUG_SCOPES, ...REVIEW_SCOPES),
   get_review_history: ingest(...REVIEW_SCOPES),
   list_unaddressed_review_findings: ingest(...REVIEW_SCOPES),
   list_review_target_hints: ingest(...REVIEW_SCOPES, ...BUG_SCOPES, 'code_incremental'),

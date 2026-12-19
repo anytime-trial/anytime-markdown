@@ -11,23 +11,7 @@ import { attachTrailDbFromHandle } from '../../src/db/attach';
 import type { CaravanBookDb } from '../../src/db/connection';
 import type { CaravanLogger } from '../../src/logger';
 import { CaravanDbSession, type CaravanDbSessionDeps } from '../../src/service/CaravanDbSession';
-import { createMockOllamaClient } from '../helpers/MockOllamaClient';
 
-// ── pipeline モック ────────────────────────────────────────────────────────
-
-jest.mock('../../src/pipeline/runConversationBackfill', () => ({
-  DEFAULT_CONVERSATION_BACKFILL_DAYS: 5,
-  runConversationBackfill: jest.fn(),
-}));
-jest.mock('../../src/pipeline/detectBackfillWindowExpansion', () => ({
-  detectBackfillWindowExpansion: jest.fn(),
-}));
-jest.mock('../../src/pipeline/runConversationIncremental', () => ({
-  runConversationIncremental: jest.fn(),
-}));
-jest.mock('../../src/pipeline/runConversationFailedItemsRetry', () => ({
-  runConversationFailedItemsRetry: jest.fn(),
-}));
 jest.mock('../../src/pipeline/runCodeIncremental', () => ({
   runCodeIncremental: jest.fn(),
 }));
@@ -59,16 +43,7 @@ jest.mock('../../src/pipeline/runSpecReconciliation', () => ({
 jest.mock('../../src/pipeline/runDriftDetection', () => ({
   runDriftDetection: jest.fn(),
 }));
-jest.mock('../../src/pipeline/runEmbeddingBackfill', () => ({
-  runEmbeddingBackfill: jest.fn(),
-}));
 
-// ── import 後にモック参照 ─────────────────────────────────────────────────
-
-import { runConversationBackfill } from '../../src/pipeline/runConversationBackfill';
-import { detectBackfillWindowExpansion } from '../../src/pipeline/detectBackfillWindowExpansion';
-import { runConversationIncremental } from '../../src/pipeline/runConversationIncremental';
-import { runConversationFailedItemsRetry } from '../../src/pipeline/runConversationFailedItemsRetry';
 import { runCodeIncremental } from '../../src/pipeline/runCodeIncremental';
 import { runCodeReconciliation } from '../../src/pipeline/runCodeReconciliation';
 import { runBugHistoryIncremental } from '../../src/pipeline/runBugHistoryIncremental';
@@ -77,12 +52,7 @@ import { runReviewBackfill } from '../../src/pipeline/runReviewBackfill';
 import { runSpecIncremental } from '../../src/pipeline/runSpecIncremental';
 import { runSpecReconciliation } from '../../src/pipeline/runSpecReconciliation';
 import { runDriftDetection } from '../../src/pipeline/runDriftDetection';
-import { runEmbeddingBackfill } from '../../src/pipeline/runEmbeddingBackfill';
 
-const mockRunConversationBackfill = runConversationBackfill as jest.MockedFunction<typeof runConversationBackfill>;
-const mockDetectBackfillWindowExpansion = detectBackfillWindowExpansion as jest.MockedFunction<typeof detectBackfillWindowExpansion>;
-const mockRunConversationIncremental = runConversationIncremental as jest.MockedFunction<typeof runConversationIncremental>;
-const mockRunConversationFailedItemsRetry = runConversationFailedItemsRetry as jest.MockedFunction<typeof runConversationFailedItemsRetry>;
 const mockRunCodeIncremental = runCodeIncremental as jest.MockedFunction<typeof runCodeIncremental>;
 const mockRunCodeReconciliation = runCodeReconciliation as jest.MockedFunction<typeof runCodeReconciliation>;
 const mockRunBugHistoryIncremental = runBugHistoryIncremental as jest.MockedFunction<typeof runBugHistoryIncremental>;
@@ -103,7 +73,6 @@ const specReconciliationOk = {
   duration_ms: 0,
 } as const;
 const mockRunDriftDetection = runDriftDetection as jest.MockedFunction<typeof runDriftDetection>;
-const mockRunEmbeddingBackfill = runEmbeddingBackfill as jest.MockedFunction<typeof runEmbeddingBackfill>;
 
 // ── Helper ────────────────────────────────────────────────────────────────
 
@@ -148,7 +117,6 @@ function makeSession(
   attachTrailDbFromHandle(memDb.db, trailDb);
   return new CaravanDbSession({
     memDb,
-    ollama: createMockOllamaClient(),
     logger: silentLogger,
     gitRoot: '/tmp/test-repo',
     ...overrides,
@@ -161,13 +129,7 @@ describe('CaravanDbSession', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     // デフォルト: backfill window 拡張なし
-    mockDetectBackfillWindowExpansion.mockReturnValue({ shouldExpand: false, reason: '' });
     // デフォルト: failed-items retry は常に成功 no-op
-    mockRunConversationFailedItemsRetry.mockResolvedValue({
-      status: 'ok',
-      items_retried: 0,
-      items_failed: 0,
-    });
     // デフォルト: spec の掃除は成功 no-op（失敗経路は個別テストで差し替える）
     mockRunSpecReconciliation.mockReturnValue({ ...specReconciliationOk });
   });
@@ -182,231 +144,6 @@ describe('CaravanDbSession', () => {
       session.close();
       expect(memDb.save).toHaveBeenCalled();
       expect(memDb.close).toHaveBeenCalled();
-      trailDb.close();
-    });
-  });
-
-  // ── runConversation — throttle shouldStop ────────────────────────────
-
-  describe('runConversation — throttle shouldStop', () => {
-    it('forwards shouldStop gate to backfill', async () => {
-      const memDb = await makeCaravanDb();
-      const trailDb = makeTrailDb();
-      const session = makeSession(memDb, trailDb);
-      mockRunConversationBackfill.mockResolvedValue({ status: 'ok', items_processed: 0, items_failed: 0 });
-
-      const gate = () => false;
-      await session.runConversation({ shouldStop: gate });
-
-      expect(mockRunConversationBackfill.mock.calls[0]?.[0]?.shouldStop).toBe(gate);
-      trailDb.close();
-    });
-
-    it('skips failed-items retry when shouldStop returns true', async () => {
-      const memDb = await makeCaravanDb();
-      const trailDb = makeTrailDb();
-      const session = makeSession(memDb, trailDb);
-      mockRunConversationBackfill.mockResolvedValue({ status: 'partial', items_processed: 1, items_failed: 0 });
-
-      const result = await session.runConversation({ shouldStop: () => true });
-
-      expect(mockRunConversationFailedItemsRetry).not.toHaveBeenCalled();
-      expect(result.scope).toBe('conversation_incremental');
-      trailDb.close();
-    });
-
-    it('runs failed-items retry when shouldStop returns false', async () => {
-      const memDb = await makeCaravanDb();
-      const trailDb = makeTrailDb();
-      const session = makeSession(memDb, trailDb);
-      mockRunConversationBackfill.mockResolvedValue({ status: 'ok', items_processed: 1, items_failed: 0 });
-
-      await session.runConversation({ shouldStop: () => false });
-
-      expect(mockRunConversationFailedItemsRetry).toHaveBeenCalledTimes(1);
-      trailDb.close();
-    });
-  });
-
-  // ── runConversation — first-run (isFirstRun=true, backfill) ───────────
-
-  describe('runConversation — first run (backfill)', () => {
-    it('calls runConversationBackfill when no cursor exists and returns ScopeResult', async () => {
-      const memDb = await makeCaravanDb();
-      const trailDb = makeTrailDb();
-      const session = makeSession(memDb, trailDb);
-
-      mockRunConversationBackfill.mockResolvedValue({
-        status: 'ok',
-        items_processed: 3,
-        items_failed: 0,
-      });
-
-      const result = await session.runConversation();
-
-      expect(mockRunConversationBackfill).toHaveBeenCalledTimes(1);
-      expect(mockRunConversationIncremental).not.toHaveBeenCalled();
-      expect(result.scope).toBe('conversation_incremental');
-      expect(result.status).toBe('ok');
-      expect(result.itemsProcessed).toBe(3);
-      expect(result.itemsFailed).toBe(0);
-      expect(memDb.save).toHaveBeenCalled();
-
-      trailDb.close();
-    });
-
-    it('forwards chatModel to runConversationBackfill', async () => {
-      const memDb = await makeCaravanDb();
-      const trailDb = makeTrailDb();
-      attachTrailDbFromHandle(memDb.db, trailDb);
-      const session = new CaravanDbSession({
-        memDb,
-        ollama: createMockOllamaClient(),
-        logger: silentLogger,
-        gitRoot: '/tmp/test-repo',
-        chatModel: 'my-model',
-      });
-
-      mockRunConversationBackfill.mockResolvedValue({ status: 'ok', items_processed: 0, items_failed: 0 });
-
-      await session.runConversation();
-
-      const callArg = mockRunConversationBackfill.mock.calls[0]?.[0];
-      expect(callArg?.model).toBe('my-model');
-
-      trailDb.close();
-    });
-
-    it('returns error ScopeResult when runConversationBackfill throws', async () => {
-      const memDb = await makeCaravanDb();
-      const trailDb = makeTrailDb();
-      const session = makeSession(memDb, trailDb);
-
-      mockRunConversationBackfill.mockRejectedValue(new Error('backfill exploded'));
-
-      const result = await session.runConversation();
-
-      expect(result.status).toBe('error');
-      expect(result.scope).toBe('conversation_incremental');
-      expect(result.error).toContain('backfill exploded');
-      expect(result.itemsProcessed).toBe(0);
-
-      trailDb.close();
-    });
-
-    it('returns error ScopeResult from failed-items retry scope when retry throws', async () => {
-      const memDb = await makeCaravanDb();
-      const trailDb = makeTrailDb();
-      const session = makeSession(memDb, trailDb);
-
-      mockRunConversationBackfill.mockResolvedValue({ status: 'ok', items_processed: 2, items_failed: 0 });
-      mockRunConversationFailedItemsRetry.mockRejectedValue(new Error('retry boom'));
-
-      const result = await session.runConversation();
-
-      expect(result.status).toBe('error');
-      expect(result.scope).toBe('conversation_failed_items_retry');
-      expect(result.error).toContain('retry boom');
-
-      trailDb.close();
-    });
-  });
-
-  // ── runConversation — incremental (cursor 前進) ────────────────────────
-
-  describe('runConversation — incremental (cursor set)', () => {
-    it('calls runConversationIncremental when cursor exists', async () => {
-      const memDb = await makeCaravanDb();
-      const trailDb = makeTrailDb();
-
-      // cursor を事前に設定 (incremental 経路)
-      memDb.db.run(
-        `INSERT OR REPLACE INTO caravan_pipeline_state (scope, last_processed_at) VALUES (?, ?)`,
-        ['conversation_incremental', '2026-01-01T00:00:00.000Z'],
-      );
-
-      const session = makeSession(memDb, trailDb);
-
-      mockRunConversationIncremental.mockResolvedValue({
-        status: 'ok',
-        items_processed: 0,
-        items_failed: 0,
-      });
-
-      const result = await session.runConversation();
-
-      expect(mockRunConversationIncremental).toHaveBeenCalledTimes(1);
-      expect(mockRunConversationBackfill).not.toHaveBeenCalled();
-      expect(result.scope).toBe('conversation_incremental');
-      expect(result.status).toBe('ok');
-      expect(result.itemsProcessed).toBe(0);
-
-      trailDb.close();
-    });
-
-    it('returns error when runConversationIncremental throws', async () => {
-      const memDb = await makeCaravanDb();
-      const trailDb = makeTrailDb();
-
-      memDb.db.run(
-        `INSERT OR REPLACE INTO caravan_pipeline_state (scope, last_processed_at) VALUES (?, ?)`,
-        ['conversation_incremental', '2026-01-01T00:00:00.000Z'],
-      );
-
-      const session = makeSession(memDb, trailDb);
-      mockRunConversationIncremental.mockRejectedValue(new Error('incremental fail'));
-
-      const result = await session.runConversation();
-
-      expect(result.status).toBe('error');
-      expect(result.error).toContain('incremental fail');
-
-      trailDb.close();
-    });
-  });
-
-  // ── runConversation — backfill window expansion ───────────────────────
-
-  describe('runConversation — backfill window expansion', () => {
-    it('resets cursor when window expansion is detected', async () => {
-      const memDb = await makeCaravanDb();
-      const trailDb = makeTrailDb();
-
-      // cursor 設定済み
-      memDb.db.run(
-        `INSERT OR REPLACE INTO caravan_pipeline_state (scope, last_processed_at) VALUES (?, ?)`,
-        ['conversation_incremental', '2026-01-01T00:00:00.000Z'],
-      );
-
-      mockDetectBackfillWindowExpansion.mockReturnValue({
-        shouldExpand: true,
-        reason: 'sinceDays enlarged',
-      });
-      mockRunConversationBackfill.mockResolvedValue({ status: 'ok', items_processed: 1, items_failed: 0 });
-
-      const session = makeSession(memDb, trailDb);
-      const result = await session.runConversation();
-
-      // expansion → backfill 経路に倒れる
-      expect(mockRunConversationBackfill).toHaveBeenCalledTimes(1);
-      expect(result.status).toBe('ok');
-
-      trailDb.close();
-    });
-
-    it('continues gracefully when detectBackfillWindowExpansion throws', async () => {
-      const memDb = await makeCaravanDb();
-      const trailDb = makeTrailDb();
-
-      mockDetectBackfillWindowExpansion.mockImplementation(() => { throw new Error('detect fail'); });
-      mockRunConversationBackfill.mockResolvedValue({ status: 'ok', items_processed: 0, items_failed: 0 });
-
-      const session = makeSession(memDb, trailDb);
-      const result = await session.runConversation();
-
-      // エラーを swallow して続行し、backfill を呼ぶ
-      expect(result.status).toBe('ok');
-
       trailDb.close();
     });
   });
@@ -692,28 +429,6 @@ describe('CaravanDbSession', () => {
       trailDb.close();
     });
 
-    it('uses chatModel or MEMORY_CORE_GEN_MODEL for model', async () => {
-      const memDb = await makeCaravanDb();
-      const trailDb = makeTrailDb();
-      attachTrailDbFromHandle(memDb.db, trailDb);
-      const session = new CaravanDbSession({
-        memDb,
-        ollama: createMockOllamaClient(),
-        logger: silentLogger,
-        gitRoot: '/tmp/test-repo',
-        chatModel: 'custom-gen-model',
-      });
-
-      mockRunReviewIncremental.mockResolvedValue({ status: 'ok', items_processed: 0 });
-
-      await session.runReview();
-
-      const callArg = mockRunReviewIncremental.mock.calls[0]?.[0];
-      expect(callArg?.model).toBe('custom-gen-model');
-
-      trailDb.close();
-    });
-
     it('returns error ScopeResult when runReviewIncremental throws', async () => {
       const memDb = await makeCaravanDb();
       const trailDb = makeTrailDb();
@@ -868,73 +583,6 @@ describe('CaravanDbSession', () => {
     });
   });
 
-  // ── runEmbeddingBackfill ───────────────────────────────────────────────
-
-  describe('runEmbeddingBackfill', () => {
-    it('calls runEmbeddingBackfill and returns ScopeResult', async () => {
-      const memDb = await makeCaravanDb();
-      const trailDb = makeTrailDb();
-      const session = makeSession(memDb, trailDb);
-
-      mockRunEmbeddingBackfill.mockResolvedValue({
-        status: 'success',
-        items_processed: 10,
-        items_failed: 1,
-        items_skipped: 0,
-        processed_by_target: { entities: 10, episodes: 0, spec_documents: 0 },
-      });
-
-      const result = await session.runEmbeddingBackfill();
-
-      expect(mockRunEmbeddingBackfill).toHaveBeenCalledTimes(1);
-      expect(result.scope).toBe('embedding_backfill');
-      expect(result.status).toBe('success');
-      expect(result.itemsProcessed).toBe(10);
-      expect(result.itemsFailed).toBe(1);
-      expect(memDb.save).toHaveBeenCalled();
-
-      trailDb.close();
-    });
-
-    it('forwards embedModel to runEmbeddingBackfill', async () => {
-      const memDb = await makeCaravanDb();
-      const trailDb = makeTrailDb();
-      attachTrailDbFromHandle(memDb.db, trailDb);
-      const session = new CaravanDbSession({
-        memDb,
-        ollama: createMockOllamaClient(),
-        logger: silentLogger,
-        gitRoot: '/tmp/test-repo',
-        embedModel: 'my-embed-model',
-      });
-
-      mockRunEmbeddingBackfill.mockResolvedValue({ status: 'success', items_processed: 0, items_failed: 0, items_skipped: 0, processed_by_target: { entities: 0, episodes: 0, spec_documents: 0 } });
-
-      await session.runEmbeddingBackfill();
-
-      const callArg = mockRunEmbeddingBackfill.mock.calls[0]?.[0];
-      expect(callArg?.embedModel).toBe('my-embed-model');
-
-      trailDb.close();
-    });
-
-    it('returns error ScopeResult when runEmbeddingBackfill throws', async () => {
-      const memDb = await makeCaravanDb();
-      const trailDb = makeTrailDb();
-      const session = makeSession(memDb, trailDb);
-
-      mockRunEmbeddingBackfill.mockRejectedValue(new Error('embed fail'));
-
-      const result = await session.runEmbeddingBackfill();
-
-      expect(result.status).toBe('error');
-      expect(result.scope).toBe('embedding_backfill');
-      expect(result.error).toContain('embed fail');
-
-      trailDb.close();
-    });
-  });
-
   // ── statusWriter 分岐 ──────────────────────────────────────────────────
 
   describe('statusWriter integration', () => {
@@ -953,7 +601,6 @@ describe('CaravanDbSession', () => {
       attachTrailDbFromHandle(memDb.db, trailDb);
       const session = new CaravanDbSession({
         memDb,
-        ollama: createMockOllamaClient(),
         logger: silentLogger,
         gitRoot: '/tmp/test-repo',
         statusWriter: statusWriter as unknown as import('../../src/status/PipelineStatusWriter').PipelineStatusWriter,
@@ -984,7 +631,6 @@ describe('CaravanDbSession', () => {
       attachTrailDbFromHandle(memDb.db, trailDb);
       const session = new CaravanDbSession({
         memDb,
-        ollama: createMockOllamaClient(),
         logger: silentLogger,
         gitRoot: '/tmp/test-repo',
         statusWriter: statusWriter as unknown as import('../../src/status/PipelineStatusWriter').PipelineStatusWriter,
@@ -1000,35 +646,6 @@ describe('CaravanDbSession', () => {
       trailDb.close();
     });
 
-    it('calls statusWriter.start with total for conversation (pre-count)', async () => {
-      const memDb = await makeCaravanDb();
-      const trailDb = makeTrailDb();
-
-      const statusWriter = {
-        start: jest.fn(),
-        update: jest.fn(),
-        finish: jest.fn(),
-        markAllSkipped: jest.fn(),
-        initialize: jest.fn(),
-      };
-
-      attachTrailDbFromHandle(memDb.db, trailDb);
-      const session = new CaravanDbSession({
-        memDb,
-        ollama: createMockOllamaClient(),
-        logger: silentLogger,
-        gitRoot: '/tmp/test-repo',
-        statusWriter: statusWriter as unknown as import('../../src/status/PipelineStatusWriter').PipelineStatusWriter,
-      });
-
-      mockRunConversationBackfill.mockResolvedValue({ status: 'ok', items_processed: 0, items_failed: 0 });
-
-      await session.runConversation();
-
-      expect(statusWriter.start).toHaveBeenCalledWith('conversation_incremental', undefined);
-
-      trailDb.close();
-    });
   });
 
   // ── repoName はgitRootのbasename ─────────────────────────────────────
@@ -1040,7 +657,6 @@ describe('CaravanDbSession', () => {
       attachTrailDbFromHandle(memDb.db, trailDb);
       const session = new CaravanDbSession({
         memDb,
-        ollama: createMockOllamaClient(),
         logger: silentLogger,
         gitRoot: '/path/to/my-special-repo',
       });
@@ -1051,26 +667,6 @@ describe('CaravanDbSession', () => {
 
       const callArg = mockRunBugHistoryIncremental.mock.calls[0]?.[0];
       expect(callArg?.repoName).toBe('my-special-repo');
-
-      trailDb.close();
-    });
-  });
-
-  // ── backfillDays デフォルト ─────────────────────────────────────────────
-
-  describe('backfillDays fallback', () => {
-    it('uses DEFAULT_CONVERSATION_BACKFILL_DAYS when backfillDays not specified', async () => {
-      const memDb = await makeCaravanDb();
-      const trailDb = makeTrailDb();
-      const session = makeSession(memDb, trailDb); // backfillDays 未指定
-
-      mockRunConversationBackfill.mockResolvedValue({ status: 'ok', items_processed: 0, items_failed: 0 });
-
-      await session.runConversation();
-
-      const callArg = mockRunConversationBackfill.mock.calls[0]?.[0];
-      // DEFAULT_CONVERSATION_BACKFILL_DAYS = 5
-      expect(callArg?.sinceDays).toBe(5);
 
       trailDb.close();
     });
@@ -1089,186 +685,6 @@ describe('CaravanDbSession', () => {
     edges_suppressed: 0,
   } as const;
 
-  describe('callback paths', () => {
-    it('invokes save callback passed to runConversationBackfill', async () => {
-      const memDb = await makeCaravanDb();
-      const trailDb = makeTrailDb();
-      const session = makeSession(memDb, trailDb);
-
-      mockRunConversationBackfill.mockImplementation(async (opts) => {
-        // save コールバックを実際に呼ぶ
-        opts.save?.();
-        return { status: 'success' as const, items_processed: 1, items_failed: 0, ...zeroConversationCounters };
-      });
-
-      await session.runConversation();
-
-      // save が複数回呼ばれていること (callback + after backfill)
-      expect(memDb.save).toHaveBeenCalled();
-
-      trailDb.close();
-    });
-
-    it('invokes save callback passed to runConversationIncremental', async () => {
-      const memDb = await makeCaravanDb();
-      const trailDb = makeTrailDb();
-
-      // incremental 経路へ
-      memDb.db.run(
-        `INSERT OR REPLACE INTO caravan_pipeline_state (scope, last_processed_at) VALUES (?, ?)`,
-        ['conversation_incremental', '2026-01-01T00:00:00.000Z'],
-      );
-
-      const session = makeSession(memDb, trailDb);
-
-      mockRunConversationIncremental.mockImplementation(async (opts) => {
-        opts.save?.();
-        return { status: 'success' as const, items_processed: 0, items_failed: 0, ...zeroConversationCounters };
-      });
-
-      await session.runConversation();
-
-      expect(memDb.save).toHaveBeenCalled();
-
-      trailDb.close();
-    });
-
-    it('invokes save callback passed to runConversationFailedItemsRetry', async () => {
-      const memDb = await makeCaravanDb();
-      const trailDb = makeTrailDb();
-      const session = makeSession(memDb, trailDb);
-
-      mockRunConversationBackfill.mockResolvedValue({
-        status: 'success' as const, items_processed: 0, items_failed: 0, ...zeroConversationCounters,
-      });
-      mockRunConversationFailedItemsRetry.mockImplementation(async (opts) => {
-        opts.save?.();
-        return { status: 'success' as const, items_retried: 0, items_recovered: 0, items_failed: 0 };
-      });
-
-      await session.runConversation();
-
-      expect(memDb.save).toHaveBeenCalled();
-
-      trailDb.close();
-    });
-
-    it('invokes onTotal and progress callbacks from backfill when statusWriter present', async () => {
-      const memDb = await makeCaravanDb();
-      const trailDb = makeTrailDb();
-
-      const statusWriter = {
-        start: jest.fn(),
-        update: jest.fn(),
-        finish: jest.fn(),
-        markAllSkipped: jest.fn(),
-        initialize: jest.fn(),
-      };
-
-      attachTrailDbFromHandle(memDb.db, trailDb);
-      const session = new CaravanDbSession({
-        memDb,
-        ollama: createMockOllamaClient(),
-        logger: silentLogger,
-        gitRoot: '/tmp/test-repo',
-        statusWriter: statusWriter as unknown as import('../../src/status/PipelineStatusWriter').PipelineStatusWriter,
-      });
-
-      mockRunConversationBackfill.mockImplementation(async (opts) => {
-        opts.onTotal?.(10);
-        opts.progress?.(3, 0);
-        return { status: 'success' as const, items_processed: 3, items_failed: 0, ...zeroConversationCounters };
-      });
-
-      await session.runConversation();
-
-      expect(statusWriter.start).toHaveBeenCalledWith('conversation_incremental', 10);
-      expect(statusWriter.update).toHaveBeenCalledWith('conversation_incremental', 3, 0);
-
-      trailDb.close();
-    });
-
-    it('invokes progress callback from incremental when statusWriter present', async () => {
-      const memDb = await makeCaravanDb();
-      const trailDb = makeTrailDb();
-
-      // incremental 経路へ
-      const rawDb = (memDb as { db: BetterSqlite3CaravanDb }).db;
-      rawDb.run(
-        `INSERT OR REPLACE INTO caravan_pipeline_state (scope, last_processed_at) VALUES (?, ?)`,
-        ['conversation_incremental', '2026-01-01T00:00:00.000Z'],
-      );
-
-      const statusWriter = {
-        start: jest.fn(),
-        update: jest.fn(),
-        finish: jest.fn(),
-        markAllSkipped: jest.fn(),
-        initialize: jest.fn(),
-      };
-
-      attachTrailDbFromHandle(memDb.db, trailDb);
-      const session = new CaravanDbSession({
-        memDb,
-        ollama: createMockOllamaClient(),
-        logger: silentLogger,
-        gitRoot: '/tmp/test-repo',
-        statusWriter: statusWriter as unknown as import('../../src/status/PipelineStatusWriter').PipelineStatusWriter,
-      });
-
-      mockRunConversationIncremental.mockImplementation(async (opts) => {
-        opts.progress?.(2, 1);
-        return { status: 'success' as const, items_processed: 2, items_failed: 1, ...zeroConversationCounters };
-      });
-
-      await session.runConversation();
-
-      expect(statusWriter.update).toHaveBeenCalledWith('conversation_incremental', 2, 1);
-
-      trailDb.close();
-    });
-
-    it('invokes onTotal and progress callbacks from embedding backfill when statusWriter present', async () => {
-      const memDb = await makeCaravanDb();
-      const trailDb = makeTrailDb();
-
-      const statusWriter = {
-        start: jest.fn(),
-        update: jest.fn(),
-        finish: jest.fn(),
-        markAllSkipped: jest.fn(),
-        initialize: jest.fn(),
-      };
-
-      attachTrailDbFromHandle(memDb.db, trailDb);
-      const session = new CaravanDbSession({
-        memDb,
-        ollama: createMockOllamaClient(),
-        logger: silentLogger,
-        gitRoot: '/tmp/test-repo',
-        statusWriter: statusWriter as unknown as import('../../src/status/PipelineStatusWriter').PipelineStatusWriter,
-      });
-
-      mockRunEmbeddingBackfill.mockImplementation(async (opts) => {
-        opts.onTotal?.(5);
-        opts.progress?.(2, 0);
-        return {
-          status: 'success',
-          items_processed: 2,
-          items_failed: 0,
-          items_skipped: 0,
-          processed_by_target: { entities: 2, episodes: 0, spec_documents: 0 },
-        };
-      });
-
-      await session.runEmbeddingBackfill();
-
-      expect(statusWriter.start).toHaveBeenCalledWith('embedding_backfill', 5);
-      expect(statusWriter.update).toHaveBeenCalledWith('embedding_backfill', 2, 0);
-
-      trailDb.close();
-    });
-  });
 // ── review / spec の取込元パス解決 ────────────────────────────────────
   //
   // 既定が /Shared/anytime-markdown-docs を指していたため、その docs リポジトリを持たない

@@ -1,11 +1,10 @@
 /**
  * views/caravan/driftPanel — vanilla DOM ユニットテスト（jsdom）
  *
- * mountDriftPanel / mountFiltersPanel / mountDriftDetailDialog の
+ * mountDriftPanel / mountDriftDetailDialog の
  * DOM 構造・インタラクション・dialog 開閉・フィルター変更を検証する。
  */
 import { mountDriftPanel, type DriftPanelProps } from '../driftPanel';
-import { mountFiltersPanel, type FiltersPanelProps } from '../filtersPanel';
 import { mountDriftDetailDialog, type DriftDetailDialogProps } from '../driftDetailDialog';
 import type { CaravanDriftEventRow } from '../../../data/types';
 
@@ -221,68 +220,6 @@ describe('mountDriftPanel', () => {
     mountDriftPanel(c, basePanelProps({ rows: [makeRow()] }));
     const helpIcon = c.querySelector('[aria-label="type-help"]');
     expect(helpIcon).not.toBeNull();
-  });
-});
-
-// ---------------------------------------------------------------------------
-// mountFiltersPanel
-// ---------------------------------------------------------------------------
-
-describe('mountFiltersPanel', () => {
-  function baseFilterProps(over: Partial<FiltersPanelProps> = {}): FiltersPanelProps {
-    return {
-      t,
-      repoScope: 'all',
-      onRepoScopeChange: () => {},
-      ...over,
-    };
-  }
-
-  it('タイトルと2つのラジオボタンを描画する', () => {
-    const c = document.createElement('div');
-    mountFiltersPanel(c, baseFilterProps());
-    expect(c.textContent).toContain('caravan.chat.filters.title');
-    const radios = c.querySelectorAll('input[type="radio"]');
-    expect(radios.length).toBe(2);
-  });
-
-  it('radiogroup が存在する', () => {
-    const c = document.createElement('div');
-    mountFiltersPanel(c, baseFilterProps());
-    expect(c.querySelector('[role="radiogroup"]')).not.toBeNull();
-  });
-
-  it('ラジオ選択で onRepoScopeChange を呼ぶ', () => {
-    const c = document.createElement('div');
-    let lastScope: string | null = null;
-    mountFiltersPanel(
-      c,
-      baseFilterProps({ onRepoScopeChange: (s) => (lastScope = s) }),
-    );
-    const radios = [...c.querySelectorAll('input[type="radio"]')] as HTMLInputElement[];
-    // 2番目のラジオ ('current') をクリック
-    radios[1].checked = true;
-    radios[1].dispatchEvent(new Event('change', { bubbles: true }));
-    expect(lastScope).toBe('current');
-  });
-
-  it('update() で repoScope を変更する', () => {
-    const c = document.createElement('div');
-    const handle = mountFiltersPanel(c, baseFilterProps({ repoScope: 'all' }));
-    // 最初のラジオが checked
-    const radios = [...c.querySelectorAll('input[type="radio"]')] as HTMLInputElement[];
-    expect(radios[0].checked).toBe(true);
-
-    handle.update(baseFilterProps({ repoScope: 'current' }));
-    expect(radios[1].checked).toBe(true);
-  });
-
-  it('destroy() でルート要素を除去する', () => {
-    const c = document.createElement('div');
-    const handle = mountFiltersPanel(c, baseFilterProps());
-    expect(c.childElementCount).toBeGreaterThan(0);
-    handle.destroy();
-    expect(c.childElementCount).toBe(0);
   });
 });
 

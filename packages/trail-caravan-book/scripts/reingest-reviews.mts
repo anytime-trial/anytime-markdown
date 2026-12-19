@@ -3,15 +3,13 @@
  *
  * 引数で TRAIL_HOME (= <dir>/db/caravan-book.db のあるディレクトリの親) を指定する。
  * 例: node --experimental-strip-types scripts/reingest-reviews.mts /tmp/reingest-test
- *
- * 必須前提: ollama (qwen2.5:7b) が host.docker.internal:11434 で稼働
  */
 import * as path from 'node:path';
 import * as fs from 'node:fs';
 import { openCaravanBookDb } from '../src/db/connection';
 import { attachTrailDbReadOnly } from '../src/db/attach';
 import { runReviewIncremental } from '../src/pipeline/runReviewIncremental';
-import { createOllamaClient } from '@anytime-markdown/agent-core';
+import { allWorkspacesScope } from '../src/ingest/workspaceScope';
 
 const trailHome = process.argv[2];
 if (!trailHome) {
@@ -38,8 +36,6 @@ console.log(`[reingest] reviewDir: ${reviewDir}`);
 const { db, close } = await openCaravanBookDb(caravanDbPath);
 await attachTrailDbReadOnly(db, trailDbPath);
 
-const ollama = createOllamaClient({ baseUrl: 'http://host.docker.internal:11434' });
-
 const countBefore = db.exec(
   `SELECT r.source_kind, COUNT(rf.id) AS findings
    FROM caravan_reviews r LEFT JOIN caravan_review_findings rf ON rf.review_id=r.id
@@ -54,8 +50,7 @@ const result = await runReviewIncremental({
   db,
   repoName: 'anytime-markdown',
   reviewDir,
-  ollama,
-  model: 'qwen2.5:7b',
+  workspaceScope: allWorkspacesScope(),
   force: true,
   logger: {
     debug: (msg: string) => {},

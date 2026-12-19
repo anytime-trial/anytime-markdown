@@ -13,17 +13,6 @@ export type ParsedFinding = {
   finding_text: string;
   suggestion_text: string;
   chapter_path: string;
-  is_category_inferred: boolean;
-  /**
-   * category を誰が決めたか。'' = 見出し規則で確定 / 'llm' = LLM が推論して確定 /
-   * 'pending_llm' = 見出しから決められず、chat model 不在で未確定。
-   *
-   * 未設定のまま persist へ渡った場合は `is_category_inferred` から導出する
-   * （true なら 'pending_llm'）。chat が居ない環境で 'other' に確定させないのは、
-   * source_hash が一致する限りその md が二度と再処理されず、誤った category が
-   * 永久に固まるため。
-   */
-  category_inferred_by?: '' | 'llm' | 'pending_llm';
   /**
    * code-review-checklist スキルの観点キー。'§14' 等の章番号 / 'none'（該当章なし）/
    * null（マーカー未記載＝未記録）。章番号は旧 code-quality.md と同一体系。
@@ -49,35 +38,19 @@ export function maxSeverity(
 }
 
 /**
- * Category inference from chapter title.
+ * Category inference from chapter title. どの語にも当たらなければ 'other'。
  * Note: a11y is checked before design so that コントラスト (a11y) takes precedence
  * over カラー (design) when both appear in the same title.
  */
-export function inferCategory(
-  chapterTitle: string,
-): { category: ParsedFinding['category']; is_category_inferred: boolean } {
-  if (/アクセシビリティ|aria|コントラスト|キーボード|フォーカス/i.test(chapterTitle)) {
-    return { category: 'a11y', is_category_inferred: false };
-  }
-  if (/カラー|タイポグラフィ|CTA|レイアウト|余白|デザイン/i.test(chapterTitle)) {
-    return { category: 'design', is_category_inferred: false };
-  }
-  if (/XSS|SQL injection|認証|認可|機密情報|セキュリティ/i.test(chapterTitle)) {
-    return { category: 'security', is_category_inferred: false };
-  }
-  if (/パフォーマンス|レンダリング|キャッシュ|バンドルサイズ/i.test(chapterTitle)) {
-    return { category: 'perf', is_category_inferred: false };
-  }
-  if (/命名|スタイル|可読性/i.test(chapterTitle)) {
-    return { category: 'naming', is_category_inferred: false };
-  }
-  if (/仕様|spec|要件/i.test(chapterTitle)) {
-    return { category: 'spec', is_category_inferred: false };
-  }
-  if (/ロジック|条件分岐|Off-by-one|例外/i.test(chapterTitle)) {
-    return { category: 'logic', is_category_inferred: false };
-  }
-  return { category: 'other', is_category_inferred: true };
+export function inferCategory(chapterTitle: string): ParsedFinding['category'] {
+  if (/アクセシビリティ|aria|コントラスト|キーボード|フォーカス/i.test(chapterTitle)) return 'a11y';
+  if (/カラー|タイポグラフィ|CTA|レイアウト|余白|デザイン/i.test(chapterTitle)) return 'design';
+  if (/XSS|SQL injection|認証|認可|機密情報|セキュリティ/i.test(chapterTitle)) return 'security';
+  if (/パフォーマンス|レンダリング|キャッシュ|バンドルサイズ/i.test(chapterTitle)) return 'perf';
+  if (/命名|スタイル|可読性/i.test(chapterTitle)) return 'naming';
+  if (/仕様|spec|要件/i.test(chapterTitle)) return 'spec';
+  if (/ロジック|条件分岐|Off-by-one|例外/i.test(chapterTitle)) return 'logic';
+  return 'other';
 }
 
 /**
@@ -405,6 +378,42 @@ export function parseSeverityMarker(body: string): ParsedFinding['severity'] | n
   return null;
 }
 
+const CATEGORIES: readonly ParsedFinding['category'][] = [
+  'design', 'a11y', 'security', 'perf', 'naming', 'spec', 'logic', 'other',
+];
+
+const CATEGORY_MARKER_RE = new RegExp(
+  String.raw`^${BULLET_PREFIX}\*{0,2}(?:カテゴリ|category)\*{0,2}\s*[：:]\s*\*{0,2}\s*([^\n*]+)`,
+  'im',
+);
+
+/**
+ * anytime-trail-review スキルのメタデータ 2 行目 `- カテゴリ: logic` を解析する。
+ * 語彙（8 値）に一致しない値・マーカー無しは null を返し、呼び出し側は見出し推論へ委ねる。
+ */
+export function parseCategoryMarker(body: string): ParsedFinding['category'] | null {
+  const m = CATEGORY_MARKER_RE.exec(body.replace(FENCED_BLOCK_RE, ''));
+  if (!m) return null;
+  const value = m[1].trim().toLowerCase();
+  return CATEGORIES.find((c) => c === value) ?? null;
+}
+
+/**
+ * finding 1 件のカテゴリを決める。Route A / Route B の共通ロジック。
+ *
+ * チャプターのマーカーは、finding が 1 件のときだけ使う（{@link resolveFindingTarget} と同じ理由）。
+ * 複数あるときに提案文を見ないのは、次の finding のメタデータ行が前の提案文の末尾に入るため。
+ */
+export function resolveFindingCategory(input: {
+  readonly heading: string;
+  readonly chapterBody: string;
+  readonly findingText: string;
+  readonly chapterFindingCount: number;
+}): ParsedFinding['category'] {
+  const source = input.chapterFindingCount === 1 ? input.chapterBody : input.findingText;
+  return parseCategoryMarker(source) ?? inferCategory(input.heading);
+}
+
 /**
  * anytime-trail-review スキルのメタデータ 4 行目 `- 観点: §14` / `checklist: none` を解析する。
  * 行頭（bullet / bold 許容）の最初のマーカーを採用する。値の正規化:
@@ -611,9 +620,9 @@ export function extractBasenameCandidates(text: string): string[] {
  * 2 の条件を付けるのは、`### N.` 見出しを使わない形式（絵文字＋`**N. タイトル**` 等）だと
  * 複数の finding が 1 チャプターに同居するため。先頭のマーカーを全件へ流用すると、
  * 2 件目以降が別ファイルの指摘でも同じ対象を持ち、`linkAddresses` が無関係なコミットを
- * addressed として確定させる。severity / category もチャプター粒度で共有しているが、
- * それらの取り違えは表示の誤りで済むのに対し、target の取り違えは誤リンクという
- * 取り消しにくい記録を生む。影響が非対称なので、ここだけ粒度を厳しくする（fail-closed）。
+ * addressed として確定させる。severity はチャプター粒度で共有しているが、
+ * その取り違えは表示の誤りで済むのに対し、target の取り違えは誤リンクという
+ * 取り消しにくい記録を生む。影響が非対称なので、粒度を厳しくする（fail-closed）。
  */
 export function resolveFindingTarget(input: {
   /** この finding 自身のテキスト（見出し＋問題本文＋提案本文）。 */

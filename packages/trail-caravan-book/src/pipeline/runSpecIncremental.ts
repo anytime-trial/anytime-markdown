@@ -2,13 +2,8 @@ import * as fs from 'node:fs';
 import type { CaravanDbConnection } from '../db/connection/types';
 import { discoverChangedSpecs } from '../ingest/spec/discoverSpecDocs';
 import { parseFrontmatter } from '../ingest/spec/parseFrontmatter';
-import { preFilterClaims } from '../ingest/spec/preFilterClaims';
-import { extractClaims } from '../ingest/spec/extractClaims';
 import { linkByC4Scope } from '../ingest/spec/linkByC4Scope';
-import type { ExtractResult } from '../ingest/spec/extractClaims';
-import { upsertSpecDoc, upsertSpecClaims, updateSpecDocSummary } from '../ingest/spec/persist';
-import { summarizeSpecDoc } from '../ingest/spec/summarizeSpecDoc';
-import type { OllamaClient } from '@anytime-markdown/agent-core';
+import { upsertSpecDoc } from '../ingest/spec/persist';
 import { noopLogger, type CaravanLogger } from '../logger';
 import { PipelineRunLedger } from './PipelineRunLedger';
 
@@ -19,7 +14,6 @@ export interface SpecIncrementalResult {
   items_processed: number;
   items_skipped: number;
   items_failed: number;
-  entities_inserted: number;
   edges_inserted: number;
   duration_ms: number;
 }
@@ -27,8 +21,6 @@ export interface SpecIncrementalResult {
 export interface SpecIncrementalInput {
   db: CaravanDbConnection;
   specRoot: string;
-  ollama: OllamaClient;
-  model?: string;
   logger?: CaravanLogger;
 }
 
@@ -75,15 +67,6 @@ function recordFailedItem(
   );
 }
 
-function ensurePredicateExists(db: CaravanDbConnection, predicate: string): void {
-  db.run(
-    `INSERT OR IGNORE INTO caravan_relation_types
-      (predicate, cardinality, directionality, description)
-     VALUES (?, 'multiple_active', 'subject_to_object', 'spec extracted predicate')`,
-    [predicate],
-  );
-}
-
 /**
  * Records a failed spec item and checks if the quarantine threshold is reached.
  * Returns true when caller should break the loop (quarantine triggered).
@@ -119,14 +102,10 @@ type SpecItemOutcome =
   | { kind: 'processed' }
   | { kind: 'skipped' }
   /** quarantined が true のとき呼び出し側は finalStatus='partial' で打ち切る。 */
-  | { kind: 'failed'; quarantined: boolean }
-  /** LLM 接続断。呼び出し側は finalStatus='error' で打ち切る。 */
-  | { kind: 'fatal'; detail: string };
+  | { kind: 'failed'; quarantined: boolean };
 
 interface SpecItemContext {
   db: CaravanDbConnection;
-  ollama: OllamaClient;
-  model: string;
   logger: CaravanLogger;
   /** 直前までの連続失敗数。quarantine 判定は「これ + 1」で行う（旧実装の ++ 後判定と同値）。 */
   consecutiveFailures: number;
@@ -135,7 +114,7 @@ interface SpecItemContext {
    * 足す形にすると、後続の手順（linkByC4Scope 等）が throw したときに、既に DB へ
    * 書き込み済みの件数が報告から丸ごと消える（書き込み自体は巻き戻らない）。
    */
-  inserted: { entities: number; edges: number };
+  inserted: { edges: number };
 }
 
 /** 失敗を記録し、quarantine 到達なら打ち切りを求める outcome を返す。 */
@@ -187,47 +166,19 @@ function loadSpec(spec: ChangedSpec, ctx: SpecItemContext, recordedAt: string): 
   return { ok: false, outcome: failSpecItem(ctx, { relPath: spec.rel_path, reason: 'parse_error', detail, recordedAt }) };
 }
 
-/** e〜h: spec ドキュメント・claim・C4 スコープの永続化。 */
-async function persistSpec(
+/** c〜d: spec ドキュメントと C4 スコープの永続化。 */
+function persistSpec(
   spec: ChangedSpec,
   ctx: SpecItemContext,
-  args: { parsed: ParsedSpec; extracted: ExtractResult; recordedAt: string },
-): Promise<SpecItemOutcome> {
-  const { parsed, extracted, recordedAt } = args;
+  args: { parsed: ParsedSpec; recordedAt: string },
+): SpecItemOutcome {
+  const { parsed, recordedAt } = args;
   const { specDocId, specEntityId } = upsertSpecDoc({
     db: ctx.db,
     parsed,
     source_hash: spec.source_hash,
     recordedAt,
   });
-
-  // Update summary: 文書全体を読ませる専用要約を優先し、失敗時のみ
-  // claim 抽出の副産物 summary にフォールバックする（新規 doc で空要約を避ける）。
-  const docSummary = await summarizeSpecDoc({
-    title: parsed.frontmatter.title,
-    body: parsed.body,
-    ollama: ctx.ollama,
-    model: ctx.model,
-    logger: ctx.logger,
-  });
-  const summaryToPersist = docSummary ?? extracted.summary;
-  if (summaryToPersist) {
-    updateSpecDocSummary(ctx.db, specDocId, summaryToPersist);
-  }
-
-  // Ensure all predicates exist in caravan_relation_types before inserting edges
-  for (const claim of extracted.claims) {
-    ensurePredicateExists(ctx.db, claim.predicate);
-  }
-  const claimResult = upsertSpecClaims({
-    db: ctx.db,
-    specDocId,
-    specEntityId,
-    claims: extracted.claims,
-    recordedAt,
-  });
-  ctx.inserted.entities += claimResult.entities_inserted;
-  ctx.inserted.edges += claimResult.edges_inserted;
 
   const c4Result = linkByC4Scope({
     db: ctx.db,
@@ -241,65 +192,22 @@ async function persistSpec(
 
   ctx.logger.info(
     `[${recordedAt}] [INFO] [anytime-memory] runSpecIncremental: processed ${spec.rel_path} ` +
-    `(entities_inserted=${claimResult.entities_inserted}, edges_inserted=${claimResult.edges_inserted + c4Result.edges_inserted})`,
+    `(edges_inserted=${c4Result.edges_inserted})`,
   );
   return { kind: 'processed' };
 }
 
-/** 想定外例外の振り分け。LLM 接続断だけは即時打ち切り（fatal）にする。 */
-function classifySpecError(
-  err: unknown,
-  spec: ChangedSpec,
-  ctx: SpecItemContext,
-  recordedAt: string,
-): SpecItemOutcome {
-  const isConnRefused =
-    err instanceof Error &&
-    (err.message.includes('ECONNREFUSED') || err.message.includes('fetch failed'));
-  const detail = err instanceof Error ? `${err.message}\n${err.stack ?? ''}` : String(err);
-
-  if (isConnRefused) {
-    ctx.logger.error(`[${recordedAt}] [ERROR] [anytime-memory] runSpecIncremental: LLM connection refused — aborting`, err);
-    recordFailedItem(ctx.db, 'spec', spec.rel_path, 'llm_connection_error', detail, recordedAt);
-    return { kind: 'fatal', detail };
-  }
-
-  ctx.logger.error(`[${recordedAt}] [ERROR] [anytime-memory] runSpecIncremental: unexpected error processing ${spec.rel_path}`, err);
-  return failSpecItem(ctx, { relPath: spec.rel_path, reason: 'unexpected_error', detail, recordedAt });
-}
-
-/** 変更された spec 1 件を読み・抽出し・永続化する（a〜h）。 */
-async function processChangedSpec(spec: ChangedSpec, ctx: SpecItemContext): Promise<SpecItemOutcome> {
+/** 変更された spec 1 件を読み・永続化する（a〜d）。 */
+function processChangedSpec(spec: ChangedSpec, ctx: SpecItemContext): SpecItemOutcome {
   const recordedAt = new Date().toISOString();
   try {
     const loaded = loadSpec(spec, ctx, recordedAt);
     if (!loaded.ok) return loaded.outcome;
-
-    // c. Pre-filter claims
-    const { paragraphs } = preFilterClaims(loaded.parsed.body);
-
-    // d. Extract claims via Ollama (only if paragraphs found)
-    let extracted: ExtractResult = { summary: '', claims: [] };
-    if (paragraphs.length > 0) {
-      const extractResult = await extractClaims({
-        paragraphs,
-        c4Scope: loaded.parsed.frontmatter.c4Scope ?? [],
-        ollama: ctx.ollama,
-        model: ctx.model,
-        logger: ctx.logger,
-      });
-      if (!extractResult) {
-        // LLM failure — check if it's a connection error
-        const detail = 'extractClaims returned null (LLM failure)';
-        ctx.logger.error(`[${recordedAt}] [ERROR] [anytime-memory] runSpecIncremental: ${detail} for ${spec.rel_path}`);
-        return failSpecItem(ctx, { relPath: spec.rel_path, reason: 'llm_error', detail, recordedAt });
-      }
-      extracted = extractResult;
-    }
-
-    return await persistSpec(spec, ctx, { parsed: loaded.parsed, extracted, recordedAt });
+    return persistSpec(spec, ctx, { parsed: loaded.parsed, recordedAt });
   } catch (err) {
-    return classifySpecError(err, spec, ctx, recordedAt);
+    const detail = err instanceof Error ? `${err.message}\n${err.stack ?? ''}` : String(err);
+    ctx.logger.error(`[${recordedAt}] [ERROR] [anytime-memory] runSpecIncremental: unexpected error processing ${spec.rel_path}`, err);
+    return failSpecItem(ctx, { relPath: spec.rel_path, reason: 'unexpected_error', detail, recordedAt });
   }
 }
 
@@ -318,15 +226,14 @@ function countMarkdownFiles(specRoot: string): number {
 
 /**
  * Incremental pipeline that discovers changed spec Markdown documents under
- * specRoot, extracts requirement claims via Ollama, and persists results into
- * the caravan-book DB.
+ * specRoot and persists their frontmatter and C4 scope links into the
+ * caravan-book DB.
  */
 export async function runSpecIncremental(
   input: SpecIncrementalInput,
 ): Promise<SpecIncrementalResult> {
-  const { db, specRoot, ollama } = input;
+  const { db, specRoot } = input;
   const logger = input.logger ?? noopLogger;
-  const model = input.model ?? process.env['MEMORY_CORE_GEN_MODEL'] ?? 'qwen2.5:7b';
 
   const startTime = Date.now();
   const startedAt = new Date(startTime).toISOString();
@@ -339,7 +246,7 @@ export async function runSpecIncremental(
 
   let items_processed = 0;
   let items_skipped = 0;
-  const inserted = { entities: 0, edges: 0 };
+  const inserted = { edges: 0 };
   let items_failed = 0;
   let finalStatus: 'success' | 'partial' | 'error' = 'success';
   let consecutiveFailures = 0;
@@ -366,8 +273,8 @@ export async function runSpecIncremental(
             `(failed=${items_failed})`
         );
       }
-      const outcome = await processChangedSpec(spec, {
-        db, ollama, model, logger, consecutiveFailures, inserted,
+      const outcome = processChangedSpec(spec, {
+        db, logger, consecutiveFailures, inserted,
       });
 
       if (outcome.kind === 'processed') {
@@ -378,12 +285,6 @@ export async function runSpecIncremental(
       if (outcome.kind === 'skipped') {
         items_skipped++;
         continue;
-      }
-      if (outcome.kind === 'fatal') {
-        finalStatus = 'error';
-        errorDetail = outcome.detail;
-        items_failed++;
-        break;
       }
       items_failed++;
       consecutiveFailures++;
@@ -407,7 +308,6 @@ export async function runSpecIncremental(
     finalStatus,
     {
       items_processed,
-      entities_inserted: inserted.entities,
       edges_inserted: inserted.edges,
       items_failed,
     },
@@ -426,7 +326,6 @@ export async function runSpecIncremental(
     items_processed,
     items_skipped,
     items_failed,
-    entities_inserted: inserted.entities,
     edges_inserted: inserted.edges,
     duration_ms: durationMs,
   };
@@ -434,7 +333,7 @@ export async function runSpecIncremental(
   logger.info(
     `[${finishedAt}] [INFO] [anytime-memory] runSpecIncremental: done ` +
     `status=${finalStatus}, items_processed=${items_processed}, items_skipped=${items_skipped}, ` +
-    `entities_inserted=${inserted.entities}, edges_inserted=${inserted.edges}, duration_ms=${durationMs}`,
+    `edges_inserted=${inserted.edges}, duration_ms=${durationMs}`,
   );
 
   return result;

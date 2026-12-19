@@ -35,7 +35,7 @@ export interface DoraMetricsAggregatorOptions {
  *
  * - tier=4 / inputMode='self-read': 新規 raw データは取り込まず、既存テーブルを読んで横断指標を算出
  * - `wave_start:derived` (Wave 4 開始) を購読し、その時点で算出する
- * - LLM 不要 (`requiresLlm` 未宣言)、集計のみ
+ * - 集計のみ
  *
  * Wave 4 (tier 4) は `stage='all'` でのみ実行される (opt-in)。空 (release 0 件) でも例外なく
  * 完了する。算出失敗は throw せず error ログに留め、run 全体を止めない (実証目的)。

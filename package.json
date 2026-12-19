@@ -80,7 +80,6 @@
     "packages/llm-core",
     "packages/ollama-core",
     "packages/agent-core",
-    "packages/review-agent",
     "packages/markdown-eval-core",
     "packages/section-lock-core",
     "packages/diagram-core",

@@ -16,7 +16,6 @@
     "test:coverage": "jest --coverage --maxWorkers=1"
   },
   "dependencies": {
-    "@anytime-markdown/agent-core": "*",
     "@anytime-markdown/markdown-eval-core": "*",
     "@anytime-markdown/trail-caravan-book": "*",
     "@anytime-markdown/trail-activity": "*",

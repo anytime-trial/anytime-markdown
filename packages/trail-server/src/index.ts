@@ -23,8 +23,6 @@ export { DisposableStore } from './runtime/Disposable';
 export { RebuildScheduler } from './caravan-chat/rebuildScheduler';
 export type { RebuildSchedulerLogger, RebuildSchedulerOptions } from './caravan-chat/rebuildScheduler';
 
-export { ChatBridge } from './caravan-chat/chatBridge';
-export type { ChatBridgeLogger, ChatBridgeConfig, ChatBridgeDeps } from './caravan-chat/chatBridge';
 export type { CaravanChatLogger } from './caravan-chat/types';
 
 // createCaravanBookRunner 値は CaravanBookService 経由で ts を引き込むため
@@ -87,13 +85,9 @@ export type {
   LepConfigLoadResult,
   LepAnalyzersConfig,
   LepAnalyzerToggle,
-  LepLlmConfig,
   LepLogLevel,
-  LepOllamaProviderConfig,
   LepScheduleConfig,
-  LepRagConfig,
   LepFtsConfig,
-  LepConversationConfig,
   LepCaravanConfig,
   LepGitHubSourceConfig,
   LepSourcesConfig,
@@ -110,17 +104,6 @@ export type {
 export { DaemonScheduler } from './runtime/DaemonScheduler';
 export type { ScheduledJob, JobResult } from './runtime/DaemonScheduler';
 
-export {
-  checkLlmAvailability,
-  checkOllamaModelAvailable,
-  evaluateLlmRequirement,
-  ollamaUnavailableHint,
-} from './lep/LlmAvailability';
-export type {
-  LlmCapabilityStatus,
-  LlmProviderAvailability,
-  CheckLlmAvailabilityOptions,
-} from './lep/LlmAvailability';
 
 export { DaemonLifecycle } from './runtime/DaemonLifecycle';
 export type { DaemonInfo, DaemonLifecycleOptions } from './runtime/DaemonLifecycle';

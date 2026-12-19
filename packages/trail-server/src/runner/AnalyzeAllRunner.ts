@@ -36,7 +36,6 @@ import {
   type GitRemoteReader,
 } from '../lep/ingesters/GitHubPrReviewIngester';
 import type { GitHubReviewClient } from '../lep/ingesters/github/GitHubReviewClient';
-import type { LlmProviderAvailability } from '../lep/LlmAvailability';
 import { BehaviorAnalyzer } from '../lep/analyzers/primary/BehaviorAnalyzer';
 import { CodeGraphBuilder } from '../lep/analyzers/primary/CodeGraphBuilder';
 import { CommitFilesBackfiller } from '../lep/analyzers/primary/CommitFilesBackfiller';
@@ -58,14 +57,6 @@ import { MetaJsonIngester } from '../lep/ingesters/MetaJsonIngester';
 // trail-db で named export されていないため、メソッドシグネチャから抽出する。
 type ImportAllAnalyzeFn = NonNullable<Parameters<TrailDatabase['importAll']>[3]>;
 type ImportAllResult = Awaited<ReturnType<TrailDatabase['importAll']>>;
-
-/**
- * periodic（スケジュール）起動かつ gate が COOLING のときだけ true。
- * manual / import / startup 契機は常に実行する（ユーザー起点を阻害しない）。
- */
-export function shouldDeferPeriodicRun(reason: RunReason, deferFn?: () => boolean): boolean {
-  return reason === 'periodic' && deferFn?.() === true;
-}
 
 /** 2 つのパス集合を順序を保って結合し、空文字と重複を落とす（先勝ち）。 */
 export function mergeUnique(
@@ -136,15 +127,6 @@ export interface AnalyzeAllRunnerOptions {
    * (旧 analyzeAll enabled=true 相当)。`disabled` なら何も実行しない。
    */
   stage?: LepStage;
-  /**
-   * Wave 3 開始前の LLM Pre-flight チェッカ。`caravanBookService` 指定時のみ有効。
-   * 省略時は LLM gating なし (全 memory analyzer を実行)。Ollama 不在時に LLM 依存 analyzer
-   * (Conversation / Review / Spec / EmbeddingBackfill) を skip し、LLM 非依存 (Code /
-   * BugHistory / Drift) は実行する。
-   */
-  checkLlmAvailability?: () => Promise<LlmProviderAvailability>;
-  /** スキップ時ヒント用の Ollama baseUrl。 */
-  ollamaBaseUrl?: string;
   /** lep.json で `enabled:false` の memory analyzer id。Wave 3 で登録・実行しない。 */
   disabledCaravanAnalyzers?: readonly string[];
   /**
@@ -185,9 +167,6 @@ export interface AnalyzeAllRunnerOptions {
    * 表示し続けるのを防ぐ。memory wave を含む stage では Wave 3 側 writer に委ねるため書かない。
    */
   pipelineStatusFilePath?: string;
-
-  /** スケジューラ gate。periodic run の起動時に COOLING なら true を返す。 */
-  shouldDeferScheduled?: () => boolean;
 
   // -- Optional callback hooks (拡張モードでの UI 統合用) --
   /** import の onProgress に渡される。ログ・進捗バー更新等。 */
@@ -231,8 +210,8 @@ export interface AnalyzeAllRunnerOptions {
  *   - `CommitFilesBackfiller`   ← commit_resolved (旧 Phase 8-A)
  *   - `SubagentTypeBackfiller`  ← meta_json / self-read (旧 Phase 8-B)
  *   - `MessageCommitMatcher`    ← commit_resolved (旧 Phase 8-C)
- * - Layer 3 (memory):  7 個の memory analyzer が `wave_start:memory` に応答して trail-caravan-book の
- *   各 scope を実行 (Conversation / Code / BugHistory / Review / Spec / Drift / EmbeddingBackfill)
+ * - Layer 3 (memory):  memory analyzer が `wave_start:memory` に応答して trail-caravan-book の
+ *   各 scope を実行 (Code / BugHistory / Review / Spec / Drift)
  *
  * Wave 2 完了後に `trailDb.save()` を呼んで sql.js の in-memory DB をディスクへ永続化する
  * (旧 importAll() 末尾の save() の役割を引き継ぐ)。
@@ -312,11 +291,10 @@ export class AnalyzeAllRunner extends BaseRunner {
   private readonly trailDb: TrailDatabase | undefined;
   private readonly importPipelineEnabled: boolean;
   private readonly pipelineStatusFilePath: string | undefined;
-  private readonly shouldDeferScheduled: (() => boolean) | undefined;
   private readonly openPipelineRunLedger: PipelineRunLedgerFactory | undefined;
 
   // Layer 3 (memory) analyzer (7 個) の error 集約に使う id 一覧。
-  // Wave 3 完了後に provider.endRun() を呼ぶ。
+  // Wave 3 完了後に provider.closeIfOpen() を呼ぶ。
   private readonly caravanAnalyzerIds: readonly string[];
   private readonly caravanSessionProvider: CaravanWaveSessionProvider | null;
   private readonly stage: LepStage;
@@ -360,18 +338,13 @@ export class AnalyzeAllRunner extends BaseRunner {
     this.coverageImporter = core.coverageImporter;
     this.messageCommitMatcher = core.messageCommitMatcher;
 
-    // Layer 3 (memory): 7 個の memory analyzer を dependsOn topo 順で subscribe
-    // (EventBus は subscribe 順に配信するため Drift は content の後・Embedding は最後)。
+    // Layer 3 (memory): memory analyzer を dependsOn topo 順で subscribe
+    // (EventBus は subscribe 順に配信するため Drift は content の後)。
     let caravanAnalyzerIds: readonly string[] = [];
     let caravanSessionProvider: CaravanWaveSessionProvider | null = null;
     if (opts.caravanBookService) {
       const { analyzers: memAnalyzers, provider } = createCaravanAnalyzers(opts.caravanBookService, {
-        checkLlmAvailability: opts.checkLlmAvailability,
-        ollamaBaseUrl: opts.ollamaBaseUrl,
         disabledAnalyzerIds: opts.disabledCaravanAnalyzers,
-        // throttle gate = run レベル defer と同じ「enabled かつ COOLING」判定を流用する。
-        // COOLING 中は ConversationCaravanAnalyzer が会話ループを中断し次 scope へ進む。
-        throttleGate: opts.shouldDeferScheduled,
       });
       const ordered = topoSortByDependsOn(memAnalyzers);
       for (const a of ordered) {
@@ -393,7 +366,6 @@ export class AnalyzeAllRunner extends BaseRunner {
 
     this.stage = opts.stage ?? 'primary+memory';
     this.pipelineStatusFilePath = opts.pipelineStatusFilePath;
-    this.shouldDeferScheduled = opts.shouldDeferScheduled;
     this.openPipelineRunLedger = opts.openPipelineRunLedger;
 
     this.registeredAnalyzerIds = analyzers.map((a) => a.id);
@@ -577,11 +549,6 @@ export class AnalyzeAllRunner extends BaseRunner {
   }
 
   protected override async runImpl(reason: RunReason): Promise<void> {
-    if (shouldDeferPeriodicRun(reason, this.shouldDeferScheduled)) {
-      this.log('[INFO] periodic run deferred — Ollama throttle COOLING');
-      return;
-    }
-
     let runError: Error | null = null;
 
     try {
@@ -601,7 +568,7 @@ export class AnalyzeAllRunner extends BaseRunner {
         runError = new Error(`importAll: ${importError.message}`);
       }
 
-      // Layer 3 (memory) error 集約: 7 個の memory analyzer の id から errors を拾う。
+      // Layer 3 (memory) error 集約: memory analyzer の id から errors を拾う。
       const memErrors = this.caravanAnalyzerIds
         .map((id) => result.errors.get(id))
         .filter((e): e is Error => e != null);
@@ -614,11 +581,9 @@ export class AnalyzeAllRunner extends BaseRunner {
         }
       }
     } finally {
-      // run 境界。Wave 3 で開いた trail-caravan-book セッションを必ず閉じ、run スコープ
-      // 状態 (LLM 可用性キャッシュ) も捨てる。捨てないと daemon 起動時の「Ollama 利用不可」
-      // が永久に残り、復旧後も LLM 依存スコープが skip され続ける。
+      // run 境界。Wave 3 で開いた trail-caravan-book セッションを必ず閉じる。
       try {
-        this.caravanSessionProvider?.endRun();
+        this.caravanSessionProvider?.closeIfOpen();
       } catch (err) {
         this.log(`[WARN] memory session close failed: ${err instanceof Error ? err.message : String(err)}`);
       }

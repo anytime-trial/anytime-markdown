@@ -23,9 +23,9 @@ describe('attachMeta', () => {
   });
 
   it('応答の incomplete は meta.incomplete へ移し、トップレベルからは消す', () => {
-    const vector = { kind: 'vector_arm_unavailable' as const, detail: 'ollama down' };
-    const out = attachMeta({ entities: [], incomplete: [vector] }, META);
-    expect(out).toEqual({ entities: [], meta: { ...META, incomplete: [vector] } });
+    const other = { kind: 'section_failed' as const, sections: ['cochange'], detail: 'boom' };
+    const out = attachMeta({ entities: [], incomplete: [other] }, META);
+    expect(out).toEqual({ entities: [], meta: { ...META, incomplete: [other] } });
   });
 
   it('応答側と meta 側の incomplete を合わせ、同じスコープの ingest_error は 1 件にする', () => {
@@ -36,9 +36,9 @@ describe('attachMeta', () => {
       last_processed_at: '2026-11-01T00:00:00.000Z',
       detail: 'boom',
     };
-    const vector = { kind: 'vector_arm_unavailable' as const, detail: 'ollama down' };
-    const out = attachMeta({ incomplete: [vector, stopped] }, { ...META, incomplete: [stopped] });
-    expect(out).toEqual({ meta: { ...META, incomplete: [vector, stopped] } });
+    const other = { kind: 'section_failed' as const, sections: ['cochange'], detail: 'boom' };
+    const out = attachMeta({ incomplete: [other, stopped] }, { ...META, incomplete: [stopped] });
+    expect(out).toEqual({ meta: { ...META, incomplete: [other, stopped] } });
   });
 
   it('想定外の形の incomplete は捨てずに元の位置へ残す（申告を失わない）', () => {

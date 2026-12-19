@@ -2,7 +2,7 @@ import type { CaravanDbConnection } from '../../db/connection/types';
 import { workspaceScopeSql, type MemoryWorkspaceScope } from '../workspaceScope';
 import type { ParsedFinding } from './findingHelpers';
 import {
-  inferCategory,
+  resolveFindingCategory,
   inferSeverity,
   inferSeverityFromHeading,
   parseSeverityMarker,
@@ -30,7 +30,7 @@ export type ParsedReviewSession = {
   summary: string;
   /**
    * 切り詰め前の本文全体。保存はしない（DB へ入るのは body_excerpt）が、
-   * LLM 再抽出（runReviewFindingExtraction）は全文を読む必要があるため公開する。
+   * 全文を要する呼び出し元のために公開する。
    */
   full_body: string;
   findings: ParsedFinding[];
@@ -122,10 +122,10 @@ function inferTargetKind(refs: string[]): ParsedReviewSession['target_kind'] {
 
 /** 章（chapter）単位で決まり、章内の全指摘で共通のメタデータ。 */
 interface ChapterMeta {
-  category: ParsedFinding['category'];
+  chapterBody: string;
+  findingCount: number;
   severity: ParsedFinding['severity'];
   chapterHeading: string;
-  is_category_inferred: boolean;
   checklistRef: string | null;
 }
 
@@ -136,19 +136,23 @@ function makeFinding(
   suggestionText: string,
   meta: ChapterMeta,
 ): ParsedFinding {
-  const { category, severity, chapterHeading, is_category_inferred, checklistRef } = meta;
+  const { chapterBody, findingCount, severity, chapterHeading, checklistRef } = meta;
   return {
     finding_index: findingIndex,
     target_file_path: target,
     target_symbol: null,
     target_line_start: null,
     target_line_end: null,
-    category,
+    category: resolveFindingCategory({
+      heading: chapterHeading,
+      chapterBody,
+      findingText,
+      chapterFindingCount: findingCount,
+    }),
     severity,
     finding_text: findingText,
     suggestion_text: suggestionText,
     chapter_path: chapterHeading,
-    is_category_inferred,
     checklist_ref: checklistRef,
   };
 }
@@ -166,7 +170,6 @@ function extractFindings(bodyText: string): ParsedFinding[] {
     if (!chapter.heading) continue;
 
     const chapterBody = chapter.lines.join('\n');
-    const { category, is_category_inferred } = inferCategory(chapter.heading);
     // 明示マーカー `重大度:` を最優先。無ければ本文キーワード→見出しの順で推論する。
     const markerSeverity = parseSeverityMarker(chapterBody);
     const bodyBasedSeverity = inferSeverity(chapterBody);
@@ -180,11 +183,10 @@ function extractFindings(bodyText: string): ParsedFinding[] {
     // チャプターに複数 finding が同居する場合の扱いは resolveFindingTarget を参照。
     const chapterTarget = parseTargetMarker(chapterBody);
 
-    const chapterMeta: ChapterMeta = {
-      category,
+    const chapterMeta: Omit<ChapterMeta, 'findingCount'> = {
+      chapterBody,
       severity,
       chapterHeading: chapter.heading,
-      is_category_inferred,
       checklistRef,
     };
 
@@ -197,7 +199,10 @@ function extractFindings(bodyText: string): ParsedFinding[] {
           chapterTarget,
           chapterFindingCount: pairs.length,
         });
-        findings.push(makeFinding(findingIndex++, target, findingText, suggestionText, chapterMeta));
+        findings.push(makeFinding(findingIndex++, target, findingText, suggestionText, {
+          ...chapterMeta,
+          findingCount: pairs.length,
+        }));
       }
       continue;
     }
@@ -211,7 +216,10 @@ function extractFindings(bodyText: string): ParsedFinding[] {
         chapterTarget,
         chapterFindingCount: numbered.length,
       });
-      findings.push(makeFinding(findingIndex++, target, findingText, nf.suggestion, chapterMeta));
+      findings.push(makeFinding(findingIndex++, target, findingText, nf.suggestion, {
+        ...chapterMeta,
+        findingCount: numbered.length,
+      }));
     }
   }
 

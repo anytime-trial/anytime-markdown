@@ -4,7 +4,7 @@ import { join, dirname } from 'node:path';
 import { BetterSqlite3CaravanDb } from '../../../src/db/connection/BetterSqlite3CaravanDb';
 import { runMigrations } from '../../../src/db/migrations/runner';
 import { runSpecReconciliation } from '../../../src/pipeline/runSpecReconciliation';
-import { upsertSpecDoc, upsertSpecClaims } from '../../../src/ingest/spec/persist';
+import { upsertSpecDoc } from '../../../src/ingest/spec/persist';
 import type { ParsedSpec } from '../../../src/ingest/spec/parseFrontmatter';
 
 const AT = '2026-05-12T00:00:00.000Z';
@@ -36,6 +36,26 @@ function validUntil(db: BetterSqlite3CaravanDb, id: string): unknown {
   return db.prepare('SELECT valid_until FROM caravan_entities WHERE id = ?').get(id)?.['valid_until'];
 }
 
+/** 主張抽出を廃止する前に書かれた行（既存 DB に残る形）を再現する。 */
+function insertLegacyClaim(
+  db: BetterSqlite3CaravanDb,
+  specDocId: string,
+  names: { subject: string; object: string },
+): void {
+  for (const name of [names.subject, names.object]) {
+    db.run(
+      `INSERT INTO caravan_entities (id, type, canonical_name, display_name, attributes_json, first_seen_at, last_updated_at, recorded_at)
+       VALUES (?, 'Concept', ?, ?, ?, ?, ?, ?)`,
+      [name, name, name, JSON.stringify({ source: 'spec_claim', spec_doc_id: specDocId }), AT, AT, AT],
+    );
+  }
+  db.run(
+    `INSERT INTO caravan_edges (id, subject_entity_id, predicate, object_entity_id, valid_from, recorded_at, source_type, source_ref)
+     VALUES (?, ?, 'must', ?, ?, ?, 'spec', ?)`,
+    [`claim-${specDocId}`, names.subject, names.object, AT, AT, `spec_doc#${specDocId}`],
+  );
+}
+
 describe('reviveSpecDocValidity（設計書の復活）', () => {
   let specRoot: string;
 
@@ -61,21 +81,7 @@ describe('reviveSpecDocValidity（設計書の復活）', () => {
       `INSERT OR IGNORE INTO caravan_relation_types (predicate, cardinality, directionality, description)
        VALUES ('must', 'multiple_active', 'subject_to_object', 'test')`,
     );
-    upsertSpecClaims({
-      db,
-      specDocId: target.specDocId,
-      specEntityId: target.specEntityId,
-      claims: [
-        {
-          subject: { type: 'Package', name: 'pkg-target' },
-          predicate: 'must',
-          object: { type: 'Concept', name: 'concept-target' },
-          confidence: 1,
-          modality: 'mandatory',
-        },
-      ] as never,
-      recordedAt: AT,
-    });
+    insertLegacyClaim(db, target.specDocId, { subject: 'pkg-target', object: 'concept-target' });
 
     const edgeIdRow = db.prepare(
       `SELECT id FROM caravan_edges WHERE source_ref = ?`,
@@ -113,21 +119,7 @@ describe('reviveSpecDocValidity（設計書の復活）', () => {
       `INSERT OR IGNORE INTO caravan_relation_types (predicate, cardinality, directionality, description)
        VALUES ('must', 'multiple_active', 'subject_to_object', 'test')`,
     );
-    upsertSpecClaims({
-      db,
-      specDocId: target.specDocId,
-      specEntityId: target.specEntityId,
-      claims: [
-        {
-          subject: { type: 'Concept', name: 'only-here-subject' },
-          predicate: 'must',
-          object: { type: 'Concept', name: 'only-here-object' },
-          confidence: 1,
-          modality: 'mandatory',
-        },
-      ] as never,
-      recordedAt: AT,
-    });
+    insertLegacyClaim(db, target.specDocId, { subject: 'only-here-subject', object: 'only-here-object' });
     const subjectId = String(
       db.prepare("SELECT id FROM caravan_entities WHERE canonical_name = 'only-here-subject'").get()?.['id'],
     );

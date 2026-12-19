@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join } from 'node:path';
 
-import { DEFAULT_CONVERSATION_BACKFILL_DAYS, LEP_STAGES, type LepStage } from '@anytime-markdown/trail-caravan-book';
+import { LEP_STAGES, type LepStage } from '@anytime-markdown/trail-caravan-book';
 
 import type { Logger } from './Logger';
 
@@ -17,15 +17,13 @@ import type { Logger } from './Logger';
 /** lep.json の現行スキーマバージョン。不一致は fatal (起動中止)。 */
 export const LEP_CONFIG_VERSION = 1;
 
-/** Step 3 で扱う Layer 3 (memory) analyzer 7 種の ID。 */
+/** Layer 3 (memory) analyzer の ID。 */
 export const MEMORY_ANALYZER_IDS = [
-  'ConversationCaravanAnalyzer',
   'CodeCaravanAnalyzer',
   'BugHistoryCaravanAnalyzer',
   'ReviewFindingCaravanAnalyzer',
   'SpecCaravanAnalyzer',
   'DriftCaravanAnalyzer',
-  'EmbeddingBackfillAnalyzer',
 ] as const;
 
 export type CaravanAnalyzerId = (typeof MEMORY_ANALYZER_IDS)[number];
@@ -77,43 +75,9 @@ export interface LepScheduleConfig {
   startupDelaySec: number;
 }
 
-/**
- * Ollama 熱負荷スロットリング (劣化 CPU の延命策)。embeddings レイテンシの代理信号で
- * COOLING を判定し、背景パイプラインの per-request 待機 + スケジューラ gate で熱を逃がす。
- * 既定 off。詳細: plan/20260524-ollama-thermal-throttle-design.ja.md。
- */
-export interface LepThrottleConfig {
-  enabled: boolean;
-  slowdownFactor: number;
-  cooldownSec: number;
-  maxContinuousMin: number;
-}
-
-export interface LepOllamaProviderConfig {
-  baseUrl: string;
-  models: { chat: string; embedding: string };
-}
-
-export interface LepLlmConfig {
-  providers: { ollama: LepOllamaProviderConfig };
-}
-
-/** ハイブリッド検索 (BM25 + ベクトル + RRF) のリミット。caravan-chat / RAG が消費する。 */
-export interface LepRagConfig {
-  bm25Limit: number;
-  vecLimit: number;
-  finalLimit: number;
-  rrfK: number;
-}
-
 /** FTS5 インデックス再構築スケジュール。 */
 export interface LepFtsConfig {
   rebuildIntervalMinutes: number;
-}
-
-/** 会話取込の初回 backfill 期間。 */
-export interface LepConversationConfig {
-  backfillDays: number;
 }
 
 /**
@@ -131,9 +95,7 @@ export const DEFAULT_MEMORY_WORKSPACE_SCOPE: LepWorkspaceScope = 'own';
 
 /** trail-caravan-book 取込・検索のパラメータ群 (旧 config.json `caravan.*` から統合)。 */
 export interface LepCaravanConfig {
-  rag: LepRagConfig;
   fts: LepFtsConfig;
-  conversation: LepConversationConfig;
   workspaceScope: LepWorkspaceScope;
 }
 
@@ -239,13 +201,11 @@ export interface LepConfig {
   version: number;
   stage: LepStage;
   schedule: LepScheduleConfig;
-  llm: LepLlmConfig;
   memory: LepCaravanConfig;
   analyzers: LepAnalyzersConfig;
   sources: LepSourcesConfig;
   database: LepDatabaseConfig;
   workspace: LepWorkspaceConfig;
-  throttle: LepThrottleConfig;
   logs: { minLevel: LepLogLevel };
 }
 
@@ -362,18 +322,8 @@ export interface PartialLepConfig {
   version?: number;
   stage?: LepStage;
   schedule?: Partial<LepScheduleConfig>;
-  llm?: {
-    providers?: {
-      ollama?: {
-        baseUrl?: string;
-        models?: Partial<LepOllamaProviderConfig['models']>;
-      };
-    };
-  };
   memory?: {
-    rag?: Partial<LepRagConfig>;
     fts?: Partial<LepFtsConfig>;
-    conversation?: Partial<LepConversationConfig>;
     workspaceScope?: LepWorkspaceScope;
   };
   analyzers?: LepAnalyzersConfig;
@@ -390,7 +340,6 @@ export interface PartialLepConfig {
     excludeRoot?: string;
     configPaths?: Partial<LepWorkspaceConfigPaths>;
   };
-  throttle?: Partial<LepThrottleConfig>;
   logs?: { minLevel?: LepLogLevel };
 }
 
@@ -399,18 +348,8 @@ export const DEFAULT_LEP_CONFIG: LepConfig = {
   version: LEP_CONFIG_VERSION,
   stage: 'disabled',
   schedule: { intervalSec: 1800, runOnStart: false, startupDelaySec: 30 },
-  llm: {
-    providers: {
-      ollama: {
-        baseUrl: 'http://localhost:11434',
-        models: { chat: 'qwen2.5-coder:14b', embedding: 'bge-m3' },
-      },
-    },
-  },
   memory: {
-    rag: { bm25Limit: 30, vecLimit: 30, finalLimit: 12, rrfK: 60 },
     fts: { rebuildIntervalMinutes: 60 },
-    conversation: { backfillDays: DEFAULT_CONVERSATION_BACKFILL_DAYS },
     workspaceScope: DEFAULT_MEMORY_WORKSPACE_SCOPE,
   },
   analyzers: Object.fromEntries(
@@ -434,7 +373,6 @@ export const DEFAULT_LEP_CONFIG: LepConfig = {
       metricsThresholds: '',
     },
   },
-  throttle: { enabled: false, slowdownFactor: 1.5, cooldownSec: 30, maxContinuousMin: 15 },
   logs: { minLevel: 'info' },
 };
 
@@ -450,49 +388,31 @@ const KNOWN_TOP_LEVEL_KEYS = new Set([
   'version',
   'stage',
   'schedule',
-  'llm',
   'memory',
   'analyzers',
   'sources',
   'database',
   'workspace',
-  'throttle',
   'logs',
   '$schema',
 ]);
+
+/**
+ * ローカル LLM の廃止で使われなくなったキー。既存の lep.json に残っていても起動を止めず、
+ * 綴り違いの「未知のキー」とは区別して、消してよいことを伝える。
+ */
+const RETIRED_TOP_LEVEL_KEYS = new Set(['llm', 'throttle']);
+const RETIRED_MEMORY_KEYS = ['rag', 'conversation'] as const;
+const RETIRED_ANALYZER_IDS = new Set(['ConversationCaravanAnalyzer', 'EmbeddingBackfillAnalyzer']);
+
+function retiredKeyWarning(sourceLabel: string, key: string): string {
+  return `${sourceLabel}: "${key}" は廃止された設定のため使われません (削除して構いません)`;
+}
 
 const VALID_LOG_LEVELS = new Set<LepLogLevel>(['debug', 'info', 'warn', 'error']);
 
 function isPlainObject(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
-}
-
-function validateLlmSection(
-  raw: unknown,
-): NonNullable<PartialLepConfig['llm']> | undefined {
-  const ollamaRaw = isPlainObject(raw) && isPlainObject(raw['providers'])
-    ? raw['providers']['ollama']
-    : undefined;
-  if (!isPlainObject(ollamaRaw)) return undefined;
-  const ollama: NonNullable<NonNullable<NonNullable<PartialLepConfig['llm']>['providers']>['ollama']> = {};
-  if (typeof ollamaRaw['baseUrl'] === 'string') ollama.baseUrl = ollamaRaw['baseUrl'];
-  if (isPlainObject(ollamaRaw['models'])) {
-    const m = ollamaRaw['models'];
-    const models: Partial<LepOllamaProviderConfig['models']> = {};
-    if (typeof m['chat'] === 'string') models.chat = m['chat'];
-    if (typeof m['embedding'] === 'string') models.embedding = m['embedding'];
-    ollama.models = models;
-  }
-  return { providers: { ollama } };
-}
-
-function pickRagConfig(r: Record<string, unknown>): Partial<LepRagConfig> {
-  const rag: Partial<LepRagConfig> = {};
-  if (typeof r['bm25Limit'] === 'number') rag.bm25Limit = r['bm25Limit'];
-  if (typeof r['vecLimit'] === 'number') rag.vecLimit = r['vecLimit'];
-  if (typeof r['finalLimit'] === 'number') rag.finalLimit = r['finalLimit'];
-  if (typeof r['rrfK'] === 'number') rag.rrfK = r['rrfK'];
-  return rag;
 }
 
 function validateCaravanSection(
@@ -506,12 +426,11 @@ function validateCaravanSection(
     return undefined;
   }
   const memory: NonNullable<PartialLepConfig['memory']> = {};
-  if (isPlainObject(raw['rag'])) memory.rag = pickRagConfig(raw['rag']);
+  for (const key of RETIRED_MEMORY_KEYS) {
+    if (raw[key] !== undefined) warnings.push(retiredKeyWarning(sourceLabel, `memory.${key}`));
+  }
   if (isPlainObject(raw['fts']) && typeof raw['fts']['rebuildIntervalMinutes'] === 'number') {
     memory.fts = { rebuildIntervalMinutes: raw['fts']['rebuildIntervalMinutes'] };
-  }
-  if (isPlainObject(raw['conversation']) && typeof raw['conversation']['backfillDays'] === 'number') {
-    memory.conversation = { backfillDays: raw['conversation']['backfillDays'] };
   }
   const scope = raw['workspaceScope'];
   if (scope !== undefined) {
@@ -540,6 +459,10 @@ function validateAnalyzersSection(
   }
   const analyzers: LepAnalyzersConfig = {};
   for (const [id, toggle] of Object.entries(raw)) {
+    if (RETIRED_ANALYZER_IDS.has(id)) {
+      warnings.push(retiredKeyWarning(sourceLabel, `analyzers.${id}`));
+      continue;
+    }
     if (!KNOWN_ANALYZER_IDS.includes(id)) {
       warnings.push(`${sourceLabel}: 未知の analyzer "${id}" は無視されます`);
       continue;
@@ -661,24 +584,6 @@ function validateScheduleSection(
   return schedule;
 }
 
-function validateThrottleSection(
-  raw: unknown,
-  sourceLabel: string,
-  warnings: string[],
-): Partial<LepThrottleConfig> | undefined {
-  if (raw === undefined) return undefined;
-  if (!isPlainObject(raw)) {
-    warnings.push(`${sourceLabel}: throttle はオブジェクトである必要があります (無視)`);
-    return undefined;
-  }
-  const throttle: Partial<LepThrottleConfig> = {};
-  if (typeof raw['enabled'] === 'boolean') throttle.enabled = raw['enabled'];
-  if (typeof raw['slowdownFactor'] === 'number') throttle.slowdownFactor = raw['slowdownFactor'];
-  if (typeof raw['cooldownSec'] === 'number') throttle.cooldownSec = raw['cooldownSec'];
-  if (typeof raw['maxContinuousMin'] === 'number') throttle.maxContinuousMin = raw['maxContinuousMin'];
-  return throttle;
-}
-
 function validateDatabaseSection(
   raw: unknown,
   sourceLabel: string,
@@ -738,7 +643,9 @@ function validateLogsSection(
 function collectUnknownKeyWarnings(raw: Record<string, unknown>, sourceLabel: string): string[] {
   const warnings: string[] = [];
   for (const key of Object.keys(raw)) {
-    if (!KNOWN_TOP_LEVEL_KEYS.has(key)) {
+    if (RETIRED_TOP_LEVEL_KEYS.has(key)) {
+      warnings.push(retiredKeyWarning(sourceLabel, key));
+    } else if (!KNOWN_TOP_LEVEL_KEYS.has(key)) {
       warnings.push(`${sourceLabel}: 未知のキー "${key}" は無視されます`);
     }
   }
@@ -791,12 +698,6 @@ export function validateLepConfigInput(
   const scheduleResult = validateScheduleSection(raw['schedule'], sourceLabel, warnings);
   if (scheduleResult !== undefined) value.schedule = scheduleResult;
 
-  const throttleResult = validateThrottleSection(raw['throttle'], sourceLabel, warnings);
-  if (throttleResult !== undefined) value.throttle = throttleResult;
-
-  const llmResult = validateLlmSection(raw['llm']);
-  if (llmResult !== undefined) value.llm = llmResult;
-
   const memResult = validateCaravanSection(raw['memory'], sourceLabel, warnings);
   if (memResult !== undefined) value.memory = memResult;
 
@@ -828,32 +729,10 @@ export function mergeLepConfig(base: LepConfig, override: PartialLepConfig): Lep
       runOnStart: override.schedule?.runOnStart ?? base.schedule.runOnStart,
       startupDelaySec: override.schedule?.startupDelaySec ?? base.schedule.startupDelaySec,
     },
-    llm: {
-      providers: {
-        ollama: {
-          baseUrl: override.llm?.providers?.ollama?.baseUrl ?? base.llm.providers.ollama.baseUrl,
-          models: {
-            chat: override.llm?.providers?.ollama?.models?.chat ?? base.llm.providers.ollama.models.chat,
-            embedding:
-              override.llm?.providers?.ollama?.models?.embedding ??
-              base.llm.providers.ollama.models.embedding,
-          },
-        },
-      },
-    },
     memory: {
-      rag: {
-        bm25Limit: override.memory?.rag?.bm25Limit ?? base.memory.rag.bm25Limit,
-        vecLimit: override.memory?.rag?.vecLimit ?? base.memory.rag.vecLimit,
-        finalLimit: override.memory?.rag?.finalLimit ?? base.memory.rag.finalLimit,
-        rrfK: override.memory?.rag?.rrfK ?? base.memory.rag.rrfK,
-      },
       fts: {
         rebuildIntervalMinutes:
           override.memory?.fts?.rebuildIntervalMinutes ?? base.memory.fts.rebuildIntervalMinutes,
-      },
-      conversation: {
-        backfillDays: override.memory?.conversation?.backfillDays ?? base.memory.conversation.backfillDays,
       },
       workspaceScope: override.memory?.workspaceScope ?? base.memory.workspaceScope,
     },
@@ -885,12 +764,6 @@ export function mergeLepConfig(base: LepConfig, override: PartialLepConfig): Lep
       excludeRoot: override.workspace?.excludeRoot ?? base.workspace.excludeRoot,
       configPaths: mergeWorkspaceConfigPaths(base.workspace.configPaths, override.workspace?.configPaths),
     },
-    throttle: {
-      enabled: override.throttle?.enabled ?? base.throttle.enabled,
-      slowdownFactor: override.throttle?.slowdownFactor ?? base.throttle.slowdownFactor,
-      cooldownSec: override.throttle?.cooldownSec ?? base.throttle.cooldownSec,
-      maxContinuousMin: override.throttle?.maxContinuousMin ?? base.throttle.maxContinuousMin,
-    },
     logs: { minLevel: override.logs?.minLevel ?? base.logs.minLevel },
   };
 }
@@ -901,20 +774,10 @@ export interface LegacyLepConfigInput {
   analyzeAllEnabled?: boolean;
   /** `TrailServerConfig.analyzeAll` (intervalSec / runOnStart / startupDelaySec) */
   analyzeAll?: Partial<LepScheduleConfig>;
-  /** `anytimeTrail.memory.ollama.baseUrl` */
-  ollamaBaseUrl?: string;
-  /** `TrailServerConfig.memory.chat.model` */
-  chatModel?: string;
-  /** `TrailServerConfig.memory.embedding.model` */
-  embeddingModel?: string;
   /** `TrailServerConfig.gitRoots` */
   gitRoots?: string[];
-  /** `TrailServerConfig.memory.rag` */
-  rag?: Partial<LepRagConfig>;
   /** `TrailServerConfig.memory.fts` */
   fts?: Partial<LepFtsConfig>;
-  /** `TrailServerConfig.memory.conversation.backfillDays` */
-  backfillDays?: number;
 }
 
 /**
@@ -923,7 +786,6 @@ export interface LegacyLepConfigInput {
  * - `analyzeAllEnabled` true → `stage: "primary+memory"` / false → `stage: "disabled"`
  *   (undefined のときは stage を出力せず default を使う)
  * - `analyzeAll.*` → `schedule.*`
- * - `ollamaBaseUrl` / `chatModel` / `embeddingModel` → `llm.providers.ollama.*`
  */
 export function migrateLegacyToLepConfig(legacy: LegacyLepConfigInput): PartialLepConfig {
   const out: PartialLepConfig = {};
@@ -934,9 +796,6 @@ export function migrateLegacyToLepConfig(legacy: LegacyLepConfigInput): PartialL
 
   const schedule = migrateLegacySchedule(legacy.analyzeAll);
   if (schedule) out.schedule = schedule;
-
-  const llm = migrateLegacyLlm(legacy);
-  if (llm) out.llm = llm;
 
   if (legacy.gitRoots && legacy.gitRoots.length > 0) out.sources = { gitRoots: legacy.gitRoots };
 
@@ -957,25 +816,11 @@ function migrateLegacySchedule(
   return Object.keys(schedule).length > 0 ? schedule : null;
 }
 
-function migrateLegacyLlm(
-  legacy: LegacyLepConfigInput,
-): NonNullable<PartialLepConfig['llm']> | null {
-  const ollama: { baseUrl?: string; models?: Partial<LepOllamaProviderConfig['models']> } = {};
-  if (legacy.ollamaBaseUrl) ollama.baseUrl = legacy.ollamaBaseUrl;
-  const models: Partial<LepOllamaProviderConfig['models']> = {};
-  if (legacy.chatModel) models.chat = legacy.chatModel;
-  if (legacy.embeddingModel) models.embedding = legacy.embeddingModel;
-  if (Object.keys(models).length > 0) ollama.models = models;
-  return Object.keys(ollama).length > 0 ? { providers: { ollama } } : null;
-}
-
 function migrateLegacyCaravan(
   legacy: LegacyLepConfigInput,
 ): NonNullable<PartialLepConfig['memory']> | null {
   const memory: NonNullable<PartialLepConfig['memory']> = {};
-  if (legacy.rag && Object.keys(legacy.rag).length > 0) memory.rag = legacy.rag;
   if (legacy.fts && typeof legacy.fts.rebuildIntervalMinutes === 'number') memory.fts = legacy.fts;
-  if (typeof legacy.backfillDays === 'number') memory.conversation = { backfillDays: legacy.backfillDays };
   return Object.keys(memory).length > 0 ? memory : null;
 }
 
@@ -1016,35 +861,10 @@ function legacyGitRoots(raw: unknown): string[] | undefined {
   return undefined;
 }
 
-/** 旧 config.json の `memory.rag` を写像する。採用項目が無ければ undefined。 */
-function legacyRagConfig(raw: unknown): Partial<LepRagConfig> | undefined {
-  if (!isPlainObject(raw)) return undefined;
-  const rag: Partial<LepRagConfig> = {};
-  if (typeof raw['bm25Limit'] === 'number') rag.bm25Limit = raw['bm25Limit'];
-  if (typeof raw['vecLimit'] === 'number') rag.vecLimit = raw['vecLimit'];
-  if (typeof raw['finalLimit'] === 'number') rag.finalLimit = raw['finalLimit'];
-  if (typeof raw['rrfK'] === 'number') rag.rrfK = raw['rrfK'];
-  return Object.keys(rag).length > 0 ? rag : undefined;
-}
-
 /** 旧 config.json の `memory` セクションを LegacyLepConfigInput へ写像する（型不一致は黙って無視）。 */
 function applyLegacyMemorySection(mem: Record<string, unknown>, out: LegacyLepConfigInput): void {
-  if (isPlainObject(mem['ollama']) && typeof mem['ollama']['baseUrl'] === 'string') {
-    out.ollamaBaseUrl = mem['ollama']['baseUrl'];
-  }
-  if (isPlainObject(mem['chat']) && typeof mem['chat']['model'] === 'string') {
-    out.chatModel = mem['chat']['model'];
-  }
-  if (isPlainObject(mem['embedding']) && typeof mem['embedding']['model'] === 'string') {
-    out.embeddingModel = mem['embedding']['model'];
-  }
-  const rag = legacyRagConfig(mem['rag']);
-  if (rag) out.rag = rag;
   if (isPlainObject(mem['fts']) && typeof mem['fts']['rebuildIntervalMinutes'] === 'number') {
     out.fts = { rebuildIntervalMinutes: mem['fts']['rebuildIntervalMinutes'] };
-  }
-  if (isPlainObject(mem['conversation']) && typeof mem['conversation']['backfillDays'] === 'number') {
-    out.backfillDays = mem['conversation']['backfillDays'];
   }
 }
 
@@ -1154,28 +974,22 @@ const LEP_TOP_COMMENT = {
     '// や /* */ コメントは JSON.parse(LepConfig.ts) が壊れるため使用不可。注釈は _comment キーで代用する。この top-level _comment は起動時に \'lep.json: 未知のキー "_comment" は無視されます\' という info 警告を1行出すが動作には影響しない。各セクション内のネスト _comment は警告なし。',
   version: 'lep.json スキーマ版数。現行は 1 固定 (不一致は起動中止)。',
   stage:
-    '実行する Wave (Layer) 範囲。disabled=何もしない / sources=Wave1のみ / primary=Wave1+2 / memory=Wave3のみ / primary+memory=Wave1+2+3 / all=Wave1+2+3+4(全実行)。Wave1=sources取込, Wave2=primary解析, Wave3=memory(記憶/RAG, ollama必須), Wave4=derived(横断集計)。',
+    '実行する Wave (Layer) 範囲。disabled=何もしない / sources=Wave1のみ / primary=Wave1+2 / memory=Wave3のみ / primary+memory=Wave1+2+3 / all=Wave1+2+3+4(全実行)。Wave1=sources取込, Wave2=primary解析, Wave3=memory(記憶), Wave4=derived(横断集計)。',
   schedule: 'パイプラインの定期実行設定。',
-  llm:
-    'memory analyzer が使う LLM/embedding プロバイダ。Dev Container からホストの ollama に到達するため host.docker.internal を使用。',
   analyzers:
-    '各 analyzer の有効/無効。Layer2(primary)=Release/Coverage/Behavior/CommitFiles/SubagentType/MessageCommit(取込・解析を個別抑止可), Layer3(memory)=7個, Layer4(derived)=Dora/CrossSource(stage=all時のみ実行)。SessionImporter 等の核 analyzer は toggle 不可。enabled以外のキーは無視される。',
+    '各 analyzer の有効/無効。Layer2(primary)=Release/Coverage/Behavior/CommitFiles/SubagentType/MessageCommit(取込・解析を個別抑止可), Layer3(memory)=5個, Layer4(derived)=Dora/CrossSource(stage=all時のみ実行)。SessionImporter 等の核 analyzer は toggle 不可。enabled以外のキーは無視される。',
   sources:
     '外部ソース取込設定 (Layer1)。gitRoots=解析対象 git リポジトリのルート群(拡張・daemon 共通。拡張は anytimeTrail.workspace.path も追加) / github=PR取込 / claude=セッションログ探索元 / codex=Codexセッション探索元。',
   memory: 'memory pipeline のパラメータ。stage が memory を含む(memory/primary+memory/all)時のみ効く。',
-  throttle:
-    'Ollama。embeddings レイテンシの代理信号で COOLING を判定し、背景パイプラインの per-request 待機 + スケジューラ gate で熱を逃がす。対話 chat/検索は素通し。既定 off。',
 } as const;
 
 /** analyzer ごとの注釈。`analyzers.<id>._comment` として埋め込む。 */
 const LEP_ANALYZER_COMMENTS: Record<string, string> = {
-  ConversationCaravanAnalyzer: 'Layer3 memory。会話→記憶抽出。LLM依存(未到達時はPre-flightでskip)。',
-  CodeCaravanAnalyzer: 'Layer3 memory。コードグラフ→記憶。LLM非依存。',
-  BugHistoryCaravanAnalyzer: 'Layer3 memory。バグ履歴→記憶。LLM非依存。',
-  ReviewFindingCaravanAnalyzer: 'Layer3 memory。レビュー指摘→記憶。LLM依存。',
-  SpecCaravanAnalyzer: 'Layer3 memory。仕様→記憶。LLM依存。',
-  DriftCaravanAnalyzer: 'Layer3 memory。drift→記憶。LLM非依存。',
-  EmbeddingBackfillAnalyzer: 'Layer3 memory。未ベクトル化レコードの embedding 補完。embedding依存。',
+  CodeCaravanAnalyzer: 'Layer3 memory。コードグラフ→記憶。',
+  BugHistoryCaravanAnalyzer: 'Layer3 memory。バグ履歴→記憶。',
+  ReviewFindingCaravanAnalyzer: 'Layer3 memory。レビュー指摘→記憶。',
+  SpecCaravanAnalyzer: 'Layer3 memory。仕様→記憶。',
+  DriftCaravanAnalyzer: 'Layer3 memory。drift→記憶。',
   DoraMetricsAggregator: "Layer4 derived。DORA 指標集計。stage='all' の時のみ実行(opt-in)。",
   CrossSourceCorrelator: "Layer4 derived。クロスソース相関(PR↔commit等)。stage='all' の時のみ実行(opt-in)。",
   ReleaseResolver: 'Layer2 primary。git tag→releases 解決 + release codegraph 連動。無効化でリリース取込を停止。',
@@ -1193,7 +1007,6 @@ const LEP_ANALYZER_COMMENTS: Record<string, string> = {
  * 人間向けの注釈を差し込む。loader は `_comment` を未知キーとして無視するため round-trip に影響しない。
  */
 export function serializeLepConfigWithComments(config: LepConfig): string {
-  const ollama = config.llm.providers.ollama;
   const obj = {
     _comment: LEP_TOP_COMMENT,
     version: config.version,
@@ -1203,26 +1016,10 @@ export function serializeLepConfigWithComments(config: LepConfig): string {
         'intervalSec=実行間隔(秒, 1800=30分) / runOnStart=拡張起動時に1回実行 / startupDelaySec=起動後この秒数待ってから初回実行',
       ...config.schedule,
     },
-    llm: {
-      providers: {
-        ollama: {
-          _comment:
-            'baseUrl=ollama エンドポイント (Dev Container は host.docker.internal:11434, それ以外は localhost:11434) / models.chat=要約・抽出用 / models.embedding=ベクトル化用',
-          baseUrl: ollama.baseUrl,
-          models: { ...ollama.models },
-        },
-      },
-    },
     memory: {
       _comment:
-        'stage が memory を含む(memory/primary+memory/all)時のみ有効。rag=ハイブリッド検索パラメータ / fts=全文索引再構築間隔(分) / conversation=会話バックフィル日数 / workspaceScope=記憶へ入れる対象ワークスペース(own=このリポジトリのセッションのみ・既定 / all=activity.db の全ワークスペース)。',
-      rag: {
-        _comment:
-          'bm25Limit=BM25候補数 / vecLimit=ベクトル候補数 / finalLimit=RRF後の最終件数 / rrfK=RRF平滑化定数',
-        ...config.memory.rag,
-      },
+        'stage が memory を含む(memory/primary+memory/all)時のみ有効。fts=全文索引再構築間隔(分) / workspaceScope=記憶へ入れる対象ワークスペース(own=このリポジトリのセッションのみ・既定 / all=activity.db の全ワークスペース)。',
       fts: { ...config.memory.fts },
-      conversation: { ...config.memory.conversation },
       workspaceScope: config.memory.workspaceScope,
     },
     analyzers: Object.fromEntries(
@@ -1263,11 +1060,6 @@ export function serializeLepConfigWithComments(config: LepConfig): string {
       _comment:
         'docsPath=C4 ドキュメントリンク用ディレクトリ。空文字=未設定。変更は Reload Window で反映。excludeRoot=code graph/C4 解析の analyze-exclude を読むディレクトリ。空文字=解析対象リポ自身にフォールバック。configPaths=commit/tool/skill カテゴリ・metrics 閾値の定義ファイルパス(空文字=内蔵デフォルト)。',
       ...config.workspace,
-    },
-    throttle: {
-      _comment:
-        'Ollama。enabled=on/off / slowdownFactor=embeddings レイテンシが直近EWMA基準×この倍を超えたらCOOLING(感度ダイヤル) / cooldownSec=COOLING窓秒(背景休止+起動時start slow) / maxContinuousMin=連続稼働上限分(超過でCOOLING)。背景パイプラインのみ対象。',
-      ...config.throttle,
     },
     logs: { ...config.logs },
   };
@@ -1449,7 +1241,7 @@ function applyMigratedGapsToLepJson(
   const lepObj = lepRaw as Record<string, unknown>;
   const migratedRecord = migrated as unknown as Record<string, unknown>;
   let injected = false;
-  for (const key of ['stage', 'sources', 'schedule', 'llm', 'memory'] as const) {
+  for (const key of ['stage', 'sources', 'schedule', 'memory'] as const) {
     if (!(key in lepObj) && migratedRecord[key] !== undefined) {
       lepObj[key] = migratedRecord[key];
       injected = true;

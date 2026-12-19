@@ -24,10 +24,6 @@ jest.mock('../../src/db/attach', () => ({
   attachTrailDbReadOnly: jest.fn().mockResolvedValue(undefined),
 }));
 
-jest.mock('../../src/ingest/review/agentRunWatchdog', () => ({
-  runAgentRunWatchdog: jest.fn().mockReturnValue({ stale_count: 0 }),
-}));
-
 jest.mock('../../src/pipeline/pipelineWatchdog', () => ({
   runPipelineWatchdog: jest.fn().mockReturnValue({ stale_runs: 0, stale_states: 0 }),
 }));
@@ -78,7 +74,7 @@ describe('openCaravanDbSession — caravan-book.db のパス解決', () => {
   it('dbPath 省略時、バックアップ対象と open 対象が同一パスになる', async () => {
     await openCaravanDbSession(
       { logger: makeLogger(), trailDbPath, gitRoot },
-      { writeStatus: false, ollamaFactory: () => ({}) as never },
+      { writeStatus: false, },
     );
 
     expect(mockBackupCaravanBookDbFile).toHaveBeenCalledTimes(1);
@@ -96,7 +92,7 @@ describe('openCaravanDbSession — caravan-book.db のパス解決', () => {
 
     await openCaravanDbSession(
       { logger: makeLogger(), trailDbPath, gitRoot, dbPath: explicit },
-      { writeStatus: false, ollamaFactory: () => ({}) as never },
+      { writeStatus: false, },
     );
 
     expect(mockBackupCaravanBookDbFile.mock.calls[0]?.[0]).toBe(explicit);

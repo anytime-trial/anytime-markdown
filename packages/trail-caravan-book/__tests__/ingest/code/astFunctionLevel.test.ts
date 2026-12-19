@@ -571,32 +571,7 @@ describe('ingestAstFacts', () => {
     db.close();
   });
 
-  test('既存 embedding は content_hash 不変なら維持される', async () => {
-    const db = await makeDb();
-    const graph = makeGraph(
-      [
-        makeFileNode('src/foo.ts'),
-        makeFunctionNode('src/foo.ts#bar', 'src/foo.ts'),
-      ],
-      [],
-    );
-    ingestAstFacts({ db, repoName: REPO, graph, commitSha: COMMIT_SHA, recordedAt: RECORDED_AT, logger: silentLogger });
-    // fake embedding を挿入
-    const fnId = entityId('Function', canonicalize(`${REPO}:src/foo.ts::src/foo.ts#bar`));
-    db.run(`UPDATE caravan_entities SET embedding = ? WHERE id = ?`, [new Uint8Array([1, 2, 3]), fnId]);
-
-    // 同じ graph で再 ingest
-    ingestAstFacts({ db, repoName: REPO, graph, commitSha: COMMIT_SHA, recordedAt: '2026-01-02T00:00:00.000Z', logger: silentLogger });
-    const stmt = db.prepare(`SELECT embedding FROM caravan_entities WHERE id = ?`);
-    const embRow = stmt.get(fnId);
-    const emb = embRow?.['embedding'];
-    stmt.free?.();
-    expect(emb).not.toBeNull(); // preserved
-
-    db.close();
-  });
-
-  test('parent (class) が変わると content_hash 変化 → embedding が NULL に invalidate', async () => {
+  test('parent (class) が変わると content_hash が変わる', async () => {
     const db = await makeDb();
     const node1: TrailNode = { ...makeFunctionNode('src/foo.ts#bar', 'src/foo.ts'), parent: 'classA' };
     const node2: TrailNode = { ...makeFunctionNode('src/foo.ts#bar', 'src/foo.ts'), parent: 'classB' };
@@ -605,14 +580,13 @@ describe('ingestAstFacts', () => {
 
     ingestAstFacts({ db, repoName: REPO, graph: graph1, commitSha: COMMIT_SHA, recordedAt: RECORDED_AT, logger: silentLogger });
     const fnId = entityId('Function', canonicalize(`${REPO}:src/foo.ts::src/foo.ts#bar`));
-    db.run(`UPDATE caravan_entities SET embedding = ? WHERE id = ?`, [new Uint8Array([1, 2, 3]), fnId]);
+    const readHash = (): unknown =>
+      db.exec(`SELECT content_hash FROM caravan_entities WHERE id = ?`, [fnId])[0]?.values[0]?.[0];
+    const before = readHash();
+    expect(before).toEqual(expect.any(String));
 
     ingestAstFacts({ db, repoName: REPO, graph: graph2, commitSha: COMMIT_SHA, recordedAt: '2026-01-02T00:00:00.000Z', logger: silentLogger });
-    const stmt = db.prepare(`SELECT embedding FROM caravan_entities WHERE id = ?`);
-    const embRow = stmt.get(fnId);
-    const emb = embRow?.['embedding'];
-    stmt.free?.();
-    expect(emb).toBeNull(); // invalidated
+    expect(readHash()).not.toBe(before);
 
     db.close();
   });

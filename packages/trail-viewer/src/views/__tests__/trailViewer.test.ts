@@ -219,71 +219,7 @@ describe('mountTrailViewer', () => {
     h.destroy();
   });
 
-  it('initialTab=10 で Chat パネルをトップレベルにマウントする', () => {
-    const container = document.createElement('div');
-    const h = mountTrailViewer(container, makeBaseProps({ initialTab: 10 }));
-
-    // Chat は Memory サブタブではなく trail-panel-10 直下にマウントされる
-    const chatPanel = container.querySelector('#trail-panel-10');
-    expect(chatPanel).not.toBeNull();
-    expect(chatPanel?.querySelector('[aria-label="chat-panel"]')).not.toBeNull();
-    // Caravan パネル（tab 6）は訪問していないのでマウントされない
-    expect(container.querySelector('#trail-panel-6')).toBeNull();
-
-    h.destroy();
-    expect(container.querySelector('[aria-label="chat-panel"]')).toBeNull();
-  });
-
-  it('Chat の entity 引用クリックで知識グラフタブへ切り替え、該当実体の seed 取得へ入る（知識グラフ設計書 §3.6）', async () => {
-    const fetchMock = jest.fn().mockResolvedValue({ ok: true, json: async () => null });
-    global.fetch = fetchMock as unknown as typeof fetch;
-    const handlers = new Set<(chunk: unknown) => void>();
-    const bridge = {
-      status: 'ready',
-      detail: undefined,
-      subscribe(handler: (chunk: unknown) => void) {
-        handlers.add(handler);
-        return () => handlers.delete(handler);
-      },
-      send: () => {},
-      abort: () => {},
-      recheck: () => {},
-    } as unknown as NonNullable<TrailViewerViewProps['bridge']>;
-    const container = document.createElement('div');
-    document.body.appendChild(container);
-    const h = mountTrailViewer(container, makeBaseProps({ initialTab: 10, serverUrl: 'http://s', bridge }));
-
-    // SEND で状態を初期化してから citation 付きの回答を流す
-    const input = container.querySelector<HTMLTextAreaElement>('#trail-panel-10 textarea');
-    if (input) input.value = 'q';
-    const sendBtn = container.querySelector<HTMLButtonElement>('[aria-label="caravan.chat.send"]');
-    sendBtn?.removeAttribute('disabled');
-    sendBtn?.click();
-    for (const emit of handlers) {
-      emit({ type: 'sources', payload: [] });
-      emit({ type: 'token', payload: { delta: 'See [^entity:e42].' } });
-      emit({ type: 'done', payload: { interrupted: false } });
-    }
-
-    // チップ実装のクラス名に依存せず、回答ログ内を総当たりでクリックする
-    const log = container.querySelector<HTMLElement>('#trail-panel-10 [role="log"]');
-    expect(log).not.toBeNull();
-    expect(log?.textContent ?? '').toContain('See');
-    for (const el of log?.querySelectorAll<HTMLElement>('*') ?? []) el.click();
-    await Promise.resolve();
-    await Promise.resolve();
-
-    // 知識グラフタブ（値 11）がマウントされ、seed 付き取得が走っている
-    expect(container.querySelector('#trail-panel-11')).not.toBeNull();
-    const seedCall = fetchMock.mock.calls.find(
-      (c) => typeof c[0] === 'string' && (c[0] as string).includes('seed=e42'),
-    );
-    expect(seedCall).toBeDefined();
-    h.destroy();
-    container.remove();
-  });
-
-  it('タブは アクティビティ / 実行記録 / 知識グラフ / パイプライン / Chat の順に並ぶ', () => {
+  it('タブは アクティビティ / 実行記録 / 知識グラフ / パイプライン の順に並ぶ', () => {
     const container = document.createElement('div');
     // C4 / トレースのデータが無い props なので、C4 依存タブ（4 / 5 / 7）は出ない。
     const h = mountTrailViewer(container, makeBaseProps({ initialTab: 0 }));
@@ -292,7 +228,7 @@ describe('mountTrailViewer', () => {
     const tabValues = [...container.querySelectorAll('[role="tab"]')].map((el) =>
       el.getAttribute('data-value'),
     );
-    expect(tabValues).toEqual(['0', '9', '11', '6', '10']);
+    expect(tabValues).toEqual(['0', '9', '11', '6']);
 
     h.destroy();
   });

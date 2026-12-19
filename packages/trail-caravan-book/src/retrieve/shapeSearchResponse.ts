@@ -45,12 +45,7 @@ export interface ShapedEntity {
   source: SourceRef;
   /** 信頼区分（FR-22）: 繋がる edge のうち最も強い区分 */
   trust: Trust;
-  /**
-   * 当たった検索経路（bm25 / vec）。出典ではない。名前が FR-20 の sources（出典の配列）と重なるが、
-   * 既存の応答契約のため改名しない
-   */
-  sources?: ReadonlyArray<string>;
-  raw_scores?: { bm25_rank?: number; cosine?: number };
+  raw_scores?: { bm25_rank: number };
   community?: { name: string };
   /** full のみ */
   aliases?: string[];
@@ -176,7 +171,6 @@ export function shapeSearchResponse(
         score: e.score,
         source: sourceRef('entity', e.id),
         trust: e.trust,
-        ...(e.sources !== undefined ? { sources: e.sources } : {}),
         ...(e.raw_scores !== undefined ? { raw_scores: e.raw_scores } : {}),
         ...(e.community !== undefined ? { community: e.community } : {}),
       })),
@@ -193,7 +187,6 @@ export function shapeSearchResponse(
     score: e.score,
     source: sourceRef('entity', e.id),
     trust: e.trust,
-    ...(e.sources !== undefined ? { sources: e.sources } : {}),
     ...(e.raw_scores !== undefined ? { raw_scores: e.raw_scores } : {}),
     ...(e.community !== undefined ? { community: e.community } : {}),
     ...(detail === 'full' && aliases?.has(e.id) ? { aliases: aliases.get(e.id) } : {}),

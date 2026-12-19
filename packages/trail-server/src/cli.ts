@@ -7,24 +7,27 @@ import { CaravanBookService, PipelineRunLedger, createPipelineRunLedgerFactory }
 import {
   type CaravanBookLogSink,
   type LepStage,
+  applyRecoveredCategories,
   attachTrailDbReadOnly,
   countForeignWorkspaceMemory,
+  countLlmGeneratedMemory,
   countRepairableDanglingReferences,
+  countUndeterminedEntities,
+  findRecoverableCategories,
   getCaravanBookDbPath,
   getTrailHome,
   openCaravanBookDb,
   ownWorkspaceScope,
   rebuildContentlessFtsIndexes,
   unsafePurgeForeignWorkspaceMemory,
+  unsafePurgeLlmGeneratedMemory,
   unsafeRepairDanglingReferences,
 } from '@anytime-markdown/trail-caravan-book';
-import { ChatBridge } from './caravan-chat/chatBridge';
 import { RebuildScheduler } from './caravan-chat/rebuildScheduler';
 import { TrailDataServer } from './server/TrailDataServer';
 import { LogService } from './services/LogService';
 import { DaemonLifecycle } from './runtime/DaemonLifecycle';
 import { ConsoleLogger, FileLogger, type Logger } from './runtime/Logger';
-import { ThrottleStatusWriter } from './runtime/ThrottleStatusWriter';
 import {
   migrateConfigJsonIntoLepJson,
   loadLepConfig,
@@ -34,13 +37,6 @@ import {
   DEFAULT_LEP_CONFIG,
   type LepConfig,
 } from './runtime/LepConfig';
-import {
-  resolveOllamaBaseUrl,
-  createOllamaClient,
-  createThrottledOllamaClient,
-  OllamaThrottleGovernor,
-} from '@anytime-markdown/agent-core';
-import { checkLlmAvailability } from './lep/LlmAvailability';
 import { AnalyzeAllRunner, type AnalyzeAllRunnerOptions } from './runner/AnalyzeAllRunner';
 import { createFetchGitHubReviewClient } from './lep/ingesters/github/GitHubReviewClient';
 import { CodeGraphService } from './analyze/CodeGraphService';
@@ -122,31 +118,13 @@ program
     const effectiveGitRoots = bootstrapGitRoots;
 
     // LEP 設定 (lep.json) — 唯一の設定ソース。旧 config.json は一度きり lep.json へ移行し以後読まない。
-    // daemon は primary gitRoot を workspace とし、stage / schedule / llm / memory を集約する。
+    // daemon は primary gitRoot を workspace とし、stage / schedule / memory を集約する。
     const lepWorkspaceRoot = effectiveGitRoots[0];
     const { lepConfig, lepStage, lepDisabledAnalyzers, githubPrReview } = setupLepForDaemon(
       lepWorkspaceRoot,
       opts.scheduler,
       logger,
     );
-
-    // ingest / chat / health で共有する LLM 値を lep.json から解決する。
-    // baseUrl は resolveOllamaBaseUrl で env / Dev Container 検出を畳み込み、
-    // health-check と実取込で同一値を使う (split-brain 防止)。
-    const lepOllama = lepConfig.llm.providers.ollama;
-    const resolvedOllamaBaseUrl = resolveOllamaBaseUrl(lepOllama.baseUrl);
-    const ingestGenModel = process.env['MEMORY_CORE_GEN_MODEL'] || lepOllama.models.chat;
-
-    // Ollama 熱負荷スロットリング (劣化 CPU 延命)。背景パイプラインのみに適用する。
-    const throttle = setupOllamaThrottle(lepConfig.throttle, {
-      baseUrl: resolvedOllamaBaseUrl,
-      statusFilePath: join(dbStorageDir, 'throttle-status.json'),
-      logger,
-    });
-    const throttleGovernor = throttle.governor;
-    const throttledOllamaFactory = throttle.factory;
-    const throttleStatusWriter = throttle.statusWriter;
-    throttleStatusWriter?.start();
 
     // Wire analyze pipeline if gitRoots are available
     wireAnalyzePipeline({ effectiveGitRoots, lepConfig, lepWorkspaceRoot, trailDb, server, logger });
@@ -166,14 +144,7 @@ program
       docsRoot: lepConfig.sources.docs.root || undefined,
       trailDbPath: join(dbStorageDir, 'activity.db'),
       statePath: join(TRAIL_HOME, 'trail-caravan-book-runner.json'),
-      backfillDays: lepConfig.memory.conversation.backfillDays,
       workspaceScopeMode: lepConfig.memory.workspaceScope,
-      llm: {
-        baseUrl: lepOllama.baseUrl,
-        chatModel: ingestGenModel,
-        embedModel: lepOllama.models.embedding,
-      },
-      ollamaFactory: throttledOllamaFactory,
       logger,
     });
 
@@ -182,22 +153,6 @@ program
         logger.info(ctx ? `${msg} ${JSON.stringify(ctx)}` : msg),
       error: (msg: string, err?: unknown) => logger.error(msg, err),
     };
-
-    const chatBridge = new ChatBridge({
-      caravanDbPath: MEMORY_DB_PATH,
-      getConfig: () => ({
-        baseUrl: resolvedOllamaBaseUrl,
-        chatModel: lepOllama.models.chat,
-        embedModel: lepOllama.models.embedding,
-        bm25Limit: lepConfig.memory.rag.bm25Limit,
-        vecLimit: lepConfig.memory.rag.vecLimit,
-        finalLimit: lepConfig.memory.rag.finalLimit,
-        rrfK: lepConfig.memory.rag.rrfK,
-      }),
-      logger: caravanLogger,
-    });
-    server.setChatBridge(chatBridge);
-    logger.info('chat bridge wired', { caravanDbPath: MEMORY_DB_PATH });
 
     const rebuildScheduler = new RebuildScheduler({
       caravanDbPath: MEMORY_DB_PATH,
@@ -252,13 +207,6 @@ program
       codexSessionsDir: lepConfig.sources.codex.sessionsDir || undefined,
       caravanBookService,
       stage: lepStage,
-      checkLlmAvailability: () =>
-        checkLlmAvailability({
-          baseUrl: resolvedOllamaBaseUrl,
-          chatModel: ingestGenModel,
-          embedModel: lepOllama.models.embedding,
-        }),
-      ollamaBaseUrl: resolvedOllamaBaseUrl,
       disabledCaravanAnalyzers: lepDisabledAnalyzers,
       disabledAggregators: lepDisabledAnalyzers,
       githubPrReview,
@@ -266,7 +214,6 @@ program
       importAllStatusFilePath: join(dbStorageDir, 'importall-phase-status.json'),
       // stage が memory を含まない run 後に memory scope を skipped 記録する宛先。
       pipelineStatusFilePath: join(dbStorageDir, 'pipeline-status.json'),
-      shouldDeferScheduled: () => throttleGovernor.shouldDeferScheduled(),
       openPipelineRunLedger,
     });
     server.setAnalyzeAllRunner(analyzeAllRunner);
@@ -298,11 +245,9 @@ program
     const shutdownDeps: DaemonShutdownDeps = {
       logger,
       lc,
-      throttleStatusWriter,
       analyzeAllRunner,
       caravanBookService,
       rebuildSchedulerDisposable,
-      chatBridge,
       server,
       trailDb,
       systemRunLedger,
@@ -508,6 +453,61 @@ caravanCmd
     }
   });
 
+caravanCmd
+  .command('purge-llm-generated')
+  .description(
+    '廃止したローカル LLM の取り込みが残した行（会話エピソード・仕様書の主張と要約・推論カテゴリ・埋め込み）を' +
+      '数える。--apply を付けたときだけ削除する（既定は件数の表示のみ。元に戻せない）',
+  )
+  .option('--apply', '実際に削除する（直前にバックアップを自動で取る）', false)
+  .action(async (opts: { apply: boolean }) => {
+    const logger = {
+      info: (m: string) => console.log(m),
+      error: (m: string, e?: unknown) => console.error(m, e),
+    };
+    // カテゴリの復元に原文（レビューのセッション）が要る。無いまま進めると、
+    // 明示されたカテゴリまで 'other' へ戻して失う。
+    const activityPath = join(TRAIL_HOME, 'db', 'activity.db');
+    if (!existsSync(activityPath)) {
+      console.error(`activity.db が見つかりません: ${activityPath}`);
+      process.exit(1);
+    }
+    const docsRoot =
+      loadLepConfig({ workspaceRoot: process.cwd(), logger: new ConsoleLogger('warn') }).config.sources.docs.root || undefined;
+    const memDb = await openCaravanBookDb(MEMORY_DB_PATH);
+    try {
+      await attachTrailDbReadOnly(memDb.db, activityPath);
+      const recoverable = findRecoverableCategories({ db: memDb.db, docsRoot, logger: { ...logger, info: () => {} } });
+      console.log(`caravan-book=${MEMORY_DB_PATH} docsRoot=${docsRoot ?? '(未設定)'}`);
+      console.log(JSON.stringify(countLlmGeneratedMemory(memDb.db), null, 2));
+      console.log(`findingCategories のうち原文のカテゴリへ戻す: ${recoverable.length} 件`);
+      console.log(`由来を確定できないため残す実体: ${countUndeterminedEntities(memDb.db)} 件`);
+      if (!opts.apply) {
+        console.log('（表示のみ。削除するには --apply を付ける）');
+        return;
+      }
+
+      // 退避に失敗したら例外で止まり、削除には入らない（repair-references と同じ）。
+      const backupPath = `${MEMORY_DB_PATH}.before-llm-purge-${stampForFileName()}`;
+      memDb.db.run('VACUUM INTO ?', [backupPath]);
+      console.log(`backup=${backupPath}`);
+
+      applyRecoveredCategories(memDb.db, recoverable);
+      unsafePurgeLlmGeneratedMemory(memDb.db, logger);
+      rebuildContentlessFtsIndexes(memDb.db, logger);
+
+      const remaining = countLlmGeneratedMemory(memDb.db);
+      const integrity = memDb.db.exec('PRAGMA integrity_check')[0]?.values?.[0]?.[0];
+      const fkViolations = memDb.db.exec('PRAGMA foreign_key_check')[0]?.values.length ?? 0;
+      console.log(
+        `after: ${JSON.stringify(remaining)} integrity_check=${String(integrity)} foreign_key_violations=${fkViolations}`,
+      );
+      memDb.save();
+    } finally {
+      memDb.close();
+    }
+  });
+
 program.parse();
 
 async function callDaemonAnalyzeAll(
@@ -617,36 +617,6 @@ function setupLepForDaemon(
   return { lepConfig, lepStage, lepDisabledAnalyzers, githubPrReview };
 }
 
-/** Ollama スロットリングの構成物。無効時は factory / statusWriter とも undefined。 */
-interface OllamaThrottleSetup {
-  readonly governor: OllamaThrottleGovernor;
-  readonly factory?: () => ReturnType<typeof createThrottledOllamaClient>;
-  readonly statusWriter?: ThrottleStatusWriter;
-}
-
-/**
- * Ollama 熱負荷スロットリング (劣化 CPU 延命) を構成する。
- * statusWriter は throttle 状態を OLLAMA パネル (vscode-agent-extension) へ渡す status file writer。
- */
-function setupOllamaThrottle(
-  cfg: LepConfig['throttle'],
-  args: { readonly baseUrl: string; readonly statusFilePath: string; readonly logger: Logger },
-): OllamaThrottleSetup {
-  const governor = new OllamaThrottleGovernor(cfg);
-  if (!cfg.enabled) return { governor };
-  args.logger.info('ollama throttle enabled', {
-    slowdownFactor: cfg.slowdownFactor,
-    cooldownSec: cfg.cooldownSec,
-    maxContinuousMin: cfg.maxContinuousMin,
-  });
-  return {
-    governor,
-    factory: () =>
-      createThrottledOllamaClient(createOllamaClient({ baseUrl: args.baseUrl }), governor),
-    statusWriter: new ThrottleStatusWriter(governor, args.statusFilePath, args.logger),
-  };
-}
-
 /**
  * gitRoots が解決できていれば解析パイプライン (CodeGraphService と各 analyze ハンドラ) を
  * server へ配線する。gitRoots が空なら配線せず warn のみ残す。
@@ -742,7 +712,7 @@ function wireAnalyzePipeline(args: {
 
 /**
  * daemon がホストする trail-caravan-book ingest pipeline のサービスを構成する。
- * gitRoot / ollamaFactory は未解決なら渡さない (CaravanBookService の既定へ委ねる)。
+ * gitRoot は未解決なら渡さない (CaravanBookService の既定へ委ねる)。
  */
 function createCaravanBookService(args: {
   readonly gitRoot: string | undefined;
@@ -750,10 +720,7 @@ function createCaravanBookService(args: {
   readonly docsRoot: string | undefined;
   readonly trailDbPath: string;
   readonly statePath: string;
-  readonly backfillDays: number;
   readonly workspaceScopeMode: 'own' | 'all';
-  readonly llm: { readonly baseUrl: string; readonly chatModel: string; readonly embedModel: string };
-  readonly ollamaFactory: (() => ReturnType<typeof createThrottledOllamaClient>) | undefined;
   readonly logger: Logger;
 }): CaravanBookService {
   const logSink: CaravanBookLogSink = {
@@ -765,12 +732,7 @@ function createCaravanBookService(args: {
     ...(args.gitRoot ? { gitRoot: args.gitRoot } : {}),
     ...(args.docsRoot ? { docsRoot: args.docsRoot } : {}),
     statePath: args.statePath,
-    backfillDays: args.backfillDays,
     workspaceScopeMode: args.workspaceScopeMode,
-    // lep.json の llm を ingest パイプラインへ通す (baseUrl は openCaravanDbSession
-    // が resolveOllamaBaseUrl で再解決するため raw 値を渡す)。
-    llm: args.llm,
-    ...(args.ollamaFactory ? { ollamaFactory: args.ollamaFactory } : {}),
   });
   args.logger.info('trail-caravan-book service constructed (orchestrated by AnalyzeAllRunner)', {
     gitRoot: args.gitRoot ?? null,
@@ -804,11 +766,9 @@ function startAnalyzeAllScheduler(
 interface DaemonShutdownDeps {
   readonly logger: Logger;
   readonly lc: DaemonLifecycle;
-  readonly throttleStatusWriter: ThrottleStatusWriter | undefined;
   readonly analyzeAllRunner: AnalyzeAllRunner;
   readonly caravanBookService: CaravanBookService;
   readonly rebuildSchedulerDisposable: { dispose(): void };
-  readonly chatBridge: ChatBridge;
   readonly server: TrailDataServer;
   readonly trailDb: TrailDatabase;
   readonly systemRunLedger: PipelineRunLedger;
@@ -822,12 +782,9 @@ interface DaemonShutdownDeps {
 async function shutdownDaemon(signal: string, deps: DaemonShutdownDeps): Promise<void> {
   const { logger, lc, trailDb } = deps;
   logger.info('shutdown requested', { signal });
-  try { deps.throttleStatusWriter?.stop(); } catch (err) { logger.error('throttle status writer stop failed', err); }
   try { await deps.analyzeAllRunner.dispose(); } catch (err) { logger.error('analyze-all runner dispose failed', err); }
   try { await deps.caravanBookService.dispose(); } catch (err) { logger.error('trail-caravan-book dispose failed', err); }
   try { deps.rebuildSchedulerDisposable.dispose(); } catch (err) { logger.error('rebuild scheduler dispose failed', err); }
-  // ChatBridge holds WebSocket connections; dispose after scheduler/ingest stop but before server closes.
-  try { await deps.chatBridge.dispose(); } catch (err) { logger.error('chat bridge dispose failed', err); }
   try { await deps.server.stop(); } catch (err) { logger.error('server stop failed', err); }
   lc.removeDaemonJson();
   try {

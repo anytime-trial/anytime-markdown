@@ -17,7 +17,7 @@ export interface PrReviewFindingAnalyzerOptions {
   readonly caravanDb: CaravanDbConnection;
   /**
    * severity / category 分類フック (LLM 等)。任意。未指定なら raw コメントのみ保存し分類は skip。
-   * これにより Ollama 不在環境でも finding 抽出は機能する (lep-step4 プラン §6.3.2 の「LLM 任意」)。
+   * これにより分類器が無い環境でも finding 抽出は機能する (lep-step4 プラン §6.3.2 の「LLM 任意」)。
    */
   readonly classify?: PrReviewFindingClassifier;
 }

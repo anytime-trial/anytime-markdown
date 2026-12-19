@@ -46,7 +46,7 @@ export interface CrossSourceCorrelatorOptions {
  * 洗い替えで書き込む (Step 4d)。LEP の価値の核心 — analyzer を 1 個足すだけで cross-source 指標が書ける。
  *
  * - tier=4 / inputMode='self-read' / `wave_start:derived` 購読 (DoraMetricsAggregator と同じ)
- * - LLM 不要 (突合のみ)
+ * - 突合のみ
  * - PR review が 0 件なら即 [] を書いて return (重い activity_session_commits / activity_commit_files の読込を回避)
  * - 実証目的: 相関 0 件でも例外なく完了する (空振りは repo 状況依存であり失敗ではない)
  */

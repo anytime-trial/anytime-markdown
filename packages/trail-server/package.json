@@ -12,7 +12,6 @@
     "./pipeline": "./src/pipeline.ts",
     "./services": "./src/services.ts",
     "./analyze-utils": "./src/analyze-utils.ts",
-    "./llm": "./src/llm.ts",
     "./github": "./src/github.ts",
     "./runtime": "./src/runtime.ts",
     "./jobs": "./src/jobs.ts"
@@ -49,7 +48,6 @@
     "ws": "8.23.1"
   },
   "devDependencies": {
-    "@anytime-markdown/llm-core": "*",
     "@types/jest": "30.0.0",
     "@types/node": "22.x",
     "@types/seedrandom": "3.0.8",

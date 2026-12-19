@@ -41,7 +41,7 @@ function toCategory(raw: string | null | undefined): PrReviewFindingInput['categ
  * - それ以外 (コメントなしの APPROVED / COMMENTED) は finding なし
  *
  * severity / category は `classify` (LLM 等) を渡したときのみ設定し、未指定なら null。
- * これにより Ollama 不在でも raw コメントを finding として保存でき、分類だけ skip できる。
+ * これにより分類器が無くても raw コメントを finding として保存でき、分類だけ skip できる。
  */
 export function extractPrReviewFindingInputs(
   source: PrReviewFindingSource,

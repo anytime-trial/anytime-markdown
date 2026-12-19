@@ -6,6 +6,7 @@
  */
 
 import { BetterSqlite3CaravanDb } from '../../src/db/connection/BetterSqlite3CaravanDb';
+import { upsertEntityFts } from '../../src/rag/ftsSync';
 import { rebuildContentlessFtsIndexes } from '../../src/maintenance/rebuildContentlessFts';
 
 const TS = '2026-08-01T00:00:00.000Z';
@@ -86,6 +87,21 @@ describe('rebuildContentlessFtsIndexes', () => {
         `SELECT COUNT(*) FROM caravan_entities_fts WHERE caravan_entities_fts MATCH '"alias-one"'`,
       )[0].values[0][0],
     ).toBe(1);
+    db.close();
+  });
+
+  it('通常の取り込みと同じ語で検索できる（識別子の分割語を落とさない）', async () => {
+    const db = await makeCaravanDb();
+    insertEntity(db, 'ent-1', 'runReviewIncremental');
+    const hits = (): unknown =>
+      db.exec(
+        `SELECT COUNT(*) FROM caravan_entities_fts WHERE caravan_entities_fts MATCH '"review" AND "incremental"'`,
+      )[0].values[0][0];
+
+    upsertEntityFts(db, 'ent-1');
+    expect(hits()).toBe(1);
+    rebuildContentlessFtsIndexes(db);
+    expect(hits()).toBe(1);
     db.close();
   });
 });

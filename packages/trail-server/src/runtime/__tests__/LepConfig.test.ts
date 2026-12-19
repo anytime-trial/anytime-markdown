@@ -188,25 +188,34 @@ describe('validateLepConfigInput', () => {
     expect(warnings.some((w) => w.includes('workspace'))).toBe(true);
   });
 
-  it('parses memory.rag / fts / conversation', () => {
+  it('parses memory.fts', () => {
+    const { value, warnings } = validateLepConfigInput({ memory: { fts: { rebuildIntervalMinutes: 120 } } }, 'test');
+    expect(warnings).toEqual([]);
+    expect(value.memory).toEqual({ fts: { rebuildIntervalMinutes: 120 } });
+  });
+
+  it('廃止したローカル LLM の設定は、起動を止めず「未知」と区別して警告し、値を無視する', () => {
     const { value, warnings } = validateLepConfigInput(
       {
-        memory: {
-          rag: { bm25Limit: 10, vecLimit: 20, finalLimit: 5, rrfK: 40 },
-          fts: { rebuildIntervalMinutes: 120 },
-          conversation: { backfillDays: 14 },
+        version: 1,
+        llm: { providers: { ollama: { baseUrl: 'http://x:1' } } },
+        throttle: { enabled: true },
+        memory: { rag: { bm25Limit: 1 }, conversation: { backfillDays: 14 } },
+        analyzers: {
+          ConversationCaravanAnalyzer: { enabled: false },
+          EmbeddingBackfillAnalyzer: { enabled: true },
         },
       },
       'test',
     );
-    expect(warnings).toEqual([]);
-    expect(value.memory?.rag).toEqual({ bm25Limit: 10, vecLimit: 20, finalLimit: 5, rrfK: 40 });
-    expect(value.memory?.fts).toEqual({ rebuildIntervalMinutes: 120 });
-    expect(value.memory?.conversation).toEqual({ backfillDays: 14 });
+    expect(value).toEqual({ version: 1, memory: {}, analyzers: {} });
+    expect(warnings).toHaveLength(6);
+    expect(warnings.every((w) => w.includes('廃止された設定'))).toBe(true);
+    expect(mergeLepConfig(DEFAULT_LEP_CONFIG, value)).toEqual(DEFAULT_LEP_CONFIG);
   });
 
   it('does not warn on memory as a known top-level key', () => {
-    const { warnings } = validateLepConfigInput({ memory: { rag: { bm25Limit: 1 } } }, 'test');
+    const { warnings } = validateLepConfigInput({ memory: {} }, 'test');
     expect(warnings).toEqual([]);
   });
 });
@@ -219,13 +228,13 @@ describe('disabledCaravanAnalyzerIds', () => {
   it('returns ids with enabled:false', () => {
     const cfg = mergeLepConfig(DEFAULT_LEP_CONFIG, {
       analyzers: {
-        ConversationCaravanAnalyzer: { enabled: false },
-        EmbeddingBackfillAnalyzer: { enabled: false },
+        CodeCaravanAnalyzer: { enabled: false },
+        SpecCaravanAnalyzer: { enabled: false },
       },
     });
     expect(disabledCaravanAnalyzerIds(cfg).sort()).toEqual([
-      'ConversationCaravanAnalyzer',
-      'EmbeddingBackfillAnalyzer',
+      'CodeCaravanAnalyzer',
+      'SpecCaravanAnalyzer',
     ]);
   });
 });
@@ -305,34 +314,28 @@ describe('mergeLepConfig', () => {
     const merged = mergeLepConfig(DEFAULT_LEP_CONFIG, {
       stage: 'primary+memory',
       schedule: { intervalSec: 300 },
-      llm: { providers: { ollama: { models: { chat: 'llama3:8b' } } } },
     });
     expect(merged.stage).toBe('primary+memory');
     expect(merged.schedule.intervalSec).toBe(300);
     expect(merged.schedule.runOnStart).toBe(false); // default preserved
-    expect(merged.llm.providers.ollama.models.chat).toBe('llama3:8b');
-    expect(merged.llm.providers.ollama.models.embedding).toBe('bge-m3'); // preserved
-    expect(merged.llm.providers.ollama.baseUrl).toBe('http://localhost:11434'); // preserved
   });
 
   it('merges analyzers per-id (unspecified ids preserved)', () => {
     const merged = mergeLepConfig(DEFAULT_LEP_CONFIG, {
-      analyzers: { ConversationCaravanAnalyzer: { enabled: false } },
+      analyzers: { SpecCaravanAnalyzer: { enabled: false } },
     });
-    expect(merged.analyzers['ConversationCaravanAnalyzer']).toEqual({ enabled: false });
+    expect(merged.analyzers['SpecCaravanAnalyzer']).toEqual({ enabled: false });
     expect(merged.analyzers['CodeCaravanAnalyzer']).toEqual({ enabled: true });
   });
 
   it('overrides sources.gitRoots and memory leaves, preserving the rest', () => {
     const merged = mergeLepConfig(DEFAULT_LEP_CONFIG, {
       sources: { gitRoots: ['/repo'] },
-      memory: { rag: { bm25Limit: 99 }, conversation: { backfillDays: 21 } },
+      memory: { fts: { rebuildIntervalMinutes: 21 } },
     });
     expect(merged.sources.gitRoots).toEqual(['/repo']);
-    expect(merged.memory.rag.bm25Limit).toBe(99);
-    expect(merged.memory.rag.vecLimit).toBe(30); // default preserved
-    expect(merged.memory.conversation.backfillDays).toBe(21);
-    expect(merged.memory.fts.rebuildIntervalMinutes).toBe(60); // default preserved
+    expect(merged.memory.fts.rebuildIntervalMinutes).toBe(21);
+    expect(merged.memory.workspaceScope).toBe('own'); // default preserved
   });
 });
 
@@ -356,27 +359,13 @@ describe('migrateLegacyToLepConfig', () => {
     expect(out.schedule).toEqual({ intervalSec: 600, runOnStart: true, startupDelaySec: 5 });
   });
 
-  it('maps ollama baseUrl and models', () => {
-    const out = migrateLegacyToLepConfig({
-      ollamaBaseUrl: 'http://host.docker.internal:11434',
-      chatModel: 'qwen2.5-coder:14b',
-      embeddingModel: 'bge-m3',
-    });
-    expect(out.llm?.providers?.ollama?.baseUrl).toBe('http://host.docker.internal:11434');
-    expect(out.llm?.providers?.ollama?.models).toEqual({ chat: 'qwen2.5-coder:14b', embedding: 'bge-m3' });
-  });
-
-  it('maps gitRoots / rag / fts / backfillDays', () => {
+  it('maps gitRoots / fts', () => {
     const out = migrateLegacyToLepConfig({
       gitRoots: ['/x'],
-      rag: { bm25Limit: 11, vecLimit: 22, finalLimit: 6, rrfK: 50 },
       fts: { rebuildIntervalMinutes: 90 },
-      backfillDays: 7,
     });
     expect(out.sources?.gitRoots).toEqual(['/x']);
-    expect(out.memory?.rag).toEqual({ bm25Limit: 11, vecLimit: 22, finalLimit: 6, rrfK: 50 });
     expect(out.memory?.fts).toEqual({ rebuildIntervalMinutes: 90 });
-    expect(out.memory?.conversation).toEqual({ backfillDays: 7 });
   });
 
   it('omits gitRoots / memory when not provided', () => {
@@ -444,12 +433,12 @@ describe('loadLepConfig', () => {
     });
     writeJson(join(ws, '.anytime', 'trail'), 'lep.json', {
       stage: 'primary+memory',
-      llm: { providers: { ollama: { baseUrl: 'http://x:1' } } },
+      memory: { fts: { rebuildIntervalMinutes: 15 } },
     });
     const { config } = loadLepConfig({ workspaceRoot: ws, homeDir: home });
     expect(config.stage).toBe('primary+memory');
     expect(config.schedule.intervalSec).toBe(900); // from home
-    expect(config.llm.providers.ollama.baseUrl).toBe('http://x:1'); // from ws
+    expect(config.memory.fts.rebuildIntervalMinutes).toBe(15); // from ws
     expect(config.schedule.runOnStart).toBe(false); // default
   });
 
@@ -520,7 +509,7 @@ describe('serializeLepConfigWithComments', () => {
     // top-level + nested annotations are present
     expect(parsed._comment).toBeDefined();
     expect((parsed.schedule as Record<string, unknown>)._comment).toContain('intervalSec');
-    expect((parsed.memory as Record<string, unknown>)._comment).toContain('ハイブリッド検索パラメータ');
+    expect((parsed.memory as Record<string, unknown>)._comment).toContain('全文索引再構築間隔');
     expect(
       ((parsed.analyzers as Record<string, Record<string, unknown>>).DoraMetricsAggregator)._comment,
     ).toContain('Layer4');
@@ -560,7 +549,7 @@ describe('serializeLepConfigWithComments', () => {
       writeFileSync(join(dir, 'lep.json'), serializeLepConfigWithComments(DEFAULT_LEP_CONFIG), 'utf-8');
       const { config } = loadLepConfig({ workspaceRoot: ws, homeDir: join(ws, 'nohome') });
       expect(config.stage).toBe(DEFAULT_LEP_CONFIG.stage);
-      expect(config.memory.rag.bm25Limit).toBe(DEFAULT_LEP_CONFIG.memory.rag.bm25Limit);
+      expect(config.memory).toEqual(DEFAULT_LEP_CONFIG.memory);
       expect(config.workspace.configPaths).toEqual(DEFAULT_LEP_CONFIG.workspace.configPaths);
     } finally {
       rmSync(ws, { recursive: true, force: true });
@@ -598,12 +587,7 @@ describe('legacyFromConfigJson', () => {
     });
     expect(out.analyzeAll).toEqual({ intervalSec: 1800, runOnStart: true, startupDelaySec: 30 });
     expect(out.gitRoots).toEqual(['/repo']);
-    expect(out.ollamaBaseUrl).toBe('http://host.docker.internal:11434');
-    expect(out.chatModel).toBe('qwen2.5:7b');
-    expect(out.embeddingModel).toBe('bge-m3:latest');
-    expect(out.rag).toEqual({ bm25Limit: 30, vecLimit: 30, finalLimit: 12, rrfK: 60 });
     expect(out.fts).toEqual({ rebuildIntervalMinutes: 60 });
-    expect(out.backfillDays).toBe(10);
   });
 
   it('returns empty object for non-object input', () => {
@@ -651,25 +635,20 @@ describe('migrateConfigJsonIntoLepJson', () => {
     expect(config.stage).toBe('primary+memory');
     expect(config.sources.gitRoots).toEqual(['/repo']);
     expect(config.schedule).toEqual({ intervalSec: 600, runOnStart: true, startupDelaySec: 5 });
-    expect(config.llm.providers.ollama.baseUrl).toBe('http://host.docker.internal:11434');
-    expect(config.memory.rag.bm25Limit).toBe(15);
     expect(config.memory.fts.rebuildIntervalMinutes).toBe(120);
-    expect(config.memory.conversation.backfillDays).toBe(14);
   });
 
   it('gap-fills only missing sections of an existing lep.json (existing values win)', () => {
-    // lep.json already has schedule + llm + stage; lacks memory + gitRoots.
+    // lep.json already has schedule + stage; lacks memory + gitRoots.
     writeJson(join(ws, '.anytime', 'trail'), 'lep.json', {
       version: 1,
       stage: 'primary+memory',
       schedule: { intervalSec: 1800, runOnStart: true, startupDelaySec: 30 },
-      llm: { providers: { ollama: { baseUrl: 'http://host.docker.internal:11434', models: { chat: 'qwen2.5:7b', embedding: 'bge-m3:latest' } } } },
     });
     writeConfigJson({
       gitRoots: ['/repo'],
       analyzeAll: { intervalSec: 99, runOnStart: false, startupDelaySec: 99 }, // must NOT override existing schedule
       memory: {
-        ollama: { baseUrl: 'http://other:1' }, // must NOT override existing llm
         rag: { bm25Limit: 15, vecLimit: 25, finalLimit: 8, rrfK: 50 },
         fts: { rebuildIntervalMinutes: 120 },
         conversation: { backfillDays: 14 },
@@ -681,12 +660,9 @@ describe('migrateConfigJsonIntoLepJson', () => {
     const { config } = loadLepConfig({ workspaceRoot: ws, homeDir: join(ws, 'nohome') });
     // existing sections preserved
     expect(config.schedule).toEqual({ intervalSec: 1800, runOnStart: true, startupDelaySec: 30 });
-    expect(config.llm.providers.ollama.baseUrl).toBe('http://host.docker.internal:11434');
     // missing sections gap-filled from config.json
     expect(config.sources.gitRoots).toEqual(['/repo']);
-    expect(config.memory.rag.bm25Limit).toBe(15);
     expect(config.memory.fts.rebuildIntervalMinutes).toBe(120);
-    expect(config.memory.conversation.backfillDays).toBe(14);
   });
 
   it('is idempotent: second call is a no-op (config.json already renamed)', () => {
