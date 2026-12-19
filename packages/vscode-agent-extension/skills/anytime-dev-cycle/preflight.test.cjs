@@ -138,22 +138,10 @@ describe('collectChecks: skill-integrity（統合・tmp dir）', () => {
       'delegation.md',
       'codex-cli.md',
       'stopping-rules-playbook.md',
-      'task-criteria.md',
     ]) {
       fs.writeFileSync(path.join(skillDir, 'references', f), '# stub\n');
     }
-    for (const f of [
-      'delegation-triage.cjs',
-      'criteria.cjs',
-      'benchmarks.json',
-      'ollama-benchmarks.cjs',
-      'ollama-delegate.cjs',
-      'ollama-probe.cjs',
-      'ollama-report.cjs',
-      'ollama-verify.cjs',
-    ]) {
-      fs.writeFileSync(path.join(skillDir, f), '// stub\n');
-    }
+    fs.writeFileSync(path.join(skillDir, 'delegation-triage.cjs'), '// stub\n');
     return { root, docsRoot, skillDir };
   }
 
@@ -165,13 +153,13 @@ describe('collectChecks: skill-integrity（統合・tmp dir）', () => {
     fs.rmSync(root, { recursive: true, force: true });
   });
 
-  it('委譲スクリプト（ollama-verify.cjs 等）が欠落したら passed=false で欠落名を報告する', () => {
+  it('委譲スクリプト（delegation-triage.cjs）が欠落したら passed=false で欠落名を報告する', () => {
     const { root, docsRoot, skillDir } = makeFixture();
-    fs.rmSync(path.join(skillDir, 'ollama-verify.cjs'));
+    fs.rmSync(path.join(skillDir, 'delegation-triage.cjs'));
     const { checks } = collectChecks({ workspaceRoot: root, docsRoot, skillDir });
     const integrity = checks.find((c) => c.id === 'skill-integrity');
     expect(integrity.passed).toBe(false);
-    expect(integrity.detail).toContain('ollama-verify.cjs');
+    expect(integrity.detail).toContain('delegation-triage.cjs');
     fs.rmSync(root, { recursive: true, force: true });
   });
 });

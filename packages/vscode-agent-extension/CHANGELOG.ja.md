@@ -6,6 +6,12 @@
 
 ## [Unreleased]
 
+### 削除
+
+- **破壊的変更:** Ollama ビューと「Ollama を起動」コマンドを廃止した。ローカル LLM を使う機能が拡張から無くなったため。Ollama の起動はターミナルで `ollama serve` を実行する。
+- `session-guard.sh`（経過時間とターン数の警告）を廃止した。全プロジェクトで最後に更新されたログを見ていたため、別のセッションの経過時間で警告することがあった。起動時に、`~/.claude/settings.json` の登録と `~/.claude/scripts/session-guard.sh` を削除する。コンテキスト量の警告は、Agent マッピングのバッジ（`anytimeAgent.contextWarnTokens`）で確認できる。
+- 同梱スキル `anytime-dev-cycle`（35 → 36）: ローカル ollama への委譲を廃止した。配置済みの関連スクリプトと判定基準は、起動時に削除する。
+
 ## [1.21.2] - 2026-12-19
 
 ### 変更

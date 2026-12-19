@@ -20,7 +20,6 @@
   "keywords": [
     "agent",
     "claude",
-    "ollama",
     "llm"
   ],
   "activationEvents": [
@@ -28,7 +27,6 @@
     "onView:anytimeAgent.aiNote",
     "onView:anytimeAgent.mapping",
     "onView:anytimeAgent.worktreeOwnership",
-    "onView:anytimeAgent.ollama",
     "onView:anytimeAgent.tickets"
   ],
   "main": "./dist/extension.js",
@@ -59,10 +57,6 @@
         {
           "id": "anytimeAgent.worktreeOwnership",
           "name": "%view.worktreeOwnership%"
-        },
-        {
-          "id": "anytimeAgent.ollama",
-          "name": "%view.ollama%"
         },
         {
           "id": "anytimeAgent.tickets",
@@ -155,12 +149,6 @@
         "title": "%command.worktreeOwnership.copyCommand%",
         "icon": "$(clippy)",
         "category": "Anytime Agent"
-      },
-      {
-        "command": "anytime-agent.startOllama",
-        "title": "%command.startOllama%",
-        "category": "Anytime Agent",
-        "icon": "$(play)"
       },
       {
         "command": "anytime-agent.openAiNote",
@@ -272,11 +260,6 @@
           "command": "anytime-agent.worktreeOwnership.refresh",
           "when": "view == anytimeAgent.worktreeOwnership",
           "group": "navigation@1"
-        },
-        {
-          "command": "anytime-agent.startOllama",
-          "when": "view == anytimeAgent.ollama && !anytime-agent.ollamaRunning",
-          "group": "navigation"
         },
         {
           "command": "anytime-agent.openAiNoteSkill",

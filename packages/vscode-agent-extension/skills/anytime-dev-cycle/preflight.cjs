@@ -24,18 +24,8 @@ const REFERENCE_FILES = [
   'delegation.md',
   'codex-cli.md',
   'stopping-rules-playbook.md',
-  'task-criteria.md',
 ];
-const DELEGATION_SCRIPTS = [
-  'delegation-triage.cjs',
-  'criteria.cjs',
-  'benchmarks.json',
-  'ollama-benchmarks.cjs',
-  'ollama-delegate.cjs',
-  'ollama-probe.cjs',
-  'ollama-report.cjs',
-  'ollama-verify.cjs',
-];
+const DELEGATION_SCRIPTS = ['delegation-triage.cjs'];
 
 /** CLAUDE.md 本文から「- docsRoot: <path>」定義を取り出す（無ければ null）。 */
 function parseDocsRoot(markdown) {
@@ -165,16 +155,6 @@ function collectChecks({ workspaceRoot, docsRoot, skillDir }) {
     kind: 'optional',
     passed: codexPath !== null,
     detail: codexPath ?? 'PATH に codex なし（Codex 委譲は不可・Claude 実施へ縮退）',
-  });
-
-  const ollamaProfile = path.join(workspaceRoot, '.anytime', 'ollama-profile.json');
-  checks.push({
-    id: 'ollama-profile',
-    kind: 'optional',
-    passed: fs.existsSync(ollamaProfile),
-    detail: fs.existsSync(ollamaProfile)
-      ? ollamaProfile
-      : 'プロファイル未生成（ollama 委譲前に ollama-probe.cjs --verify が必要）',
   });
 
   const agentCore = fs.existsSync(path.join(workspaceRoot, 'packages', 'agent-core', 'package.json'));

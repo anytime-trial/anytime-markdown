@@ -157,7 +157,7 @@ export interface AnalyzeAllRunnerOptions {
   };
   /**
    * 指定時、import の per-phase 進捗を JSON ファイルに書き出す
-   * (VS Code 拡張 OllamaProvider が polling して per-phase 表示を更新するため)。
+   * (外部から polling で読めるようにするため)。
    */
   importAllStatusFilePath?: string;
   /**

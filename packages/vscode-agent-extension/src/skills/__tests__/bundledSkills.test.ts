@@ -30,6 +30,15 @@ describe('BUNDLED_STATIC_SKILLS', () => {
     const wired = BUNDLED_STATIC_SKILLS.map((s) => s.name).sort();
     expect(wired).toEqual(bundled);
   });
+
+  it('obsoleteFiles は同梱中のファイルを指さない（配置直後に消してしまうため）', () => {
+    for (const skill of BUNDLED_STATIC_SKILLS) {
+      for (const rel of skill.obsoleteFiles ?? []) {
+        expect(path.isAbsolute(rel) || rel.split('/').includes('..')).toBe(false);
+        expect(fs.existsSync(path.join(skillsDir, skill.name, rel))).toBe(false);
+      }
+    }
+  });
 });
 
 /**

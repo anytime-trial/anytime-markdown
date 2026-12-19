@@ -21,12 +21,11 @@ Anytime Agent は、すべての Claude Code セッションを一覧するア�
 - **Worktree 所有状況** — どの worktree をどのセッションが使っているかを一覧し、並行作業の衝突を防ぐ
 - **作業スナップショット** — 未コミットの作業を定期的に `refs/anytime/snapshots/` へ非破壊で退避
 - **AI ノート** — 画像・表・メモを AI ツールに共有し、視覚情報をもとに作業させる
-- **Ollama 連携** — ローカル LLM の起動をサイドバーから行う
 
 
 ## 2. はじめかた
 
-アクティビティバーの **Anytime Agent** アイコンを開きます。パネルには **AI ノート**・**Agent マッピング**・**Git 活動**・**Worktree 所有状況**・**Ollama** の 5 つのビューがあります。
+アクティビティバーの **Anytime Agent** アイコンを開きます。パネルには **AI ノート**・**Agent マッピング**・**Git 活動**・**Worktree 所有状況**・**チケット** の 5 つのビューがあります。
 
 本拡張は有効化時に Claude Code のフックを `~/.claude/settings.json` へ自動登録し、スクリプトを `~/.claude/scripts/` へ配置します。フックはセッションの活動（編集・Bash 実行・コミット・トークン消費）を拡張同梱の agent-status ワーカーへ報告し、各ビューがそれを読み取って表示します。他の拡張は不要です。
 
@@ -40,7 +39,7 @@ Anytime Agent は、すべての Claude Code セッションを一覧するア�
 | `PreToolUse` | 全ツール | Kill Switch 発動中はツール実行を遮断する |
 | `PostToolUse` | 全ツール | ループ（同一操作の反復）を検知して警告する |
 | `PostToolUse` | `Bash` | `commit-tracker.sh` が git commit を検出して記録する |
-| `UserPromptSubmit` | — | `session-guard.sh`（時間・ターン数の警告）・`handoff-inject.sh`（引き継ぎ注入）・`user-feedback.sh`（事後修正指示の記録） |
+| `UserPromptSubmit` | — | `handoff-inject.sh`（引き継ぎ注入）・`user-feedback.sh`（事後修正指示の記録） |
 | `Stop` | — | `token-budget.sh`（トークン消費集計）・`safe-point.sh`（セーフポイント記録）・`flight-review.sh`（デブリーフ集計） |
 
 > Claude Code がインストールされていない場合（`~/.claude/` 不在時）は登録をスキップします。
@@ -119,7 +118,7 @@ AI が実行した git 操作の履歴を表示します。
 | スキル | 用途 |
 | --- | --- |
 | `anytime-note` | AI が AI ノートのページ（画像・表・メモ）を読み取って作業する |
-| `anytime-dev-cycle` | 開発フロー全体、サブエージェント回転、Codex / ollama 委譲を統合した基本スキル |
+| `anytime-dev-cycle` | 開発フロー全体、サブエージェント回転、Codex への委譲を統合した基本スキル |
 | `anytime-cross-review` | Claude と Codex が同一 diff を独立レビューし、指摘を相互検証する |
 | `anytime-test-spec` | 実装済みの自動テストを棚卸しし、結果でなく「何を確かめているか」を人がレビューするテスト仕様書を新規作成・更新する |
 | `anytime-analysis` | 思考法ガイド付きで対象を分析し、結果を提案書（RFC / ADR / 軽量提案）または共起グラフ（`.cooc.json`）として出力する |

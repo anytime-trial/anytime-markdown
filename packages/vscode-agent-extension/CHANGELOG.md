@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Removed
+
+- **Breaking:** Removed the Ollama view and the "Start Ollama" command, because the extension no longer has any feature that uses a local LLM. To start Ollama, run `ollama serve` in a terminal.
+- Removed `session-guard.sh` (elapsed-time and turn-count warnings). It read the most recently updated log across all projects, so it could warn based on another session's elapsed time. On activation, its entry in `~/.claude/settings.json` and `~/.claude/scripts/session-guard.sh` are deleted. For context size, use the badge in Agent Mapping (`anytimeAgent.contextWarnTokens`).
+- Bundled skill `anytime-dev-cycle` (35 → 36): removed delegation to local ollama. The related scripts and criteria already installed in your workspace are deleted on activation.
+
 ## [1.21.2] - 2026-12-19
 
 ### Changed

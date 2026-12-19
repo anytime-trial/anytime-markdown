@@ -136,70 +136,6 @@ exit 0
 `;
 }
 
-const SESSION_GUARD_SCRIPT = `#!/bin/bash
-# session-guard.sh — Check session duration and turn count, warn if thresholds exceeded
-THRESHOLD_MINUTES=60
-THRESHOLD_TURNS=50
-
-read -r -d '' STDIN_DATA || true
-CWD=$(echo "\$STDIN_DATA" | node -e "let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>{try{process.stdout.write(JSON.parse(d).cwd||process.cwd())}catch{process.stdout.write(process.cwd())}})" 2>/dev/null)
-[ -z "\$CWD" ] && CWD="\$PWD"
-. ~/.claude/scripts/lib/agent-home.sh
-AGENT_HOME="\${AGENT_HOME:-}"
-if [ -z "\$AGENT_HOME" ]; then AGENT_HOME="$(resolve_agent_home "\$CWD" || true)"; fi
-[ -z "\$AGENT_HOME" ] && exit 0
-mkdir -p "\$AGENT_HOME" 2>/dev/null || true
-STATE_FILE="\${AGENT_HOME}/claude-session-guard.json"
-
-JSONL=$(find "$HOME/.claude/projects" -maxdepth 2 -name "*.jsonl" -not -path "*/subagents/*" -printf '%T@ %p\\n' 2>/dev/null | sort -rn | head -1 | cut -d' ' -f2-)
-
-if [ -z "$JSONL" ] || [ ! -f "$JSONL" ]; then
-  exit 0
-fi
-
-FILE_AGE=$(( $(date +%s) - $(stat -c %Y "$JSONL" 2>/dev/null || echo 0) ))
-if [ "$FILE_AGE" -gt 60 ]; then
-  exit 0
-fi
-
-FIRST_TS=$(head -20 "$JSONL" | grep -oP '"timestamp":"[^"]+' | head -1 | cut -d'"' -f4)
-TURN_COUNT=$(grep -c '"type":"user"' "$JSONL" 2>/dev/null || echo 0)
-
-if [ -z "$FIRST_TS" ]; then
-  exit 0
-fi
-
-FIRST_EPOCH=$(date -d "$FIRST_TS" +%s 2>/dev/null || echo 0)
-NOW_EPOCH=$(date +%s)
-ELAPSED_MIN=$(( (NOW_EPOCH - FIRST_EPOCH) / 60 ))
-
-WARNED_FOR=""
-if [ -f "$STATE_FILE" ]; then
-  WARNED_FOR=$(cat "$STATE_FILE" 2>/dev/null)
-fi
-
-MSG=""
-if [ "$ELAPSED_MIN" -ge "$THRESHOLD_MINUTES" ] && [ "$TURN_COUNT" -ge "$THRESHOLD_TURNS" ]; then
-  MSG="[Session Guard] \${ELAPSED_MIN}min / \${TURN_COUNT} turns — both thresholds exceeded. Consider /clear or new session."
-elif [ "$ELAPSED_MIN" -ge "$THRESHOLD_MINUTES" ]; then
-  MSG="[Session Guard] \${ELAPSED_MIN}min elapsed (limit: \${THRESHOLD_MINUTES}min). Consider /clear or new session."
-elif [ "$TURN_COUNT" -ge "$THRESHOLD_TURNS" ]; then
-  MSG="[Session Guard] \${TURN_COUNT} turns (limit: \${THRESHOLD_TURNS}). Consider /clear or new session."
-fi
-
-if [ -n "$MSG" ]; then
-  if [ "$WARNED_FOR" = "$JSONL" ]; then
-    OVER_THRESHOLD=$(( TURN_COUNT - THRESHOLD_TURNS ))
-    if [ "$OVER_THRESHOLD" -gt 0 ] && [ $(( OVER_THRESHOLD % 10 )) -eq 0 ]; then
-      echo "{\\"systemMessage\\":\\"$MSG\\"}"
-    fi
-  else
-    echo "$JSONL" > "$STATE_FILE"
-    echo "{\\"systemMessage\\":\\"$MSG\\"}"
-  fi
-fi
-`;
-
 // commit-tracker.sh — Bash ツール後に git commit を検出し agent-status ワーカーへ通知する。
 // 旧実装の git-state ファイル + trail サーバ /api/message-commits を廃止し、agent-status DB に一本化。
 // 直近 HEAD はワーカーの GET から取得し、git で差分件数を数えて POST /commit する。
@@ -297,10 +233,10 @@ exit 0
 `;
 }
 
-// lib/agent-home.sh — bash 用の walk-up リゾルバ。commit-tracker / session-guard / handoff-inject が source する。
+// lib/agent-home.sh — bash 用の walk-up リゾルバ。commit-tracker / handoff-inject が source する。
 // resolve_agent_home <start_dir>: 最寄りの .anytime/agent を stdout に。見つからなければ非0（何も出力しない）。
 const AGENT_HOME_LIB = `# agent-home.sh — resolve nearest .anytime/agent by walking up from a start dir.
-# sourced by commit-tracker.sh / session-guard.sh / handoff-inject.sh
+# sourced by commit-tracker.sh / handoff-inject.sh
 # resolve_agent_home <start_dir> : prints "<dir>/.anytime/agent" to stdout, or returns non-zero.
 resolve_agent_home() {
   local dir="\$1"
@@ -987,17 +923,17 @@ export function setupClaudeHooks(workspaceRoot?: string, trailPort = 19841): boo
 
   // スクリプトファイルを作成/更新
   try {
-    writeScript('lib/agent-home.sh', AGENT_HOME_LIB); // bash walk-up リゾルバ（3 script が source）
+    writeScript('lib/agent-home.sh', AGENT_HOME_LIB); // bash walk-up リゾルバ（2 script が source）
     writeScript('lib/stop-hook-spool.sh', STOP_HOOK_SPOOL_LIB); // Stop フック記録の spool 追記（safe-point / flight-review が source）
     writeScript('agent-status-report.mjs', agentStatusReportContent()); // inline node hook 5 本を集約
     writeScript('token-budget.sh', tokenBudgetScriptContent(trailPort));
     writeScript('safe-point.sh', safePointScriptContent(trailPort));
     writeScript('flight-review.sh', flightReviewScriptContent(trailPort));
     writeScript('user-feedback.sh', userFeedbackScriptContent(trailPort));
-    writeScript('session-guard.sh', SESSION_GUARD_SCRIPT);
     writeScript('commit-tracker.sh', commitTrackerScriptContent());
     writeScript('handoff-inject.sh', handoffInjectScriptContent());
     removeObsoleteScript('trail-token-budget.sh'); // 旧名（token-budget.sh へリネーム）の孤児を掃除
+    removeObsoleteScript('session-guard.sh'); // 廃止（全プロジェクトで最新のログを見るため、別セッションの経過時間で警告していた）
   } catch (err) {
     // スクリプト作成失敗はログのみ（フック設定は続行）
     if (process.env.NODE_ENV !== 'test') {
@@ -1103,11 +1039,8 @@ export function setupClaudeHooks(workspaceRoot?: string, trailPort = 19841): boo
     hooks: [{ type: 'command', command: 'bash ~/.claude/scripts/flight-review.sh', timeout: 10 }],
   });
 
-  // UserPromptSubmit hook: session-guard.sh（AGENT_HOME 注入は撤去し walk-up に委ねる）
+  // 廃止した session-guard.sh の登録を外す（スクリプトは上で削除するため、残すと stale フックになる）。
   settings.hooks.UserPromptSubmit = removeHooksByMarker(settings.hooks.UserPromptSubmit, 'session-guard.sh');
-  settings.hooks.UserPromptSubmit.push({
-    hooks: [{ type: 'command', command: 'bash ~/.claude/scripts/session-guard.sh', timeout: 5 }],
-  });
 
   // UserPromptSubmit hook: handoff-inject.sh（pending handoff を先頭で一度だけ注入し消費）
   settings.hooks.UserPromptSubmit = removeHooksByMarker(settings.hooks.UserPromptSubmit, 'handoff-inject.sh');
