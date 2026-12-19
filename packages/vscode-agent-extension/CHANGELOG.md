@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [1.21.2] - 2026-12-19
+
+### Changed
+
+- Bundled skill `anytime-dev-cycle`: Trail no longer detects contradictions between specs and code, so the procedure now has you read the changed specs and compare them by hand.
+
 ## [1.21.1] - 2026-11-30
 
 ### Fixed

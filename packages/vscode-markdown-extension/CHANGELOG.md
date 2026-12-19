@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.28.1] - 2026-12-19
+
+### Changed
+
+- Bundled skill `anytime-doc-authoring`: the simplification rules now also cut generic statements that fit any document, unconnected runs of assertions, and text that repeats a diagram. A section on ordering conclusions, reasons, and examples was added.
+
 ## [1.28.0] - 2026-12-08
 
 ### Added

@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-19
+
 ### Removed
 
 - Dropped every feature that depended on a local LLM (ollama): conversation ingestion, spec summaries and claim extraction, category inference and re-extraction for review findings, embeddings and vector search, and the viewer's Chat tab.
@@ -13,7 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Added
 
-- `caravan purge-llm-generated` counts the data left by the removed ingestion and deletes it only with `--apply`, after taking a backup.
+- `caravan purge-llm-generated` counts the data left by the removed ingestion and deletes it only with `--apply`, after taking a backup. It is part of the `trail-server` CLI and is not bundled with the extension.
 
 ### Changed
 
