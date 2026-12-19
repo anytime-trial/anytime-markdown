@@ -144,6 +144,7 @@ export function installWorkspaceSkills(opts: InstallWorkspaceSkillsOptions): voi
         extensionPath: opts.extensionPath,
         skillName: skill.name,
         oldSkillNames: skill.oldNames ? [...skill.oldNames] : undefined,
+        obsoleteFiles: skill.obsoleteFiles,
         version: manifest[skill.name],
         markerFile: AGENT_SKILL_MARKER,
         logger,

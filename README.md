@@ -47,7 +47,7 @@ Or pick individual ones:
 | --- | --- | --- |
 | [Anytime Markdown](https://marketplace.visualstudio.com/items?itemName=anytime-trial.anytime-markdown) | WYSIWYG Markdown editor with live preview, diagrams, and diff review | `code --install-extension anytime-trial.anytime-markdown` |
 | [Anytime Trail](https://marketplace.visualstudio.com/items?itemName=anytime-trial.anytime-trail) | C4 / DSM architecture visualization and AI session dashboard | `code --install-extension anytime-trial.anytime-trail` |
-| [Anytime Agent](https://marketplace.visualstudio.com/items?itemName=anytime-trial.anytime-agent) | Status panels for Claude Code sessions and Ollama backends | `code --install-extension anytime-trial.anytime-agent` |
+| [Anytime Agent](https://marketplace.visualstudio.com/items?itemName=anytime-trial.anytime-agent) | Status panels for Claude Code and Codex sessions | `code --install-extension anytime-trial.anytime-agent` |
 | [Anytime Graph](https://marketplace.visualstudio.com/items?itemName=anytime-trial.anytime-graph) | Co-occurrence network editor | `code --install-extension anytime-trial.anytime-graph` |
 | [Anytime History](https://marketplace.visualstudio.com/items?itemName=anytime-trial.anytime-history) | Git staging, commit graph, and timeline | `code --install-extension anytime-trial.anytime-history` |
 | [Anytime Sheet](https://marketplace.visualstudio.com/items?itemName=anytime-trial.anytime-sheet) | Spreadsheet editor for `.sheet`, `.csv`, and `.tsv` | `code --install-extension anytime-trial.anytime-sheet` |

@@ -14,7 +14,7 @@ daily-research / weekly-research が「当プロジェクトへの影響度」�
 
 ## 開発環境
 
-- 主な開発環境は Claude Code。Codex CLI と ローカル ollama（`ollama-core`）は委譲先として使う（`anytime-dev-cycle` の委譲ルール）。
+- 主な開発環境は Claude Code。Codex CLI は委譲先として使う（`anytime-dev-cycle` の委譲ルール）。
 - Gemini CLI は開発コンテナにインストール済み（`Dockerfile` の `@google/gemini-cli`、`docker-compose.yml` の `~/.gemini` 共有）。コード・スキルからの呼び出しは未確認のため、変更ごとに実利用を grep して影響度を判定する。
 - Antigravity はコード・設定から使っていない（2026-09-30 時点の grep で利用なし）。その変更は原則「低」。
 

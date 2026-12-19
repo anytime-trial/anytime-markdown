@@ -8,7 +8,7 @@ import type { ImportAllPhase, ImportAllPhaseEvent } from '@anytime-markdown/trai
  * 同じ位置 (dbStorageDir) に並べて配置する想定。
  *
  * - 単一プロセスのみが書き手 (AnalyzeAllRunner 内の writer)
- * - 読み手は複数可 (OllamaProvider の polling)
+ * - 読み手は複数可 (polling を想定)
  * - 書き込みは atomic (tmp file + rename)
  */
 export interface ImportAllPhaseStatusFile {

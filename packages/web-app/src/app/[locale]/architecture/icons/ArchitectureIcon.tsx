@@ -13,7 +13,6 @@ import {
   siMarkdown,
   siModelcontextprotocol,
   siNextdotjs,
-  siOllama,
   siPython,
   siSqlite,
   siSupabase,
@@ -31,7 +30,7 @@ const ICON_SIZE = 14;
 /**
  * ブランドマークを持つノード用のアイコン。値は simple-icons の 24×24 viewBox の path。
  *
- * Why not: ブランドカラー（`hex`）を使わない。GitHub `#181717` や Ollama `#000000` の
+ * Why not: ブランドカラー（`hex`）を使わない。GitHub `#181717` の
  * ような暗色マークはダークモードで背景へ沈む。デザインシステム §8 のニュートラル
  * アイコン（`text.primary`）に合わせ、単色 `currentColor` で描く。
  */
@@ -45,7 +44,6 @@ const BRAND_ICON_PATHS = {
   markdown: siMarkdown.path,
   mcp: siModelcontextprotocol.path,
   nextjs: siNextdotjs.path,
-  ollama: siOllama.path,
   python: siPython.path,
   sqlite: siSqlite.path,
   supabase: siSupabase.path,

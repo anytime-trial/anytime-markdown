@@ -77,8 +77,6 @@
     "packages/trace-viewer",
     "packages/trail-caravan-book",
     "packages/markdown-catalog",
-    "packages/llm-core",
-    "packages/ollama-core",
     "packages/agent-core",
     "packages/markdown-eval-core",
     "packages/section-lock-core",

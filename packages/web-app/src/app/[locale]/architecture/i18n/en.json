@@ -15,7 +15,7 @@
     "mcp": "Five MCP servers provide the connection surface for AI agents and route work into the domain core.",
     "core": "Shared packages for editing, visualization, tabular data, Trail, agents, analysis, business features, and foundations perform domain work and pass results to persistence.",
     "storage": "Three SQLite databases plus Markdown and configuration files retain information and exchange data with external services when needed.",
-    "external": "Data platforms (Amazon S3, Supabase, Google Drive), AI and execution runtimes (Ollama, AI coding agents), and hosting and repositories (Cloudflare Workers, GitHub) are the integration points outside the workspace."
+    "external": "Data platforms (Amazon S3, Supabase, Google Drive), AI coding agents, and hosting and repositories (Cloudflare Workers, GitHub) are the integration points outside the workspace."
   },
   "flows": {
     "clientToMcp": "AI agent operation requests",

@@ -216,6 +216,38 @@ describe('installStaticSkillDir', () => {
     }
   });
 
+  it('obsoleteFiles は版数が上がったときだけ削除し、それ以外のファイルは残す', () => {
+    const env = setupEnv();
+    try {
+      const targetDir = path.join(env.claudeDir, 'skills', SKILL_NAME);
+      const obsolete = path.join(targetDir, 'references', 'retired.md');
+      const userFile = path.join(targetDir, 'my-notes.md');
+      const install = (version: number) =>
+        installStaticSkillDir({
+          claudeDir: env.claudeDir,
+          extensionPath: env.extensionPath,
+          skillName: SKILL_NAME,
+          obsoleteFiles: ['references/retired.md', 'references/never-existed.md'],
+          version,
+          markerFile: '.test-skills.json',
+        });
+      install(1);
+      fs.mkdirSync(path.dirname(obsolete), { recursive: true });
+      fs.writeFileSync(obsolete, '# retired\n');
+      fs.writeFileSync(userFile, '# mine\n');
+
+      install(1);
+      expect(fs.existsSync(obsolete)).toBe(true);
+
+      const result = install(2);
+      expect(result.failed).toBe(0);
+      expect(fs.existsSync(obsolete)).toBe(false);
+      expect(fs.existsSync(userFile)).toBe(true);
+    } finally {
+      env.cleanup();
+    }
+  });
+
   it('oldSkillNames に該当 dir が無くてもエラーにならない', () => {
     const env = setupEnv();
     try {

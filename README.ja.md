@@ -43,7 +43,7 @@ code --install-extension anytime-trial.anytime-extension-pack
 | --- | --- | --- |
 | [Anytime Markdown](https://marketplace.visualstudio.com/items?itemName=anytime-trial.anytime-markdown) | WYSIWYG Markdown エディタ。ライブプレビュー・作図・差分レビュー | `code --install-extension anytime-trial.anytime-markdown` |
 | [Anytime Trail](https://marketplace.visualstudio.com/items?itemName=anytime-trial.anytime-trail) | C4 / DSM による構造可視化と AI セッションダッシュボード | `code --install-extension anytime-trial.anytime-trail` |
-| [Anytime Agent](https://marketplace.visualstudio.com/items?itemName=anytime-trial.anytime-agent) | Claude Code セッションと Ollama バックエンドの状態パネル | `code --install-extension anytime-trial.anytime-agent` |
+| [Anytime Agent](https://marketplace.visualstudio.com/items?itemName=anytime-trial.anytime-agent) | Claude Code と Codex のセッションの状態パネル | `code --install-extension anytime-trial.anytime-agent` |
 | [Anytime Graph](https://marketplace.visualstudio.com/items?itemName=anytime-trial.anytime-graph) | 共起ネットワークエディタ | `code --install-extension anytime-trial.anytime-graph` |
 | [Anytime History](https://marketplace.visualstudio.com/items?itemName=anytime-trial.anytime-history) | Git のステージング・コミットグラフ・タイムライン | `code --install-extension anytime-trial.anytime-history` |
 | [Anytime Sheet](https://marketplace.visualstudio.com/items?itemName=anytime-trial.anytime-sheet) | `.sheet` / `.csv` / `.tsv` のスプレッドシートエディタ | `code --install-extension anytime-trial.anytime-sheet` |

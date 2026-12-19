@@ -30,7 +30,6 @@ import { GitActivityItem } from './providers/GitActivityItem';
 import { recoveryCommand } from './providers/gitActivityModel';
 import { buildSnapshotPickItems } from './providers/workSnapshotPickModel';
 import { GitActivityProvider } from './providers/GitActivityProvider';
-import { OllamaProvider } from './providers/OllamaProvider';
 import {
   WorktreeOwnershipItem,
   WorktreeOwnershipProvider,
@@ -57,7 +56,6 @@ export interface AddAiNotePageArgs {
   readonly imageDataUrl?: string;
 }
 
-let ollamaProvider: OllamaProvider | undefined;
 let agentStatusWorkerHost: AgentStatusWorkerHost | undefined;
 
 const SEEN_GIT_ACTIVITY_KEY = 'anytimeAgent.lastWarnedGitActivityId';
@@ -628,20 +626,6 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     }),
     vscode.commands.registerCommand('anytime-agent.mapping.deleteStatusFile', (item: SessionTreeItem) => {
       void mappingProvider.deleteSessionFile(item.session.sessionId);
-    }),
-  );
-
-  // Ollama view
-  const throttleStatusPath = path.join(workspacePath, '.anytime', 'trail', 'db', 'throttle-status.json');
-  ollamaProvider = new OllamaProvider(throttleStatusPath);
-  const ollamaTreeView = vscode.window.createTreeView('anytimeAgent.ollama', {
-    treeDataProvider: ollamaProvider,
-  });
-  context.subscriptions.push(
-    ollamaProvider,
-    ollamaTreeView,
-    vscode.commands.registerCommand('anytime-agent.startOllama', () => {
-      ollamaProvider?.startOllama();
     }),
   );
 
