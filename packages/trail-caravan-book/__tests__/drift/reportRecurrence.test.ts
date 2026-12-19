@@ -39,7 +39,7 @@ function makeCandidate(subject_entity_id: string): DriftEventInput {
     conversation_value: null,
     spec_value: 'zustand',
     code_value: 'redux',
-    drift_type: 'spec_vs_code',
+    drift_type: 'regression_cluster',
     severity: 'error',
     workspace: '',
     detail: { active_edges: [] },
@@ -83,7 +83,7 @@ describe('reportDriftEvents: 解決済み drift の再発', () => {
 
     const active = db.exec(
       `SELECT COUNT(*) FROM caravan_drift_events
-        WHERE drift_type = 'spec_vs_code' AND resolved_at IS NULL`,
+        WHERE drift_type = 'regression_cluster' AND resolved_at IS NULL`,
     );
     expect(active[0]?.values[0]?.[0]).toBe(1);
   });
@@ -100,7 +100,7 @@ describe('reportDriftEvents: 解決済み drift の再発', () => {
     expect(errors).toEqual([]);
     const rows = db.exec(
       `SELECT detected_at, resolved_at, resolution_note, detail_json
-         FROM caravan_drift_events WHERE drift_type = 'spec_vs_code'`,
+         FROM caravan_drift_events WHERE drift_type = 'regression_cluster'`,
     );
     const row = rows[0]?.values[0];
     expect(row?.[0]).toBe(TS3);
@@ -135,7 +135,7 @@ describe('reportDriftEvents: 解決済み drift の再発', () => {
 
     expect(errors).toEqual([]);
     const rows = db.exec(
-      "SELECT spec_value, code_value FROM caravan_drift_events WHERE drift_type = 'spec_vs_code'",
+      "SELECT spec_value, code_value FROM caravan_drift_events WHERE drift_type = 'regression_cluster'",
     );
     expect(rows[0]?.values[0]).toEqual(['jotai', 'mobx']);
   });
@@ -163,7 +163,7 @@ describe('reportDriftEvents: 解決済み drift の再発', () => {
 
     expect(errors).toEqual([]);
     const rows = db.exec(
-      "SELECT detail_json FROM caravan_drift_events WHERE drift_type = 'spec_vs_code'",
+      "SELECT detail_json FROM caravan_drift_events WHERE drift_type = 'regression_cluster'",
     );
     const detail = JSON.parse(String(rows[0]?.values[0]?.[0])) as {
       reopen_history: Array<{ reopened_at: string }>;
@@ -194,7 +194,7 @@ describe('reportDriftEvents: 解決済み drift の再発', () => {
     expect(errors).toEqual([]);
     expect(second.events_reopened).toBe(1);
     const rows = db.exec(
-      "SELECT resolved_at, detail_json FROM caravan_drift_events WHERE drift_type = 'spec_vs_code'",
+      "SELECT resolved_at, detail_json FROM caravan_drift_events WHERE drift_type = 'regression_cluster'",
     );
     expect(rows[0]?.values[0]?.[0]).toBeNull();
     const detail = JSON.parse(String(rows[0]?.values[0]?.[1])) as { reopen_history: unknown[] };
@@ -226,7 +226,7 @@ describe('reportDriftEvents: 解決済み drift の再発', () => {
 
     const rows = db.exec(
       `SELECT resolved_at, resolution_note, detail_json
-         FROM caravan_drift_events WHERE drift_type = 'spec_vs_code'`,
+         FROM caravan_drift_events WHERE drift_type = 'regression_cluster'`,
     );
     const row = rows[0]?.values[0];
     expect(row?.[0]).toBe(TS2);
@@ -261,7 +261,7 @@ describe('reportDriftEvents: 解決済み drift の再発', () => {
 
     // 未解決のままの更新では detected_at を動かさない（滞留期間の起点を保つ）。
     const rows = db.exec(
-      "SELECT detected_at FROM caravan_drift_events WHERE drift_type = 'spec_vs_code'",
+      "SELECT detected_at FROM caravan_drift_events WHERE drift_type = 'regression_cluster'",
     );
     expect(rows[0]?.values[0]?.[0]).toBe(TS1);
   });

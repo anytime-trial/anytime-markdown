@@ -628,33 +628,6 @@ describe('mountKnowledgeGraphPanel エージェント照会ハイライト（設
       .map((c) => JSON.parse((c[1] as RequestInit).body as string) as Record<string, unknown>);
   }
 
-  it('focusEntity で seed 取得へ入り、中心ノードを選択し、origin=citation を記録する', async () => {
-    routeFetch();
-    const handle = mountKnowledgeGraphPanel(container, makeProps());
-    await flush();
-
-    handle.focusEntity('e9');
-    await flush();
-
-    const seedCall = fetchMock.mock.calls.find(
-      (c) => typeof c[0] === 'string' && (c[0] as string).includes('seed='),
-    );
-    expect(seedCall?.[0]).toBe(`${SERVER_URL}/api/caravan/knowledge-graph?limit=150&seed=e9`);
-    // subject は id 解決で添字 0。選択状態も同じ添字
-    expect(viewerHandleMock.update).toHaveBeenCalledWith(
-      expect.objectContaining({
-        file: expect.objectContaining({ spec: expect.objectContaining({ subject: 0 }) }),
-      }),
-    );
-    expect(viewerHandleMock.selectNode).toHaveBeenCalledWith(0);
-    expect(eventBodies()).toContainEqual(
-      expect.objectContaining({ kind: 'ego_open', entityId: 'e9', origin: 'citation' }),
-    );
-    // 件数表示は応答から解決したラベルで出る
-    expect(container.querySelector('[data-am-kg-count]')?.textContent).toContain('Seed 実体');
-    handle.destroy();
-  });
-
   it('エージェント照会リストから照会 → ヒット → ego（origin=agent_history）へ辿れる', async () => {
     routeFetch();
     const handle = mountKnowledgeGraphPanel(container, makeProps());
@@ -717,7 +690,7 @@ describe('mountKnowledgeGraphPanel エージェント照会ハイライト（設
     handle.destroy();
   });
 
-  it('引用実体が見つからないときは図を維持し entityNotFound を表示する', async () => {
+  it('照会した実体が見つからないときは図を維持し entityNotFound を表示する', async () => {
     routeFetch({
       egoBody: { ...EGO, nodes: [], links: [], clusters: [] },
     });
@@ -725,7 +698,10 @@ describe('mountKnowledgeGraphPanel エージェント照会ハイライト（設
     await flush();
     expect(viewerHandleMock.destroy).not.toHaveBeenCalled();
 
-    handle.focusEntity('gone');
+    container.querySelector<HTMLButtonElement>('[data-am-kg-agent-btn]')?.click();
+    await flush();
+    container.querySelector<HTMLButtonElement>('[data-am-kg-agent-query]')?.click();
+    container.querySelector<HTMLButtonElement>('[data-am-kg-search-hit]')?.click();
     await flush();
 
     // 図は破棄されず、状態行に「見つからない」が出る。ego モードにも入らない

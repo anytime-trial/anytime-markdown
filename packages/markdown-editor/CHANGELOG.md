@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.28.1] - 2026-12-19
+
+### Changed
+
+- Aligned the version with the `anytime-markdown` extension. No functional changes in this package.
+
 ## [1.28.0] - 2026-12-08
 
 ### Added

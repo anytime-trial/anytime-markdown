@@ -1,28 +1,18 @@
 export type DriftType =
-  | 'spec_vs_code'
-  | 'conv_vs_code'
-  | 'conv_vs_spec'
-  | 'three_way'
   | 'regression_cluster'
   | 'spec_violation_cluster'
   | 'review_unfixed'
   | 'review_vs_code'
-  | 'recurring_review_finding'
-  | 'spec_clarification_recurring';
+  | 'recurring_review_finding';
 
 export type Severity = 'info' | 'warn' | 'error';
 
 export const DEFAULT_SEVERITY: Record<DriftType, Severity> = {
-  spec_vs_code: 'error',
-  conv_vs_code: 'warn',
-  conv_vs_spec: 'warn',
-  three_way: 'error',
   regression_cluster: 'error',
   spec_violation_cluster: 'warn',
   review_unfixed: 'warn',
   review_vs_code: 'warn',
   recurring_review_finding: 'warn',
-  spec_clarification_recurring: 'warn',
 };
 
 /**
@@ -56,11 +46,6 @@ export const THRESHOLDS = {
   recurringReviewWindowDays: 90,
   recurringReviewMinCount: 2,
   recurringReviewExcludeCategories: ['other'],
-
-  // spec_clarification_recurring (F22)
-  f22WindowDays: 90,
-  f22MinCount: 2,
-  f22CosineThreshold: 0.85,
 } as const;
 
 export function decideSeverity(

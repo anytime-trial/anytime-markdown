@@ -50,7 +50,6 @@ describe('DoraMetricsAggregator', () => {
     expect(agg.tier).toBe(4);
     expect(agg.inputMode).toBe('self-read');
     expect(agg.subscribes).toEqual(['wave_start']);
-    expect((agg as Analyzer).requiresLlm).toBeUndefined();
   });
 
   it('computes and stores metrics on wave_start:derived', async () => {

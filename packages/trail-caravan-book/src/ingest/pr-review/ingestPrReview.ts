@@ -92,7 +92,6 @@ function toParsedFinding(input: PrReviewFindingInput): ParsedFinding {
     suggestion_text: input.suggestionText ?? '',
     // PR レビューにはチャプター構造が無いため空欄。upsertReviewFinding は参照しない。
     chapter_path: '',
-    is_category_inferred: input.category == null,
     checklist_ref: null,
   };
 }

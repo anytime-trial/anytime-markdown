@@ -20,8 +20,6 @@ import { readIngestErrors, INCOMPLETE_DETAIL_MAX_CHARS } from '../../src/retriev
 import { shapeSearchResponse } from '../../src/retrieve/shapeSearchResponse';
 import { hybridSearchCaravanBook } from '../../src/rag/hybridSearchCaravanBook';
 import { upsertEntityFts } from '../../src/rag/ftsSync';
-import { encodeEmbedding } from '../../src/embedding/codec';
-import { createMockOllamaClient } from '../helpers/MockOllamaClient';
 
 const TS = '2026-01-01T00:00:00.000Z';
 const silentLogger = { info: jest.fn(), error: jest.fn(), warn: jest.fn() };
@@ -69,13 +67,12 @@ describe('縮退は incomplete で申告する', () => {
     const opened = await openCaravanBookDb(path.join(dir, 'caravan-book.db'));
     db = opened.db;
     close = opened.close;
-    const blob = encodeEmbedding(Float32Array.from([1, 0, 0]));
     db.run(
       `INSERT INTO caravan_entities
          (id, type, canonical_name, display_name, summary, aliases_json,
-          embedding, first_seen_at, last_updated_at, recorded_at)
-       VALUES ('e1', 'Function', 'knowledge_graph_panel', 'knowledgeGraphPanel.ts', 'ビューアのパネル', '[]', ?, ?, ?, ?)`,
-      [blob, TS, TS, TS],
+          first_seen_at, last_updated_at, recorded_at)
+       VALUES ('e1', 'Function', 'knowledge_graph_panel', 'knowledgeGraphPanel.ts', 'ビューアのパネル', '[]', ?, ?, ?)`,
+      [TS, TS, TS],
     );
     upsertEntityFts(db, 'e1');
   });
@@ -86,38 +83,9 @@ describe('縮退は incomplete で申告する', () => {
     for (const dir of tmpFiles) fs.rmSync(dir, { recursive: true, force: true });
   });
 
-  const brokenOllama = () =>
-    ({
-      embeddings: jest.fn().mockRejectedValue(new Error('connect ECONNREFUSED')),
-      generate: jest.fn(),
-    }) as unknown as Parameters<typeof hybridSearchCaravanBook>[0]['ollama'];
-
-  test('ollama 不通で BM25 のみに縮退したら vector_arm_unavailable を載せる', async () => {
-    const result = await hybridSearchCaravanBook({
+  test('取込が止まっていなければ incomplete を付けない', async () => {
+    const result = hybridSearchCaravanBook({
       db,
-      ollama: brokenOllama(),
-      input: { query: 'knowledgeGraphPanel', final_limit: 5, hops: 0 },
-    });
-    expect(result.entities.map((e) => e.id)).toContain('e1');
-    expect(result.incomplete).toEqual([
-      expect.objectContaining({ kind: 'vector_arm_unavailable', detail: expect.stringContaining('ECONNREFUSED') }),
-    ]);
-  });
-
-  test('abstain した応答でも縮退を申告する（空振りと検索不能を区別する）', async () => {
-    const result = await hybridSearchCaravanBook({
-      db,
-      ollama: brokenOllama(),
-      input: { query: 'zzzunrelatedzzz', final_limit: 5, hops: 0 },
-    });
-    expect(result.matched).toBe(false);
-    expect(result.incomplete?.map((r) => r.kind)).toEqual(['vector_arm_unavailable']);
-  });
-
-  test('両アームが動けば incomplete を付けない', async () => {
-    const result = await hybridSearchCaravanBook({
-      db,
-      ollama: createMockOllamaClient({ fixedEmbedding: Float32Array.from([1, 0, 0]) }),
       input: { query: 'knowledgeGraphPanel', final_limit: 5, hops: 0 },
     });
     expect(result.incomplete).toBeUndefined();
@@ -131,9 +99,8 @@ describe('縮退は incomplete で申告する', () => {
          error_detail = excluded.error_detail`,
       [TS],
     );
-    const result = await hybridSearchCaravanBook({
+    const result = hybridSearchCaravanBook({
       db,
-      ollama: createMockOllamaClient({ fixedEmbedding: Float32Array.from([1, 0, 0]) }),
       input: { query: 'knowledgeGraphPanel', final_limit: 5, hops: 0 },
     });
     expect(result.incomplete).toEqual([
@@ -147,14 +114,18 @@ describe('縮退は incomplete で申告する', () => {
     ]);
   });
 
-  test('shapeSearchResponse は incomplete をそのまま渡す', async () => {
-    const result = await hybridSearchCaravanBook({
+  test('shapeSearchResponse は incomplete をそのまま渡す', () => {
+    db.run(
+      `INSERT INTO caravan_pipeline_state (scope, status, last_processed_at, error_detail)
+       VALUES ('review_incremental', 'error', ?, 'x')`,
+      [TS],
+    );
+    const result = hybridSearchCaravanBook({
       db,
-      ollama: brokenOllama(),
       input: { query: 'knowledgeGraphPanel', final_limit: 5, hops: 0 },
     });
     for (const detail of ['compact', 'normal', 'full'] as const) {
-      expect(shapeSearchResponse(result, detail).incomplete?.map((r) => r.kind)).toEqual(['vector_arm_unavailable']);
+      expect(shapeSearchResponse(result, detail).incomplete?.map((r) => r.kind)).toEqual(['ingest_error']);
     }
   });
 
@@ -238,6 +209,20 @@ describe('readIngestErrors', () => {
   test('caravan_pipeline_state が無い DB では空を返す', () => {
     const db = memDb();
     try {
+      expect(readIngestErrors(db)).toEqual([]);
+    } finally {
+      db.close();
+    }
+  });
+
+  test('廃止した取り込みの停止状態は載せない', () => {
+    const db = memDb();
+    try {
+      db.run(`CREATE TABLE caravan_pipeline_state (
+        scope TEXT PRIMARY KEY, last_processed_at TEXT NOT NULL DEFAULT '', last_cursor TEXT,
+        status TEXT NOT NULL DEFAULT 'idle', error_detail TEXT NOT NULL DEFAULT ''
+      )`);
+      db.run(`INSERT INTO caravan_pipeline_state (scope, status) VALUES ('conversation_incremental', 'error')`);
       expect(readIngestErrors(db)).toEqual([]);
     } finally {
       db.close();

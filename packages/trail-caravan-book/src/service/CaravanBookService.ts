@@ -46,21 +46,18 @@ export class CaravanBookService extends BaseRunner {
       nativeBinding: this.serviceOpts.nativeBinding,
       gitRoot: this.serviceOpts.gitRoot,
       docsRoot: this.serviceOpts.docsRoot,
-      backfillDays: this.serviceOpts.backfillDays,
       workspaceScopeMode: this.serviceOpts.workspaceScopeMode,
       backupGenerations: this.serviceOpts.backupGenerations,
       backupIntervalDays: this.serviceOpts.backupIntervalDays,
-      llm: this.serviceOpts.llm,
-      ollamaFactory: this.serviceOpts.ollamaFactory,
     };
   }
 
   /**
    * LEP Wave 3 用に、scope 単位で実行できる {@link CaravanDbSession} を open する。
    *
-   * 7 個の memory analyzer がこの 1 セッションを共有して各 scope メソッドを呼ぶ。
+   * 5 個の memory analyzer がこの 1 セッションを共有して各 scope メソッドを呼ぶ。
    * activity.db 不在時は `null` を返す。終了時は呼び出し側で `session.close()` する。
-   * 重い依存 (agent-core / better-sqlite3) を eager load しないため遅延 require する。
+   * 重い依存 (better-sqlite3) を eager load しないため遅延 require する。
    */
   async openScopeSession(): Promise<import('./CaravanDbSession').CaravanDbSession | null> {
     const ctx = this.buildPipelineContext();

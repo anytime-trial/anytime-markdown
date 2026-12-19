@@ -23,7 +23,6 @@ export type {
   SerializableGitHubPrReviewConfig,
   SerializableCaravanBookConfig,
   SerializableHttpServerOptions,
-  SerializableChatBridgeConfig,
   SerializableLogServiceConfig,
   SerializableRebuildSchedulerConfig,
   SerializableKnowledgeGraphLayoutConfig,

@@ -2194,9 +2194,9 @@ export class CaravanApiHandler {
   // ---- knowledge graph search（画面設計書 §2.4）----
 
   /**
-   * 知識グラフ画面の検索。埋め込み・LLM を使わない 2 アーム構成
+   * 知識グラフ画面の検索。2 アーム構成
    * （FTS: 語彙・識別子分割 / LIKE: トークン境界に乗らない部分文字列）。
-   * webview 経路を ollama 稼働へ依存させないための設計（proposal 20260810）。
+   * webview 経路で重い検索を走らせないための設計（proposal 20260810）。
    */
   async searchKnowledgeGraph(
     params: { q: string; limit?: number },

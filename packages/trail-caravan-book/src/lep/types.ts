@@ -250,20 +250,10 @@ export interface Analyzer {
   /**
    * 同一 Wave (tier) 内で、この analyzer より**前に**完了している必要がある
    * analyzer の id。Wave 3 (memory) の実行順制御に使う (例: Drift は全 content
-   * analyzer の後、EmbeddingBackfill は全 analyzer の後)。`topoSortByDependsOn`
+   * analyzer の後)。`topoSortByDependsOn`
    * がこの宣言からトポロジカル順序を導く。
    */
   readonly dependsOn?: readonly string[];
-
-  /**
-   * この analyzer が必要とする LLM 機能の宣言 (設計書 12.3)。未宣言 = LLM 不要
-   * (Ollama 不在でも実行可能。例: Code / BugHistory / Drift)。Wave 3 開始前の
-   * Pre-flight ヘルスチェックでこの宣言を満たさない analyzer のみ skip する。
-   */
-  readonly requiresLlm?: {
-    chat?: { provider: 'ollama' | 'anthropic'; model: string };
-    embedding?: { provider: 'ollama'; model: string };
-  };
 
   onRunStart?(ctx: AnalyzerContext): Promise<void>;
   onRunEnd?(ctx: AnalyzerContext): Promise<void>;

@@ -15,14 +15,6 @@ import { attachTrailDbFromHandle } from '../../src/db/attach';
 import { runReviewIncremental } from '../../src/pipeline/runReviewIncremental';
 import { entityId } from '../../src/canonical/entityId';
 import { noopLogger } from '../../src/logger';
-import type { OllamaClient } from '@anytime-markdown/agent-core';
-
-// ── Mock OllamaClient ─────────────────────────────────────────────────────────
-
-const mockOllama: OllamaClient = {
-  generate: async () => ({ response: '{}' }),
-  embeddings: async () => ({ embedding: new Float32Array(0) }),
-};
 
 // ── Sample review doc content ─────────────────────────────────────────────────
 
@@ -230,8 +222,6 @@ describe('E2E Phase 2.7: runReviewIncremental', () => {
           db,
           repoName: REPO,
           reviewDir,
-          ollama: mockOllama,
-          model: 'test',
           logger: noopLogger,
         });
 
@@ -296,8 +286,6 @@ describe('E2E Phase 2.7: runReviewIncremental', () => {
           db,
           repoName: REPO,
           reviewDir: '/nonexistent-path-e2e-123456',
-          ollama: mockOllama,
-          model: 'test',
           logger: noopLogger,
         });
 

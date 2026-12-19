@@ -2,8 +2,8 @@
  * ファイルベースの trail-caravan-book DB セッションを 1 回だけ open する。
  *
  * `runCaravanBookPipeline` の冒頭セットアップ (世代バックアップ・openCaravanBookDb・
- * activity.db ATTACH・watchdog・OllamaClient 生成・PipelineStatusWriter 初期化) を
- * 切り出し、{@link CaravanDbSession} を返す。sql.js / better-sqlite3 / Ollama などの
+ * activity.db ATTACH・watchdog・PipelineStatusWriter 初期化) を
+ * 切り出し、{@link CaravanDbSession} を返す。sql.js / better-sqlite3 などの
  * 重い依存をロードするため、index からは遅延 require される。
  */
 
@@ -11,14 +11,10 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { randomUUID } from 'node:crypto';
 
-import { createOllamaClient, resolveOllamaBaseUrl } from '@anytime-markdown/agent-core';
-import type { OllamaClient } from '@anytime-markdown/agent-core';
-
 import { openCaravanBookDb } from '../db/connection';
 import { attachTrailDbReadOnly } from '../db/attach';
 import { backupCaravanBookDbFile } from '../db/backup';
 import { getCaravanBookDbPath } from '../db/paths';
-import { runAgentRunWatchdog } from '../ingest/review/agentRunWatchdog';
 import { countForeignKeyViolations } from '../maintenance/repairDanglingReferences';
 import { runPipelineWatchdog } from '../pipeline/pipelineWatchdog';
 import { PipelineStatusWriter } from '../status/PipelineStatusWriter';
@@ -29,8 +25,6 @@ import type { PipelineRunnerContext } from './types';
 export { PIPELINE_SCOPES };
 
 export interface OpenCaravanDbSessionOptions {
-  /** Ollama クライアント生成口 (テストで mock 注入)。省略時 `createOllamaClient()`。 */
-  ollamaFactory?: () => OllamaClient;
   /** status writer を生成するか (既定 true)。false で status を書かない。 */
   writeStatus?: boolean;
 }
@@ -77,11 +71,7 @@ export async function openCaravanDbSession(
     logger.info(`Attaching trail DB: ${ctx.trailDbPath}`);
     await attachTrailDbReadOnly(memDb.db, ctx.trailDbPath);
 
-    // crash / reload で 'running' のまま残った agent run / pipeline state を回収。
-    const watchdogResult = runAgentRunWatchdog({ db: memDb.db, logger });
-    if (watchdogResult.stale_count > 0) {
-      logger.info(`Agent watchdog: ${watchdogResult.stale_count} stale run(s) timed out`);
-    }
+    // crash / reload で 'running' のまま残った pipeline state を回収。
     const pipelineWd = runPipelineWatchdog({ db: memDb.db, logger });
     if (pipelineWd.stale_runs > 0 || pipelineWd.stale_states > 0) {
       logger.info(
@@ -111,15 +101,6 @@ export async function openCaravanDbSession(
     throw err;
   }
 
-  // ingest の ollama 接続先を health-check と同一に解決する (split-brain 防止)。
-  // env OLLAMA_BASE_URL > lep.json baseUrl > Dev Container 自動検出 / localhost。
-  // 優先順: ctx.ollamaFactory (daemon が throttle 用に注入) > opts.ollamaFactory (テスト) >
-  // 既定 (createOllamaClient + resolveOllamaBaseUrl)。
-  const ollamaFactory = ctx.ollamaFactory ?? opts.ollamaFactory;
-  const ollama = ollamaFactory
-    ? ollamaFactory()
-    : createOllamaClient({ baseUrl: resolveOllamaBaseUrl(ctx.llm?.baseUrl) });
-
   let statusWriter: PipelineStatusWriter | undefined;
   if (opts.writeStatus !== false) {
     const statusPath = path.join(path.dirname(ctx.trailDbPath), 'pipeline-status.json');
@@ -129,14 +110,10 @@ export async function openCaravanDbSession(
 
   return new CaravanDbSession({
     memDb,
-    ollama,
     logger,
     statusWriter,
     gitRoot: ctx.gitRoot ?? process.cwd(),
     docsRoot: ctx.docsRoot,
-    backfillDays: ctx.backfillDays,
     workspaceScopeMode: ctx.workspaceScopeMode,
-    chatModel: ctx.llm?.chatModel,
-    embedModel: ctx.llm?.embedModel,
   });
 }

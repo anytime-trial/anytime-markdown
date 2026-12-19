@@ -1,6 +1,6 @@
 import type { TrailI18n } from '../i18n/types';
 
-export type TrailViewerTabValue = 0 | 4 | 5 | 6 | 7 | 9 | 10 | 11;
+export type TrailViewerTabValue = 0 | 4 | 5 | 6 | 7 | 9 | 11;
 
 export interface TrailViewerTabDef {
   readonly value: TrailViewerTabValue;
@@ -21,7 +21,8 @@ export function getTrailViewerTabDefs({
 }: TrailViewerTabOptions): ReadonlyArray<TrailViewerTabDef> {
   // 並び順は push 順が決める（`value` は歴史的な採番で、順序を表さない）。
   // 掲示順: アクティビティ → 実行記録 → C4モデル → 知識グラフ → パイプライン →
-  //         トレース → 関数ツリー → Chat。
+  //         トレース → 関数ツリー。
+  // value 10 は廃止した Chat タブの番号。保存済みの深いリンクを別画面へ誤誘導しないよう再利用しない。
   const tabs: TrailViewerTabDef[] = [
     { value: 0, id: 'trail-tab-0', panelId: 'trail-panel-0', i18nKey: 'viewer.tab.analytics', preloadIndex: 0 },
     { value: 9, id: 'trail-tab-9', panelId: 'trail-panel-9', i18nKey: 'viewer.tab.flightRecord' },
@@ -41,8 +42,6 @@ export function getTrailViewerTabDefs({
     tabs.push({ value: 7, id: 'trail-tab-7', panelId: 'trail-panel-7', i18nKey: 'viewer.tab.functionTree' });
   }
 
-  tabs.push({ value: 10, id: 'trail-tab-10', panelId: 'trail-panel-10', i18nKey: 'viewer.tab.chat' });
-
   return tabs;
 }
 
@@ -61,9 +60,4 @@ export function normalizeTrailInitialTab(
  */
 export function isC4RelatedTab(tab: number): boolean {
   return tab === 4 || tab === 5 || tab === 7;
-}
-
-/** Chat タブ（value 10）かどうか。ChatBridge の遅延生成トリガに使う。 */
-export function isChatTab(tab: number): boolean {
-  return tab === 10;
 }

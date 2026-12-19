@@ -10,7 +10,6 @@ export interface BugEntityRow {
   tags_json: string;
   attributes_json: string;
   summary: string;
-  embedding: null;
   first_seen_at: string;
   last_updated_at: string;
   recorded_at: string;
@@ -53,7 +52,6 @@ export function buildBugEntity(input: BuildBugEntityInput): BugEntityRow {
     tags_json: '[]',
     attributes_json: JSON.stringify(attributes),
     summary: parsed.subject_summary.slice(0, 200),
-    embedding: null,
     first_seen_at: committedAt,
     last_updated_at: recordedAt,
     recorded_at: recordedAt,

@@ -17,9 +17,9 @@ export { noopLogger } from '../logger';
 export type { CaravanLogger } from '../logger';
 
 // 検索
-export { searchCaravanBook, vectorTopK, fetchGraphContext } from '../retrieve/searchCaravanBook';
+export { fetchGraphContext } from '../retrieve/searchCaravanBook';
 export type { SearchInput, SearchResult, SearchEntity, SearchEdge, SearchEpisode } from '../retrieve/searchCaravanBook';
-export { hybridSearchCaravanBook, ABSTAIN_COSINE_THRESHOLD } from '../rag/hybridSearchCaravanBook';
+export { hybridSearchCaravanBook } from '../rag/hybridSearchCaravanBook';
 export type { HybridSearchInput, HybridSearchResult } from '../rag/hybridSearchCaravanBook';
 export { isLowInformationEntity } from '../canonical/entityQuality';
 export { shapeSearchResponse, aggregateEdges, fetchEntityAliases } from '../retrieve/shapeSearchResponse';
@@ -65,11 +65,6 @@ export { packagePathCondition } from '../retrieve/packagePathSql';
 export type { ReviewHistoryEntry, ReviewFindingSummary } from '../retrieve/getReviewHistory';
 export { linkReviewToCommit } from '../retrieve/linkReviewToCommit';
 export type { LinkReviewToCommitResult } from '../retrieve/linkReviewToCommit';
-export { runReviewAgent } from '../retrieve/runReviewAgent';
-export type { RunReviewAgentResult } from '../retrieve/runReviewAgent';
-export { getReviewRunStatus } from '../retrieve/getReviewRunStatus';
-export type { ReviewRunStatus } from '../retrieve/getReviewRunStatus';
-export { listReviewRuns } from '../retrieve/listReviewRuns';
 export { listReviewTargetHints, listReviewTargetHintsPage } from '../retrieve/listReviewTargetHints';
 export type { ReviewTargetHint } from '../retrieve/listReviewTargetHints';
 

@@ -46,10 +46,9 @@ export function upsertReviewFinding(
   recordedAt: string,
   logger: CaravanLogger,
   /**
-   * 抽出元。'parser:review_doc' / 'parser:session' / 'llm:<model>' / 'agent:review'。
+   * 抽出元。'parser:review_doc' / 'parser:session'。
    * 既定の '' は「経路不明（extracted_by 配線前の旧データと同義）」であり、新規経路は
-   * 必ず明示する。INSERT に含めるのは、後から UPDATE で刻むと失敗時に LLM 由来の行が
-   * 書式準拠を装って残り、一括取り消しが効かなくなるため。
+   * 必ず明示する。
    */
   extractedBy = '',
 ): { finding_entity_id: string; inserted: boolean } {
@@ -80,8 +79,8 @@ export function upsertReviewFinding(
          (id, review_id, finding_entity_id, finding_index,
           target_file_path, target_symbol, target_line_start, target_line_end,
           category, severity, finding_text, suggestion_text,
-          checklist_ref, extracted_by, category_inferred_by, recorded_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          checklist_ref, extracted_by, recorded_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         findingId,
         reviewEntityId,
@@ -97,8 +96,6 @@ export function upsertReviewFinding(
         finding.suggestion_text,
         finding.checklist_ref ?? null,
         extractedBy,
-        // 明示指定が無い旧経路は is_category_inferred から導出する（true = LLM 推論待ち）。
-        finding.category_inferred_by ?? (finding.is_category_inferred ? 'pending_llm' : ''),
         recordedAt,
       ],
     );
@@ -113,7 +110,7 @@ export function upsertReviewFinding(
         logger.error(
           `[anytime-memory] upsertReviewFinding: 行が挿入も既存確認もできませんでした` +
             `（制約違反の疑い）id=${findingId} review=${reviewEntityId} index=${finding.finding_index} ` +
-            `category=${finding.category} category_inferred_by=${finding.category_inferred_by ?? '(derived)'}`,
+            `category=${finding.category}`,
         );
       }
     }

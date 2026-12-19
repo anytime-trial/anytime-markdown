@@ -52,6 +52,12 @@ RUN npm install -g \
         @openai/codex \
         @google/gemini-cli
 
+# Kiro CLI（npm 配布ではないため公式のインストールスクリプトで入れる。~/.local/bin/kiro-cli に置かれる）
+# sh の既定ではパイプ先の bash が成功すると curl の失敗が隠れるため、pipefail 付きで実行し、最後に起動を確かめる
+# 版は固定しない（上の npm install -g と同じ方針）
+RUN bash -o pipefail -c 'curl -fsSL https://cli.kiro.dev/install | bash' && \
+    kiro-cli --version
+
 # Playwright ブラウザのインストール（user ユーザーで実行）
 RUN npx playwright install
 

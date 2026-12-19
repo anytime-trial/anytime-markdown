@@ -1,4 +1,4 @@
-import { getTrailViewerTabDefs, isC4RelatedTab, isChatTab, normalizeTrailInitialTab } from '../trailTabs';
+import { getTrailViewerTabDefs, isC4RelatedTab, normalizeTrailInitialTab } from '../trailTabs';
 
 describe('trail viewer tab definitions', () => {
   it('does not include the legacy Releases / Prompts / Messages tabs in top-level tabs', () => {
@@ -11,7 +11,7 @@ describe('trail viewer tab definitions', () => {
 
   // 掲示順の正本。`value` は歴史的な採番で順序を表さないため、i18n キーの並びで検査する
   // （値の列だけを見ると「番号順に並んでいないのは壊れている」と読み違える）。
-  it('orders tabs as Activity / Flight Record / C4 / Knowledge Graph / Pipeline / Trace / Function Tree / Chat', () => {
+  it('orders tabs as Activity / Flight Record / C4 / Knowledge Graph / Pipeline / Trace / Function Tree', () => {
     const tabs = getTrailViewerTabDefs({ hasC4: true, hasTrace: true });
 
     expect(tabs.map((tab) => tab.i18nKey)).toEqual([
@@ -22,9 +22,8 @@ describe('trail viewer tab definitions', () => {
       'viewer.tab.caravan',
       'viewer.tab.trace',
       'viewer.tab.functionTree',
-      'viewer.tab.chat',
     ]);
-    expect(tabs.map((tab) => tab.value)).toEqual([0, 9, 4, 11, 6, 5, 7, 10]);
+    expect(tabs.map((tab) => tab.value)).toEqual([0, 9, 4, 11, 6, 5, 7]);
     // panelId は value 由来。並べ替えで対応がずれるとタブと中身が食い違う。
     expect(tabs.map((tab) => tab.panelId)).toEqual(tabs.map((tab) => `trail-panel-${tab.value}`));
   });
@@ -38,7 +37,6 @@ describe('trail viewer tab definitions', () => {
       'viewer.tab.flightRecord',
       'viewer.tab.knowledgeGraph',
       'viewer.tab.caravan',
-      'viewer.tab.chat',
     ]);
   });
 
@@ -51,12 +49,11 @@ describe('trail viewer tab definitions', () => {
       'viewer.tab.knowledgeGraph',
       'viewer.tab.caravan',
       'viewer.tab.trace',
-      'viewer.tab.chat',
     ]);
   });
 
-  it('accepts 10 (Chat) and 11 (Knowledge Graph) as deep-linkable initialTab values', () => {
-    expect(normalizeTrailInitialTab(10, { hasC4: false, hasTrace: false })).toBe(10);
+  it('accepts 11 (Knowledge Graph) and sends the retired 10 (Chat) to Activity', () => {
+    expect(normalizeTrailInitialTab(10, { hasC4: false, hasTrace: false })).toBe(0);
     expect(normalizeTrailInitialTab(11, { hasC4: false, hasTrace: false })).toBe(11);
   });
 
@@ -82,14 +79,3 @@ describe('isC4RelatedTab', () => {
   });
 });
 
-describe('isChatTab', () => {
-  it('returns true only for the Chat tab so the ChatBridge is created on its first visit', () => {
-    expect(isChatTab(10)).toBe(true);
-  });
-
-  it('returns false for Memory (6) — Chat is no longer a Memory sub-tab', () => {
-    expect(isChatTab(6)).toBe(false);
-    expect(isChatTab(0)).toBe(false);
-    expect(isChatTab(9)).toBe(false);
-  });
-});

@@ -14,9 +14,7 @@
     "test": "jest --maxWorkers=1"
   },
   "dependencies": {
-    "@anytime-markdown/agent-core": "*",
     "@anytime-markdown/database-core": "*",
-    "@anytime-markdown/llm-core": "*",
     "@anytime-markdown/trail-activity": "*",
     "better-sqlite3": "12.4.1",
     "gray-matter": "4.0.3",

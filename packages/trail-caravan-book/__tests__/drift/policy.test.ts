@@ -16,9 +16,6 @@ describe('drift/policy', () => {
       expect(THRESHOLDS.regressionWindowDays).toBe(90);
     });
 
-    it('f22CosineThreshold = 0.85', () => {
-      expect(THRESHOLDS.f22CosineThreshold).toBe(0.85);
-    });
   });
 
   describe('DEFAULT_SEVERITY', () => {
@@ -26,18 +23,15 @@ describe('drift/policy', () => {
       expect(DEFAULT_SEVERITY.regression_cluster).toBe('error');
     });
 
-    it('U21: spec_clarification_recurring → warn', () => {
-      expect(DEFAULT_SEVERITY.spec_clarification_recurring).toBe('warn');
-    });
   });
 
   describe('decideSeverity', () => {
     it('U5: predicate=relates_to → info', () => {
-      expect(decideSeverity('spec_vs_code', 'relates_to', 0.9)).toBe('info');
+      expect(decideSeverity('regression_cluster', 'relates_to', 0.9)).toBe('info');
     });
 
     it('U6: confidence=0.5 → info', () => {
-      expect(decideSeverity('spec_vs_code', 'implements', 0.5)).toBe('info');
+      expect(decideSeverity('regression_cluster', 'implements', 0.5)).toBe('info');
     });
 
     it('U10: regression_cluster + confidence=0.7 → error', () => {
@@ -88,8 +82,8 @@ describe('drift/policy', () => {
       expect(isInfoLevelExcluded('review_unfixed', 'warn')).toBe(false);
     });
 
-    it('spec_vs_code + severity=info → false', () => {
-      expect(isInfoLevelExcluded('spec_vs_code', 'info')).toBe(false);
+    it('regression_cluster + severity=info → false', () => {
+      expect(isInfoLevelExcluded('regression_cluster', 'info')).toBe(false);
     });
   });
 });

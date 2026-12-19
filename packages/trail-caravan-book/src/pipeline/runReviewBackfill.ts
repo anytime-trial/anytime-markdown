@@ -46,7 +46,7 @@ const EPOCH = '1970-01-01T00:00:00.000Z';
  *
  * やらないこと:
  * - **新しい review 行を作らない**。ブロック分割の変更で新しい id ができるが、
- *   その登録は findings 抽出（LLM の refineCategories を伴う）を持つ
+ *   その登録は findings 抽出を持つ
  *   runReviewIncremental の仕事で、本関数の責務ではない。
  * - **指摘を消さない**。`addressed_commit_sha` を持つ行があり、force 再取込のように
  *   findings を全削除すると対処の記録が失われる。

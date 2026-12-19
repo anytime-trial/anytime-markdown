@@ -40,7 +40,7 @@ function makeCandidate(
     conversation_value: null,
     spec_value: 'zustand',
     code_value: 'redux',
-    drift_type: 'spec_vs_code',
+    drift_type: 'regression_cluster',
     severity: 'error',
     workspace: '',
     detail: { active_edges: [] },
@@ -49,7 +49,7 @@ function makeCandidate(
 }
 
 describe('reportDriftEvents', () => {
-  it('I8: spec_vs_code 1 件 → events_inserted=1, severity=error', () => {
+  it('I8: regression_cluster 1 件 → events_inserted=1, severity=error', () => {
     const db = makeDb();
     const subjId = insertEntity(db);
     const result = reportDriftEvents({
@@ -63,7 +63,7 @@ describe('reportDriftEvents', () => {
     expect(result.events_resolved).toBe(0);
 
     const rows = db.exec(
-      "SELECT severity FROM caravan_drift_events WHERE drift_type = 'spec_vs_code' AND resolved_at IS NULL",
+      "SELECT severity FROM caravan_drift_events WHERE drift_type = 'regression_cluster' AND resolved_at IS NULL",
     );
     expect(rows[0]?.values[0]?.[0]).toBe('error');
   });
@@ -155,7 +155,7 @@ describe('reportDriftEvents', () => {
         }),
         makeCandidate('spec_clarification:auth-flow', {
           predicate: 'clarifies',
-          drift_type: 'spec_clarification_recurring',
+          drift_type: 'recurring_review_finding',
           severity: 'info',
         }),
       ],
@@ -174,12 +174,12 @@ describe('reportDriftEvents', () => {
     expect(q[0]?.values[0]?.[0]).toBe('Question');
   });
 
-  it('I9: three_way 1 件 → events_inserted=1', () => {
+  it('I9: spec_violation_cluster 1 件 → events_inserted=1', () => {
     const db = makeDb();
     const subjId = insertEntity(db);
     const result = reportDriftEvents({
       db,
-      candidates: [makeCandidate(subjId, { drift_type: 'three_way', severity: 'error' })],
+      candidates: [makeCandidate(subjId, { drift_type: 'spec_violation_cluster', severity: 'error' })],
       recordedAt: TS,
       logger: silentLogger,
     });
