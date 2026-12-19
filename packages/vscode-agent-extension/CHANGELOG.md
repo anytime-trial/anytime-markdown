@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-19
+
+### Fixed
+
+- A write to `~/.claude/settings.json` that fails partway no longer damages the existing file.
+
 ### Deprecated
 
 - `anytimeAgent.budget.*` moved to `anytimeTrail.budget.*` in Anytime Trail 2.1.0. Existing values keep working while the new settings are unset.
