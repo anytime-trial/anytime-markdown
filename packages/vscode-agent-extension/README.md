@@ -42,6 +42,8 @@ On activation, the extension registers Claude Code hooks in `~/.claude/settings.
 | `UserPromptSubmit` | — | `handoff-inject.sh` (handoff injection), `user-feedback.sh` (records post-hoc correction instructions) |
 | `Stop` | — | `token-budget.sh` (token consumption tally), `safe-point.sh` (safe-point recording), `flight-review.sh` (debrief tally) |
 
+> `token-budget.sh`, `safe-point.sh`, `flight-review.sh` and `user-feedback.sh` are for the Anytime Trail extension, which registers them itself from 2.1.0. A later version of this extension will stop registering them.
+
 > Registration is skipped when Claude Code is not installed (i.e. `~/.claude/` is absent).
 
 If no sessions appear:
@@ -140,6 +142,8 @@ The extension installs Claude Code skills into your workspace `.claude/skills/` 
 | `anytimeAgent.usageRefreshSeconds` | `600` | Refresh interval (seconds) for usage. Values below 300 seconds are clamped to 300. Uses a 10-minute shared cache to avoid rate limits |
 
 ### 8.2 Token Budget
+
+Moved to `anytimeTrail.budget.*` in Anytime Trail 2.1.0 and later. The settings below still apply to items not set there.
 
 | Setting | Default | Description |
 | --- | --- | --- |

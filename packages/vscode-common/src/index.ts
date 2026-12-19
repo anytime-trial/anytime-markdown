@@ -8,6 +8,7 @@ export type { ClaudeUsageCoordinatorOptions, ClaudeUsageRefreshResult } from './
 export { parseClaudeUsage } from './claude/parseClaudeUsage';
 export type { UsageLimitRow, UsageSeverity } from './claude/parseClaudeUsage';
 export { setupClaudeHooks } from './claude/claudeHookSetup';
+export { setupTrailHooks } from './claude/trailHookSetup';
 export type { Disposable, ClaudeStatus, ClaudeUsageSnapshot, SessionEdit, StatusChangeCallback, AgentInfo, AgentSource, AgentLastCommit, AgentStatusRow, AgentStatusSource, MultiStatusChangeCallback, TodayStats } from './claude/types';
 export { CodexSessionScanner } from './codex/CodexSessionScanner';
 export type { CodexSessionScannerOptions } from './codex/CodexSessionScanner';
