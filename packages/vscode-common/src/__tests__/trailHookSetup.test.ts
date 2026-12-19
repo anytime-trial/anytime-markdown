@@ -119,6 +119,38 @@ describe('setupTrailHooks', () => {
     expect(fs.existsSync(path.join(home, '.claude'))).toBe(false);
   });
 
+  test('settings.json の書き込みに失敗しても元の内容が残る', () => {
+    write({ model: 'opus' });
+    const original = fs.readFileSync(settingsPath(), 'utf-8');
+    const nodeFs = require('node:fs') as typeof import('node:fs');
+    const realWrite = nodeFs.writeFileSync;
+    // ディスク満杯を模す: settings.json（と一時ファイル）への書き込みだけ、途中まで書いて失敗させる
+    const spy = jest.spyOn(nodeFs, 'writeFileSync').mockImplementation((file, data, options) => {
+      if (!String(file).includes('settings.json')) return realWrite(file, data, options);
+      realWrite(file, String(data).slice(0, 10));
+      throw new Error('ENOSPC');
+    });
+    try {
+      expect(() => setupTrail()).toThrow('ENOSPC');
+    } finally {
+      spy.mockRestore();
+    }
+    expect(fs.readFileSync(settingsPath(), 'utf-8')).toBe(original);
+    expect(fs.readdirSync(path.join(home, '.claude')).filter((f) => f.includes('.tmp.'))).toEqual([]);
+  });
+
+  const posixTest = process.platform === 'win32' ? test.skip : test;
+  posixTest('シンボリックリンクとファイル権限を保って書き換える', () => {
+    const real = path.join(home, 'dotfiles-settings.json');
+    fs.writeFileSync(real, '{}');
+    fs.chmodSync(real, 0o600);
+    fs.symlinkSync(real, settingsPath());
+    expect(setupTrail()).toBe(true);
+    expect(fs.lstatSync(settingsPath()).isSymbolicLink()).toBe(true);
+    expect(commands(JSON.parse(fs.readFileSync(real, 'utf-8')), 'Stop')).toHaveLength(3);
+    expect(fs.statSync(real).mode & 0o777).toBe(0o600);
+  });
+
   test('スクリプトを書けないときは登録せずに例外を投げる（実体の無いフックを残さない）', () => {
     fs.writeFileSync(path.join(home, '.claude', 'scripts'), 'not a directory');
     expect(() => setupTrail()).toThrow();

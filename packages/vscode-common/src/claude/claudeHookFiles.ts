@@ -5,6 +5,8 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
+import { writeFileAtomic } from '../mcp/atomicWrite';
+
 export const CLAUDE_DIR = path.join(os.homedir(), '.claude');
 export const SETTINGS_PATH = path.join(CLAUDE_DIR, 'settings.json');
 export const SCRIPTS_DIR = path.join(CLAUDE_DIR, 'scripts');
@@ -61,6 +63,14 @@ export function readClaudeSettings(): ClaudeSettings | undefined {
   }
 }
 
+/**
+ * settings.json を書く。途中で失敗しても元の内容が残るよう atomic に置き換え、失敗は例外で知らせる。
+ * シンボリックリンク（dotfiles 管理）はリンク先の実体へ書き、リンクを保つ。
+ */
 export function writeClaudeSettings(settings: ClaudeSettings): void {
-  fs.writeFileSync(SETTINGS_PATH, JSON.stringify(settings, null, 2));
+  const target = fs.existsSync(SETTINGS_PATH) ? fs.realpathSync(SETTINGS_PATH) : SETTINGS_PATH;
+  const warnings: string[] = [];
+  if (!writeFileAtomic(target, JSON.stringify(settings, null, 2), (m) => warnings.push(m))) {
+    throw new Error(`Failed to write Claude settings: ${warnings.join('; ')}`);
+  }
 }

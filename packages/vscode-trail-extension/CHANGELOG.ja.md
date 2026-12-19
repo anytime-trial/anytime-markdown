@@ -6,7 +6,7 @@
 
 ## [Unreleased]
 
-### Added
+### 追加
 
 - 有効化時に、Trail 専用の Claude Code フック 4 本（`token-budget.sh`・`safe-point.sh`・`flight-review.sh`・`user-feedback.sh`）を `~/.claude/settings.json` へ登録するようにしました。Anytime Agent 拡張が無くても、トークン消費・セーフポイント・デブリーフを記録します。両方の拡張を入れていても、登録は 1 本ずつです。
 - トークンバジェットの設定 `anytimeTrail.budget.dailyLimitTokens`・`sessionLimitTokens`・`alertThresholdPct` を追加しました。未設定の項目には、従来の `anytimeAgent.budget.*` の値を引き続き使います。

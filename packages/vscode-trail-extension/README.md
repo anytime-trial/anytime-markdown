@@ -27,7 +27,7 @@ This document introduces the **currently available features** by functional area
 **How to use:** **Dashboard** sidebar panel → **Open Trail Viewer** (or run `Anytime Trail: Open Trail Viewer`) to open the browser viewer at `http://localhost:19841`.
 
 > [!IMPORTANT]
-> The Claude Code hooks that feed session info, edit state, commits, and token consumption into Trail are **registered by the Anytime Agent extension** (see Section 5). Using this section's features requires installing Anytime Agent alongside.
+> This extension registers the Claude Code hooks that record token consumption, safe points, debriefs and post-hoc corrections (see Section 5). Showing edit state and commit history **requires installing the Anytime Agent extension alongside**.
 
 
 ## 2. Structure Visibility (C4 Architecture Diagrams & DSM)
@@ -86,7 +86,7 @@ When the extension activates, it places Trail's Claude Code skills into the work
 > **On activation, this extension registers four Claude Code hooks in `~/.claude/settings.json`.**\
 > `token-budget.sh` (token consumption), `safe-point.sh` (safe points), `flight-review.sh` (session debrief)
 > and `user-feedback.sh` (post-hoc corrections) are placed in `~/.claude/scripts/`. Registration is skipped when
-> `~/.claude/` does not exist. Edit state and commit history come from the hooks of the
+> `~/.claude/` does not exist or no folder is open. Edit state and commit history come from the hooks of the
 > [Anytime Agent](https://marketplace.visualstudio.com/items?itemName=anytime-trial.anytime-agent)
 > extension, so install it alongside this extension to see them.
 

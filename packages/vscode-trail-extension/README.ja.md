@@ -27,7 +27,7 @@
 **使い方:** **ダッシュボード** サイドバーパネル → **Trail Viewer を開く**（または `Anytime Trail: Trail ビューアを開く`）でブラウザ（`http://localhost:19841`）が開きます。
 
 > [!IMPORTANT]
-> セッション・編集状態・コミット・トークン消費を Trail へ流し込む Claude Code フックは **Anytime Agent 拡張が登録します**（第 5 節）。本節の機能を使うには Anytime Agent の併用が必要です。
+> トークン消費・セーフポイント・デブリーフ・事後修正指示を記録する Claude Code フックは、本拡張が登録します（第 5 節）。編集状態とコミット履歴の表示には **Anytime Agent 拡張の併用が必要です**。
 
 
 ## 2. 構造の可視化（C4 アーキテクチャ図 & DSM）
@@ -85,7 +85,7 @@ Marketplace から導入すれば従来通り利用できます。\
 > [!IMPORTANT]
 > **本拡張は有効化時に、Claude Code フック 4 本を `~/.claude/settings.json` へ登録します。**\
 > `token-budget.sh`（トークン消費）・`safe-point.sh`（セーフポイント）・`flight-review.sh`（デブリーフ）・
-> `user-feedback.sh`（事後修正指示）を `~/.claude/scripts/` へ配置します。`~/.claude/` が無い場合は登録しません。
+> `user-feedback.sh`（事後修正指示）を `~/.claude/scripts/` へ配置します。`~/.claude/` が無い場合と、フォルダーを開いていない場合は登録しません。
 > 編集状態とコミット履歴は [Anytime Agent](https://marketplace.visualstudio.com/items?itemName=anytime-trial.anytime-agent)
 > 拡張のフックが記録します。表示するには Anytime Agent を併せて導入してください。
 

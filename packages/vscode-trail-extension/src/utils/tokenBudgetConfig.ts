@@ -1,14 +1,9 @@
 /** トークンバジェット設定の解決。設定は Agent 拡張（anytimeAgent.budget）から移した。 */
+import type { SerializableTokenBudgetConfig } from '@anytime-markdown/trail-server/daemon';
 
 export const BUDGET_SECTION = 'anytimeTrail.budget';
 /** 旧キー。利用者が設定済みの値を引き継ぐため、新キーが未設定の項目だけ読む。 */
 export const LEGACY_BUDGET_SECTION = 'anytimeAgent.budget';
-
-export interface TokenBudgetSettings {
-	dailyLimitTokens: number | null;
-	sessionLimitTokens: number | null;
-	alertThresholdPct: number;
-}
 
 /** vscode.WorkspaceConfiguration のうち、ここで使う部分。 */
 export interface InspectableConfig {
@@ -31,10 +26,10 @@ function explicitValue<T>(config: InspectableConfig, key: string): T | undefined
 
 export function resolveTokenBudgetConfig(
 	getConfiguration: (section: string) => InspectableConfig,
-): TokenBudgetSettings {
+): SerializableTokenBudgetConfig {
 	const current = getConfiguration(BUDGET_SECTION);
 	const legacy = getConfiguration(LEGACY_BUDGET_SECTION);
-	const resolve = <T>(key: keyof TokenBudgetSettings, fallback: T): T => {
+	const resolve = <T>(key: keyof SerializableTokenBudgetConfig, fallback: T): T => {
 		const value = explicitValue<T>(current, key);
 		if (value !== undefined) return value;
 		const legacyValue = explicitValue<T>(legacy, key);
