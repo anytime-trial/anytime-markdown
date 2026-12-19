@@ -101,6 +101,24 @@ lang: "ja"
     expect(f.category).toBe('other');
   });
 
+  test('1 章に複数の指摘があるとき、先頭のカテゴリをほかの指摘へ流用しない', () => {
+    const content =
+      '---\ntype: review\ntitle: t\n---\n\n## 指摘\n\n' +
+      '**1. 一つ目**\n- **カテゴリ**: logic\n\n本文\n\n' +
+      '**2. 二つ目**\n- **カテゴリ**: security\n\n本文\n\n' +
+      '**3. 三つ目**\n\n本文\n';
+    const parsed = parseReviewDoc({ rel_path: 'review/a.md', content });
+    expect(parsed?.findings.map((f) => f.category)).toEqual(['logic', 'security', 'other']);
+  });
+
+  test('問題と提案の組が 1 章に並ぶとき、次の指摘のカテゴリを前の指摘に付けない', () => {
+    const content =
+      '---\ntype: review\ntitle: t\n---\n\n## 指摘\n\n' +
+      '**問題:** 一つ目\n\n**提案:** 直す\n\n- **カテゴリ**: security\n\n**問題:** 二つ目\n\n**提案:** 直す\n';
+    const parsed = parseReviewDoc({ rel_path: 'review/a.md', content });
+    expect(parsed?.findings.map((f) => f.category)).toEqual(['other', 'other']);
+  });
+
   test('明示された「カテゴリ」行を見出しの推論より優先し、語彙外の値は推論へ戻す', () => {
     const chapter = (category: string) => `\n### 1. カラーの指摘\n\n- 重大度: warn\n- **カテゴリ**: ${category}\n\n**問題:** 本文\n\n**提案:** 直す\n`;
     const categoryOf = (category: string) =>

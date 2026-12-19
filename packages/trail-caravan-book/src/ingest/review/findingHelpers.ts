@@ -399,6 +399,22 @@ export function parseCategoryMarker(body: string): ParsedFinding['category'] | n
 }
 
 /**
+ * finding 1 件のカテゴリを決める。Route A / Route B の共通ロジック。
+ *
+ * チャプターのマーカーは、finding が 1 件のときだけ使う（{@link resolveFindingTarget} と同じ理由）。
+ * 複数あるときに提案文を見ないのは、次の finding のメタデータ行が前の提案文の末尾に入るため。
+ */
+export function resolveFindingCategory(input: {
+  readonly heading: string;
+  readonly chapterBody: string;
+  readonly findingText: string;
+  readonly chapterFindingCount: number;
+}): ParsedFinding['category'] {
+  const source = input.chapterFindingCount === 1 ? input.chapterBody : input.findingText;
+  return parseCategoryMarker(source) ?? inferCategory(input.heading);
+}
+
+/**
  * anytime-trail-review スキルのメタデータ 4 行目 `- 観点: §14` / `checklist: none` を解析する。
  * 行頭（bullet / bold 許容）の最初のマーカーを採用する。値の正規化:
  * - `§<数字>(.<数字>)?` で始まる → 章番号のみ残して返す（後続のラベル文は捨てる）
@@ -604,9 +620,9 @@ export function extractBasenameCandidates(text: string): string[] {
  * 2 の条件を付けるのは、`### N.` 見出しを使わない形式（絵文字＋`**N. タイトル**` 等）だと
  * 複数の finding が 1 チャプターに同居するため。先頭のマーカーを全件へ流用すると、
  * 2 件目以降が別ファイルの指摘でも同じ対象を持ち、`linkAddresses` が無関係なコミットを
- * addressed として確定させる。severity / category もチャプター粒度で共有しているが、
- * それらの取り違えは表示の誤りで済むのに対し、target の取り違えは誤リンクという
- * 取り消しにくい記録を生む。影響が非対称なので、ここだけ粒度を厳しくする（fail-closed）。
+ * addressed として確定させる。severity はチャプター粒度で共有しているが、
+ * その取り違えは表示の誤りで済むのに対し、target の取り違えは誤リンクという
+ * 取り消しにくい記録を生む。影響が非対称なので、粒度を厳しくする（fail-closed）。
  */
 export function resolveFindingTarget(input: {
   /** この finding 自身のテキスト（見出し＋問題本文＋提案本文）。 */

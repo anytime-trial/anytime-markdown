@@ -1,8 +1,7 @@
 import matter from 'gray-matter';
 import {
   type ParsedFinding,
-  inferCategory,
-  parseCategoryMarker,
+  resolveFindingCategory,
   inferSeverity,
   inferSeverityFromHeading,
   extractBacktickPaths,
@@ -77,7 +76,7 @@ function extractBodyTargetRefs(bodyLines: string[]): string[] {
 /** チャプター単位で決まる属性。finding ごとに変わらないものをまとめて渡す。 */
 type ChapterContext = {
   readonly heading: string;
-  readonly category: ParsedFinding['category'];
+  readonly chapterBody: string;
   readonly severity: ParsedFinding['severity'];
   readonly checklistRef: string | null;
   /** チャプター全体から取れた `- **対象**:`。 */
@@ -103,7 +102,12 @@ function buildFinding(
     target_symbol: null,
     target_line_start: null,
     target_line_end: null,
-    category: ctx.category,
+    category: resolveFindingCategory({
+      heading: ctx.heading,
+      chapterBody: ctx.chapterBody,
+      findingText: args.findingText,
+      chapterFindingCount: ctx.findingCount,
+    }),
     severity: ctx.severity,
     finding_text: args.findingText,
     suggestion_text: args.suggestionText,
@@ -117,12 +121,11 @@ function resolveChapterAttributes(
   heading: string,
   chapterBody: string,
 ): Omit<ChapterContext, 'findingCount'> {
-  const category = parseCategoryMarker(chapterBody) ?? inferCategory(heading);
   const bodyBasedSeverity = inferSeverity(chapterBody);
   const headingSeverity = inferSeverityFromHeading(heading);
   return {
     heading,
-    category,
+    chapterBody,
     // chapter heading severity (Important/Critical 等) を優先、body admonition で上書き許容
     severity: bodyBasedSeverity === 'info' ? headingSeverity : bodyBasedSeverity,
     // 観点キー（severity と同じ chapter 粒度。マーカー無しは null＝未記録）
