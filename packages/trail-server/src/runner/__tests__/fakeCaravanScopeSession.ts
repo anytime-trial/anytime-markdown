@@ -50,13 +50,11 @@ export function makeFakeScopeSession(opts: FakeScopeSessionOptions = {}): FakeSc
     };
   };
   state.session = {
-    runConversation: run('runConversation', 'conversation_incremental'),
     runCode: run('runCode', 'code_incremental'),
     runBugHistory: run('runBugHistory', 'bug_history_incremental'),
     runReview: run('runReview', 'review_incremental'),
     runSpec: run('runSpec', 'spec_incremental'),
     runDrift: run('runDrift', 'drift_detection'),
-    runEmbeddingBackfill: run('runEmbeddingBackfill', 'embedding_backfill'),
     close: () => {
       state.closed += 1;
     },

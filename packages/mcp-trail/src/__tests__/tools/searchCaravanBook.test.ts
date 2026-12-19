@@ -3,7 +3,6 @@ import { handleSearchCaravanBook } from '../../tools/searchCaravanBook';
 const mockClose = jest.fn();
 const mockSearchCaravanBookFn = jest.fn();
 const mockOpenCaravanBookDb = jest.fn();
-const mockCreateOllamaClient = jest.fn().mockReturnValue({});
 
 // resolveCaravanDbPath は実ファイルの存在を検査する（不在なら throw）。ここでは
 // openCaravanBookDb をモックしているため、パス解決も併せてモックする。
@@ -26,14 +25,9 @@ jest.mock('@anytime-markdown/trail-caravan-book/query', () => {
   };
 });
 
-jest.mock('@anytime-markdown/agent-core', () => ({
-  createOllamaClient: (...args: unknown[]) => mockCreateOllamaClient(...args),
-}));
-
 describe('handleSearchCaravanBook', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    delete process.env['OLLAMA_BASE_URL'];
 
     mockOpenCaravanBookDb.mockResolvedValue({
       db: {},
@@ -41,8 +35,8 @@ describe('handleSearchCaravanBook', () => {
       close: mockClose,
     });
 
-    mockSearchCaravanBookFn.mockResolvedValue({
-      entities: [{ id: 'e1', type: 'Tool', display_name: 'Jest', summary: 'A test runner', score: 0.9, sources: ['bm25'] }],
+    mockSearchCaravanBookFn.mockReturnValue({
+      entities: [{ id: 'e1', type: 'Tool', display_name: 'Jest', summary: 'A test runner', score: 1, raw_scores: { bm25_rank: 0 }, trust: 'primary' }],
       edges: [],
       episodes: [],
       matched: true,
@@ -62,7 +56,6 @@ describe('handleSearchCaravanBook', () => {
           query: 'test runner',
           final_limit: 20,
           bm25_limit: 30,
-          vec_limit: 30,
         }),
       })
     );
@@ -89,24 +82,9 @@ describe('handleSearchCaravanBook', () => {
           hops: 0,
           final_limit: 5,
           bm25_limit: 30,
-          vec_limit: 30,
         }),
       })
     );
-  });
-
-  test('OLLAMA_BASE_URL が設定されている場合は baseUrl を渡して createOllamaClient を呼ぶ', async () => {
-    process.env['OLLAMA_BASE_URL'] = 'http://custom-ollama:11434';
-
-    await handleSearchCaravanBook({ query: 'test' });
-
-    expect(mockCreateOllamaClient).toHaveBeenCalledWith({ baseUrl: 'http://custom-ollama:11434' });
-  });
-
-  test('OLLAMA_BASE_URL が未設定の場合は空オブジェクトで createOllamaClient を呼ぶ', async () => {
-    await handleSearchCaravanBook({ query: 'test' });
-
-    expect(mockCreateOllamaClient).toHaveBeenCalledWith({});
   });
 
   test('close() は searchCaravanBook 成功時に必ず呼ばれる', async () => {
@@ -137,7 +115,7 @@ describe('handleSearchCaravanBook', () => {
   });
 
   test('searchCaravanBook が throw しても close() が呼ばれる', async () => {
-    mockSearchCaravanBookFn.mockRejectedValue(new Error('search failed'));
+    mockSearchCaravanBookFn.mockImplementation(() => { throw new Error('search failed'); });
 
     await expect(handleSearchCaravanBook({ query: 'error-case' })).rejects.toThrow('search failed');
 

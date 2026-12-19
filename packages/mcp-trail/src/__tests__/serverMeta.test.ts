@@ -114,18 +114,18 @@ describe('R2: 取込の時点を meta に載せ、incomplete を meta へ寄せ�
   });
 
   it('search_caravan_book の incomplete はトップレベルから meta.incomplete へ移る', async () => {
-    const vector = { kind: 'vector_arm_unavailable', detail: 'ollama down' };
+    const other = { kind: 'section_failed', sections: ['cochange'], detail: 'boom' };
     jest.spyOn(searchTool, 'handleSearchCaravanBook').mockResolvedValue({
       matched: false,
       detail: 'compact',
       entities: [],
       edges: [],
       episodes: [],
-      incomplete: [vector],
+      incomplete: [other],
     } as unknown as Awaited<ReturnType<typeof searchTool.handleSearchCaravanBook>>);
     const body = await call('search_caravan_book', { query: 'x', workspacePath: ws });
     expect(body).not.toHaveProperty('incomplete');
-    expect(body['meta']).toEqual(expect.objectContaining({ asOf: BUG_AT, incomplete: [vector] }));
+    expect(body['meta']).toEqual(expect.objectContaining({ asOf: BUG_AT, incomplete: [other] }));
   });
 });
 

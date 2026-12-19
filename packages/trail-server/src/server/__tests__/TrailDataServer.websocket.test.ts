@@ -535,62 +535,6 @@ describe('TrailDataServer — handleWsMessage: provider 不要のコマンド', 
     await closeWs(ws);
   });
 
-  it('chat.send は chatBridge.handleSend を呼ぶ', async () => {
-    const fakeChatBridge = {
-      handleSend: jest.fn().mockResolvedValue(undefined),
-      handleAbort: jest.fn(),
-      recheck: jest.fn().mockResolvedValue(undefined),
-      sendStatus: jest.fn().mockResolvedValue(undefined),
-    };
-    server.setChatBridge(fakeChatBridge as never);
-
-    const ws = await connectWs(port);
-    await new Promise((r) => setTimeout(r, 50));
-
-    ws.send(JSON.stringify({ type: 'chat.send', query: 'hello AI' }));
-    await new Promise((r) => setTimeout(r, 100));
-
-    expect(fakeChatBridge.handleSend).toHaveBeenCalledWith('hello AI', expect.any(Object));
-    await closeWs(ws);
-  });
-
-  it('chat.abort は chatBridge.handleAbort を呼ぶ', async () => {
-    const fakeChatBridge = {
-      handleSend: jest.fn().mockResolvedValue(undefined),
-      handleAbort: jest.fn(),
-      recheck: jest.fn().mockResolvedValue(undefined),
-      sendStatus: jest.fn().mockResolvedValue(undefined),
-    };
-    server.setChatBridge(fakeChatBridge as never);
-
-    const ws = await connectWs(port);
-    await new Promise((r) => setTimeout(r, 50));
-
-    ws.send(JSON.stringify({ type: 'chat.abort' }));
-    await new Promise((r) => setTimeout(r, 100));
-
-    expect(fakeChatBridge.handleAbort).toHaveBeenCalledTimes(1);
-    await closeWs(ws);
-  });
-
-  it('provider.recheck は chatBridge.recheck を呼ぶ', async () => {
-    const fakeChatBridge = {
-      handleSend: jest.fn().mockResolvedValue(undefined),
-      handleAbort: jest.fn(),
-      recheck: jest.fn().mockResolvedValue(undefined),
-      sendStatus: jest.fn().mockResolvedValue(undefined),
-    };
-    server.setChatBridge(fakeChatBridge as never);
-
-    const ws = await connectWs(port);
-    await new Promise((r) => setTimeout(r, 50));
-
-    ws.send(JSON.stringify({ type: 'provider.recheck' }));
-    await new Promise((r) => setTimeout(r, 100));
-
-    expect(fakeChatBridge.recheck).toHaveBeenCalledTimes(1);
-    await closeWs(ws);
-  });
 });
 
 describe('TrailDataServer — handleWsMessage: provider 必須コマンド', () => {
@@ -735,9 +679,6 @@ describe('TrailDataServer — isClientMessage 型ガード', () => {
     expect(isClientMessage({ type: 'open-file', filePath: '/bar.ts' })).toBe(true);
     expect(isClientMessage({ type: 'generate-code-graph' })).toBe(true);
     expect(isClientMessage({ type: 'perf-report', metric: 'x', ms: 1 })).toBe(true);
-    expect(isClientMessage({ type: 'chat.send', query: 'q' })).toBe(true);
-    expect(isClientMessage({ type: 'chat.abort' })).toBe(true);
-    expect(isClientMessage({ type: 'provider.recheck' })).toBe(true);
     expect(isClientMessage({ type: 'reset-claude-activity' })).toBe(true);
     expect(isClientMessage({ type: 'add-note-page', title: 't', contextMarkdown: 'c' })).toBe(true);
   });

@@ -24,7 +24,6 @@ const DATA_CORE_NAMES: ReadonlySet<string> = new Set([
 /** ドメイン/AI サービス層のモジュール名（名前ベースの補強）。 */
 const DOMAIN_NAMES: ReadonlySet<string> = new Set([
   'agent-core',
-  'review-agent',
   'llm-core',
   'ollama-core',
   'markdown-engine',

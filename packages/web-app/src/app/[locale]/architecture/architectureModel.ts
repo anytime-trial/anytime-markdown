@@ -166,7 +166,6 @@ export const ARCHITECTURE_LAYERS: readonly ArchLayer[] = [
         labelKey: 'agent',
         nodes: [
           { id: 'agent-core', label: 'agent-core', pkg: 'agent-core' },
-          { id: 'review-agent', label: 'review-agent', pkg: 'review-agent' },
           { id: 'llm-core', label: 'llm-core', pkg: 'llm-core' },
           { id: 'ollama-core', label: 'ollama-core', pkg: 'ollama-core', icon: 'ollama' },
         ],

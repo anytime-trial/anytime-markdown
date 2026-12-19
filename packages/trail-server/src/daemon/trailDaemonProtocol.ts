@@ -21,14 +21,8 @@ export interface SerializableCaravanBookConfig {
   /** 設計書リポジトリのルート (lep.json `sources.docs.root`)。review / spec の取込元。 */
   readonly docsRoot?: string;
   readonly statePath?: string;
-  readonly backfillDays?: number;
   /** 記憶へ昇格させる対象ワークスペース ('own' = gitRoot のリポジトリのみ・既定 / 'all')。 */
   readonly workspaceScopeMode?: 'own' | 'all';
-  readonly llm: {
-    readonly baseUrl: string;
-    readonly chatModel: string;
-    readonly embedModel: string;
-  };
   readonly backupGenerations?: number;
   readonly backupIntervalDays?: number;
 }
@@ -59,7 +53,6 @@ export interface SerializableAnalyzeAllConfig {
   readonly claudeProjectsDir?: string;
   readonly codexSessionsDir?: string;
   readonly stage: 'disabled' | 'sources' | 'primary' | 'memory' | 'primary+memory' | 'all';
-  readonly ollamaBaseUrl: string;
   readonly disabledCaravanAnalyzers?: readonly string[];
   readonly disabledAggregators?: readonly string[];
   readonly importAllStatusFilePath: string;
@@ -164,11 +157,6 @@ export interface SerializableHttpServerOptions {
    */
   readonly pythonWasmPath?: string;
   /**
-   * ChatBridge 構築設定。指定時に daemon 内で ChatBridge を構築し setChatBridge で wire する。
-   * 非シリアライズ要素 (trailDb / codeGraphService / server / WebSocket) は daemon 側で wire する。
-   */
-  readonly chatBridge?: SerializableChatBridgeConfig;
-  /**
    * LogService 構築設定。指定時に daemon 内で BetterSqlite3CaravanDb + LogService を構築し
    * setLogService で wire する。
    * 非シリアライズ要素 (db handle) は daemon 側で wire する。
@@ -189,26 +177,6 @@ export interface SerializableHttpServerOptions {
   readonly tokenBudgetConfig?: SerializableTokenBudgetConfig;
   /** ドキュメントパスの初期設定。startHttpServer 完了後に setDocsPath を呼ぶ。 */
   readonly docsPath?: string;
-}
-
-/**
- * daemon が ChatBridge を構築するのに必要なシリアライズ可能な設定。
- * getConfig の動的フィールドは staticConfig として渡す (daemon 側でそのまま返す lambda を生成)。
- * logger は daemon 内で daemonLoggerAsLogger から生成する (非シリアライズ)。
- */
-export interface SerializableChatBridgeConfig {
-  readonly caravanDbPath: string;
-  readonly caravanNativeBinding?: string;
-  /** ChatBridgeConfig の静的スナップショット。daemon は getConfig: () => staticConfig で wire する。 */
-  readonly staticConfig: {
-    readonly baseUrl: string;
-    readonly chatModel: string;
-    readonly embedModel: string;
-    readonly bm25Limit?: number;
-    readonly vecLimit?: number;
-    readonly finalLimit?: number;
-    readonly rrfK?: number;
-  };
 }
 
 /**

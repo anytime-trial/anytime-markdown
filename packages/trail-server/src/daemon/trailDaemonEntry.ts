@@ -21,11 +21,9 @@ import {
 import { makeChildAnalyzeFn } from '../analyze/childAnalyzeFn';
 import { resolveBundledNativeBinding, TrailDatabase } from '@anytime-markdown/trail-db';
 
-import { checkLlmAvailability } from '../lep/LlmAvailability';
 import { AnalyzeAllRunner } from '../runner/AnalyzeAllRunner';
 import { TrailDataServer } from '../server/TrailDataServer';
 import { CodeGraphService } from '../analyze/CodeGraphService';
-import { ChatBridge } from '../caravan-chat/chatBridge';
 import { RebuildScheduler } from '../caravan-chat/rebuildScheduler';
 import { LogService } from '../services/LogService';
 import { DaemonScheduler } from '../runtime/DaemonScheduler';
@@ -33,7 +31,6 @@ import {
   createKnowledgeGraphLayoutJob,
   type KnowledgeGraphLayoutJobHandle,
 } from '../pipeline/knowledgeGraphLayoutJob';
-import { createOllamaClient } from '@anytime-markdown/agent-core';
 import type { Logger } from '../runtime/Logger';
 import {
   resolveGitRootForRepo,
@@ -169,7 +166,7 @@ function buildErrorLine(msg: string, err?: unknown, meta?: Record<string, unknow
 
 /**
  * Logger adapter: daemonLogger (イベントブリッジ) を runtime/Logger の Logger インタフェースに
- * 適合させる薄いラッパ。TrailDataServer / CodeGraphService / ChatBridge / RebuildScheduler が
+ * 適合させる薄いラッパ。TrailDataServer / CodeGraphService / RebuildScheduler が
  * 期待する Logger を満たす。新規ファイルは作らず daemon entry 内に局所定義する。
  * scope を伴う child() も同じ factory を再帰利用し、root / child の実装重複を排除する。
  */
@@ -200,8 +197,6 @@ let httpKnowledgeGraphLayout: {
   scheduler: DaemonScheduler;
   job: KnowledgeGraphLayoutJobHandle;
 } | null = null;
-/** startHttpServer() で構築した ChatBridge。dispose() で SQLite WAL をフラッシュする。 */
-let httpChatBridge: ChatBridge | null = null;
 /** startHttpServer() で構築した LogService 用 caravan-book.db 接続。 */
 let httpLogLedgerDb: CaravanBookDb | null = null;
 /** daemon の生存期間を表す wave='system' の run。disposeAll() で閉じる。 */
@@ -229,7 +224,6 @@ export function _resetForTest(): void {
   httpPort = null;
   httpRebuildSchedulerDisposable = null;
   httpKnowledgeGraphLayout = null;
-  httpChatBridge = null;
   httpLogLedgerDb = null;
   httpPipelineRunLedgerFactory = null;
 }
@@ -266,9 +260,7 @@ async function configure(cfg: SerializableAnalyzeAllConfig): Promise<void> {
       nativeBinding: cfg.caravanBook.nativeBinding,
       gitRoot: cfg.caravanBook.gitRoot,
       docsRoot: cfg.caravanBook.docsRoot,
-      backfillDays: cfg.caravanBook.backfillDays,
       workspaceScopeMode: cfg.caravanBook.workspaceScopeMode,
-      llm: cfg.caravanBook.llm,
       backupGenerations: cfg.caravanBook.backupGenerations,
       backupIntervalDays: cfg.caravanBook.backupIntervalDays,
     });
@@ -322,15 +314,6 @@ async function rebuildAnalyzeAllRunner(trailDb: TrailDatabase | undefined): Prom
     codexSessionsDir: cfg.codexSessionsDir,
     caravanBookService: caravanBookService ?? undefined,
     stage: cfg.stage,
-    checkLlmAvailability: cfg.caravanBook
-      ? () =>
-          checkLlmAvailability({
-            baseUrl: cfg.ollamaBaseUrl,
-            chatModel: cfg.caravanBook!.llm.chatModel,
-            embedModel: cfg.caravanBook!.llm.embedModel,
-          })
-      : undefined,
-    ollamaBaseUrl: cfg.ollamaBaseUrl,
     disabledCaravanAnalyzers: cfg.disabledCaravanAnalyzers,
     disabledAggregators: cfg.disabledAggregators,
     // 拡張は disabledCaravanAnalyzers に「全 disabled id」を渡すため (memory/aggregator/primary
@@ -504,25 +487,11 @@ async function wireLogService(
   }
 }
 
-/** ChatBridge / RebuildScheduler / 知識グラフレイアウト job を、指定があるものだけ wire する。 */
+/** RebuildScheduler / 知識グラフレイアウト job を、指定があるものだけ wire する。 */
 function wireOptionalDaemonServices(
   server: TrailDataServer,
   opts: SerializableHttpServerOptions,
 ): void {
-  // ChatBridge
-  if (opts.chatBridge) {
-    const cbCfg = opts.chatBridge;
-    const chatBridge = new ChatBridge({
-      caravanDbPath: cbCfg.caravanDbPath,
-      caravanNativeBinding: cbCfg.caravanNativeBinding,
-      getConfig: () => cbCfg.staticConfig,
-      logger: daemonLoggerAsLogger.child('chatBridge'),
-    });
-    server.setChatBridge(chatBridge);
-    httpChatBridge = chatBridge;
-    daemonLogger.info('[daemon] ChatBridge wired');
-  }
-
   // RebuildScheduler
   if (opts.rebuildScheduler) {
     const rsCfg = opts.rebuildScheduler;
@@ -766,11 +735,6 @@ async function disposeAll(): Promise<void> {
     await disposeQuietly('knowledge graph layout scheduler stop', () => layout.scheduler.stop());
     layout.job.dispose();
     httpKnowledgeGraphLayout = null;
-  }
-  if (httpChatBridge) {
-    const chatBridge = httpChatBridge;
-    await disposeQuietly('ChatBridge dispose', () => chatBridge.dispose());
-    httpChatBridge = null;
   }
   if (httpServer) {
     const server = httpServer;

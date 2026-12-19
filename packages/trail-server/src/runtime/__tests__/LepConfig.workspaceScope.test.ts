@@ -27,8 +27,8 @@ describe('LepConfig memory.workspaceScope', () => {
   it('未指定の override は base の値を保つ', () => {
     const base = mergeLepConfig(DEFAULT_LEP_CONFIG, { memory: { workspaceScope: 'all' } });
     expect(base.memory.workspaceScope).toBe('all');
-    const merged = mergeLepConfig(base, { memory: { conversation: { backfillDays: 3 } } });
+    const merged = mergeLepConfig(base, { memory: { fts: { rebuildIntervalMinutes: 3 } } });
     expect(merged.memory.workspaceScope).toBe('all');
-    expect(merged.memory.conversation.backfillDays).toBe(3);
+    expect(merged.memory.fts.rebuildIntervalMinutes).toBe(3);
   });
 });

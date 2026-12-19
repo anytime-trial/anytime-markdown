@@ -16,7 +16,6 @@ import { runSpecReconciliation } from '../pipeline/runSpecReconciliation';
 import { runDriftDetection } from '../pipeline/runDriftDetection';
 import { PipelineRunLedger } from '../pipeline/PipelineRunLedger';
 import type { PipelineStatusWriter } from '../status/PipelineStatusWriter';
-import type { PipelineScope } from './pipelineScopes';
 import type { PipelineLogger } from './types';
 
 /**
@@ -46,7 +45,6 @@ export interface CaravanBookScopeRunner {
   runReview(): Promise<ScopeResult>;
   runSpec(): Promise<ScopeResult>;
   runDrift(): Promise<ScopeResult>;
-  recordScopeSkipped(scope: PipelineScope, reasonCode: string, detail?: string): void;
 }
 
 export interface CaravanDbSessionDeps {
@@ -130,26 +128,6 @@ export class CaravanDbSession implements CaravanBookScopeRunner {
     const docsRoot = this.deps.docsRoot?.trim();
     if (docsRoot) return path.join(docsRoot, subdir);
     return path.join(this.deps.gitRoot, 'docs', subdir);
-  }
-
-  /**
-   * scope を起動しないと判断したことを台帳 (`caravan_pipeline_runs`) へ 1 行残す。
-   *
-   * 起動しない scope が run 行を残さないと、「まだ動いていない」と「動いて 0 件だった」が
-   * 利用側から区別できない。レビュー取込が全期間にわたり全損していたことに誰も気づけなかった
-   * のはこの区別が無かったためで、特定 scope の個別対応ではなく全 scope 共通の規約として置く。
-   */
-  recordScopeSkipped(scope: PipelineScope, reasonCode: string, detail = ''): void {
-    const ledger = new PipelineRunLedger({
-      db: this.deps.memDb.db,
-      scope,
-      wave: 'memory',
-      tier: 3,
-      logger: this.logger,
-    });
-    ledger.skip(reasonCode, detail);
-    this.status?.finish(scope, 'skipped', 0, 0, `skipped: ${reasonCode}`);
-    this.save();
   }
 
   private save(): void {

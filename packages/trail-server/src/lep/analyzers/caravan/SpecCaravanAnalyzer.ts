@@ -3,15 +3,11 @@ import type { CaravanDbSession, ScopeResult } from '@anytime-markdown/trail-cara
 import { CaravanAnalyzerBase } from './CaravanAnalyzerBase';
 
 /**
- * spec ドキュメントから claim / entity 抽出 (spec incremental)。chat + embedding を使用。
+ * spec ドキュメントの frontmatter と c4Scope の取り込み (spec incremental)。
  */
 export class SpecCaravanAnalyzer extends CaravanAnalyzerBase {
   readonly id = 'SpecCaravanAnalyzer';
   readonly scopes = ['spec_incremental'] as const;
-  override readonly requiresLlm = {
-    chat: { provider: 'ollama', model: 'qwen2.5:7b' },
-    embedding: { provider: 'ollama', model: 'bge-m3' },
-  } as const;
 
   protected runScope(session: CaravanDbSession): Promise<ScopeResult> {
     return session.runSpec();

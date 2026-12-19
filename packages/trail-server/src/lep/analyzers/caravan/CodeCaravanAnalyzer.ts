@@ -5,7 +5,7 @@ import { CaravanAnalyzerBase } from './CaravanAnalyzerBase';
 /**
  * コードエンティティ抽出 (code incremental) + reconciliation。
  *
- * ts.Program 静的解析のみで **LLM 非依存** (Ollama 不在でも実行可能)。
+ * ts.Program 静的解析のみで動く。
  * incremental が返す `current_entity_ids` を reconciliation に in-memory 受け渡しするため
  * 1 analyzer に統合 (分離すると全エンティティ誤 soft-delete)。
  */

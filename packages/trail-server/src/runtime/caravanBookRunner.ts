@@ -30,7 +30,7 @@ export function createCaravanBookRunner(opts: {
    * better-sqlite3 native binding (.node) への絶対パス。
    * webpack バンドル後の拡張では `bindings` パッケージが native binary を
    * 自動探索できず `getFileName(...).indexOf` で fail するため、絶対パスを
-   * 明示する必要がある (chatBridge / rebuildScheduler と同じ事情)。
+   * 明示する必要がある (rebuildScheduler と同じ事情)。
    */
   nativeBinding?: string;
   /**

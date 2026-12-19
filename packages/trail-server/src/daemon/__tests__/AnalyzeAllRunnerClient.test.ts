@@ -27,7 +27,6 @@ function makeConfig(): SerializableAnalyzeAllConfig {
     trailDbPath: '/t',
     gitRoot: '/g',
     stage: 'primary+memory',
-    ollamaBaseUrl: 'http://l',
     importAllStatusFilePath: '/i',
     pipelineStatusFilePath: '/p',
     caravanBook: null,

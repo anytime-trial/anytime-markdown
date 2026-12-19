@@ -9,7 +9,6 @@ import {
   fetchEntityAliases,
 } from '@anytime-markdown/trail-caravan-book/query';
 import type { ShapedSearchResult } from '@anytime-markdown/trail-caravan-book/query';
-import { createOllamaClient } from '@anytime-markdown/agent-core';
 import { resolveCaravanDbPath } from '../dbPath';
 
 export const SearchCaravanBookInputSchema = z.object({
@@ -68,27 +67,19 @@ export function recordAgentSearchEvent(
 }
 
 export async function handleSearchCaravanBook(input: SearchCaravanBookInput): Promise<ShapedSearchResult> {
-  const ollamaBaseUrl = process.env['OLLAMA_BASE_URL'];
-
   const memHandle = await openCaravanBookDb(resolveCaravanDbPath({ workspacePath: input.workspacePath }));
 
   try {
-    const ollama = createOllamaClient(ollamaBaseUrl ? { baseUrl: ollamaBaseUrl } : {});
     const limit = input.limit ?? 20;
     // 既定 compact（spec §7.5）。消費者は AI エージェントのみで固定パーサは無い
     // ため、応答形状の互換より予算内の有効情報密度を優先する。
     const detail = input.detail ?? 'compact';
-    // ハイブリッド経路（BM25 が識別子一致・vector が意味検索を担い RRF で融合。
-    // ollama 不通時は BM25 のみへ縮退する）。素の searchCaravanBook は
-    // vector 単独のため識別子クエリを取りこぼす。
-    const result = await hybridSearchCaravanBook({
+    const result = hybridSearchCaravanBook({
       db: memHandle.db,
-      ollama,
       input: {
         ...input,
         final_limit: limit,
         bm25_limit: Math.max(30, limit),
-        vec_limit: Math.max(30, limit),
         episodes_per_entity: detail === 'full' ? 5 : 3,
       },
     });

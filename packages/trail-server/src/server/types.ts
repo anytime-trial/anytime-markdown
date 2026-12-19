@@ -83,17 +83,6 @@ export interface CodeGraphProgressMessage {
   readonly percent: number;
 }
 
-export interface ProviderStatusMessage {
-  readonly type: 'provider.status';
-  readonly status: 'ready' | 'unavailable' | 'unknown';
-  readonly detail?: string;
-}
-
-export interface ChatChunkMessage {
-  readonly type: 'chat.chunk';
-  readonly chunk: unknown;
-}
-
 export type ServerMessage =
   | DsmUpdatedMessage
   | AnalysisProgressMessage
@@ -103,9 +92,7 @@ export type ServerMessage =
   | TokenBudgetUpdatedMessage
   | ModelUpdatedMessage
   | CodeGraphUpdatedMessage
-  | CodeGraphProgressMessage
-  | ProviderStatusMessage
-  | ChatChunkMessage;
+  | CodeGraphProgressMessage;
 
 // ---------------------------------------------------------------------------
 //  Client → Server messages
@@ -157,19 +144,6 @@ export interface PerfReportCommand {
   readonly meta?: Record<string, unknown>;
 }
 
-export interface ChatSendCommand {
-  readonly type: 'chat.send';
-  readonly query: string;
-}
-
-export interface ChatAbortCommand {
-  readonly type: 'chat.abort';
-}
-
-export interface ProviderRecheckCommand {
-  readonly type: 'provider.recheck';
-}
-
 /** グラフ要素を Agent Note の新規ページへ出力する（trail-viewer 右クリック → agent 拡張連携） */
 export interface AddNotePageCommand {
   readonly type: 'add-note-page';
@@ -187,7 +161,4 @@ export type ClientMessage =
   | GenerateCodeGraphCommand
   | OpenFileCommand
   | PerfReportCommand
-  | ChatSendCommand
-  | ChatAbortCommand
-  | ProviderRecheckCommand
   | AddNotePageCommand;

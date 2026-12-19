@@ -40,7 +40,6 @@ C4 モデルの参照と、コード解析パイプラインの起動を MCP ツ
 | `TRAIL_HOME` | Trail 関連ファイル一式の格納ルート（既定: `<workspace>/.anytime/trail`） |
 | `TRAIL_WORKSPACE_PATH` | ワークスペースの絶対パス。`TRAIL_HOME` 未設定時の解決基点（`workspacePath` 引数の次に優先）と `repoName` 既定値（basename）に使用 |
 | `MCP_TRAIL_FORCE_DIRECT` | `1` で `TrailDataServer` 生存チェックを skip し、書き込みも常に SQLite 直書きにする（CI / バッチ向け） |
-| `OLLAMA_BASE_URL` | Ollama API のベース URL（`search_caravan_book` のベクトル検索で使用。例: `http://localhost:11434`） |
 
 > [!NOTE]
 > `activity.db` / `caravan-book.db` の格納先は `${TRAIL_HOME}/db/` に統一されており、個別の `*_DB_PATH` 環境変数は廃止されています。
@@ -159,8 +158,8 @@ trail-caravan-book DB（`${TRAIL_HOME}/db/caravan-book.db`）を直接読み書�
 
 ### 4.8 メモリグラフ検索（trail-caravan-book）
 
-trail-caravan-book に蓄積されたエンティティ・関係・会話エピソードをクエリで検索する。\
-`OLLAMA_BASE_URL` 未設定時はキーワードマッチのみ（ベクトル検索なし）。
+trail-caravan-book に蓄積されたエンティティ・関係・エピソードをキーワード（BM25）で検索する。\
+言い換えには一致しないため、本文に出てくる語や識別子で照会する。
 
 | ツール | 主要パラメータ | 用途 |
 | --- | --- | --- |

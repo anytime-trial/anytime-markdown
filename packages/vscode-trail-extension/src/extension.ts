@@ -1,7 +1,6 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
-import { resolveOllamaBaseUrl } from '@anytime-markdown/agent-core';
 import { getCaravanBookDbPath, getTrailHome, type LepStage } from '@anytime-markdown/trail-caravan-book';
 import { checkArchitecturalAlignment } from '@anytime-markdown/trail-activity';
 import { seedAnalyzeExclude } from '@anytime-markdown/trail-activity/analyzeExclude';
@@ -35,7 +34,6 @@ import {
 	TrailDaemonHttpClient,
 } from '@anytime-markdown/trail-server/daemon';
 import { createFetchGitHubReviewClient } from '@anytime-markdown/trail-server/github';
-import { checkLlmAvailability } from '@anytime-markdown/trail-server/llm';
 import {
 	installStaticSkillDir,
 	readBundledSkillManifest,
@@ -413,7 +411,7 @@ export async function activate(context: vscode.ExtensionContext) {
 
 	// CaravanBook output channel + native binding paths are needed by:
 	//   - CaravanBookService (ingest pipeline ホスト)
-	//   - memory chat (ChatBridge / RebuildScheduler)
+	//   - 全文索引の再構築 (RebuildScheduler)
 	// なので拡張側の責務として早期に解決しておく。
 	const caravanBookOutputChannel = vscode.window.createOutputChannel('CaravanBook');
 	// パス構成の正本は trail-db の resolveBundledNativeBinding。実在しなければ undefined を配り、
@@ -449,14 +447,6 @@ export async function activate(context: vscode.ExtensionContext) {
 	// TRAIL_HOME (trace dir 等の解決に使用)。
 	const trailHomeForConfig = wsRootForDb ? getTrailHome(wsRootForDb) : getTrailHome();
 
-	// lep.json から ingest / chat / health で共有する LLM 値を解決する。
-	// baseUrl は resolveOllamaBaseUrl で env / Dev Container 検出を畳み込み、
-	// health-check と実取込で同一値を使う (split-brain 防止)。
-	const lepOllama = lepConfig.llm.providers.ollama;
-	const resolvedOllamaBaseUrl = resolveOllamaBaseUrl(lepOllama.baseUrl);
-	// ingest 生成モデルは env MEMORY_CORE_GEN_MODEL を最優先 (エスケープハッチ維持)。
-	const ingestGenModel = process.env['MEMORY_CORE_GEN_MODEL'] || lepOllama.models.chat;
-
 	// CaravanBookService — ingest pipeline を周期実行する長寿命サービス。
 	// useExternalDaemon=true かつ daemon が見つかった場合は二重実行防止のため
 	// 拡張側では起動しない (daemon が hosting する)。
@@ -464,7 +454,7 @@ export async function activate(context: vscode.ExtensionContext) {
 	// service を起動する (TrailPanel が local server URL を使うのと同じ paradigm)。
 	const hostCaravanBookLocally = !(useExternalDaemon && externalDaemonInfo);
 	if (hostCaravanBookLocally && dbStorageDir && wsRootForDb) {
-		// CaravanBookService / ChatBridge / RebuildScheduler は trail-daemon child process が
+		// CaravanBookService / RebuildScheduler は trail-daemon child process が
 		// AnalyzeAllRunner と一体構築する (startHttpServer opts で設定を渡す)。
 		// extension 側ではここで instance を作らない (typescript を引かないため)。
 		TrailLogger.info('[CaravanBook] will be hosted by trail-daemon child process (orchestrated by AnalyzeAllRunner)');
@@ -610,7 +600,7 @@ export async function activate(context: vscode.ExtensionContext) {
 		}
 
 		// trail-daemon child process を spawn する。
-		// AnalyzeAllRunner + TrailDataServer + CodeGraphService + ChatBridge + LogService +
+		// AnalyzeAllRunner + TrailDataServer + CodeGraphService + LogService +
 		// RebuildScheduler はすべて daemon 内で構築する。extension 側は IPC client のみを使う。
 		if (!externalDaemonInfo && trailDb && hostCaravanBookLocally && dbStorageDir && wsRootForDb) {
 			const daemonPath = path.join(extensionDistPath, 'trail-daemon.js');
@@ -649,7 +639,6 @@ export async function activate(context: vscode.ExtensionContext) {
 					claudeProjectsDir: lepConfig.sources.claude.projectsDir || undefined,
 					codexSessionsDir: lepConfig.sources.codex.sessionsDir || undefined,
 					stage: lepStage,
-					ollamaBaseUrl: resolvedOllamaBaseUrl,
 					disabledCaravanAnalyzers: lepDisabledAnalyzers,
 					disabledAggregators: lepDisabledAnalyzers,
 					importAllStatusFilePath: path.join(dbStorageDir, 'importall-phase-status.json'),
@@ -661,13 +650,7 @@ export async function activate(context: vscode.ExtensionContext) {
 								nativeBinding: caravanBookNativeBinding,
 								gitRoot: wsRootForDb,
 								docsRoot: lepConfig.sources.docs.root || undefined,
-								backfillDays: lepConfig.memory.conversation.backfillDays,
 								workspaceScopeMode: lepConfig.memory.workspaceScope,
-								llm: {
-									baseUrl: lepOllama.baseUrl,
-									chatModel: ingestGenModel,
-									embedModel: lepOllama.models.embedding,
-								},
 								backupGenerations,
 								backupIntervalDays,
 							}
@@ -771,7 +754,7 @@ export async function activate(context: vscode.ExtensionContext) {
 				}
 			});
 
-			// daemon 内で TrailDataServer + CodeGraphService + ChatBridge + LogService +
+			// daemon 内で TrailDataServer + CodeGraphService + LogService +
 			// RebuildScheduler を起動する。httpReady イベントで URL を受け取る。
 			const budgetConfig = vscode.workspace.getConfiguration('anytimeAgent.budget');
 			const rebuildIntervalMin = lepConfig.memory.fts.rebuildIntervalMinutes;
@@ -785,21 +768,6 @@ export async function activate(context: vscode.ExtensionContext) {
 					caravanDbPath: caravanDbPathForServer,
 					preferredPort: trailPort,
 					pythonWasmPath: path.join(extensionDistPath, 'wasm', 'tree-sitter-python.wasm'),
-					chatBridge: caravanDbPathForServer
-						? {
-								caravanDbPath: caravanDbPathForServer,
-								caravanNativeBinding: caravanBookNativeBinding,
-								staticConfig: {
-									baseUrl: resolvedOllamaBaseUrl,
-									chatModel: lepConfig.llm.providers.ollama.models.chat,
-									embedModel: lepConfig.llm.providers.ollama.models.embedding,
-									bm25Limit: lepConfig.memory.rag.bm25Limit,
-									vecLimit: lepConfig.memory.rag.vecLimit,
-									finalLimit: lepConfig.memory.rag.finalLimit,
-									rrfK: lepConfig.memory.rag.rrfK,
-								},
-							}
-						: undefined,
 					logService: caravanDbPathForServer
 						? {
 								nativeBinding: caravanBookNativeBinding,
@@ -1116,7 +1084,6 @@ export async function activate(context: vscode.ExtensionContext) {
 	// 既存エントリ・パース不能ファイルには触れない。markdown / graph 拡張と同じ方針）。
 	reconcileMcpServerRegistration(extensionDistPath);
 
-	// Ollama ステータスパネルは vscode-agent-extension に移動済み (Phase 6/7)
 	// pipeline-status.json は DB と同じディレクトリ (${TRAIL_HOME}/db/) に置く。
 	// 書き手 (trail-caravan-book/defaultCaravanBookPipelineRunner.ts) が trailDbPath と
 	// 同じ dirname に出力するので、reader 側もそれに合わせる。

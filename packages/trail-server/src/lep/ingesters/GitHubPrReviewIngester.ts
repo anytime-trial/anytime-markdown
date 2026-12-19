@@ -27,7 +27,7 @@ export interface GitRemoteReader {
 export interface GitHubPrReviewIngesterOptions {
   /**
    * GitHub クライアント。`null` (token なし / opt-out) のとき Ingester は emit せず skip する
-   * (LLM 不在と同じグレースフル退行。token なし環境でも他 source は動く)。
+   * (token なし環境でも他 source は動く)。
    */
   readonly client: GitHubReviewClient | null;
   /** 監視対象 gitRoot 群。origin remote から owner/name を解決する。 */

@@ -346,7 +346,6 @@ export class TrailDataServer {
   private codeGraphService: CodeGraphService | undefined;
   private analyzeAllRunner: AnalyzeAllRunner | undefined;
   private readonly caravanApi: CaravanApiHandler;
-  private chatBridge: import('../caravan-chat/chatBridge').ChatBridge | undefined;
   private logService: LogService | undefined;
   private logCleanupTimer: NodeJS.Timeout | null = null;
   private dailyTokensCache: { value: number; expiresAt: number } | null = null;
@@ -513,10 +512,6 @@ export class TrailDataServer {
     this.codeGraphApi.setCodeGraphService(service);
   }
 
-  setChatBridge(bridge: import('../caravan-chat/chatBridge').ChatBridge): void {
-    this.chatBridge = bridge;
-  }
-
   /**
    * analyzeAll runner を wire する。設定後は
    * `/api/analyze-all/{pause,resume,status}` HTTP API が有効化される。
@@ -581,7 +576,6 @@ export class TrailDataServer {
       ws.on('close', () => this.clients.delete(ws));
       ws.on('message', (data: unknown) => this.handleWsMessage(data, ws));
       this.sendC4CurrentState(ws);
-      void this.chatBridge?.sendStatus(ws);
     });
 
     return new Promise<void>((resolve, reject) => {
@@ -2421,7 +2415,6 @@ export class TrailDataServer {
   //  API: GET /api/trail/prompts
   // -------------------------------------------------------------------------
 
-
   // -------------------------------------------------------------------------
   //  API: GET /api/trail/analytics
   // -------------------------------------------------------------------------
@@ -3703,15 +3696,6 @@ export class TrailDataServer {
     // C4Panel 撤去後 setC4Provider を呼ぶ箇所が無く provider が常に undefined のため、
     // ファイルを開くだけのコマンドを provider 必須ロジックに巻き込まれて drop させない。
     switch (parsed.type) {
-      case 'chat.send':
-        if (this.chatBridge && ws) void this.chatBridge.handleSend(parsed.query, ws);
-        return;
-      case 'chat.abort':
-        this.chatBridge?.handleAbort();
-        return;
-      case 'provider.recheck':
-        void this.chatBridge?.recheck([...this.clients]);
-        return;
       case 'generate-code-graph':
         this.handleWsGenerateCodeGraph();
         return;
@@ -4562,9 +4546,6 @@ export function isClientMessage(data: unknown): data is ClientMessage {
     'open-file',
     'add-note-page',
     'perf-report',
-    'chat.send',
-    'chat.abort',
-    'provider.recheck',
   ];
   return typeof msg.type === 'string' && validTypes.includes(msg.type);
 }
