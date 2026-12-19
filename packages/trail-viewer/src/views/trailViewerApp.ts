@@ -28,8 +28,7 @@ import type { TrailFilter } from '../domain/parser/types';
 import type { ElementFormData, RelationshipFormData } from '../c4/components/dialogs/C4EditDialogs';
 import { mountTrailViewer } from './trailViewer';
 import type { TrailViewerViewProps } from './trailViewer';
-import { isC4RelatedTab, isChatTab } from '../components/trailTabs';
-import { createChatBridge, type ChatBridgeStore } from '../hooks/createChatBridge';
+import { isC4RelatedTab } from '../components/trailTabs';
 import { createTrailI18n } from '../i18n/createTrailI18n';
 import { createEmergencyStore, type EmergencyStore } from '../data/emergencyStore';
 import { mountEmergencyPanel, type EmergencyPanelProps } from './emergencyPanel';
@@ -151,8 +150,6 @@ export function mountTrailViewerApp(
   let c4Enabled = false;
   let promptsEnabled = false;
 
-  // ── Chat bridge（Chat タブ初回訪問で遅延生成。旧 CaravanPanel の useChatBridge 相当） ──
-  let chatBridgeStore: ChatBridgeStore | null = null;
 
   // ── Category state ──
   let commitCategories: ReadonlyMap<string, number> = DEFAULT_COMMIT_CATEGORIES;
@@ -349,11 +346,6 @@ export function mountTrailViewerApp(
           // 初回 fetch + WS 接続を起動する（これが無いと C4 モデルが永久に空になる）。
           c4Store.setEnabled(true);
         }
-        if (isChatTab(tab)) {
-          // Chat タブ初回訪問で ChatBridge を生成し WS 接続する（これが無いと Chat タブが
-          // 常時「接続不可」になる。旧 CaravanPanel の useChatBridge(serverUrl) 相当）。
-          ensureChatBridge();
-        }
       },
       onPromptsOpen: () => {
         promptsEnabled = true;
@@ -364,7 +356,6 @@ export function mountTrailViewerApp(
       sendCommand: c4.sendCommand,
       wsConnected: c4.connected,
       serverUrl: props.serverUrl,
-      bridge: chatBridgeStore ? chatBridgeStore.getSnapshot() : undefined,
       commitCategories,
       commitCategoryLabels,
       toolCategories,
@@ -422,13 +413,6 @@ export function mountTrailViewerApp(
     });
   }
 
-  /** Caravan タブ初回訪問で ChatBridge を生成する（一度だけ。WS 接続 + 再描画）。 */
-  function ensureChatBridge(): void {
-    if (chatBridgeStore || destroyed) return;
-    chatBridgeStore = createChatBridge(props.serverUrl, notifyUpdate);
-    notifyUpdate();
-  }
-
   /** initialTab===1 のとき最初のセッションを一度だけ自動選択する（旧 didAutoSelect ロジック）。 */
   function maybeAutoSelectFirstSession(): void {
     if (didAutoSelect || props.initialTab !== 1 || selectedSessionId) return;
@@ -465,7 +449,6 @@ export function mountTrailViewerApp(
       trailStore.dispose();
       c4Store.dispose();
       traceStore.dispose();
-      chatBridgeStore?.dispose();
       unsubEmergency?.();
       emergencyHandle?.destroy();
       emergencyStore?.dispose();

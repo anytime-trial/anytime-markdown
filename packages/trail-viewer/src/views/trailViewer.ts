@@ -29,8 +29,6 @@ import { mountC4Viewer } from './c4/c4Viewer';
 import type { C4ViewerViewProps } from './c4/c4Viewer';
 import { mountCaravanPanel } from './caravan/caravanPanel';
 import type { CaravanPanelViewProps } from './caravan/caravanPanel';
-import { mountChatPanel } from './caravan/chatPanel';
-import type { ChatPanelProps } from './caravan/chatPanel';
 import { mountFlightRecordPanel, type FlightRecordPanelProps } from './flightRecordPanel';
 import { mountKnowledgeGraphPanel, type KnowledgeGraphPanelProps } from './knowledgeGraphPanel';
 import { createFlightReviewStore, type FlightReviewStore } from '../data/flightReviewStore';
@@ -53,7 +51,6 @@ import type { ResizablePopupSize } from './c4/widgets/resizablePopup';
 import { mountCallHierarchyPanel } from './c4/panels/callHierarchyPanel';
 import type { CallHierarchyPanelVanillaProps } from './c4/panels/callHierarchyPanel';
 import { getC4Colors } from '../theme/c4Tokens';
-import type { ChatBridge } from '../hooks/useChatBridge';
 
 // ---------------------------------------------------------------------------
 // Inline category context value shapes (mirror analyticsPanel.ts)
@@ -96,22 +93,6 @@ export interface TrailViewerViewProps extends TrailViewerCoreProps {
   readonly toolCategory: ToolCategoryContextValue;
   readonly skillCategory: SkillCategoryContextValue;
   readonly commitCategory: CommitCategoryContextValue;
-  /** Optional chat bridge for the Chat tab (no-op bridge created if absent) */
-  readonly bridge?: ChatBridge;
-}
-
-// ---------------------------------------------------------------------------
-// No-op ChatBridge used when bridge prop is absent
-// ---------------------------------------------------------------------------
-
-function makeNoopBridge(): ChatBridge {
-  return {
-    status: 'unavailable',
-    subscribe: () => () => {},
-    send: () => {},
-    abort: () => {},
-    recheck: () => {},
-  };
 }
 
 // ---------------------------------------------------------------------------
@@ -229,7 +210,6 @@ export function mountTrailViewer(
   let caravanHandle: ReturnType<typeof mountCaravanPanel> | null = null;
   let flightRecordHandle: ReturnType<typeof mountFlightRecordPanel> | null = null;
   let knowledgeGraphHandle: ReturnType<typeof mountKnowledgeGraphPanel> | null = null;
-  let chatHandle: ReturnType<typeof mountChatPanel> | null = null;
   let flightReviewStore: FlightReviewStore | null = null;
   let instructionStore: InstructionStore | null = null;
   let flightFindingStore: FlightFindingStore | null = null;
@@ -426,30 +406,6 @@ export function mountTrailViewer(
       isDark: props.isDark ?? true,
       t: props.t,
     };
-  }
-
-  // ── Derive ChatPanel props ──
-  // Chat は Memory のサブタブから独立したトップレベルタブ（value 10）へ移した。
-  // bridge は Chat タブ初回訪問時にホスト側（trailViewerApp）が生成する。
-  function buildChatProps(): ChatPanelProps {
-    return {
-      t: props.t,
-      bridge: props.bridge ?? makeNoopBridge(),
-      onCitationClick: handleCitationClick,
-    };
-  }
-
-  /**
-   * 回答の引用チップ（entity:<id>）から知識グラフタブの該当実体表示へ遷移する
-   * （知識グラフ設計書 §3.6 (a)。終点は ego 表示 + 中心ノードの選択状態）。
-   */
-  function handleCitationClick(tag: string): void {
-    const entityId = /^entity:(.+)$/.exec(tag)?.[1];
-    // サーバ未接続では知識グラフタブが mount できない。チャットの表示を奪ってまで
-    // 空タブへ遷移しない
-    if (entityId === undefined || !props.serverUrl) return;
-    visitTab(11);
-    knowledgeGraphHandle?.focusEntity(entityId);
   }
 
   // ── Derive FlightRecordPanel props ──
@@ -857,12 +813,6 @@ export function mountTrailViewer(
         }
         break;
       }
-      case 10: {
-        if (!chatHandle) {
-          chatHandle = mountChatPanel(panelEl, buildChatProps());
-        }
-        break;
-      }
       case 11: {
         if (!knowledgeGraphHandle && props.serverUrl) {
           knowledgeGraphHandle = mountKnowledgeGraphPanel(panelEl, buildKnowledgeGraphProps());
@@ -930,9 +880,6 @@ export function mountTrailViewer(
     if (knowledgeGraphHandle) {
       knowledgeGraphHandle.update(buildKnowledgeGraphProps());
     }
-    if (chatHandle) {
-      chatHandle.update(buildChatProps());
-    }
     if (callHierarchyHandle) {
       callHierarchyHandle.update(buildCallHierarchyProps());
     }
@@ -974,8 +921,6 @@ export function mountTrailViewer(
     flightFindingStore = null;
     knowledgeGraphHandle?.destroy();
     knowledgeGraphHandle = null;
-    chatHandle?.destroy();
-    chatHandle = null;
     callHierarchyHandle?.destroy();
     traceIsland?.destroy();
     traceIsland = null;

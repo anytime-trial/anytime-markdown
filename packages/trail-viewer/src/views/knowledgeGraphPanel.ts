@@ -47,7 +47,7 @@ interface AgentSearchesResponse {
 }
 
 /** ego を開いた起点動線（計測 origin。§3.6）。 */
-type EgoOrigin = 'search' | 'citation' | 'agent_history';
+type EgoOrigin = 'search' | 'agent_history';
 import { formatBboxParam, shouldRefetchForViewport, type ViewportBox } from './knowledgeGraphViewport';
 
 export interface KnowledgeGraphPanelProps {
@@ -158,10 +158,7 @@ function format(template: string, values: Record<string, string>): string {
   return template.replace(/\{\{(\w+)\}\}/g, (_m, k: string) => values[k] ?? '');
 }
 
-/** パネルの handle。引用からの遷移（focusEntity）を通常の view handle に加えて持つ。 */
-export type KnowledgeGraphPanelHandle = VanillaViewHandle<KnowledgeGraphPanelProps> & {
-  focusEntity(id: string, label?: string): void;
-};
+export type KnowledgeGraphPanelHandle = VanillaViewHandle<KnowledgeGraphPanelProps>;
 
 export function mountKnowledgeGraphPanel(
   container: HTMLElement,
@@ -217,7 +214,7 @@ export function mountKnowledgeGraphPanel(
   /** エージェント照会ドロップダウンの表示状態。null は非表示。 */
   let agentQueries: AgentSearchesResponse | 'failed' | null = null;
   let agentController: AbortController | null = null;
-  /** 引用・照会の実体が現存しない場合の告知（図は維持する。§3.6）。 */
+  /** 照会の実体が現存しない場合の告知（図は維持する。§3.6）。 */
   let entityNotFound = false;
   /** ego → 全体へ戻ったとき選択を 1 度だけ解除するためのフラグ。 */
   let egoSelectionApplied = false;
@@ -635,14 +632,9 @@ export function mountKnowledgeGraphPanel(
         loadState = data.nodes.length === 0 ? 'empty' : 'ready';
         return;
       }
-      // 初回表示より先に引用から入った場合は全体表示へ倒す（維持する図が無い）
+      // 初回表示より先に ego 表示へ入った場合は全体表示へ倒す（維持する図が無い）
       void refresh();
       return;
-    }
-    if (egoSeed !== null) {
-      // focusEntity は id しか知らない。件数表示のラベルは応答から解決する
-      const seedNode = json.nodes.find((n) => n.id === egoSeed?.id);
-      if (seedNode) egoSeed = { id: egoSeed.id, label: seedNode.label };
     }
     entityNotFound = false;
     data = json;
@@ -777,22 +769,6 @@ export function mountKnowledgeGraphPanel(
   void refresh();
 
   return {
-    /**
-     * 引用（Chat タブの entity チップ）から該当実体を開く（設計書 §3.6 (a)）。
-     * ラベルは応答から解決するため id だけでよい。
-     */
-    focusEntity(id: string, label?: string): void {
-      if (destroyed || id === '') return;
-      egoSeed = { id, label: label ?? id };
-      entityNotFound = false;
-      searchResults = null;
-      agentQueries = null;
-      renderSearchResults();
-      renderAgentList();
-      postSearchEvent({ kind: 'ego_open', query: '', entityId: id, origin: 'citation' });
-      render();
-      void refresh();
-    },
     update(next: KnowledgeGraphPanelProps) {
       const prev = props;
       props = next;
