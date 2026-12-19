@@ -6,14 +6,17 @@
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-19
+
 ### 削除
 
 - ローカル LLM（ollama）に依存する機能を廃止した。対象は、会話の取り込み、仕様書の要約と主張の抽出、レビュー指摘のカテゴリ推論と再抽出、埋め込みとベクトル検索、ビューアの Chat タブ。
+- 設計書・会話・コードの間の矛盾の検知を廃止した。`detect_drift` の種別 `spec_vs_code`・`conv_vs_code`・`conv_vs_spec`・`three_way`・`spec_clarification_recurring` は新しく記録されない。
 - `lep.json` の `llm`・`throttle`・`memory.rag`・`memory.conversation` は使われなくなった。残っていても起動は止まらず、警告だけを出す。
 
 ### 追加
 
-- 廃止した取り込みが残したデータを数え、`--apply` を付けたときだけ削除する `caravan purge-llm-generated` コマンドを足した。削除の前にバックアップを取る。
+- 廃止した取り込みが残したデータを数え、`--apply` を付けたときだけ削除する `caravan purge-llm-generated` コマンドを足した。削除の前にバックアップを取る。`trail-server` の CLI にあり、拡張には同梱しない。
 
 ### 変更
 

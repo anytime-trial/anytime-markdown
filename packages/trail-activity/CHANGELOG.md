@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-19
+
+### Changed
+
+- Aligned the version with the `anytime-trail` extension. No functional changes in this package.
+
 ## [1.10.0] - 2026-12-02
 
 ### Changed
