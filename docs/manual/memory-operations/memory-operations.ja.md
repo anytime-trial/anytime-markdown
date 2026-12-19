@@ -399,9 +399,9 @@ Trail 拡張は、**エージェントが実際に何をしたか**を記録し�
 ローカル LLM（ollama）で会話や仕様書から作ったデータは、拡張を更新しても自動では消えない。残っていると古い内容が検索に混ざる。
 
 1. Trail 拡張を更新し、`trail-daemon` を止める（動いたままだと書き込みが競合する）。
-2. `TRAIL_HOME` を対象ワークスペースの `.anytime/trail` に向け、`anytime-trail-server caravan purge-llm-generated` を実行する。既定は件数の表示だけで、何も消さない。
+2. `TRAIL_HOME` を対象ワークスペースの `.anytime/trail` に向け、`anytime-trail-server caravan purge-llm-generated` を実行する。既定は件数の表示だけで、何も消さない。原文にカテゴリが明示されたレビュー指摘は、LLM の推論値ではなく原文の値へ戻す。
 3. 件数を確かめたら `--apply` を付けて実行する。直前に `caravan-book.db.before-llm-purge-<日時>` というバックアップを作る。**削除は元に戻せない**ため、戻すときはこのファイルに差し替える。
-4. 最後の行が `integrity_check=ok`・`foreign_key_violations=0` で、残件数がすべて 0 であることを確かめる。
+4. 最後の行が `integrity_check=ok`・`foreign_key_violations=0` で、残件数がすべて 0 であることを確かめる。由来を確定できない実体は消さずに件数だけを示す。
 
 `MEMORY.md` **の棚卸し手順**
 

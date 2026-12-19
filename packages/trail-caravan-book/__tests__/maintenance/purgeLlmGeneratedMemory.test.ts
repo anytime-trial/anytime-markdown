@@ -2,6 +2,7 @@ import { BetterSqlite3CaravanDb } from '../../src/db/connection/BetterSqlite3Car
 import { runMigrations } from '../../src/db/migrations/runner';
 import {
   countLlmGeneratedMemory,
+  countUndeterminedEntities,
   unsafePurgeLlmGeneratedMemory,
 } from '../../src/maintenance/purgeLlmGeneratedMemory';
 
@@ -12,6 +13,7 @@ const EXPECTED = {
   conversationEdges: 3,
   specClaimEdges: 1,
   entities: 4,
+  extractedFindings: 0,
   specSummaries: 1,
   findingCategories: 2,
   embeddings: 2,
@@ -142,6 +144,36 @@ describe('purgeLlmGeneratedMemory', () => {
     expect(db.exec('PRAGMA foreign_key_check')[0]?.values ?? []).toEqual([]);
 
     expect(Object.values(countLlmGeneratedMemory(db)).every((n) => n === 0)).toBe(true);
+  });
+
+  test('エピソードと辺が先に消えた会話由来の実体も消し、由来を確定できない実体は残して数える', () => {
+    entity('orphan-task', 'Task');
+    entity('orphan-question', 'Question');
+    entity('orphan-file', 'File');
+    entity('orphan-tool-attr', 'Tool', { version: '1' });
+
+    expect(countLlmGeneratedMemory(db).entities).toBe(EXPECTED.entities + 2);
+    expect(countUndeterminedEntities(db)).toBe(2);
+    unsafePurgeLlmGeneratedMemory(db);
+    expect(ids(`SELECT id FROM caravan_entities WHERE id LIKE 'orphan-%' ORDER BY id`)).toEqual([
+      'orphan-file',
+      'orphan-tool-attr',
+    ]);
+    expect(countUndeterminedEntities(db)).toBe(2);
+  });
+
+  test('LLM が再抽出した指摘は、辺と実体ごと消す', () => {
+    finding('ffff', 'logic', '');
+    db.run(`UPDATE caravan_review_findings SET extracted_by = 'llm:x' WHERE id = 'ffff'`);
+    edge('e-flagged', 'rv', 'fe-ffff', 'review', 'x');
+    edge('e-kept', 'rv', 'fe-f', 'review', 'y');
+
+    expect(countLlmGeneratedMemory(db).extractedFindings).toBe(1);
+    unsafePurgeLlmGeneratedMemory(db);
+    expect(ids('SELECT id FROM caravan_review_findings ORDER BY id')).toEqual(['f', 'ff', 'fff']);
+    expect(ids(`SELECT id FROM caravan_entities WHERE id IN ('fe-ffff', 'rv', 'fe-f') ORDER BY id`)).toEqual(['fe-f', 'rv']);
+    expect(ids(`SELECT id FROM caravan_edges WHERE source_type = 'review'`)).toEqual(['e-kept']);
+    expect(countLlmGeneratedMemory(db).extractedFindings).toBe(0);
   });
 
   test('途中で失敗したら全体を巻き戻す', () => {

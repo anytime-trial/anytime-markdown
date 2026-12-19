@@ -7,10 +7,13 @@ import { CaravanBookService, PipelineRunLedger, createPipelineRunLedgerFactory }
 import {
   type CaravanBookLogSink,
   type LepStage,
+  applyRecoveredCategories,
   attachTrailDbReadOnly,
   countForeignWorkspaceMemory,
   countLlmGeneratedMemory,
   countRepairableDanglingReferences,
+  countUndeterminedEntities,
+  findRecoverableCategories,
   getCaravanBookDbPath,
   getTrailHome,
   openCaravanBookDb,
@@ -458,14 +461,27 @@ caravanCmd
   )
   .option('--apply', '実際に削除する（直前にバックアップを自動で取る）', false)
   .action(async (opts: { apply: boolean }) => {
-    const memDb = await openCaravanBookDb(MEMORY_DB_PATH);
     const logger = {
       info: (m: string) => console.log(m),
       error: (m: string, e?: unknown) => console.error(m, e),
     };
+    // カテゴリの復元に原文（レビューのセッション）が要る。無いまま進めると、
+    // 明示されたカテゴリまで 'other' へ戻して失う。
+    const activityPath = join(TRAIL_HOME, 'db', 'activity.db');
+    if (!existsSync(activityPath)) {
+      console.error(`activity.db が見つかりません: ${activityPath}`);
+      process.exit(1);
+    }
+    const docsRoot =
+      loadLepConfig({ workspaceRoot: process.cwd(), logger: new ConsoleLogger('warn') }).config.sources.docs.root || undefined;
+    const memDb = await openCaravanBookDb(MEMORY_DB_PATH);
     try {
-      console.log(`caravan-book=${MEMORY_DB_PATH}`);
+      await attachTrailDbReadOnly(memDb.db, activityPath);
+      const recoverable = findRecoverableCategories({ db: memDb.db, docsRoot, logger: { ...logger, info: () => {} } });
+      console.log(`caravan-book=${MEMORY_DB_PATH} docsRoot=${docsRoot ?? '(未設定)'}`);
       console.log(JSON.stringify(countLlmGeneratedMemory(memDb.db), null, 2));
+      console.log(`findingCategories のうち原文のカテゴリへ戻す: ${recoverable.length} 件`);
+      console.log(`由来を確定できないため残す実体: ${countUndeterminedEntities(memDb.db)} 件`);
       if (!opts.apply) {
         console.log('（表示のみ。削除するには --apply を付ける）');
         return;
@@ -476,6 +492,7 @@ caravanCmd
       memDb.db.run('VACUUM INTO ?', [backupPath]);
       console.log(`backup=${backupPath}`);
 
+      applyRecoveredCategories(memDb.db, recoverable);
       unsafePurgeLlmGeneratedMemory(memDb.db, logger);
       rebuildContentlessFtsIndexes(memDb.db, logger);
 

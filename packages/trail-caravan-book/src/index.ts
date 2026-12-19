@@ -47,9 +47,11 @@ export {
 export type { DanglingReferenceCounts } from './maintenance/repairDanglingReferences';
 export {
   countLlmGeneratedMemory,
+  countUndeterminedEntities,
   unsafePurgeLlmGeneratedMemory,
 } from './maintenance/purgeLlmGeneratedMemory';
 export type { LlmGeneratedMemoryCounts } from './maintenance/purgeLlmGeneratedMemory';
+export { applyRecoveredCategories, findRecoverableCategories } from './maintenance/recoverInferredCategories';
 export { rebuildContentlessFtsIndexes } from './maintenance/rebuildContentlessFts';
 export type { RebuildContentlessFtsResult } from './maintenance/rebuildContentlessFts';
 export { runPipelineWatchdog } from './pipeline/pipelineWatchdog';
