@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 ### Removed
 
 - Dropped every feature that depended on a local LLM (ollama): conversation ingestion, spec summaries and claim extraction, category inference and re-extraction for review findings, embeddings and vector search, and the viewer's Chat tab.
+- Dropped the detection of contradictions between specs, conversations and code. The `detect_drift` types `spec_vs_code`, `conv_vs_code`, `conv_vs_spec`, `three_way` and `spec_clarification_recurring` are no longer recorded.
 - `llm`, `throttle`, `memory.rag` and `memory.conversation` in `lep.json` are no longer used. Leaving them in place only logs a warning.
 
 ### Added
