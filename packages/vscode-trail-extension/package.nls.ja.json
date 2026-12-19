@@ -25,5 +25,8 @@
   "command.releaseKillSwitch": "Kill Switch 解除",
   "command.recordSafePoint": "セーフポイントを記録",
   "command.rollbackToSafePoint": "セーフポイントへロールバック（recover ブランチ作成）",
-  "command.restoreKnowledgeBaseSnapshot": "知識ベーススナップショットを復元（activity.db 全体）"
+  "command.restoreKnowledgeBaseSnapshot": "知識ベーススナップショットを復元（activity.db 全体）",
+  "config.budget.dailyLimitTokens": "日次トークン上限。`null` で無効。",
+  "config.budget.sessionLimitTokens": "セッションあたりのトークン上限。`null` で無効。",
+  "config.budget.alertThresholdPct": "上限に対する警告閾値（%）。"
 }

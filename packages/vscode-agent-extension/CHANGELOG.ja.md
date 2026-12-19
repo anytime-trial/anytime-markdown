@@ -6,6 +6,10 @@
 
 ## [Unreleased]
 
+### 非推奨
+
+- `anytimeAgent.budget.*` は Anytime Trail 2.1.0 の `anytimeTrail.budget.*` へ移りました。新しい設定が未設定の間は、設定済みの値を引き続き使います。
+
 ### 削除
 
 - **破壊的変更:** Ollama ビューと「Ollama を起動」コマンドを廃止した。ローカル LLM を使う機能が拡張から無くなったため。Ollama の起動はターミナルで `ollama serve` を実行する。

@@ -37,6 +37,7 @@ import { createFetchGitHubReviewClient } from '@anytime-markdown/trail-server/gi
 import {
 	installStaticSkillDir,
 	readBundledSkillManifest,
+	setupTrailHooks,
 } from '@anytime-markdown/vscode-common';
 import * as vscode from 'vscode';
 
@@ -57,6 +58,7 @@ import { DaemonClient } from './trail/DaemonClient';
 import { TrailPanel } from './trail/TrailPanel';
 import { DaemonSinkLogger } from './utils/DaemonSinkLogger';
 import { resolveWatchedRepos } from './utils/resolveWatchedRepos';
+import { BUDGET_SECTION, LEGACY_BUDGET_SECTION, resolveTokenBudgetConfig } from './utils/tokenBudgetConfig';
 import { TrailLogger } from './utils/TrailLogger';
 
 let httpClient: TrailDaemonHttpClient | undefined;
@@ -279,6 +281,21 @@ export async function activate(context: vscode.ExtensionContext) {
 
 	if (hasClaudeDir && fs.existsSync(claudeDir)) {
 		installTrailSkills(false);
+	}
+
+	// Trail 専用の Claude Code フックを ~/.claude/settings.json へ登録する。
+	// 失敗しても Viewer などの機能は使えるため、起動は止めずにログへ残す。
+	if (workspaceRoot) {
+		try {
+			const registered = setupTrailHooks(
+				vscode.workspace.getConfiguration('anytimeTrail.viewer').get<number>('port', 19841),
+			);
+			TrailLogger.info(
+				`Claude hooks setup: ${registered ? 'registered' : 'skipped (~/.claude not found or settings.json unreadable)'}`,
+			);
+		} catch (err) {
+			TrailLogger.error('Claude hooks setup failed', err);
+		}
 	}
 
 	const reinstallSkills = vscode.commands.registerCommand(
@@ -756,7 +773,6 @@ export async function activate(context: vscode.ExtensionContext) {
 
 			// daemon 内で TrailDataServer + CodeGraphService + LogService +
 			// RebuildScheduler を起動する。httpReady イベントで URL を受け取る。
-			const budgetConfig = vscode.workspace.getConfiguration('anytimeAgent.budget');
 			const rebuildIntervalMin = lepConfig.memory.fts.rebuildIntervalMinutes;
 			try {
 				await httpClient.start({
@@ -787,11 +803,7 @@ export async function activate(context: vscode.ExtensionContext) {
 								caravanNativeBinding: caravanBookNativeBinding,
 							}
 						: undefined,
-					tokenBudgetConfig: {
-						dailyLimitTokens: budgetConfig.get<number | null>('dailyLimitTokens', null),
-						sessionLimitTokens: budgetConfig.get<number | null>('sessionLimitTokens', null),
-						alertThresholdPct: budgetConfig.get<number>('alertThresholdPct', 80),
-					},
+					tokenBudgetConfig: resolveTokenBudgetConfig((section) => vscode.workspace.getConfiguration(section)),
 					docsPath: lepWorkspaceDocsPath || undefined,
 						// lep.json workspace.configPaths を絶対パス化して渡す (categories / metrics を gitRoot 非依存で読む)。
 						configPaths: {
@@ -957,13 +969,12 @@ export async function activate(context: vscode.ExtensionContext) {
 	context.subscriptions.push(
 		vscode.workspace.onDidChangeConfiguration((e) => {
 			// docsPath は lep.json (workspace.docsPath) へ移行。lep.json 変更は Reload Window で反映する。
-			if (e.affectsConfiguration('anytimeAgent.budget') && httpClient) {
-				const budgetConfig = vscode.workspace.getConfiguration('anytimeAgent.budget');
-				httpClient.setTokenBudgetConfig({
-					dailyLimitTokens: budgetConfig.get<number | null>('dailyLimitTokens', null),
-					sessionLimitTokens: budgetConfig.get<number | null>('sessionLimitTokens', null),
-					alertThresholdPct: budgetConfig.get<number>('alertThresholdPct', 80),
-				}).catch((err) => {
+			const budgetChanged =
+				e.affectsConfiguration(BUDGET_SECTION) || e.affectsConfiguration(LEGACY_BUDGET_SECTION);
+			if (budgetChanged && httpClient) {
+				httpClient.setTokenBudgetConfig(
+					resolveTokenBudgetConfig((section) => vscode.workspace.getConfiguration(section)),
+				).catch((err) => {
 					TrailLogger.error('[config change] setTokenBudgetConfig failed', err);
 				});
 			}

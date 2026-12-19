@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Deprecated
+
+- `anytimeAgent.budget.*` moved to `anytimeTrail.budget.*` in Anytime Trail 2.1.0. Existing values keep working while the new settings are unset.
+
 ### Removed
 
 - **Breaking:** Removed the Ollama view and the "Start Ollama" command, because the extension no longer has any feature that uses a local LLM. To start Ollama, run `ollama serve` in a terminal.

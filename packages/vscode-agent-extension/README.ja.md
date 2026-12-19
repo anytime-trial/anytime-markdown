@@ -42,6 +42,8 @@ Anytime Agent は、すべての Claude Code セッションを一覧するア�
 | `UserPromptSubmit` | — | `handoff-inject.sh`（引き継ぎ注入）・`user-feedback.sh`（事後修正指示の記録） |
 | `Stop` | — | `token-budget.sh`（トークン消費集計）・`safe-point.sh`（セーフポイント記録）・`flight-review.sh`（デブリーフ集計） |
 
+> `token-budget.sh`・`safe-point.sh`・`flight-review.sh`・`user-feedback.sh` は Anytime Trail 拡張のためのフックです。2.1.0 以降は Trail 拡張が自分で登録するため、本拡張からの登録は今後の版で外します。
+
 > Claude Code がインストールされていない場合（`~/.claude/` 不在時）は登録をスキップします。
 
 セッションが表示されない場合:
@@ -140,6 +142,8 @@ AI が実行した git 操作の履歴を表示します。
 | `anytimeAgent.usageRefreshSeconds` | `600` | 使用量の再取得間隔（秒）。300 秒未満は 300 秒に丸められる。レート制限回避のため 10 分間の共有キャッシュを使う |
 
 ### 8.2 トークンバジェット
+
+Anytime Trail 2.1.0 以降では `anytimeTrail.budget.*` へ移りました。そちらで未設定の項目には、以下の値を引き続き使います。
 
 | 設定 | デフォルト | 説明 |
 | --- | --- | --- |
