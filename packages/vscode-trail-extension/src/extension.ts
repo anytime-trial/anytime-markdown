@@ -273,9 +273,7 @@ export async function activate(context: vscode.ExtensionContext) {
 	// 失敗しても Viewer などの機能は使えるため、起動は止めずにログへ残す。
 	if (workspaceRoot) {
 		try {
-			const registered = setupTrailHooks(
-				vscode.workspace.getConfiguration('anytimeTrail.viewer').get<number>('port', 19841),
-			);
+			const registered = setupTrailHooks();
 			TrailLogger.info(
 				`Claude hooks setup: ${registered ? 'registered' : 'skipped (~/.claude not found or settings.json unreadable)'}`,
 			);

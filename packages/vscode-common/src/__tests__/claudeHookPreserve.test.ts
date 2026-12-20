@@ -70,7 +70,7 @@ describe('利用者が書いたフックを残す', () => {
     const agent = require('../claude/claudeHookSetup') as typeof import('../claude/claudeHookSetup');
     const trail = require('../claude/trailHookSetup') as typeof import('../claude/trailHookSetup');
     expect(agent.setupClaudeHooks()).toBe(true);
-    expect(trail.setupTrailHooks(19841)).toBe(true);
+    expect(trail.setupTrailHooks()).toBe(true);
   };
   const count = (event: string, command: string): number =>
     read()[event].flatMap((e) => e.hooks).filter((h) => h.command === command).length;

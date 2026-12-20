@@ -89,7 +89,7 @@ describe('memoryHookSetup', () => {
     const { setupClaudeHooks } = require('../claude/claudeHookSetup') as typeof import('../claude/claudeHookSetup');
     const { setupTrailHooks } = require('../claude/trailHookSetup') as typeof import('../claude/trailHookSetup');
     const startAll = (): void => {
-      setupTrailHooks(19841);
+      setupTrailHooks();
       setupClaudeHooks();
       load().setupMemoryHooks({ bundlePath, flushThresholdTokens: 240_000 });
     };

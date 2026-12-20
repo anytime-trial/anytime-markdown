@@ -46,20 +46,22 @@ describe('setupTrailHooks', () => {
     (s.hooks[event] ?? []).flatMap((e) => e.hooks.map((h) => h.command));
   const readScript = (name: string): string => fs.readFileSync(scriptPath(name), 'utf-8');
   const bashCmd = (name: string): string => `bash ${path.join('~', '.claude', 'scripts', name)}`;
-  const setupTrail = (port = 19841): boolean =>
-    (require('../claude/trailHookSetup') as typeof import('../claude/trailHookSetup')).setupTrailHooks(port);
+  const setupTrail = (): boolean =>
+    (require('../claude/trailHookSetup') as typeof import('../claude/trailHookSetup')).setupTrailHooks();
   const setupAgent = (): boolean =>
     (require('../claude/claudeHookSetup') as typeof import('../claude/claudeHookSetup')).setupClaudeHooks();
 
   test('Trail 専用の 4 本だけを登録し、スクリプトと spool ライブラリを配置する', () => {
-    expect(setupTrail(23456)).toBe(true);
+    expect(setupTrail()).toBe(true);
     const s = read();
     expect(Object.keys(s.hooks).sort()).toEqual(['Stop', 'UserPromptSubmit']);
     expect(commands(s, 'Stop').map((c) => path.basename(c))).toEqual(TRAIL_STOP);
     expect(commands(s, 'UserPromptSubmit').map((c) => path.basename(c))).toEqual(['user-feedback.sh']);
     for (const name of [...TRAIL_STOP, 'user-feedback.sh']) {
-      expect(fs.readFileSync(scriptPath(name), 'utf-8')).toContain('ANYTIME_TRAIL_PORT:-23456');
+      // 設定ポートを焼き込まない。別ウィンドウの daemon が使っていると、記録がその DB に混ざる。
+      expect(readScript(name)).not.toContain('19841');
     }
+    expect(fs.existsSync(scriptPath('lib/trail-server-url.cjs'))).toBe(true);
     expect(fs.existsSync(scriptPath('lib/stop-hook-spool.sh'))).toBe(true);
     expect(fs.existsSync(scriptPath('agent-status-report.mjs'))).toBe(false);
   });
@@ -188,9 +190,9 @@ describe('setupTrailHooks', () => {
     expect(script).toContain('rev-parse HEAD');
     // detached HEAD は記録しない（ロールバック起点として不安定）
     expect(script).toContain('[ "$BRANCH" = "HEAD" ] && exit 0');
-    // 主経路はスプール追記（at-least-once）。curl 直接 POST はスプール先解決失敗時の縮退のみ
+    // 主経路はスプール追記（at-least-once）。直接 POST はワークスペースが git の外にあるときだけ
     expect(script).toContain('stop-hook-spool.sh');
-    expect(script).toContain('spool_stop_hook_event');
+    expect(script).toContain('record_hook_event');
     expect(script).toContain("kind:'safe_point'");
     expect(script).toContain('/api/trail/safe-points');
     // 再実行で重複登録しない
@@ -214,13 +216,12 @@ describe('setupTrailHooks', () => {
     expect(script).toContain('transcript_path');
     // session_id が取れない場合は記録しない
     expect(script).toContain('[ -z "$SESSION_ID" ] && exit 0');
-    // 主経路はスプール追記（at-least-once）。curl 直接 POST は git repo 外の縮退のみ
+    // 主経路はスプール追記（at-least-once）。直接 POST はワークスペースが git の外にあるときだけ
     expect(script).toContain('stop-hook-spool.sh');
-    expect(script).toContain('spool_stop_hook_event');
+    expect(script).toContain('record_hook_event');
     expect(script).toContain("kind:'flight_review'");
     expect(script).toContain('/api/trail/flight-reviews');
     // サーバ未起動でもセッション終了を妨げない（fail-open）
-    expect(script).toContain('|| true');
     expect(script.trimEnd().endsWith('exit 0')).toBe(true);
     // 再実行で重複登録しない
     setupTrail();
@@ -287,12 +288,13 @@ describe('setupTrailHooks', () => {
     expect(entry?.hooks[0].command).toBe(bashCmd('user-feedback.sh'));
 
     const script = readScript('user-feedback.sh');
+    expect(script).toContain("kind:'user_feedback'");
+    expect(script).toContain('record_hook_event');
     expect(script).toContain('/api/trail/user-feedback');
-    // プレフィルタ該当時のみ POST（非該当は PAYLOAD 空で exit 0）
+    // プレフィルタ該当時のみ記録する（非該当は LINE 空で exit 0）
     expect(script).toContain('ではなく');
-    expect(script).toContain('[ -z "$PAYLOAD" ] && exit 0');
+    expect(script).toContain('[ -z "$LINE" ] && exit 0');
     // サーバ不達でもプロンプト送信を妨げない（fail-open）
-    expect(script).toContain('|| true');
     expect(script.trimEnd().endsWith('exit 0')).toBe(true);
     // 再実行で重複登録しない
     setupTrail();

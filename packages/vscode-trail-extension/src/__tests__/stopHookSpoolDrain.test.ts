@@ -83,6 +83,18 @@ describe('stopHookSpoolDrain', () => {
     expect(existsSync(stopHookSpoolPath(airspaceDir))).toBe(false);
   });
 
+  it('posts user_feedback to the user-feedback endpoint', async () => {
+    const payload = { sessionId: 'sess-1', occurredAt: '2026-08-02T10:00:00.000Z', prompt: 'やり直して' };
+    appendStopHookSpool(airspaceDir, { kind: 'user_feedback', payload });
+    fetchMock.mockResolvedValue({ ok: true });
+
+    await drainStopHookSpoolOnce({ getWorkspacePaths: () => [repo], getServerUrl: () => SERVER_URL });
+
+    const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe(`${SERVER_URL}/api/trail/user-feedback`);
+    expect(JSON.parse(init.body as string)).toEqual(payload);
+  });
+
   it('consolidates flight_review events per session before posting (Stop fires every turn)', async () => {
     appendStopHookSpool(airspaceDir, flightReview('sess-1', '2026-08-02T10:00:00.000Z'));
     appendStopHookSpool(airspaceDir, flightReview('sess-1', '2026-08-02T10:05:00.000Z'));
