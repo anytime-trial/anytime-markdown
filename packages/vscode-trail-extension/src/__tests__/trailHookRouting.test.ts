@@ -6,10 +6,11 @@ import { createServer } from 'node:http';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 
 import { claimStopHookSpool } from '@anytime-markdown/agent-core';
 import { serverEndpointPath, writeServerEndpoint } from '@anytime-markdown/trail-activity/serverEndpoint';
+import { loadLepConfig } from '@anytime-markdown/trail-server/config';
 
 interface Received {
   readonly path: string;
@@ -78,13 +79,30 @@ describe('Trail hooks routing', () => {
   }
 
   const defaultDb = (root: string): string => join(root, '.anytime', 'trail', 'db', 'activity.db');
+  /** この root を、url の daemon が DB を開いているワークスペースにする。 */
+  const openWorkspace = (root: string, url: string): void => {
+    writeServerEndpoint(defaultDb(root), url);
+    writeFileSync(defaultDb(root), '');
+  };
+  const writeLep = (root: string, storagePath: string, name = 'lep.json'): void => {
+    mkdirSync(join(root, '.anytime', 'trail'), { recursive: true });
+    writeFileSync(join(root, '.anytime', 'trail', name), JSON.stringify({ database: { storagePath } }));
+  };
+  const resolveUrl = (cwd: string): string => {
+    const env: NodeJS.ProcessEnv = { ...process.env, HOME: home };
+    delete env['ANYTIME_TRAIL_PORT'];
+    const lib = join(home, '.claude', 'scripts', 'lib', 'trail-server-url.cjs');
+    return execFileSync('node', [lib, cwd], { env, encoding: 'utf8' });
+  };
+  const spooledKinds = (repo: string): string[] =>
+    claimStopHookSpool(join(repo, '.git', 'anytime')).events.map((e) => e.kind);
   const gitInit = (dir: string): void => {
     execFileSync('git', ['init', '-q'], { cwd: dir });
     execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', 'init'], { cwd: dir });
   };
 
   it('token-budget は作業フォルダーの DB を開いている daemon へ送る（サブフォルダーからも）', async () => {
-    writeServerEndpoint(defaultDb(workspace), mine.url);
+    openWorkspace(workspace, mine.url);
     const sub = join(workspace, 'packages', 'a');
     mkdirSync(sub, { recursive: true });
     await runHook('token-budget.sh', sub);
@@ -93,7 +111,7 @@ describe('Trail hooks routing', () => {
 
   it('リポジトリの外にある worktree からは、本体のフォルダーの daemon へ送る', async () => {
     gitInit(workspace);
-    writeServerEndpoint(defaultDb(workspace), mine.url);
+    openWorkspace(workspace, mine.url);
     const worktree = join(home, 'wt');
     execFileSync('git', ['worktree', 'add', '-q', worktree, '-b', 'wt'], { cwd: workspace });
     await runHook('token-budget.sh', worktree);
@@ -104,11 +122,7 @@ describe('Trail hooks routing', () => {
     ['相対パス', (root: string) => join(root, 'custom-db'), () => 'custom-db'],
     ['絶対パス', (root: string) => join(root, 'abs-db'), (root: string) => join(root, 'abs-db')],
   ])('lep.json で DB の保存先を変えていても見つける: %s', async (_name, dbDir, setting) => {
-    mkdirSync(join(workspace, '.anytime', 'trail'), { recursive: true });
-    writeFileSync(
-      join(workspace, '.anytime', 'trail', 'lep.json'),
-      JSON.stringify({ database: { storagePath: setting(workspace) } }),
-    );
+    writeLep(workspace, setting(workspace));
     writeServerEndpoint(join(dbDir(workspace), 'activity.db'), mine.url);
     await runHook('token-budget.sh', workspace);
     expect(mine.received).toHaveLength(1);
@@ -118,17 +132,82 @@ describe('Trail hooks routing', () => {
     ['書いたプロセスが終了している', { pid: 2 ** 22 + 1, startTime: null }],
     ['pid が別のプロセスに再利用されている', { pid: process.pid, startTime: '1' }],
   ])('daemon が稼働していなければ送らない: %s', async (_name, identity) => {
-    const file = serverEndpointPath(defaultDb(workspace));
-    mkdirSync(join(file, '..'), { recursive: true });
-    writeFileSync(file, JSON.stringify({ url: mine.url, ...identity }));
+    openWorkspace(workspace, mine.url);
+    writeFileSync(serverEndpointPath(defaultDb(workspace)), JSON.stringify({ url: mine.url, ...identity }));
     await runHook('token-budget.sh', workspace);
     expect(mine.received).toEqual([]);
   });
 
-  it('ローカル以外の URL へは送らない', async () => {
-    writeServerEndpoint(defaultDb(workspace), mine.url.replace('127.0.0.1', '127.0.0.1.nip.invalid'));
-    await runHook('token-budget.sh', workspace);
-    expect(mine.received).toEqual([]);
+  it.each([
+    ['http://127.0.0.1:19842', true],
+    ['http://localhost:19842', true],
+    ['http://127.0.0.1.example.com:19842', false],
+    ['http://192.0.2.1:19842', false],
+    ['https://127.0.0.1:19842', false],
+  ])('宛先はローカルの http に限る: %s', (url, accepted) => {
+    openWorkspace(workspace, url);
+    expect(resolveUrl(workspace)).toBe(accepted ? url : '');
+  });
+
+  it('作業フォルダーのワークスペースの daemon が停止中でも、親のワークスペースへは送らない', () => {
+    openWorkspace(workspace, mine.url);
+    const inner = join(workspace, 'inner');
+    writeLep(inner, '');
+    expect(resolveUrl(inner)).toBe('');
+    expect(resolveUrl(workspace)).toBe(mine.url);
+  });
+
+  it('ホームの lep.json が指す DB を、サブフォルダーの宛先と取り違えない', () => {
+    const shared = join(home, 'shared-db');
+    writeLep(home, shared);
+    writeServerEndpoint(join(shared, 'activity.db'), 'http://127.0.0.1:19999');
+    writeLep(workspace, '.anytime/trail/db');
+    openWorkspace(workspace, mine.url);
+    const sub = join(workspace, 'pkg', 'a');
+    mkdirSync(sub, { recursive: true });
+    expect(resolveUrl(sub)).toBe(mine.url);
+  });
+
+  it.each<[string, string | null, string | null, string | null]>([
+    ['ホームだけ', 'home-db', null, null],
+    ['ワークスペースがホームに優先', 'home-db', 'ws-db', null],
+    ['local が最優先', 'home-db', 'ws-db', 'local-db'],
+    ['空文字は既定へ戻す', 'home-db', '', null],
+  ])('DB の保存先は拡張の loadLepConfig と同じ規則で決まる: %s', (_name, homeTier, wsTier, localTier) => {
+    openWorkspace(workspace, 'http://127.0.0.1:1');
+    if (homeTier !== null) writeLep(home, homeTier);
+    if (wsTier !== null) writeLep(workspace, wsTier);
+    if (localTier !== null) writeLep(workspace, localTier, 'lep.local.json');
+    const { config } = loadLepConfig({ workspaceRoot: workspace, homeDir: home });
+    const dbDir = resolve(workspace, config.database.storagePath || '.anytime/trail/db');
+    writeServerEndpoint(join(dbDir, 'activity.db'), mine.url);
+    expect(resolveUrl(workspace)).toBe(mine.url);
+  });
+
+  it('入れ子のリポジトリで作業しても、拡張が回収するワークスペース側の spool へ書く', async () => {
+    gitInit(workspace);
+    openWorkspace(workspace, mine.url);
+    const nested = join(workspace, 'nested');
+    mkdirSync(nested);
+    gitInit(nested);
+    for (const name of ['safe-point.sh', 'flight-review.sh', 'user-feedback.sh']) await runHook(name, nested);
+    expect(spooledKinds(workspace)).toEqual(['safe_point', 'flight_review', 'user_feedback']);
+    expect(spooledKinds(nested)).toEqual([]);
+  });
+
+  it('git の外のワークスペースにあるリポジトリでは直接送り、送れなければ記録を残す', async () => {
+    openWorkspace(workspace, mine.url);
+    const nested = join(workspace, 'nested');
+    mkdirSync(nested);
+    gitInit(nested);
+    await runHook('user-feedback.sh', nested);
+    expect(mine.received.map((r) => r.path)).toEqual(['/api/trail/user-feedback']);
+    expect(spooledKinds(nested)).toEqual([]);
+
+    rmSync(serverEndpointPath(defaultDb(workspace)));
+    await runHook('user-feedback.sh', nested);
+    expect(mine.received).toHaveLength(1);
+    expect(spooledKinds(nested)).toEqual(['user_feedback']);
   });
 
   it('ANYTIME_TRAIL_PORT を明示した場合はそのポートへ送る', async () => {
@@ -150,7 +229,7 @@ describe('Trail hooks routing', () => {
     ['user-feedback.sh', '/api/trail/user-feedback'],
     ['flight-review.sh', '/api/trail/flight-reviews'],
   ])('git の外では、作業フォルダーの daemon へ直接送る: %s', async (name, path) => {
-    writeServerEndpoint(defaultDb(workspace), mine.url);
+    openWorkspace(workspace, mine.url);
     await runHook(name, workspace);
     expect(mine.received.map((r) => r.path)).toEqual([path]);
     expect(mine.received[0]?.body['sessionId']).toBe(SESSION_ID);

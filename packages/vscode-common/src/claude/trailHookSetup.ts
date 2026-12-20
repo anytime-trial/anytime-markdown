@@ -14,16 +14,23 @@ import {
 
 // lib/trail-server-url.cjs — フックの送信先を決める。
 // 設定ポートは使わない。別ウィンドウの daemon がそのポートを使っていると、記録がその DB に混ざる。
-// daemon が DB の隣に書く trail-server.json を、作業フォルダーから親へ、次に worktree の本体から探す。
+// 作業フォルダーから親へ（無ければ worktree の本体で）ワークスペースを 1 つ特定し、その DB の隣に
+// daemon が書く trail-server.json を読む。特定したワークスペースの daemon が停止中でも、別の
+// ワークスペースへは探しに行かない。
 // 書式と生存判定は trail-activity の serverEndpoint.ts / processIdentity.ts、DB の場所は trail-server の
 // LepConfig.ts と同じ規則に保つ（フックは拡張のバンドルを読めないため複製する。
 // 一致は vscode-trail-extension の trailHookRouting.test.ts が確かめる）。
+// 制約: anytimeTrail.lep.configPath は VS Code の設定なので読めない。その設定ファイルで DB の保存先を
+// 変えている場合は daemon を見つけられない。
 const TRAIL_SERVER_URL_LIB = `// trail-server-url.cjs — print the URL of the Trail server that has this folder's database open.
-// usage: node trail-server-url.cjs <cwd>   (prints nothing when no such server is running)
+// usage: node trail-server-url.cjs <cwd>          prints nothing when that server is not running
+//        node trail-server-url.cjs --root <cwd>   prints the workspace folder instead
 const { execFileSync } = require('node:child_process');
-const { readFileSync } = require('node:fs');
+const { existsSync, readFileSync } = require('node:fs');
 const { homedir } = require('node:os');
 const { dirname, join, resolve } = require('node:path');
+
+const DEFAULT_STORAGE_PATH = '.anytime/trail/db';
 
 function readJson(file) {
   try {
@@ -61,16 +68,23 @@ function isLocalHttpUrl(value) {
 }
 
 function storagePath(root) {
-  let found = '.anytime/trail/db';
+  let found;
   for (const file of [
     join(homedir(), '.anytime/trail/lep.json'),
     join(root, '.anytime/trail/lep.json'),
     join(root, '.anytime/trail/lep.local.json'),
   ]) {
     const value = readJson(file)?.database?.storagePath;
-    if (typeof value === 'string' && value !== '') found = value;
+    // an empty string is a setting too: it resets a lower tier to the default
+    if (typeof value === 'string') found = value;
   }
-  return resolve(root, found);
+  return resolve(root, found || DEFAULT_STORAGE_PATH);
+}
+
+// The lep.json in the home folder holds settings for every workspace, so it does not mark one.
+function isWorkspaceRoot(dir) {
+  if (existsSync(join(dir, DEFAULT_STORAGE_PATH, 'activity.db'))) return true;
+  return dir !== homedir() && ['lep.json', 'lep.local.json'].some((name) => existsSync(join(dir, '.anytime/trail', name)));
 }
 
 function* candidateRoots(cwd) {
@@ -86,28 +100,33 @@ function* candidateRoots(cwd) {
   }
 }
 
-function findServerUrl(cwd) {
-  if (process.env.ANYTIME_TRAIL_PORT) return 'http://127.0.0.1:' + process.env.ANYTIME_TRAIL_PORT;
-  for (const root of candidateRoots(cwd)) {
-    const endpoint = readJson(join(storagePath(root), 'trail-server.json'));
-    if (endpoint && isLocalHttpUrl(endpoint.url) && isAlive(endpoint.pid, endpoint.startTime)) return endpoint.url;
-  }
+function findWorkspaceRoot(cwd) {
+  for (const dir of candidateRoots(cwd)) if (isWorkspaceRoot(dir)) return dir;
   return '';
 }
 
-process.stdout.write(findServerUrl(process.argv[2] || process.cwd()));
+function findServerUrl(cwd) {
+  if (process.env.ANYTIME_TRAIL_PORT) return 'http://127.0.0.1:' + process.env.ANYTIME_TRAIL_PORT;
+  const root = findWorkspaceRoot(cwd);
+  const endpoint = root && readJson(join(storagePath(root), 'trail-server.json'));
+  return endpoint && isLocalHttpUrl(endpoint.url) && isAlive(endpoint.pid, endpoint.startTime) ? endpoint.url : '';
+}
+
+const wantsRoot = process.argv[2] === '--root';
+const cwd = process.argv[wantsRoot ? 3 : 2] || process.cwd();
+process.stdout.write(wantsRoot ? findWorkspaceRoot(cwd) : findServerUrl(cwd));
 `;
 
 // lib/post-to-trail.sh — 上で決めた宛先へ 1 件送る。宛先が無ければ送らない。
 const POST_TO_TRAIL_LIB = `# post-to-trail.sh — post_to_trail <cwd> <api-path> <json>
-# Best effort: sends nothing when no Trail server has this folder's database open.
+# Returns 0 only when the Trail server that has this folder's database open accepted the request.
 post_to_trail() {
   local url
   url=$(node ~/.claude/scripts/lib/trail-server-url.cjs "\$1" 2>/dev/null)
-  [ -z "\$url" ] && return 0
-  curl -m 3 -s -X POST "\$url\$2" \\
+  [ -z "\$url" ] && return 1
+  curl -f -m 3 -s -X POST "\$url\$2" \\
     -H "Content-Type: application/json" \\
-    -d "\$3" > /dev/null 2>&1 || true
+    -d "\$3" > /dev/null 2>&1
 }
 `;
 
@@ -159,11 +178,24 @@ spool_stop_hook_event() {
   fi
   return 0
 }
+
+# record_hook_event <cwd> <json-line> <api-path>
+# The extension drains the spool of the workspace it has open, so that repository comes first; <cwd>
+# may be a nested repository or a submodule the extension does not know about. A workspace outside git
+# has no spool: send directly, and if that fails keep the record in the spool of <cwd>.
+record_hook_event() {
+  local cwd="\$1" line="\$2" root payload
+  root=$(node ~/.claude/scripts/lib/trail-server-url.cjs --root "\$cwd" 2>/dev/null)
+  spool_stop_hook_event "\${root:-\$cwd}" "\$line" && return 0
+  payload=$(node -e "process.stdout.write(JSON.stringify(JSON.parse(process.argv[1]).payload))" "\$line")
+  . ~/.claude/scripts/lib/post-to-trail.sh
+  post_to_trail "\$cwd" "\$3" "\$payload" || spool_stop_hook_event "\$cwd" "\$line"
+}
 `;
 
 // safe-point.sh — Stop フック（セッション終了）で HEAD をセーフポイントとしてスプールへ記録する。
 // Phase 5 S1 (Emergency Protocol)。git repo 外・detached HEAD は silent skip（常に exit 0）。
-// スプール先を解決できない異常時のみ best-effort の直接 POST へ縮退する。
+// 記録先の選び方は record_hook_event が持つ。
 const SAFE_POINT_SCRIPT = `#!/bin/bash
 read -r -d '' STDIN_DATA || true
 SESSION_ID=$(echo "\$STDIN_DATA" | node -e "let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>{try{process.stdout.write(JSON.parse(d).session_id||'')}catch{}})" 2>/dev/null)
@@ -178,20 +210,14 @@ WORKTREE=$(git -C "\$CWD" rev-parse --show-toplevel 2>/dev/null)
 CREATED_AT=$(date -u +%Y-%m-%dT%H:%M:%S.000Z)
 LINE=$(node -e "process.stdout.write(JSON.stringify({kind:'safe_point',payload:{createdAt:process.argv[1],commitHash:process.argv[2],branch:process.argv[3]||'',worktree:process.argv[4]||'',label:'',source:'stop_hook',sessionId:process.argv[5]||null}}))" "\$CREATED_AT" "\$HEAD_SHA" "\$BRANCH" "\$WORKTREE" "\$SESSION_ID")
 . ~/.claude/scripts/lib/stop-hook-spool.sh
-if ! spool_stop_hook_event "\$CWD" "\$LINE"; then
-  # スプール先の解決失敗（権限等）。記録を落とすよりは直接 POST で最善努力する。
-  PAYLOAD=$(node -e "process.stdout.write(JSON.stringify(JSON.parse(process.argv[1]).payload))" "\$LINE")
-  . ~/.claude/scripts/lib/post-to-trail.sh
-  post_to_trail "\$CWD" /api/trail/safe-points "\$PAYLOAD"
-fi
+record_hook_event "\$CWD" "\$LINE" /api/trail/safe-points
 exit 0
 `;
 
 // flight-review.sh — Stop フック（セッション終了）でデブリーフ記録をスプールへ書く。
 // Phase 6 S1 (Flight Review)。transcript の読取・集計は drain 後のサーバー側
 // （computeFlightOutcome）が行い、フックは sessionId / transcriptPath / cwd / endedAt の
-// 薄い配線のみ。git repo 外はスプール先が無いためbest-effort の直接 POST へ縮退する
-// （常に exit 0・fail-open）。
+// 薄い配線のみ（常に exit 0・fail-open）。
 const FLIGHT_REVIEW_SCRIPT = `#!/bin/bash
 read -r -d '' STDIN_DATA || true
 SESSION_ID=$(echo "\$STDIN_DATA" | node -e "let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>{try{process.stdout.write(JSON.parse(d).session_id||'')}catch{}})" 2>/dev/null)
@@ -202,12 +228,7 @@ CWD=$(echo "\$STDIN_DATA" | node -e "let d='';process.stdin.on('data',c=>d+=c);p
 ENDED_AT=$(date -u +%Y-%m-%dT%H:%M:%S.000Z)
 LINE=$(node -e "process.stdout.write(JSON.stringify({kind:'flight_review',payload:{sessionId:process.argv[1],transcriptPath:process.argv[2]||'',cwd:process.argv[3]||'',endedAt:process.argv[4]}}))" "\$SESSION_ID" "\$TRANSCRIPT_PATH" "\$CWD" "\$ENDED_AT")
 . ~/.claude/scripts/lib/stop-hook-spool.sh
-if ! spool_stop_hook_event "\$CWD" "\$LINE"; then
-  # git repo 外・スプール先の解決失敗。記録を落とすよりは直接 POST で最善努力する。
-  PAYLOAD=$(node -e "process.stdout.write(JSON.stringify(JSON.parse(process.argv[1]).payload))" "\$LINE")
-  . ~/.claude/scripts/lib/post-to-trail.sh
-  post_to_trail "\$CWD" /api/trail/flight-reviews "\$PAYLOAD"
-fi
+record_hook_event "\$CWD" "\$LINE" /api/trail/flight-reviews
 exit 0
 `;
 
@@ -215,7 +236,7 @@ exit 0
 // 場合だけスプールへ書く（毎プロンプトは書かない）。Phase 6 S2 (User Feedback Logging)。
 // 判定の正本は trail-activity の detectUserFeedback（サーバ側で再判定・不一致は破棄）。
 // ここのプレフィルタ正規表現はその軽量複製で、パターン変更時は両方を更新する。
-// git repo 外はスプール先が無いため best-effort の直接 POST へ縮退する（常に exit 0・fail-open）。
+// 常に exit 0（fail-open）。
 const USER_FEEDBACK_SCRIPT = `#!/bin/bash
 read -r -d '' STDIN_DATA || true
 LINE=$(echo "\$STDIN_DATA" | node -e "let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>{try{const o=JSON.parse(d);const p=String(o.prompt||'');const sid=String(o.session_id||'');if(!sid||!p)return;const jp=/やり直|やりなおし|違う|違います|ではなく|戻して|間違/;const latin=/\\brevert\\b/i;if(!jp.test(p)&&!latin.test(p))return;process.stdout.write(JSON.stringify({kind:'user_feedback',payload:{sessionId:sid,occurredAt:new Date().toISOString(),prompt:p.slice(0,1000)}}))}catch{}})" 2>/dev/null)
@@ -223,11 +244,7 @@ LINE=$(echo "\$STDIN_DATA" | node -e "let d='';process.stdin.on('data',c=>d+=c);
 CWD=$(echo "\$STDIN_DATA" | node -e "let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>{try{process.stdout.write(JSON.parse(d).cwd||'')}catch{}})" 2>/dev/null)
 [ -z "\$CWD" ] && CWD="\$PWD"
 . ~/.claude/scripts/lib/stop-hook-spool.sh
-if ! spool_stop_hook_event "\$CWD" "\$LINE"; then
-  PAYLOAD=$(node -e "process.stdout.write(JSON.stringify(JSON.parse(process.argv[1]).payload))" "\$LINE")
-  . ~/.claude/scripts/lib/post-to-trail.sh
-  post_to_trail "\$CWD" /api/trail/user-feedback "\$PAYLOAD"
-fi
+record_hook_event "\$CWD" "\$LINE" /api/trail/user-feedback
 exit 0
 `;
 

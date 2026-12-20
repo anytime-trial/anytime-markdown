@@ -24,6 +24,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - With several windows open, Kill Switch, safe-point and debrief records could be written to another window's database. The MCP server now also connects to the server that has the target workspace open.
 - Closing a window while records were being sent no longer loses unsent safe points, debriefs and detection events.
 - With several windows open, token consumption notices and post-hoc correction records sent by the Claude Code hooks could reach another window. Corrections made while the Trail server is stopped are now kept and recorded on the next connection.
+- Safe points and debriefs could go unrecorded when Claude Code ran in a separate git repository or submodule inside the open folder.
 
 ## [2.1.0] - 2026-12-19
 

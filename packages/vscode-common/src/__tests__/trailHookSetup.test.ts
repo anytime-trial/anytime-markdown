@@ -190,9 +190,9 @@ describe('setupTrailHooks', () => {
     expect(script).toContain('rev-parse HEAD');
     // detached HEAD は記録しない（ロールバック起点として不安定）
     expect(script).toContain('[ "$BRANCH" = "HEAD" ] && exit 0');
-    // 主経路はスプール追記（at-least-once）。curl 直接 POST はスプール先解決失敗時の縮退のみ
+    // 主経路はスプール追記（at-least-once）。直接 POST はワークスペースが git の外にあるときだけ
     expect(script).toContain('stop-hook-spool.sh');
-    expect(script).toContain('spool_stop_hook_event');
+    expect(script).toContain('record_hook_event');
     expect(script).toContain("kind:'safe_point'");
     expect(script).toContain('/api/trail/safe-points');
     // 再実行で重複登録しない
@@ -216,13 +216,12 @@ describe('setupTrailHooks', () => {
     expect(script).toContain('transcript_path');
     // session_id が取れない場合は記録しない
     expect(script).toContain('[ -z "$SESSION_ID" ] && exit 0');
-    // 主経路はスプール追記（at-least-once）。curl 直接 POST は git repo 外の縮退のみ
+    // 主経路はスプール追記（at-least-once）。直接 POST はワークスペースが git の外にあるときだけ
     expect(script).toContain('stop-hook-spool.sh');
-    expect(script).toContain('spool_stop_hook_event');
+    expect(script).toContain('record_hook_event');
     expect(script).toContain("kind:'flight_review'");
     expect(script).toContain('/api/trail/flight-reviews');
     // サーバ未起動でもセッション終了を妨げない（fail-open）
-    expect(script).toContain('|| true');
     expect(script.trimEnd().endsWith('exit 0')).toBe(true);
     // 再実行で重複登録しない
     setupTrail();
@@ -290,13 +289,12 @@ describe('setupTrailHooks', () => {
 
     const script = readScript('user-feedback.sh');
     expect(script).toContain("kind:'user_feedback'");
-    expect(script).toContain('spool_stop_hook_event');
+    expect(script).toContain('record_hook_event');
     expect(script).toContain('/api/trail/user-feedback');
     // プレフィルタ該当時のみ記録する（非該当は LINE 空で exit 0）
     expect(script).toContain('ではなく');
     expect(script).toContain('[ -z "$LINE" ] && exit 0');
     // サーバ不達でもプロンプト送信を妨げない（fail-open）
-    expect(script).toContain('|| true');
     expect(script.trimEnd().endsWith('exit 0')).toBe(true);
     // 再実行で重複登録しない
     setupTrail();
