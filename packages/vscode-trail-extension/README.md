@@ -72,6 +72,8 @@ skill are reused as-is.
 
 ## 5. Claude Code Integration (Skills & Hooks)
 
+> This extension runs only in workspaces you have trusted in VS Code. In Restricted Mode it does not start, and it does not place skills, register hooks, or start its server.
+
 When the extension activates, it places Trail's Claude Code skills into the workspace's `.claude/skills/`.
 
 | Skill | Purpose |
