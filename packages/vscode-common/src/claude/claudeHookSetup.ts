@@ -8,10 +8,10 @@ import {
   readClaudeSettings,
   removeHooksByMarker,
   removeObsoleteScript,
+  upsertHookByMarker,
   writeClaudeSettings,
   writeScript,
 } from './claudeHookFiles';
-import { registerTrailHooks, writeTrailHookScripts } from './trailHookSetup';
 
 // ---------------------------------------------------------------------------
 // Hook scripts
@@ -746,7 +746,11 @@ function removeStatusFileHooks(entries: HookEntry[]): HookEntry[] {
   );
 }
 
-export function setupClaudeHooks(workspaceRoot?: string, trailPort = 19841): boolean {
+/**
+ * Agent 拡張の起動時に呼ぶ入口。Trail 専用フック（token-budget 等 4 本）は Trail 拡張の setupTrailHooks が
+ * 所有するため、登録も削除もしない（削除すると、次に Trail 拡張が起動するまで記録が途切れる）。
+ */
+export function setupClaudeHooks(workspaceRoot?: string): boolean {
   if (!fs.existsSync(CLAUDE_DIR)) {
     return false;
   }
@@ -758,7 +762,6 @@ export function setupClaudeHooks(workspaceRoot?: string, trailPort = 19841): boo
   try {
     writeScript('lib/agent-home.sh', AGENT_HOME_LIB); // bash walk-up リゾルバ（2 script が source）
     writeScript('agent-status-report.mjs', agentStatusReportContent()); // inline node hook 5 本を集約
-    writeTrailHookScripts(trailPort); // 移行期間のみ（下の registerTrailHooks の注記を参照）
     writeScript('commit-tracker.sh', commitTrackerScriptContent());
     writeScript('handoff-inject.sh', handoffInjectScriptContent());
     removeObsoleteScript('session-guard.sh'); // 廃止（全プロジェクトで最新のログを見るため、別セッションの経過時間で警告していた）
@@ -772,7 +775,6 @@ export function setupClaudeHooks(workspaceRoot?: string, trailPort = 19841): boo
   settings.hooks ??= {};
   settings.hooks.PreToolUse ??= [];
   settings.hooks.PostToolUse ??= [];
-  settings.hooks.Stop ??= [];
   settings.hooks.UserPromptSubmit ??= [];
   settings.hooks.SessionStart ??= [];
 
@@ -850,15 +852,11 @@ export function setupClaudeHooks(workspaceRoot?: string, trailPort = 19841): boo
   settings.hooks.UserPromptSubmit = removeHooksByMarker(settings.hooks.UserPromptSubmit, 'session-guard.sh');
 
   // UserPromptSubmit hook: handoff-inject.sh（pending handoff を先頭で一度だけ注入し消費）
-  settings.hooks.UserPromptSubmit = removeHooksByMarker(settings.hooks.UserPromptSubmit, 'handoff-inject.sh');
-  settings.hooks.UserPromptSubmit.push({
-    hooks: [{ type: 'command', command: 'bash ~/.claude/scripts/handoff-inject.sh', timeout: 5 }],
-  });
-
-  // Trail 専用フックの所有者は Trail 拡張（setupTrailHooks）。自分で登録しない旧版の Trail 拡張
-  // （2.0.x 以前）と組み合わせても記録が途切れないよう、移行期間は Agent 拡張からも同じ内容を登録する。
-  // Trail 拡張側のリリース後に、この呼び出しと writeTrailHookScripts を外す。
-  registerTrailHooks(settings);
+  settings.hooks.UserPromptSubmit = upsertHookByMarker(
+    settings.hooks.UserPromptSubmit,
+    'handoff-inject.sh',
+    { hooks: [{ type: 'command', command: 'bash ~/.claude/scripts/handoff-inject.sh', timeout: 5 }] },
+  );
 
   // handoff doc・worker state が誤コミットされないよう .anytime/ を .gitignore へ
   if (workspaceRoot) ensureAnytimeGitignored(workspaceRoot);

@@ -7,6 +7,7 @@ import {
   readClaudeSettings,
   removeHooksByMarker,
   removeObsoleteScript,
+  upsertHookByMarker,
   writeClaudeSettings,
   writeScript,
 } from './claudeHookFiles';
@@ -138,7 +139,7 @@ exit 0
 }
 
 /** Trail 専用フックのスクリプトを `~/.claude/scripts/` へ配置する。 */
-export function writeTrailHookScripts(trailPort: number): void {
+function writeTrailHookScripts(trailPort: number): void {
   writeScript('lib/stop-hook-spool.sh', STOP_HOOK_SPOOL_LIB); // safe-point / flight-review が source
   writeScript('token-budget.sh', tokenBudgetScriptContent(trailPort));
   writeScript('safe-point.sh', safePointScriptContent(trailPort));
@@ -155,24 +156,23 @@ const STOP_HOOKS: ReadonlyArray<{ script: string; command: string }> = [
 
 /**
  * Trail 専用フックを settings へ登録する（引数を直接変更する）。
- * 同じスクリプトの既存エントリを外してから足すため、Agent 拡張と Trail 拡張の両方が呼んでも 1 本ずつになる。
+ * 同じスクリプトの既存エントリは置き換えるため、旧版の Agent 拡張（2.0.x 以前）が登録していても 1 本ずつになる。
  */
-export function registerTrailHooks(settings: ClaudeSettings): void {
+function registerTrailHooks(settings: ClaudeSettings): void {
   settings.hooks ??= {};
   // 旧名 trail-token-budget.sh のエントリも外す（旧スクリプトは削除されるため、
   // 残すと存在しないパスを指す stale フックになる）。
   let stop = removeHooksByMarker(settings.hooks.Stop ?? [], 'trail-token-budget.sh');
   for (const { script, command } of STOP_HOOKS) {
-    stop = removeHooksByMarker(stop, script);
-    stop.push({ hooks: [{ type: 'command', command, timeout: 10 }] });
+    stop = upsertHookByMarker(stop, script, { hooks: [{ type: 'command', command, timeout: 10 }] });
   }
   settings.hooks.Stop = stop;
 
-  const prompt = removeHooksByMarker(settings.hooks.UserPromptSubmit ?? [], 'user-feedback.sh');
-  prompt.push({
-    hooks: [{ type: 'command', command: 'bash ~/.claude/scripts/user-feedback.sh', timeout: 5 }],
-  });
-  settings.hooks.UserPromptSubmit = prompt;
+  settings.hooks.UserPromptSubmit = upsertHookByMarker(
+    settings.hooks.UserPromptSubmit ?? [],
+    'user-feedback.sh',
+    { hooks: [{ type: 'command', command: 'bash ~/.claude/scripts/user-feedback.sh', timeout: 5 }] },
+  );
 }
 
 /**

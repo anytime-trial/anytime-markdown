@@ -44,6 +44,8 @@ describe('setupTrailHooks', () => {
   const write = (value: unknown): void => fs.writeFileSync(settingsPath(), JSON.stringify(value));
   const commands = (s: Settings, event: string): string[] =>
     (s.hooks[event] ?? []).flatMap((e) => e.hooks.map((h) => h.command));
+  const readScript = (name: string): string => fs.readFileSync(scriptPath(name), 'utf-8');
+  const bashCmd = (name: string): string => `bash ${path.join('~', '.claude', 'scripts', name)}`;
   const setupTrail = (port = 19841): boolean =>
     (require('../claude/trailHookSetup') as typeof import('../claude/trailHookSetup')).setupTrailHooks(port);
   const setupAgent = (): boolean =>
@@ -78,11 +80,17 @@ describe('setupTrailHooks', () => {
     expect(s.hooks.PreToolUse.length).toBeGreaterThan(0);
   });
 
-  test('どちらの順で登録しても内容は同じ（起動順で settings.json が書き換わり続けない）', () => {
-    setupAgent();
-    const afterAgent = fs.readFileSync(settingsPath(), 'utf-8');
-    setupTrail();
-    expect(fs.readFileSync(settingsPath(), 'utf-8')).toBe(afterAgent);
+  test.each([
+    ['Agent が先', ['agent', 'trail']],
+    ['Trail が先', ['trail', 'agent']],
+  ])('両方の登録が済めば、以後どちらが起動しても settings.json は変わらない: %s', (_name, order) => {
+    const setup = (who: string): boolean => (who === 'agent' ? setupAgent() : setupTrail());
+    order.forEach(setup);
+    const settled = fs.readFileSync(settingsPath(), 'utf-8');
+    for (const who of ['agent', 'trail', 'trail', 'agent']) {
+      setup(who);
+      expect(fs.readFileSync(settingsPath(), 'utf-8')).toBe(settled);
+    }
   });
 
   test('利用者の設定と他のフックを残し、旧名の登録とスクリプトを消す', () => {
@@ -155,5 +163,142 @@ describe('setupTrailHooks', () => {
     fs.writeFileSync(path.join(home, '.claude', 'scripts'), 'not a directory');
     expect(() => setupTrail()).toThrow();
     expect(fs.existsSync(settingsPath())).toBe(false);
+  });
+
+  test('Stop hook uses token-budget.sh and writes the script', () => {
+    setupTrail();
+
+    const settings = read();
+    const stop = settings.hooks.Stop.find((e) => e.hooks?.[0]?.command?.includes('token-budget.sh'));
+    expect(stop).toBeDefined();
+    // 保護領域リテラルを避けるため path.join で組み立てる（実行値は home 配下の scripts/token-budget.sh）。
+    expect(stop?.hooks[0].command).toBe(path.join('~', '.claude', 'scripts', 'token-budget.sh'));
+    expect(fs.existsSync(path.join(home, '.claude', 'scripts', 'token-budget.sh'))).toBe(true);
+  });
+
+  test('Stop hook registers safe-point.sh and writes the script (Phase 5 S1)', () => {
+    setupTrail();
+
+    const settings = read();
+    const stop = settings.hooks.Stop.find((e) => e.hooks?.[0]?.command?.includes('safe-point.sh'));
+    expect(stop).toBeDefined();
+    expect(stop?.hooks[0].command).toBe(bashCmd('safe-point.sh'));
+
+    const script = readScript('safe-point.sh');
+    expect(script).toContain('rev-parse HEAD');
+    // detached HEAD は記録しない（ロールバック起点として不安定）
+    expect(script).toContain('[ "$BRANCH" = "HEAD" ] && exit 0');
+    // 主経路はスプール追記（at-least-once）。curl 直接 POST はスプール先解決失敗時の縮退のみ
+    expect(script).toContain('stop-hook-spool.sh');
+    expect(script).toContain('spool_stop_hook_event');
+    expect(script).toContain("kind:'safe_point'");
+    expect(script).toContain('/api/trail/safe-points');
+    // 再実行で重複登録しない
+    setupTrail();
+    const again = read().hooks.Stop.filter((e) =>
+      e.hooks?.[0]?.command?.includes('safe-point.sh'),
+    );
+    expect(again).toHaveLength(1);
+  });
+
+  test('Stop hook registers flight-review.sh and writes the script (Phase 6 S1)', () => {
+    setupTrail();
+
+    const settings = read();
+    const stop = settings.hooks.Stop.find((e) => e.hooks?.[0]?.command?.includes('flight-review.sh'));
+    expect(stop).toBeDefined();
+    expect(stop?.hooks[0].command).toBe(bashCmd('flight-review.sh'));
+
+    const script = readScript('flight-review.sh');
+    // transcript の集計はサーバー側。フックは transcript_path を渡すだけの薄い配線
+    expect(script).toContain('transcript_path');
+    // session_id が取れない場合は記録しない
+    expect(script).toContain('[ -z "$SESSION_ID" ] && exit 0');
+    // 主経路はスプール追記（at-least-once）。curl 直接 POST は git repo 外の縮退のみ
+    expect(script).toContain('stop-hook-spool.sh');
+    expect(script).toContain('spool_stop_hook_event');
+    expect(script).toContain("kind:'flight_review'");
+    expect(script).toContain('/api/trail/flight-reviews');
+    // サーバ未起動でもセッション終了を妨げない（fail-open）
+    expect(script).toContain('|| true');
+    expect(script.trimEnd().endsWith('exit 0')).toBe(true);
+    // 再実行で重複登録しない
+    setupTrail();
+    const again = read().hooks.Stop.filter((e) =>
+      e.hooks?.[0]?.command?.includes('flight-review.sh'),
+    );
+    expect(again).toHaveLength(1);
+  });
+
+  test('generated Stop hook scripts spool records without a running daemon (regression: silent data loss)', () => {
+    setupTrail();
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const { execSync } = require('node:child_process') as typeof import('node:child_process');
+
+    // デーモンが立っていない一時 git repo で実行し、スプールへ記録が残ることを実測する。
+    // 旧方式（curl || true 直接 POST）ではこの状況の記録が痕跡なく全損した。
+    const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-hook-repo-'));
+    try {
+      execSync('git init -q && git -c user.email=t@t -c user.name=t commit -q --allow-empty -m init', {
+        cwd: repo,
+        shell: '/bin/bash',
+      });
+      const stdinJson = JSON.stringify({
+        session_id: 'sess-hook',
+        transcript_path: path.join(repo, 't.jsonl'),
+        cwd: repo,
+      });
+      for (const name of ['safe-point.sh', 'flight-review.sh']) {
+        execSync(`bash ${path.join(home, '.claude', 'scripts', name)}`, {
+          input: stdinJson,
+          cwd: repo,
+          // ANYTIME_TRAIL_PORT=1 で縮退経路の curl が実デーモンへ届かないことも固定する
+          env: { ...process.env, HOME: home, ANYTIME_TRAIL_PORT: '1' },
+        });
+      }
+
+      const spool = path.join(repo, '.git', 'anytime', 'stop-hook-spool.jsonl');
+      const lines = fs
+        .readFileSync(spool, 'utf8')
+        .trim()
+        .split('\n')
+        .map((l) => JSON.parse(l) as { kind: string; payload: Record<string, unknown> });
+      expect(lines.map((e) => e.kind).sort()).toEqual(['flight_review', 'safe_point']);
+      const sp = lines.find((e) => e.kind === 'safe_point');
+      expect(sp?.payload['sessionId']).toBe('sess-hook');
+      expect(sp?.payload['source']).toBe('stop_hook');
+      expect(typeof sp?.payload['commitHash']).toBe('string');
+      const fr = lines.find((e) => e.kind === 'flight_review');
+      expect(fr?.payload['sessionId']).toBe('sess-hook');
+      expect(fr?.payload['endedAt']).toBeTruthy();
+    } finally {
+      fs.rmSync(repo, { recursive: true, force: true });
+    }
+  });
+
+  test('UserPromptSubmit hook registers user-feedback.sh and writes the script (Phase 6 S2)', () => {
+    setupTrail();
+
+    const settings = read();
+    const entry = settings.hooks.UserPromptSubmit.find((e) =>
+      e.hooks?.[0]?.command?.includes('user-feedback.sh'),
+    );
+    expect(entry).toBeDefined();
+    expect(entry?.hooks[0].command).toBe(bashCmd('user-feedback.sh'));
+
+    const script = readScript('user-feedback.sh');
+    expect(script).toContain('/api/trail/user-feedback');
+    // プレフィルタ該当時のみ POST（非該当は PAYLOAD 空で exit 0）
+    expect(script).toContain('ではなく');
+    expect(script).toContain('[ -z "$PAYLOAD" ] && exit 0');
+    // サーバ不達でもプロンプト送信を妨げない（fail-open）
+    expect(script).toContain('|| true');
+    expect(script.trimEnd().endsWith('exit 0')).toBe(true);
+    // 再実行で重複登録しない
+    setupTrail();
+    const again = read().hooks.UserPromptSubmit.filter((e) =>
+      e.hooks?.[0]?.command?.includes('user-feedback.sh'),
+    );
+    expect(again).toHaveLength(1);
   });
 });

@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Removed
+
+- **Breaking:** This extension no longer registers the four hooks that only Anytime Trail uses (`token-budget.sh`, `safe-point.sh`, `flight-review.sh`, `user-feedback.sh`). If you use Anytime Trail, update it to 2.1.0 or later, which registers them itself. Entries already in `~/.claude/settings.json` are left as they are. If you do not use Anytime Trail, you can delete them by hand.
+- Removed the `anytimeAgent.budget.*` settings. Use `anytimeTrail.budget.*` in Anytime Trail. Anytime Trail still reads values left in your settings for items not set there.
+
 ## [2.0.0] - 2026-12-19
 
 ### Fixed

@@ -318,32 +318,6 @@
     "configuration": {
       "title": "Anytime Agent",
       "properties": {
-        "anytimeAgent.budget.dailyLimitTokens": {
-          "type": [
-            "number",
-            "null"
-          ],
-          "default": null,
-          "markdownDescription": "日次トークン上限。`null` で無効。",
-          "markdownDeprecationMessage": "Anytime Trail 2.1.0 以降では `#anytimeTrail.budget.dailyLimitTokens#` を使ってください。新しい設定が未設定の間は、この値を引き続き使います。"
-        },
-        "anytimeAgent.budget.sessionLimitTokens": {
-          "type": [
-            "number",
-            "null"
-          ],
-          "default": null,
-          "markdownDescription": "セッションあたりのトークン上限。`null` で無効。",
-          "markdownDeprecationMessage": "Anytime Trail 2.1.0 以降では `#anytimeTrail.budget.sessionLimitTokens#` を使ってください。新しい設定が未設定の間は、この値を引き続き使います。"
-        },
-        "anytimeAgent.budget.alertThresholdPct": {
-          "type": "number",
-          "default": 80,
-          "minimum": 1,
-          "maximum": 100,
-          "markdownDescription": "上限に対する警告閾値（%）。",
-          "markdownDeprecationMessage": "Anytime Trail 2.1.0 以降では `#anytimeTrail.budget.alertThresholdPct#` を使ってください。新しい設定が未設定の間は、この値を引き続き使います。"
-        },
         "anytimeAgent.contextWarnTokens": {
           "type": "number",
           "default": 160000,
