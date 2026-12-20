@@ -1,6 +1,7 @@
 {
   "displayName": "Anytime Trail",
   "description": "Trail session tracking and dashboard for VS Code",
+  "capabilities.untrustedWorkspaces.description": "Anytime Trail writes files to the workspace, runs Git, and starts a background server based on workspace settings, so it runs only in trusted workspaces.",
   "viewsContainer.title": "Anytime Trail",
   "config.daemon.useExternalDaemon": "Use an externally-running trail-server daemon instead of starting one inside the extension. Requires `npx anytime-trail-server start` to be running first.",
   "config.analyzeAll.enabled": "Enable the AnalyzeAll pipeline (importAll + trail-caravan-book runOnce). When disabled (default), the Pipelines tree view is hidden and no automatic or manual runs are performed.",
