@@ -1,4 +1,5 @@
 import { lookup } from 'node:dns/promises';
+import { isIP } from 'node:net';
 
 import { fetchOgp, fetchRemoteImage, isPrivateAddress } from '../embedFetchHelpers';
 
@@ -11,10 +12,11 @@ const originalFetch = globalThis.fetch;
 beforeEach(() => {
   fetchMock.mockReset();
   lookupMock.mockReset();
-  // IP リテラルはそのまま、ドメイン名は公開アドレスへ解決する
-  lookupMock.mockImplementation(async (host: string) => [
-    { address: /^[\d.]+$/.test(host) ? host : '93.184.216.34', family: 4 },
-  ]);
+  // 実物と同じく、IP リテラルはそのまま返し、角括弧つきは失敗させる。ドメイン名は公開アドレスへ解決する
+  lookupMock.mockImplementation(async (host: string) => {
+    if (host.startsWith('[')) throw new Error('ENOTFOUND');
+    return [{ address: isIP(host) ? host : '93.184.216.34', family: isIP(host) || 4 }];
+  });
   globalThis.fetch = fetchMock as unknown as typeof fetch;
 });
 
@@ -55,6 +57,20 @@ describe.each([
   it('内部アドレスの URL へは要求を送らない', async () => {
     await expect(fetcher('http://127.0.0.1:8080/x')).rejects.toThrow('private-address');
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it.each(['http://[::1]:8080/x', 'http://[::ffff:127.0.0.1]/x', 'http://[fd00::1]/x'])(
+    'IPv6 で直書きした内部アドレス %s へは要求を送らない',
+    async (url) => {
+      await expect(fetcher(url)).rejects.toThrow('private-address');
+      expect(fetchMock).not.toHaveBeenCalled();
+    },
+  );
+
+  it('IPv6 で直書きした公開アドレスへは要求を送る', async () => {
+    fetchMock.mockResolvedValueOnce(new Response('', { status: 500 }));
+    await Promise.resolve(fetcher('http://[2606:4700::1111]/x')).catch(() => undefined);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it('IPv4 射影アドレスへ解決されるドメインへは要求を送らない', async () => {

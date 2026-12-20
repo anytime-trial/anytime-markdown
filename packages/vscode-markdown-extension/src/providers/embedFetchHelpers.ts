@@ -68,7 +68,8 @@ export async function assertSafeUrl(url: string): Promise<void> {
   if (u.protocol !== 'https:' && u.protocol !== 'http:') {
     throw new Error('scheme-not-allowed');
   }
-  const records = await lookup(u.hostname, { all: true });
+  // URL.hostname は IPv6 リテラルを角括弧つきで返し、そのままでは lookup が失敗する
+  const records = await lookup(u.hostname.replace(/^\[|\]$/g, ''), { all: true });
   for (const r of records) {
     if (isPrivateAddress(r.address)) throw new Error('private-address');
   }
