@@ -6,6 +6,9 @@ const mockResolveSupabaseEnv = jest.fn();
 const mockResolveSupabaseServiceEnv = jest.fn();
 const mockCreateClient = jest.fn();
 
+// 認証は api-c4-manual-auth.test.ts で確かめる。ここでは通した後の振る舞いを見る
+jest.mock('../lib/basicAuth', () => ({ checkBasicAuth: () => null }));
+
 jest.mock('../lib/api-helpers', () => ({
   resolveRepoId: jest.fn().mockResolvedValue(1),
 }));
