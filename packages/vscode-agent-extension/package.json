@@ -300,7 +300,7 @@
         },
         {
           "command": "anytime-agent.mapping.deleteStatusFile",
-          "when": "view == anytimeAgent.mapping && viewItem == session.stale",
+          "when": "view == anytimeAgent.mapping && viewItem =~ /^session\\.stale/",
           "group": "3_modify@1"
         },
         {

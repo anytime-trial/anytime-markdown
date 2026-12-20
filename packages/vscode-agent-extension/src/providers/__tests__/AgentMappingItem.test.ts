@@ -1,3 +1,5 @@
+import * as fs from 'node:fs';
+import * as path from 'node:path';
 import * as vscode from 'vscode';
 import type { SessionMapping } from '@anytime-markdown/agent-core';
 import {
@@ -44,6 +46,24 @@ describe('SessionTreeItem', () => {
     expect(iconId(item)).toBe('robot');
     expect(String(item.description)).toContain('idle');
     expect(String(item.description)).not.toContain('editing');
+  });
+
+  it('削除メニューは、文脈量によらず古い Claude セッションにだけ出る', () => {
+    const manifest = JSON.parse(
+      fs.readFileSync(path.join(__dirname, '..', '..', '..', 'package.json'), 'utf8'),
+    ) as { contributes: { menus: Record<string, { command: string; when: string }[]> } };
+    const when = manifest.contributes.menus['view/item/context'].find(
+      (m) => m.command === 'anytime-agent.mapping.deleteStatusFile',
+    )?.when;
+    const pattern = /viewItem =~ \/(.+)\/$/.exec(when ?? '')?.[1];
+    if (pattern === undefined) throw new Error(`unexpected when clause: ${when}`);
+    const shown = (overrides: Partial<SessionMapping>): boolean =>
+      new RegExp(pattern).test(new SessionTreeItem(makeSession(overrides)).contextValue ?? '');
+
+    expect(shown({ state: 'stale' })).toBe(true);
+    expect(shown({ state: 'stale', contextTokens: 10_000_000 })).toBe(true);
+    expect(shown({ state: 'recent', contextTokens: 10_000_000 })).toBe(false);
+    expect(shown({ source: 'codex', state: 'stale', contextTokens: 10_000_000 })).toBe(false);
   });
 
   it('Codex contextValue is codexSession (delete is gated out; handoff/copy are allowed via package.json when-clauses)', () => {

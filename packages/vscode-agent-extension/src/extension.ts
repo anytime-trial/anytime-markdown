@@ -1,5 +1,4 @@
 import * as fs from 'node:fs';
-import * as os from 'node:os';
 import * as path from 'node:path';
 
 import type { WorkSnapshot } from '@anytime-markdown/agent-core';
@@ -42,7 +41,7 @@ import {
 import { registerMemoryLayer } from './memory/registerMemoryLayer';
 import { buildNotePageContent } from './notes/noteTemplate';
 import { installClaudeMdGuidance } from './skills/claudeMdGuidance';
-import { installWorkspaceSkills } from './skills/installWorkspaceSkills';
+import { aiNoteSkillPath, installWorkspaceSkills } from './skills/installWorkspaceSkills';
 import { registerTicketsFeature } from './tickets/registerTickets';
 import { AgentLogger } from './utils/AgentLogger';
 import {
@@ -222,9 +221,15 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const openAiNoteSkill = vscode.commands.registerCommand(
     'anytime-agent.openAiNoteSkill',
     async () => {
-      const skillPath = path.join(os.homedir(), '.claude', 'skills', 'anytime-note', 'SKILL.md');
+      if (!workspaceRootForNotes) {
+        void vscode.window.showWarningMessage('AI ノートのスキルは、フォルダを開くと使えます。');
+        return;
+      }
+      const skillPath = aiNoteSkillPath(workspaceRootForNotes);
       if (!fs.existsSync(skillPath)) {
-        void vscode.window.showWarningMessage('スキルファイルが見つかりません。先にノートを作成してください。');
+        void vscode.window.showWarningMessage(
+          `AI ノートのスキルが見つかりません。ウィンドウを再読み込みすると配置されます: ${skillPath}`,
+        );
         return;
       }
       await openNoteFile(skillPath);

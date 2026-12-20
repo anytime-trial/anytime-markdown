@@ -20,7 +20,10 @@ import {
 
 // commit-tracker.sh — Bash ツール後に git commit を検出し agent-status ワーカーへ通知する。
 // 旧実装の git-state ファイル + trail サーバ /api/message-commits を廃止し、agent-status DB に一本化。
-// 直近 HEAD はワーカーの GET から取得し、git で差分件数を数えて POST /commit する。
+// 前回の実行より後のコミット操作を、HEAD の reflog で数えて POST /commit する。2 点間の差分件数で
+// 数えると、ブランチ切替や pull で入った他人のコミットまで加わる。
+// reflog は worktree ごとに別なので、前回の HEAD も worktree ごとに <git-common-dir>/anytime/commit-heads/<sessionId> へ
+// 覚える。1 つだけ覚えると、worktree を行き来するたびに数え直す。
 // ワーカー未起動（agent-worker.json 無し / 接続失敗）なら何もせず exit 0（記録欠落許容）。
 function commitTrackerScriptContent(): string {
   return `#!/usr/bin/env bash
@@ -46,24 +49,69 @@ TOKEN=$(node -e "try{process.stdout.write(JSON.parse(require('fs').readFileSync(
 CURRENT=$(cd "\$CWD" && git rev-parse HEAD 2>/dev/null || true)
 [ -z "\$CURRENT" ] && exit 0
 
-# ワーカーから直近 HEAD を取得
-LAST=$(curl -s -m 2 "\${URL}/api/agent-status/\${SESSION_ID}" | node -e "let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>{try{process.stdout.write((JSON.parse(d).data||{}).lastHead||'')}catch{}})" || true)
+case "\$SESSION_ID" in *[!A-Za-z0-9_-]*) exit 0 ;; esac
+COMMON_DIR=$(cd "\$CWD" && cd "$(git rev-parse --git-common-dir)" && pwd -P || true)
+GIT_DIR_ABS=$(cd "\$CWD" && cd "$(git rev-parse --git-dir)" && pwd -P || true)
+if [ -z "\$COMMON_DIR" ] || [ -z "\$GIT_DIR_ABS" ]; then exit 0; fi
+export GIT_DIR_ABS
+STATE_DIR="\${COMMON_DIR}/anytime/commit-heads"
+STATE="\${STATE_DIR}/\${SESSION_ID}"
+NOW=$(date +%s)
+
+# 状態ファイル: 1 行目は前回の実行時刻、以降は「HEAD のハッシュ git ディレクトリ」
+SINCE=""
+LAST=""
+if [ -f "\$STATE" ]; then
+  SINCE=$(head -n 1 "\$STATE")
+  LAST=$(awk 'NR > 1 { hash = \$1; sub(/^[^ ]+ /, ""); if (\$0 == ENVIRON["GIT_DIR_ABS"]) { print hash; exit } }' "\$STATE")
+fi
 
 COUNT=0
 HASH=""
 COMMITTED_AT=""
-if [ -n "\$LAST" ] && [ "\$LAST" != "\$CURRENT" ]; then
-  COUNT=$(cd "\$CWD" && git rev-list --count "\${LAST}..\${CURRENT}" 2>/dev/null || echo 0)
-  HASH="\$CURRENT"
-  COMMITTED_AT=$(cd "\$CWD" && git log -1 --format=%cI "\$CURRENT" 2>/dev/null | node -e "let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>{try{process.stdout.write(new Date(d.trim()).toISOString())}catch{}})" || true)
+if [ -n "\$SINCE" ] && [ "\$LAST" != "\$CURRENT" ]; then
+  # 新しい順に並ぶ。前回の HEAD まで、初めて入る worktree では前回の実行時刻までを数える。
+  # 前回の HEAD が reflog に無ければ、どこから数えるか決められないため 0 件とする。
+  # pull のマージコミットは数えない
+  MADE=$(cd "\$CWD" && git log -g --date=unix --format='%H %gd %gs' HEAD 2>/dev/null | awk -v last="\$LAST" -v since="\$SINCE" '
+    last != "" && \$1 == last { found = 1; exit }
+    {
+      hash = \$1
+      at = \$2
+      gsub(/[^0-9]/, "", at)
+      if (last == "" && at + 0 < since + 0) exit
+      sub(/^[^ ]+ [^ ]+ /, "")
+      if (/^(commit|cherry-pick|revert|am)( \\([^)]*\\))?:/ || /^merge .*: Merge made by/) {
+        if (count++ == 0) newest = hash
+      }
+    }
+    END { if ((found || last == "") && count > 0) print count, newest; else print 0 }
+  ' || echo 0)
+  COUNT="\${MADE%% *}"
+  if [ "\$COUNT" != "0" ]; then HASH="\${MADE#* }"; fi
+fi
+if [ -n "\$HASH" ]; then
+  COMMITTED_AT=$(cd "\$CWD" && git log -1 --format=%cI "\$HASH" 2>/dev/null | node -e "let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>{try{process.stdout.write(new Date(d.trim()).toISOString())}catch{}})" || true)
 fi
 
-# POST /commit（COUNT=0 のシードでも last_head を更新）
+# POST /commit（COUNT=0 でも last_head を更新）
 PAYLOAD=$(node -e "const c=Number(process.argv[1])||0;const o={sessionId:process.argv[2],lastHead:process.argv[3],count:c};if(c>0){o.commitHash=process.argv[4];o.committedAt=process.argv[5]}process.stdout.write(JSON.stringify(o))" "\$COUNT" "\$SESSION_ID" "\$CURRENT" "\$HASH" "\$COMMITTED_AT")
-curl -s -m 2 -X POST "\${URL}/api/agent-status/commit" \\
+curl -sf -m 2 -X POST "\${URL}/api/agent-status/commit" \\
   -H "Content-Type: application/json" \\
   -H "Authorization: Bearer \${TOKEN}" \\
-  -d "\$PAYLOAD" > /dev/null 2>&1 || true
+  -d "\$PAYLOAD" > /dev/null 2>&1 || exit 0
+
+# 届いた分だけ進める。届かなければ、次の実行でもう一度数える
+mkdir -p "\$STATE_DIR" 2>/dev/null || exit 0
+find "\$STATE_DIR" -type f -mtime +14 -delete 2>/dev/null || true
+TMP="\${STATE}.$$"
+{
+  echo "\$NOW"
+  echo "\$CURRENT \$GIT_DIR_ABS"
+  if [ -f "\$STATE" ]; then
+    awk 'NR > 1 { line = \$0; sub(/^[^ ]+ /, ""); if (\$0 != ENVIRON["GIT_DIR_ABS"]) print line }' "\$STATE"
+  fi
+} > "\$TMP" 2>/dev/null && mv -f "\$TMP" "\$STATE" 2>/dev/null || rm -f "\$TMP"
 exit 0
 `;
 }
@@ -144,7 +192,8 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
 
-const PLAN_DIR_PREFIX = '/Shared/anytime-markdown-docs/plan/';
+// プランの置き場所は環境ごとに違うため、絶対パスでなくフォルダ名で見分ける。
+const PLAN_FILE = /[\\\\/]plans?[\\\\/](?:.*[\\\\/])?[^\\\\/]+\\.md$/i;
 const CHANGE_TARGET_HEADING = '## 変更対象ファイル';
 const WORKER_TIMEOUT_MS = 1500;
 
@@ -534,7 +583,7 @@ function buildBody(mode, input, cwd, root, branch) {
   }
   if (mode === 'planned') {
     const fp = input.tool_input && input.tool_input.file_path;
-    if (!fp || !fp.startsWith(PLAN_DIR_PREFIX)) return null;
+    if (!fp || !PLAN_FILE.test(fp)) return null;
     let content = '';
     try {
       content = fs.readFileSync(fp, 'utf8');

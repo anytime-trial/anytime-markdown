@@ -1,5 +1,7 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import * as fs from 'node:fs';
+import * as http from 'node:http';
+import type { AddressInfo } from 'node:net';
 import * as path from 'node:path';
 import * as os from 'node:os';
 
@@ -157,7 +159,6 @@ describe('setupClaudeHooks', () => {
     expect(mjs).toContain('agent-worker.json');
     expect(mjs).toContain('/api/agent-status/edit');
     // plan-file の plannedEdits 抽出ロジックが mjs に集約されている
-    expect(mjs).toContain('/Shared/anytime-markdown-docs/plan/');
     expect(mjs).toContain('plannedEdits');
     expect(mjs).toContain('変更対象ファイル');
     // branch は常に hook の実行 cwd から取得する（worktree ブランチを正しく報告する・受け入れ基準#2）。
@@ -775,5 +776,193 @@ module.exports = {
         expect(output).toContain('衝突');
       },
     );
+  });
+
+  // 生成スクリプトを実際に動かし、ワーカーへ送られる内容を確かめる。
+  describe('ワーカーへ送る内容', () => {
+    let server: http.Server;
+    let posted: Array<Record<string, unknown>>;
+    let rejecting: boolean;
+
+    beforeEach(async () => {
+      posted = [];
+      rejecting = false;
+      server = http.createServer((req, res) => {
+        let raw = '';
+        req.on('data', (chunk) => (raw += chunk));
+        req.on('end', () => {
+          if (rejecting) res.statusCode = 503;
+          else if (req.method === 'POST') posted.push(JSON.parse(raw));
+          res.end('{}');
+        });
+      });
+      await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+      const { port } = server.address() as AddressInfo;
+      const agentHome = path.join(tmpWorkspace, '.anytime', 'agent');
+      fs.mkdirSync(agentHome, { recursive: true });
+      fs.writeFileSync(
+        path.join(agentHome, 'agent-worker.json'),
+        JSON.stringify({ url: `http://127.0.0.1:${port}`, token: 't' }),
+      );
+      loadModule().setupClaudeHooks(tmpWorkspace);
+    });
+
+    afterEach(() => new Promise<void>((resolve) => {
+      server.closeAllConnections();
+      server.close(() => resolve());
+    }));
+
+    /** テスト内のサーバーが応答できるよう、同期実行にしない。 */
+    function runHook(command: string, args: readonly string[], input: object): Promise<void> {
+      return new Promise((resolve, reject) => {
+        const child = spawn(command, args, {
+          cwd: tmpWorkspace,
+          env: { PATH: process.env.PATH, HOME: tmpHome },
+          stdio: ['pipe', 'ignore', 'ignore'],
+        });
+        child.on('error', reject);
+        child.on('close', () => resolve());
+        child.stdin.end(JSON.stringify(input));
+      });
+    }
+
+    describe('commit-tracker.sh のコミット数', () => {
+      let repo: string;
+      const git = (...args: string[]): string =>
+        execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], {
+          cwd: repo,
+          encoding: 'utf8',
+          stdio: ['ignore', 'pipe', 'ignore'],
+        }).trim();
+      const commit = (name: string): string => {
+        git('commit', '-q', '--allow-empty', '-m', name);
+        return git('rev-parse', 'HEAD');
+      };
+      const track = async (cwd = repo): Promise<Record<string, unknown>> => {
+        await runHook('bash', [path.join(tmpHome, '.claude', 'scripts', 'commit-tracker.sh')], {
+          session_id: 's1',
+          cwd,
+        });
+        return posted[posted.length - 1];
+      };
+
+      beforeEach(async () => {
+        repo = path.join(tmpWorkspace, 'repo');
+        fs.mkdirSync(repo);
+        git('init', '-q', '-b', 'main');
+        commit('base');
+        git('switch', '-q', '-c', 'other');
+        commit('other 1');
+        commit('other 2');
+        git('switch', '-q', 'main');
+        expect(await track()).toMatchObject({ count: 0 });
+      });
+
+      test('作ったコミットを数え、最後のコミットを送る', async () => {
+        commit('one');
+        const head = commit('two');
+        expect(await track()).toMatchObject({ count: 2, commitHash: head, lastHead: head });
+      });
+
+      test('ブランチ切替では増えない', async () => {
+        git('switch', '-q', 'other');
+        expect(await track()).toMatchObject({ count: 0, lastHead: git('rev-parse', 'HEAD') });
+      });
+
+      test('早送りの取り込みでは増えない', async () => {
+        git('merge', '-q', '--ff-only', 'other');
+        expect(await track()).toMatchObject({ count: 0 });
+      });
+
+      test('pull では、マージコミットができても増えない', async () => {
+        commit('mine');
+        await track();
+        git('pull', '-q', '--no-rebase', '--no-edit', '.', 'other');
+        expect(await track()).toMatchObject({ count: 0 });
+      });
+
+      test('merge で作ったマージコミットは、取り込んだ件数によらず 1 件', async () => {
+        git('merge', '-q', '--no-ff', '-m', 'merge other', 'other');
+        expect(await track()).toMatchObject({ count: 1, commitHash: git('rev-parse', 'HEAD') });
+      });
+
+      test('切替とコミットが混ざっても、コミットの分だけ数える', async () => {
+        git('switch', '-q', 'other');
+        const made = commit('on other');
+        git('switch', '-q', '-c', 'third', 'HEAD~1');
+        expect(await track()).toMatchObject({ count: 1, commitHash: made });
+      });
+
+      test('新しい worktree へ移ってからのコミットも数える', async () => {
+        const worktree = path.join(tmpWorkspace, 'wt');
+        git('worktree', 'add', '-q', '-b', 'wt', worktree);
+        repo = worktree;
+        const head = commit('in worktree');
+        expect(await track(worktree)).toMatchObject({ count: 1, commitHash: head });
+      });
+
+      test('worktree を行き来しても、同じコミットを数え直さない', async () => {
+        const main = repo;
+        const worktree = path.join(tmpWorkspace, 'wt');
+        git('worktree', 'add', '-q', '-b', 'wt', worktree);
+        repo = worktree;
+        commit('in worktree');
+        expect(await track(worktree)).toMatchObject({ count: 1 });
+        for (const cwd of [main, worktree, main, worktree]) {
+          expect(await track(cwd)).toMatchObject({ count: 0 });
+        }
+        commit('again');
+        expect(await track(worktree)).toMatchObject({ count: 1 });
+      });
+
+      test('前からある worktree へ入っても、以前のコミットは数えない', async () => {
+        const worktree = path.join(tmpWorkspace, 'wt');
+        git('worktree', 'add', '-q', '-b', 'wt', worktree);
+        repo = worktree;
+        execFileSync(
+          'git',
+          ['-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '--allow-empty', '-m', 'old'],
+          { cwd: worktree, env: { ...process.env, GIT_COMMITTER_DATE: '2026-01-01T00:00:00Z' } },
+        );
+        expect(await track(worktree)).toMatchObject({ count: 0 });
+      });
+
+      test('ワーカーへ届かなかったコミットは、次の実行で送る', async () => {
+        const head = commit('while down');
+        rejecting = true;
+        await track();
+        rejecting = false;
+        expect(await track()).toMatchObject({ count: 1, commitHash: head });
+      });
+    });
+
+    describe('planned モード', () => {
+      const writePlan = async (...segments: string[]): Promise<void> => {
+        const file = path.join(tmpHome, ...segments);
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        fs.writeFileSync(file, '# 計画\n\n## 変更対象ファイル\n\n- `src/a.ts`\n\n## 次\n\n- `src/b.ts`\n');
+        await runHook(
+          process.execPath,
+          [path.join(tmpHome, '.claude', 'scripts', 'agent-status-report.mjs'), 'planned'],
+          { session_id: 's1', cwd: tmpWorkspace, tool_input: { file_path: file } },
+        );
+      };
+
+      test.each([['docs', 'plan', 'x.md'], ['.claude', 'plans', 'x.md'], ['plan', '2026', 'x.md']])(
+        '%s/%s/%s をプランとして読む',
+        async (...segments) => {
+          await writePlan(...segments);
+          expect(posted).toEqual([{ sessionId: 's1', plannedEdits: [`${tmpWorkspace}/src/a.ts`] }]);
+        },
+      );
+
+      test.each([['docs', 'review', 'x.md'], ['docs', 'plan', 'x.ts'], ['docs', 'planning', 'x.md']])(
+        '%s/%s/%s はプランとして読まない',
+        async (...segments) => {
+          await writePlan(...segments);
+          expect(posted).toEqual([]);
+        },
+      );
+    });
   });
 });

@@ -1,4 +1,4 @@
-import { createRpcTicketsGateway, type RpcTransport } from '../rpcGateway';
+import { createRpcTicketsGateway, renewGateway, type RpcTransport } from '../rpcGateway';
 
 function makeTransport() {
   const listeners: ((m: unknown) => void)[] = [];
@@ -145,5 +145,23 @@ describe('createRpcTicketsGateway', () => {
     transport.emit({ type: 'rpcResult', id: transport.sent[0].id, error: 'not-an-object' });
 
     await expect(promise).rejects.toMatchObject({ name: 'TicketsClientError' });
+  });
+});
+
+describe('renewGateway', () => {
+  it('別のインスタンスを返し、更新の前後で出した要求の応答を取り違えない', async () => {
+    const transport = makeTransport();
+    const before = createRpcTicketsGateway(transport);
+    const after = renewGateway(before);
+    expect(after).not.toBe(before);
+
+    const first = before.list(false);
+    const second = after.list(false);
+    expect(transport.sent[0].id).not.toBe(transport.sent[1].id);
+
+    transport.reply(transport.sent[1].id, { result: { tickets: [], invalid: ['new'] } });
+    transport.reply(transport.sent[0].id, { result: { tickets: [], invalid: ['old'] } });
+    await expect(first).resolves.toEqual({ tickets: [], invalid: ['old'] });
+    await expect(second).resolves.toEqual({ tickets: [], invalid: ['new'] });
   });
 });

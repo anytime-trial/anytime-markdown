@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { TicketsPanel, injectTicketsStyles } from '@anytime-markdown/tickets-viewer';
 import { setLocale } from '../shims/next-intl';
 
-import { createRpcTicketsGateway, isRecord, type RpcTransport } from './rpcGateway';
+import { createRpcTicketsGateway, isRecord, renewGateway, type RpcTransport } from './rpcGateway';
 import { isInitMessage, type InitMessage } from './initMessage';
 import { resolveThemeFromBodyClasses } from './theme';
 
@@ -66,7 +66,9 @@ const App: React.FC = () => {
   const [init, setInit] = useState<InitMessage | null>(null);
   const transport = useMemo(() => makeTransport(), []);
   // gateway はインスタンス同一性が useTickets の再取得トリガになるため必ずメモ化する
-  const gateway = useMemo(() => createRpcTicketsGateway(transport), [transport]);
+  const rpcGateway = useMemo(() => createRpcTicketsGateway(transport), [transport]);
+  // init は再読込・サインインのたびに届く。届いたら一覧も取り直す。
+  const gateway = useMemo(() => (init?.source ? renewGateway(rpcGateway) : null), [init, rpcGateway]);
 
   useEffect(() => {
     injectTicketsStyles();
@@ -103,7 +105,7 @@ const App: React.FC = () => {
     // 保存先の表示と切替ボタンは渡さない。チケットの参照先は VS Code 設定
     // （anytimeAgent.tickets.directory）で決めるため、画面から切り替えられると
     // 設定と画面のどちらが正なのか分からなくなる。
-    <TicketsPanel gateway={init.source ? gateway : null} currentUser={init.currentUser} />
+    <TicketsPanel gateway={gateway} currentUser={init.currentUser} />
   );
 };
 
