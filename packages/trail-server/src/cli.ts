@@ -40,10 +40,9 @@ import {
 } from './runtime/LepConfig';
 import { AnalyzeAllRunner, type AnalyzeAllRunnerOptions } from './runner/AnalyzeAllRunner';
 import { createFetchGitHubReviewClient } from './lep/ingesters/github/GitHubReviewClient';
+import { resolveDefaultTsconfig } from './analyze/analyzeUtils';
 import { CodeGraphService } from './analyze/CodeGraphService';
 import {
-  findTsconfigCandidates,
-  hasPythonFiles,
   resolveGitRootForRepo,
   runAnalyzeCurrentCodePipeline,
   runAnalyzeCommitCodePipeline,
@@ -823,22 +822,10 @@ async function runCurrentCodeAnalysis(args: {
     throw new Error(`workspace path is not a directory: ${analysisRoot}`);
   }
 
-  let resolvedTsconfig: string | undefined = tsconfigPath;
-  if (!resolvedTsconfig) {
-    const candidates = findTsconfigCandidates(analysisRoot, excludeRoot);
-    if (candidates.length > 0) {
-      resolvedTsconfig = candidates[0].fsPath;
-    } else if (hasPythonFiles(analysisRoot, excludeRoot)) {
-      resolvedTsconfig = undefined; // Python-only 解析
-    } else {
-      throw new Error(`No tsconfig.json or Python files found under ${analysisRoot}`);
-    }
-  }
-
   return runAnalyzeCurrentCodePipeline({
     analysisRoot,
     excludeRoot,
-    tsconfigPath: resolvedTsconfig,
+    tsconfigPath: tsconfigPath || resolveDefaultTsconfig(analysisRoot, excludeRoot),
     // standalone CLI は在来どおりホスト内で計算する（ソース起動時は computeAnalysis.js を解決できる）。
     // 既知の制約: webpack バンドル (dist/cli.js) では webpackIgnore により computeAnalysis.js が
     // 出力されないため、この経路はバンドル形態では失敗する（daemon の HTTP 経路と同じ欠陥）。

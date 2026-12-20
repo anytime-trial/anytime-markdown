@@ -31,12 +31,19 @@ const DEFAULT_BATCH_SIZE = 50;
 const DEFAULT_RING_MAX = 256;
 const DEFAULT_RETRY_DELAYS_MS: ReadonlyArray<number> = [1000, 3000, 9000];
 
+/** 408 と 429 は時間を置けば通るため、拒否とみなさない。 */
+function isPermanentRejection(status: number): boolean {
+  return status >= 400 && status < 500 && status !== 408 && status !== 429;
+}
+
 /**
  * TrailLogger sink that POSTs batched log entries to the daemon's /api/logs.
  *
  * - Ring buffer (default 256) drops oldest entries when overflowing
- * - 250 ms debounce, 50-entry batch, immediate flush on error
- * - 1s/3s/9s retry on failure, drop after exhaustion (OutputChannel keeps copy)
+ * - 250 ms debounce, immediate flush on error or when 50 entries are buffered
+ * - at most 50 entries per POST (the daemon rejects requests over 200)
+ * - 1s/3s/9s retry on failure, then back to the buffer until the next flush
+ * - entries the daemon rejects as invalid are dropped (OutputChannel keeps copy)
  * - dispose() best-effort flushes remaining buffer
  */
 export class DaemonSinkLogger implements Logger {
@@ -146,15 +153,20 @@ export class DaemonSinkLogger implements Logger {
   async flush(): Promise<void> {
     if (this.inflight || this.baseUrl === undefined || this.buffer.length === 0) return;
     this.inflight = true;
-    const batch = this.buffer.splice(0, this.buffer.length);
     try {
-      await this.send(batch);
+      while (this.baseUrl !== undefined && this.buffer.length > 0) {
+        const target: string = this.baseUrl;
+        const delivered = await this.send(this.buffer.splice(0, this.opts.batchSize));
+        // 送信中に接続先が替わっていたら、新しい接続先へ送り直す。
+        if (!delivered && this.baseUrl === target) break;
+      }
     } finally {
       this.inflight = false;
     }
   }
 
-  private async send(batch: LogEntryPayload[]): Promise<void> {
+  /** 届かずバッファへ戻したときだけ false。サーバーが拒否した分は捨てて true を返す。 */
+  private async send(batch: LogEntryPayload[]): Promise<boolean> {
     const init = {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -167,7 +179,13 @@ export class DaemonSinkLogger implements Logger {
       const url = `${this.baseUrl.replace(/\/$/, '')}/api/logs`;
       try {
         const res = await this.opts.fetcher(url, init);
-        if (res.ok) return;
+        if (res.ok) return true;
+        if (isPermanentRejection(res.status)) {
+          // 同じ内容は何度送っても通らない。戻すと後続のログまで止まる。
+          // TrailLogger へ書くとこの sink に戻って循環するため、console に残す。
+          console.error(`[DaemonSinkLogger] dropped ${batch.length} log entries: POST ${url} returned HTTP ${res.status}`);
+          return true;
+        }
       } catch {
         // network error; will retry below
       }
@@ -182,5 +200,6 @@ export class DaemonSinkLogger implements Logger {
     if (space > 0) {
       this.buffer.unshift(...batch.slice(-space));
     }
+    return false;
   }
 }

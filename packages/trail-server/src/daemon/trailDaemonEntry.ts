@@ -20,11 +20,12 @@ import {
 } from '@anytime-markdown/trail-caravan-book/pipeline';
 import { makeChildAnalyzeFn } from '../analyze/childAnalyzeFn';
 import { removeServerEndpoint, writeServerEndpoint } from '@anytime-markdown/trail-activity/serverEndpoint';
-import { resolveBundledNativeBinding, TrailDatabase } from '@anytime-markdown/trail-db';
+import { type DbLogger, resolveBundledNativeBinding, TrailDatabase } from '@anytime-markdown/trail-db';
 
-import { AnalyzeAllRunner } from '../runner/AnalyzeAllRunner';
+import { AnalyzeAllRunner, type AnalyzeAllRunnerOptions } from '../runner/AnalyzeAllRunner';
 import { TrailDataServer } from '../server/TrailDataServer';
 import { CodeGraphService } from '../analyze/CodeGraphService';
+import { createFetchGitHubReviewClient } from '../lep/ingesters/github/GitHubReviewClient';
 import { RebuildScheduler } from '../caravan-chat/rebuildScheduler';
 import { LogService } from '../services/LogService';
 import { DaemonScheduler } from '../runtime/DaemonScheduler';
@@ -41,6 +42,7 @@ import {
   toAnalyzeReleaseScope,
   UnknownRepoError,
 } from '../analyze/AnalyzePipeline';
+import { resolveDefaultTsconfig } from '../analyze/analyzeUtils';
 import type { AnalyzeCurrentOpts, AnalyzeReleaseOpts } from '../analyze/AnalyzePipeline';
 
 import type {
@@ -52,6 +54,7 @@ import type {
   SerializableAnalyzeAllConfig,
   SerializableAnalyzeCurrentCodeRequest,
   SerializableAnalyzeReleaseCodeRequest,
+  SerializableGitHubPrReviewConfig,
   SerializableHttpServerOptions,
   SerializableSetDocsPathRequest,
   SerializableTokenBudgetConfig,
@@ -276,6 +279,14 @@ async function configure(cfg: SerializableAnalyzeAllConfig): Promise<void> {
   await rebuildAnalyzeAllRunner(httpTrailDb ?? undefined);
 }
 
+function buildGitHubPrReview(cfg: SerializableGitHubPrReviewConfig): AnalyzeAllRunnerOptions['githubPrReview'] {
+  return {
+    client: cfg.token ? createFetchGitHubReviewClient({ token: cfg.token, logger: daemonLogger }) : null,
+    since: cfg.since,
+    maxPrs: cfg.maxPrs,
+  };
+}
+
 /**
  * import パイプラインの `AnalyzeAllRunner` を `lastAnalyzeAllCfg` から (再)構築する。
  *
@@ -322,7 +333,7 @@ async function rebuildAnalyzeAllRunner(trailDb: TrailDatabase | undefined): Prom
     // 拡張は disabledCaravanAnalyzers に「全 disabled id」を渡すため (memory/aggregator/primary
     // を区別せず disabledAnalyzerIds の結果)、Layer 2 toggle 用にも同じ全リストを流用する。
     disabledPrimaryAnalyzers: cfg.disabledCaravanAnalyzers,
-    githubPrReview: undefined,
+    githubPrReview: cfg.githubPrReview ? buildGitHubPrReview(cfg.githubPrReview) : undefined,
     caravanDbPath: cfg.caravanBook?.dbPath,
     // openCaravanBookDb は conn と db に同一参照を入れる。?? で併記すると「2 つの供給元」に
     // 誤読されるため db（常に存在する側）に一本化する
@@ -348,6 +359,33 @@ async function rebuildAnalyzeAllRunner(trailDb: TrailDatabase | undefined): Prom
 }
 
 /**
+ * 起動時バックアップの世代数。0 で無効にする。退避は拡張が daemon の起動前に済ませており、
+ * ここでも行うと、ユーザー設定の世代数・間隔と無関係に世代が進む。
+ */
+const DAEMON_BACKUP_GENERATIONS = 0;
+
+const trailDbLogger: DbLogger = {
+  info: (m) => daemonLoggerAsLogger.info(m),
+  warn: (m) => daemonLoggerAsLogger.warn(m),
+  error: (m, err) => daemonLoggerAsLogger.error(m, err),
+  // SQL 計測は件数が多く、IPC に流すとログが埋もれる。
+  debugSql: () => {},
+};
+
+/** グラフと取込の書き込みは daemon で起きるため、データ消失の警告もここで受けて拡張へ渡す。 */
+function openTrailDatabase(opts: SerializableHttpServerOptions): TrailDatabase {
+  const trailDb = new TrailDatabase(
+    opts.distPath,
+    path.dirname(opts.trailDbPath),
+    DAEMON_BACKUP_GENERATIONS,
+    trailDbLogger,
+  );
+  trailDb.setKbShrinkAlertHandler((alert) => sendEvent('kbShrink', alert));
+  trailDb.setIntegrityAlertHandler((alerts) => sendEvent('integrityAlert', { alerts }));
+  return trailDb;
+}
+
+/**
  * HTTP サーバ (TrailDataServer + CodeGraphService) を起動し httpReady イベントを emit する。
  * 冪等: 既に起動済みの場合は httpReady を再 emit して return する。
  * configure() (インポートパイプライン) とは独立して起動できる。必要な設定 (trailDbPath /
@@ -365,7 +403,7 @@ async function startHttpServer(opts: SerializableHttpServerOptions): Promise<voi
   // init() を呼ばないと TrailDatabase.ensureDb() が "not initialized" で throw し
   // 全 /api/trail/* エンドポイントが 500 を返す (Phase 3 で TrailDataServer を
   // daemon 側に移した時の漏れ。extension 側 trailDb には別途 init() してある)。
-  const trailDb = new TrailDatabase(opts.distPath, path.dirname(opts.trailDbPath));
+  const trailDb = openTrailDatabase(opts);
   await trailDb.init();
 
   // CodeGraphService を構築。c4ElementsProvider / trailGraphProvider は省略 (dormant 段階)。
@@ -596,7 +634,8 @@ function wireAnalyzeCallbacks(
 ): void {
   // HTTP request shape (webview → TrailDataServer): workspacePath / tsconfigPath のみ。
   // IPC dispatch 'analyzeCurrentCode' arm は SerializableAnalyzeCurrentCodeRequest を受け
-  // analysisRoot / excludeRoot / analyzeChildPath まで渡す。意図的に異なるシグネチャ。
+  // analysisRoot / excludeRoot / analyzeChildPath まで渡す。意図的に異なるシグネチャのため、
+  // excludeRoot は startHttpServer の opts から補う。
   server.onAnalyzeCurrentCode = async (req) => {
     const state = requireHttpAnalyzeState();
     // gitRoot は startHttpServer の opts から取得 (lastCfg 非依存)。opts.gitRoot は optional のため
@@ -607,7 +646,8 @@ function wireAnalyzeCallbacks(
     }
     const opts2: AnalyzeCurrentOpts = {
       analysisRoot,
-      tsconfigPath: req.tsconfigPath,
+      excludeRoot: opts.excludeRoot,
+      tsconfigPath: req.tsconfigPath || resolveDefaultTsconfig(analysisRoot, opts.excludeRoot),
       // daemon はバンドル出力 (trail-daemon.js) で動くため常に解析子プロセスへ隔離する。
       // HTTP request shape には analyzeChildPath が無く、module const の dist/analyze-child.js を使う。
       compute: { kind: 'child', analyzeChildPath },

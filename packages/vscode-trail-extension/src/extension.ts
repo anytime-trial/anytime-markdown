@@ -11,7 +11,7 @@ import {
 	TrailDatabase,
 	WorkspaceC4ElementProvider,
 } from '@anytime-markdown/trail-db';
-import type { AnalyzeAllPipelineResult, AnalyzeAllRunnerOptions, LepConfig } from '@anytime-markdown/trail-server';
+import type { AnalyzeAllPipelineResult, LepConfig } from '@anytime-markdown/trail-server';
 import { findTsconfigCandidates, hasPythonFiles } from '@anytime-markdown/trail-server/analyze-utils';
 import {
 	DEFAULT_LEP_CONFIG,
@@ -33,7 +33,6 @@ import {
 	TrailDaemonHost,
 	TrailDaemonHttpClient,
 } from '@anytime-markdown/trail-server/daemon';
-import { createFetchGitHubReviewClient } from '@anytime-markdown/trail-server/github';
 import {
 	installStaticSkillDir,
 	readBundledSkillManifest,
@@ -47,7 +46,7 @@ import { registerEmergencyCommands } from './commands/emergencyCommands';
 import type { SpoolDrainHandle } from './emergency/spoolDrain';
 import { startEmergencySpoolDrain } from './emergency/emergencySpoolDrain';
 import { startStopHookSpoolDrain } from './emergency/stopHookSpoolDrain';
-import { notifyKbShrink, registerKbSnapshotCommands } from './commands/kbSnapshotCommands';
+import { logIntegrityAlerts, notifyKbShrink, registerKbSnapshotCommands } from './commands/kbSnapshotCommands';
 import { AlignmentDiagnosticsProvider } from './providers/AlignmentDiagnosticsProvider';
 import { AlignmentTreeProvider } from './providers/AlignmentTreeProvider';
 import { McpTrailServerProvider } from './providers/McpTrailServerProvider';
@@ -315,7 +314,7 @@ export async function activate(context: vscode.ExtensionContext) {
 	let lepConfig: LepConfig = DEFAULT_LEP_CONFIG;
 	let lepStage: LepStage = isAnalyzeAllEnabled() ? 'primary+memory' : 'disabled';
 	let lepDisabledAnalyzers: readonly string[] = [];
-	let githubPrReview: AnalyzeAllRunnerOptions['githubPrReview'] | undefined;
+	let githubPrReview: SerializableAnalyzeAllConfig['githubPrReview'];
 	if (wsRootForDb) {
 		try {
 			// 旧 config.json → lep.json 一度きり移行 (欠落セクションのみ gap-fill、完了後 rename)。
@@ -351,12 +350,7 @@ export async function activate(context: vscode.ExtensionContext) {
 			const ghSource = resolveGitHubSource(lep.config);
 			if (ghSource.enabled) {
 				githubPrReview = {
-					client: ghSource.token
-						? createFetchGitHubReviewClient({
-								token: ghSource.token,
-								logger: { info: (m) => TrailLogger.info(m), warn: (m) => TrailLogger.warn(m) },
-							})
-						: null,
+					token: ghSource.token,
 					since: ghSource.since,
 					maxPrs: ghSource.maxPrs,
 				};
@@ -402,7 +396,7 @@ export async function activate(context: vscode.ExtensionContext) {
 		? dbStoragePathSetting
 		: wsRootForDb ? path.join(wsRootForDb, dbStoragePathSetting) : undefined;
 	// バックアップ設定は anytime-database 拡張が所有する (anytimeDatabase.backup.*)。
-	// バックアップトリガは trail 拡張のみが担うため、ここで読んで TrailDatabase に渡す。
+	// activity.db の起動時バックアップはこの TrailDatabase だけが担う（daemon 側は無効）。
 	const backupConfig = vscode.workspace.getConfiguration('anytimeDatabase.backup');
 	const backupGenerations = backupConfig.get<number>('generations', 1);
 	const backupIntervalDays = backupConfig.get<number>('intervalDays', 1);
@@ -418,14 +412,7 @@ export async function activate(context: vscode.ExtensionContext) {
 	// パス構成の正本は trail-db の resolveBundledNativeBinding。実在しなければ undefined を配り、
 	// trail-caravan-book 側を better-sqlite3 の既定解決へ落とす（実在しないパスは open を必ず失敗させる）。
 	const caravanBookNativeBinding = resolveBundledNativeBinding(extensionDistPath) ?? undefined;
-	trailDb.setIntegrityAlertHandler((alerts) => {
-		for (const a of alerts) {
-			TrailLogger.warn(
-				`[DatabaseIntegrity] Suspicious data loss in "${a.table}": ${a.previous} → ${a.current} rows ` +
-					`(loss rate ${(a.lossRate * 100).toFixed(1)}%). Inspect write history immediately.`,
-			);
-		}
-	});
+	trailDb.setIntegrityAlertHandler(logIntegrityAlerts);
 
 	// --- 外部デーモン検出 (Milestone C-2) ---
 	const useExternalDaemon = vscode.workspace
@@ -503,10 +490,10 @@ export async function activate(context: vscode.ExtensionContext) {
 		}
 		const repoName = path.basename(analysisRoot);
 		TrailLogger.info(`C4 analysis [${repoName}]: searching tsconfig.json under ${analysisRoot}`);
-		const tsconfigFiles = findTsconfigCandidates(analysisRoot);
+		const tsconfigFiles = findTsconfigCandidates(analysisRoot, analyzeExcludeRoot);
 		let tsconfigPath: string | undefined;
 		if (tsconfigFiles.length === 0) {
-			if (hasPythonFiles(analysisRoot)) {
+			if (hasPythonFiles(analysisRoot, analyzeExcludeRoot)) {
 				tsconfigPath = undefined; // Python-only 解析
 				TrailLogger.info(`C4 analysis [${repoName}]: no tsconfig.json, analyzing Python sources`);
 			} else {
@@ -656,6 +643,7 @@ export async function activate(context: vscode.ExtensionContext) {
 					disabledAggregators: lepDisabledAnalyzers,
 					importAllStatusFilePath: path.join(dbStorageDir, 'importall-phase-status.json'),
 					pipelineStatusFilePath: path.join(dbStorageDir, 'pipeline-status.json'),
+					githubPrReview,
 					caravanBook: hostCaravanBookLocally
 						? {
 								trailDbPath,
@@ -765,6 +753,10 @@ export async function activate(context: vscode.ExtensionContext) {
 					TrailLogger.warn(msg);
 				}
 			});
+
+			// グラフと取込の書き込みは daemon 側で起きるため、データ消失の警告も daemon から届く。
+			httpClient.onKbShrink(notifyKbShrink);
+			httpClient.onIntegrityAlert(({ alerts }) => logIntegrityAlerts(alerts));
 
 			// daemon 内で TrailDataServer + CodeGraphService + LogService +
 			// RebuildScheduler を起動する。httpReady イベントで URL を受け取る。
