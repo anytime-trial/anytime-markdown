@@ -249,7 +249,7 @@ describe('setupClaudeHooks', () => {
     });
   });
 
-  test('commit-tracker / session-guard / handoff-inject hooks are bare bash (AGENT_HOME 注入なし)', () => {
+  test('commit-tracker / handoff-inject hooks are bare bash (AGENT_HOME 注入なし)', () => {
     const { setupClaudeHooks } = loadModule();
     setupClaudeHooks(tmpWorkspace);
 
@@ -261,12 +261,6 @@ describe('setupClaudeHooks', () => {
     expect(commitTracker?.hooks[0].command).toBe(bashCmd('commit-tracker.sh'));
     expect(commitTracker?.hooks[0].command).not.toContain('AGENT_HOME=');
     expect(commitTracker?.hooks[0].command).not.toContain(tmpWorkspace);
-
-    const sessionGuard = settings.hooks.UserPromptSubmit.find((e) =>
-      e.hooks?.[0]?.command?.includes('session-guard.sh'),
-    );
-    expect(sessionGuard?.hooks[0].command).toBe(bashCmd('session-guard.sh'));
-    expect(sessionGuard?.hooks[0].command).not.toContain('AGENT_HOME=');
 
     const handoff = settings.hooks.UserPromptSubmit.find((e) =>
       e.hooks?.[0]?.command?.includes('handoff-inject.sh'),
@@ -290,20 +284,6 @@ describe('setupClaudeHooks', () => {
     expect(script).toContain('agent-worker.json');
     expect(script).not.toContain('/api/message-commits');
     expect(script).not.toContain('git-state');
-  });
-
-  test('session-guard.sh resolves AGENT_HOME via walk-up and writes state under .anytime/agent', () => {
-    const { setupClaudeHooks } = loadModule();
-    setupClaudeHooks(tmpWorkspace);
-
-    const script = readScript('session-guard.sh');
-    expect(script).toContain('lib/agent-home.sh');
-    expect(script).toContain('resolve_agent_home');
-    expect(script).toContain('${AGENT_HOME}/claude-session-guard.json');
-    // 旧 ${CWD}/.anytime/agent 固定フォールバック・旧 trail state 配下への書き込みが廃止されている
-    expect(script).not.toContain('${CWD}/.anytime/agent');
-    expect(script).not.toContain('TRAIL_HOME');
-    expect(script).not.toContain('.anytime/trail/state');
   });
 
   test('handoff-inject hook registered, script written, and .anytime/ gitignored', () => {
@@ -680,6 +660,32 @@ describe('setupClaudeHooks', () => {
     expect(stopCmds.filter((c) => c.endsWith('/token-budget.sh')).length).toBe(1);
     // 旧スクリプトの孤児ファイルも削除される
     expect(fs.existsSync(legacyScript)).toBe(false);
+  });
+
+  test('retires session-guard.sh: hook entry and script removed, other hooks kept', () => {
+    const scriptsDir = path.join(tmpHome, '.claude', 'scripts');
+    fs.mkdirSync(scriptsDir, { recursive: true });
+    fs.writeFileSync(path.join(scriptsDir, 'session-guard.sh'), '#!/bin/bash\n');
+    const own = { hooks: [{ type: 'command', command: 'bash ~/my-hook.sh' }] };
+    fs.writeFileSync(
+      path.join(tmpHome, '.claude', 'settings.json'),
+      JSON.stringify({
+        hooks: {
+          UserPromptSubmit: [
+            { hooks: [{ type: 'command', command: bashCmd('session-guard.sh'), timeout: 5 }] },
+            own,
+          ],
+        },
+      }),
+    );
+
+    const { setupClaudeHooks } = loadModule();
+    setupClaudeHooks(tmpWorkspace);
+
+    const settings = readSettings();
+    expect(JSON.stringify(settings)).not.toContain('session-guard');
+    expect(settings.hooks.UserPromptSubmit).toContainEqual(own);
+    expect(fs.existsSync(path.join(scriptsDir, 'session-guard.sh'))).toBe(false);
   });
 
   test('returns false when the .claude directory does not exist', () => {

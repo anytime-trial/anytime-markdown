@@ -20,14 +20,14 @@
 
 - Claude Code の JSONL ログを SQLite に取り込み、セッション・プロンプト・ツール呼び出し・コミットを時系列で可視化
 - DORA 4 メトリクス（デプロイ頻度・リードタイム・プロンプト成功率・変更失敗率）でチームの開発プロセスを定量評価
-- トークンバジェットの消費状況をタブバーでリアルタイム監視（上限値の設定は [Anytime Agent](https://marketplace.visualstudio.com/items?itemName=anytime-trial.anytime-agent) 拡張の `anytimeAgent.budget.*`）
+- トークンバジェットの消費状況をタブバーでリアルタイム監視（上限値は `anytimeTrail.budget.*` で設定）
 - セッション一覧・Analytics・Prompts の3タブ構成で多角的に分析
 - ローカル SQLite を Supabase / PostgreSQL に同期して複数開発者でデータ統合
 
 **使い方:** **ダッシュボード** サイドバーパネル → **Trail Viewer を開く**（または `Anytime Trail: Trail ビューアを開く`）でブラウザ（`http://localhost:19841`）が開きます。
 
 > [!IMPORTANT]
-> セッション・編集状態・コミット・トークン消費を Trail へ流し込む Claude Code フックは **Anytime Agent 拡張が登録します**（第 5 節）。本節の機能を使うには Anytime Agent の併用が必要です。
+> トークン消費・セーフポイント・デブリーフ・事後修正指示を記録する Claude Code フックは、本拡張が登録します（第 5 節）。編集状態とコミット履歴の表示には **Anytime Agent 拡張の併用が必要です**。
 
 
 ## 2. 構造の可視化（C4 アーキテクチャ図 & DSM）
@@ -83,11 +83,11 @@ Marketplace から導入すれば従来通り利用できます。\
 > 配置し直す場合はコマンドパレットで `Anytime Trail: スキル再インストール` を実行します。
 
 > [!IMPORTANT]
-> **Claude Code フック（**`~/.claude/settings.json`**）の登録は本拡張では行いません。**\
-> セッション情報・編集状態・コミット履歴・トークン消費を Trail へ流し込むフックは
-> [Anytime Agent](https://marketplace.visualstudio.com/items?itemName=anytime-trial.anytime-agent) 拡張が
-> `~/.claude/scripts/` へ配置・登録します。行動の可視化・コミット追跡・バジェット監視を利用する場合は
-> Anytime Agent を併せて導入してください。
+> **本拡張は有効化時に、Claude Code フック 4 本を `~/.claude/settings.json` へ登録します。**\
+> `token-budget.sh`（トークン消費）・`safe-point.sh`（セーフポイント）・`flight-review.sh`（デブリーフ）・
+> `user-feedback.sh`（事後修正指示）を `~/.claude/scripts/` へ配置します。`~/.claude/` が無い場合と、フォルダーを開いていない場合は登録しません。
+> 編集状態とコミット履歴は [Anytime Agent](https://marketplace.visualstudio.com/items?itemName=anytime-trial.anytime-agent)
+> 拡張のフックが記録します。表示するには Anytime Agent を併せて導入してください。
 
 
 ## 6. リポジトリの解析手順
@@ -139,6 +139,9 @@ Marketplace から導入すれば従来通り利用できます。\
 | --- | --- | --- |
 | `anytimeTrail.workspace.path` | `""` | 解析対象ワークスペースの絶対パス。Code Graph と C4 Model 両方の解析で使用される。空欄の場合は現在 VS Code で開いているワークスペースを使用する |
 | `anytimeTrail.viewer.port` | `19841` | Trail Viewer サーバーのポート番号 |
+| `anytimeTrail.budget.dailyLimitTokens` | `null` | 日次トークン上限。`null` で無効 |
+| `anytimeTrail.budget.sessionLimitTokens` | `null` | セッションあたりのトークン上限。`null` で無効 |
+| `anytimeTrail.budget.alertThresholdPct` | `80` | 上限に対する警告閾値（%） |
 | `anytimeTrail.daemon.useExternalDaemon` | `false` | 外部で起動済みの trail-server デーモンを利用する。先に `npx anytime-trail-server start` を起動しておく必要がある |
 | `anytimeTrail.analyzeAll.enabled` | `false` | AnalyzeAll パイプライン（importAll + trail-caravan-book runOnce）を有効化する。OFF のときパイプラインツリービューは非表示になり、自動実行・手動実行ともに行われない |
 | `anytimeTrail.lep.configPath` | `""` | `lep.json` の代替パス。指定時はこのファイルのみを読み込む（標準の `.anytime/trail/lep.json` 探索はスキップ）。反映には Reload Window が必要 |
@@ -147,9 +150,8 @@ Marketplace から導入すれば従来通り利用できます。\
 > `database.storagePath`（既定 `.anytime/trail/db`）で決まります。既定構成での実体は
 > `<ワークスペース>/.anytime/trail/db/activity.db` です。
 
-> **トークンバジェットの上限値について**: `anytimeAgent.budget.dailyLimitTokens` ほかの
-> バジェット設定は [Anytime Agent](https://marketplace.visualstudio.com/items?itemName=anytime-trial.anytime-agent) 拡張側にあります。
-> Trail Viewer は集計結果の表示のみを担当します。
+> **旧バジェット設定について**: `anytimeTrail.budget.*` が未設定の項目には、Anytime Agent 拡張の
+> `anytimeAgent.budget.*` の値を引き続き使います。
 
 
 ## 9. ライセンス

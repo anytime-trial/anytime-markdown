@@ -4,7 +4,7 @@ import * as path from 'node:path';
 import { AgentLogger } from '../utils/AgentLogger';
 
 /** 管理ブロックの版。文面を変えたら上げる（既存ワークスペースのブロックが更新される）。 */
-export const GUIDANCE_VERSION = 1;
+export const GUIDANCE_VERSION = 2;
 
 const BLOCK_BEGIN_PATTERN = /<!-- anytime-agent:dev-cycle-guidance v\d+ -->/g;
 const BLOCK_END = '<!-- /anytime-agent:dev-cycle-guidance -->';
@@ -18,7 +18,7 @@ export function buildGuidanceBlock(): string {
     `<!-- anytime-agent:dev-cycle-guidance v${GUIDANCE_VERSION} -->`,
     '## 開発基本スキル（anytime-agent 拡張が管理・手動編集しない）',
     '',
-    '- 開発指示（実装・修正・リファクタ・一気通貫、Codex / ollama への委譲、サブエージェント回転）は `anytime-dev-cycle` スキル（`.claude/skills/anytime-dev-cycle/`）を基本として実行する。入口 3 モード・工程ルート・ゲートは同スキルを参照する。',
+    '- 開発指示（実装・修正・リファクタ・一気通貫、Codex への委譲、サブエージェント回転）は `anytime-dev-cycle` スキル（`.claude/skills/anytime-dev-cycle/`）を基本として実行する。入口 3 モード・工程ルート・ゲートは同スキルを参照する。',
     '- 初回またはスキル更新後は、本編前にプリフライト（`node .claude/skills/anytime-dev-cycle/preflight.cjs`）を必ず実行する。',
     BLOCK_END,
   ].join('\n');

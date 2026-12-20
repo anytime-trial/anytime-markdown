@@ -10,8 +10,6 @@
     "test": "jest --maxWorkers=1 --passWithNoTests"
   },
   "dependencies": {
-    "@anytime-markdown/llm-core": "*",
-    "@anytime-markdown/ollama-core": "*",
     "@anytime-markdown/section-lock-core": "*",
     "@anytime-markdown/trail-activity": "*"
   },

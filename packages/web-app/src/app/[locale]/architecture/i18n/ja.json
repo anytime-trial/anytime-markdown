@@ -15,7 +15,7 @@
     "mcp": "5つの MCP サーバが AI エージェントとの接続面を提供し、処理をドメインコアへつなぐ。",
     "core": "編集、可視化、表・DB、Trail、エージェント、解析、業務、基盤の共通パッケージ群が処理を担い、結果を永続化層へ渡す。",
     "storage": "3つの SQLite DB と Markdown・設定ファイルが情報を保持し、必要に応じて外部サービスとデータをやり取りする。",
-    "external": "データ基盤（Amazon S3・Supabase・Google Drive）、AI・実行基盤（Ollama・AI コーディングエージェント）、ホスティングとリポジトリ（Cloudflare Workers・GitHub）がワークスペース外の接続先となる。"
+    "external": "データ基盤（Amazon S3・Supabase・Google Drive）、AI コーディングエージェント、ホスティングとリポジトリ（Cloudflare Workers・GitHub）がワークスペース外の接続先となる。"
   },
   "flows": {
     "clientToMcp": "AI エージェントの操作要求",

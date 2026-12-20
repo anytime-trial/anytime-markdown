@@ -11,6 +11,8 @@ export interface BundledSkill {
   readonly name: string;
   /** リネームで残った旧 dir を掃除するための旧スキル名。 */
   readonly oldNames?: readonly string[];
+  /** 同梱をやめたファイル（スキル dir からの相対パス）。版数が上がったときに配置済みコピーから消す。 */
+  readonly obsoleteFiles?: readonly string[];
 }
 
 /**
@@ -49,6 +51,21 @@ export const BUNDLED_STATIC_SKILLS: readonly BundledSkill[] = [
       'anytime-impl-test-design',
       'anytime-ux-archeologist',
       'ux-archeologist',
+    ],
+    // 2026-12-19 に廃止した ollama 委譲のスクリプトと判定基準。
+    obsoleteFiles: [
+      'benchmarks.json',
+      'criteria.cjs',
+      'ollama-benchmarks.cjs',
+      'ollama-benchmarks.test.cjs',
+      'ollama-delegate.cjs',
+      'ollama-delegate.test.cjs',
+      'ollama-probe.cjs',
+      'ollama-probe.test.cjs',
+      'ollama-report.cjs',
+      'ollama-report.test.cjs',
+      'ollama-verify.cjs',
+      'references/task-criteria.md',
     ],
   },
   // 2026-07-30 に anytime-proposal からリネーム（提案書の生成から「分析と分析結果の出力

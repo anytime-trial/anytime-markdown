@@ -2,7 +2,7 @@
   "name": "anytime-agent",
   "displayName": "%displayName%",
   "description": "%description%",
-  "version": "1.21.2",
+  "version": "2.0.0",
   "license": "MIT",
   "publisher": "anytime-trial",
   "repository": {
@@ -20,7 +20,6 @@
   "keywords": [
     "agent",
     "claude",
-    "ollama",
     "llm"
   ],
   "activationEvents": [
@@ -28,7 +27,6 @@
     "onView:anytimeAgent.aiNote",
     "onView:anytimeAgent.mapping",
     "onView:anytimeAgent.worktreeOwnership",
-    "onView:anytimeAgent.ollama",
     "onView:anytimeAgent.tickets"
   ],
   "main": "./dist/extension.js",
@@ -59,10 +57,6 @@
         {
           "id": "anytimeAgent.worktreeOwnership",
           "name": "%view.worktreeOwnership%"
-        },
-        {
-          "id": "anytimeAgent.ollama",
-          "name": "%view.ollama%"
         },
         {
           "id": "anytimeAgent.tickets",
@@ -155,12 +149,6 @@
         "title": "%command.worktreeOwnership.copyCommand%",
         "icon": "$(clippy)",
         "category": "Anytime Agent"
-      },
-      {
-        "command": "anytime-agent.startOllama",
-        "title": "%command.startOllama%",
-        "category": "Anytime Agent",
-        "icon": "$(play)"
       },
       {
         "command": "anytime-agent.openAiNote",
@@ -274,11 +262,6 @@
           "group": "navigation@1"
         },
         {
-          "command": "anytime-agent.startOllama",
-          "when": "view == anytimeAgent.ollama && !anytime-agent.ollamaRunning",
-          "group": "navigation"
-        },
-        {
           "command": "anytime-agent.openAiNoteSkill",
           "when": "view == anytimeAgent.aiNote",
           "group": "navigation@1"
@@ -341,7 +324,8 @@
             "null"
           ],
           "default": null,
-          "markdownDescription": "日次トークン上限。`null` で無効。"
+          "markdownDescription": "日次トークン上限。`null` で無効。",
+          "markdownDeprecationMessage": "Anytime Trail 2.1.0 以降では `#anytimeTrail.budget.dailyLimitTokens#` を使ってください。新しい設定が未設定の間は、この値を引き続き使います。"
         },
         "anytimeAgent.budget.sessionLimitTokens": {
           "type": [
@@ -349,14 +333,16 @@
             "null"
           ],
           "default": null,
-          "markdownDescription": "セッションあたりのトークン上限。`null` で無効。"
+          "markdownDescription": "セッションあたりのトークン上限。`null` で無効。",
+          "markdownDeprecationMessage": "Anytime Trail 2.1.0 以降では `#anytimeTrail.budget.sessionLimitTokens#` を使ってください。新しい設定が未設定の間は、この値を引き続き使います。"
         },
         "anytimeAgent.budget.alertThresholdPct": {
           "type": "number",
           "default": 80,
           "minimum": 1,
           "maximum": 100,
-          "markdownDescription": "上限に対する警告閾値（%）。"
+          "markdownDescription": "上限に対する警告閾値（%）。",
+          "markdownDeprecationMessage": "Anytime Trail 2.1.0 以降では `#anytimeTrail.budget.alertThresholdPct#` を使ってください。新しい設定が未設定の間は、この値を引き続き使います。"
         },
         "anytimeAgent.contextWarnTokens": {
           "type": "number",

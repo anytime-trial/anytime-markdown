@@ -166,8 +166,6 @@ export const ARCHITECTURE_LAYERS: readonly ArchLayer[] = [
         labelKey: 'agent',
         nodes: [
           { id: 'agent-core', label: 'agent-core', pkg: 'agent-core' },
-          { id: 'llm-core', label: 'llm-core', pkg: 'llm-core' },
-          { id: 'ollama-core', label: 'ollama-core', pkg: 'ollama-core', icon: 'ollama' },
         ],
       },
       {
@@ -242,7 +240,6 @@ export const ARCHITECTURE_LAYERS: readonly ArchLayer[] = [
         id: 'external-ai',
         labelKey: 'aiRuntime',
         nodes: [
-          { id: 'ext-ollama', label: 'Ollama', icon: 'ollama' },
           { id: 'ext-agents', label: 'Claude Code / Codex CLI', icon: 'claude' },
         ],
       },

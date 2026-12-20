@@ -2,7 +2,7 @@
 //
 // owner（起動責任）は agent 拡張のみ。起動前に agent-worker.json の生存確認を行い、
 // 既に生きていれば spawn せず接続だけする（複数ウィンドウでの二重起動防止）。
-// deactivate 時に確実に kill する（OllamaProvider と異なり常駐ワーカーは孤児化させない）。
+// deactivate 時に確実に kill する（常駐ワーカーを孤児化させない）。
 
 import * as cp from 'node:child_process';
 import * as path from 'node:path';

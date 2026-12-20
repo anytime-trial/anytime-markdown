@@ -142,6 +142,12 @@ export interface InstallStaticSkillDirOptions {
   readonly skillName: string;
   /** activate 時に削除する旧スキル dir 名（リネーム前の名前）。 */
   readonly oldSkillNames?: readonly string[];
+  /**
+   * 同梱をやめたファイルの相対パス。上書き配置（版数上昇 / force）のときに配置済みコピーから削除する。
+   *
+   * 配置は同梱ファイルの上書きだけを行うため、指定しないと廃止したファイルがワークスペースに残り続ける。
+   */
+  readonly obsoleteFiles?: readonly string[];
   /** true 指定時は差分があっても全ファイル上書き。 */
   readonly force?: boolean;
   /**
@@ -345,6 +351,19 @@ export function installStaticSkillDir(opts: InstallStaticSkillDirOptions): Insta
       failed++;
       logger.error(
         `[install-skills] failed to install ${opts.skillName}/${rel}: ${String(err)}\n${err instanceof Error ? err.stack ?? '' : ''}`,
+      );
+    }
+  }
+
+  // 削除の失敗も failed に数える。版数を記録しないことで、次回 activate で再試行させる。
+  for (const rel of overwrite ? (opts.obsoleteFiles ?? []) : []) {
+    const obsolete = path.join(targetDir, rel);
+    try {
+      fs.rmSync(obsolete, { force: true });
+    } catch (err) {
+      failed++;
+      logger.error(
+        `[install-skills] failed to remove obsolete ${obsolete}: ${String(err)}\n${err instanceof Error ? (err.stack ?? '') : ''}`,
       );
     }
   }

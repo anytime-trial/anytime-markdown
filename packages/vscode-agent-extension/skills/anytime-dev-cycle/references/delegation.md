@@ -1,11 +1,11 @@
-# 委譲ルール（Codex / ollama）
+# 委譲ルール（Codex）
 
-更新日: 2026-10-05
+更新日: 2026-12-19
 委譲契約テンプレ版数: **v5**（§2 の契約 6 点＋§2.2 の見積り・結果・実測記録を含む現行書式。契約の意味的変更時に +1 し、結果記録の `雛形vN` に使う。v3: 見積り行・実測行を追加＝コスト予実突合ループ `proposal/20260716-model-evaluation-method.ja.md`。v4: Codex の実行モデルを契約に加え、記録を `[codex:<slug>]` へ細分化。v5: 委任プロンプトへ信頼境界を必須化し、Codex の補償統制を契約に加えた＝proposal `20261005-skills-ai-guideline-alignment`）
 
-Claude のセッションの外にある実行系へ作業を渡すときの共通ルール。対象は **Codex（`codex exec` CLI）** と **ローカル ollama** の 2 系統である。
+Claude のセッションの外にある実行系へ作業を渡すときの共通ルール。対象は **Codex（`codex exec` CLI）** である。
 
-いずれの実行系も **Claude のセッション文脈を継承しない**。渡し忘れた前提はそのまま暗黙の取り違えになる。委譲の媒体（チャット直接・プランファイル・スクリプト）に依らず、まず §1 で委譲先を選び、§2 の**委譲契約 6 点**を満たしてから実行する。
+Codex は **Claude のセッション文脈を継承しない**。渡し忘れた前提はそのまま暗黙の取り違えになる。委譲の媒体（チャット直接・プランファイル・スクリプト）に依らず、まず §1 で委譲先を選び、§2 の**委譲契約 6 点**を満たしてから実行する。
 
 サブエージェント（Claude 内の Agent ツール）への委譲は本 reference の対象外で、長い段階タスクの文脈圧縮・回転は同スキルの `agent-rotation.md` が扱う。ただし**中断（abstain）の出口は共通**であり、回転の返却契約も `stopping-rules-playbook.md` に従う。
 
@@ -19,25 +19,25 @@ Claude のセッションの外にある実行系へ作業を渡すときの共�
 | プラン作成・進捗管理・変更スコープ確認（`git diff --stat`） | **Claude** | 判断と責任の所在 |
 | 実装・リファクタリング・ユニットテスト・型チェック | **Codex**（既定。§3） | サンドボックス内で実装から検証まで一巡できる。メイン直執行は dev-cycle `SKILL.md` §3 の除外条件 E1〜E5 に該当する場合のみ |
 | コードレビュー | **Claude**（`pr-review-toolkit:code-reviewer` subagent / `anytime-cross-review`） | 偽陽性と見落としの後始末コストが節約分を上回る |
-| 要約・分類・構造化抽出・埋め込みなど、**出力を機械的に検証できる定型タスク** | **ollama**（§4） | 判定が `allow` のタスクに限る。可否は実測で毎回取り直す |
+| 要約・分類・構造化抽出など、**出力を機械的に検証できる定型タスク** | **Claude**（サブエージェント。モデルは dev-cycle `SKILL.md` §3.1） | 検証できる大量処理は安いモデルで足りる |
 | 長い段階タスクをサブエージェントで回す | 同ディレクトリの `agent-rotation.md` | 文脈圧縮・回転の運用機構 |
 
 > **委譲は既定であって任意ではない。** メイン（Claude）が実装を持つのは dev-cycle `SKILL.md` §3 の除外条件 E1〜E5 に該当する場合だけである。該当の有無を主観で決めず `delegation-triage.cjs` の判定に従い、見送ったときは §2.2 の見送り行を残す。
 
-**「トークンが節約できるから」は委譲の理由にならない。** 間違った出力の検証コストは、節約分より高い。特に実装・レビューをコスト理由で ollama へ落とすのは禁止する（§4.1）。
+**「トークンが節約できるから」は委譲の理由にならない。** 間違った出力の検証コストは、節約分より高い。特に実装・レビューをコスト理由で能力の低いモデルへ落とすのは禁止する。
 
 ## 2. 委譲契約 6 点（共通・必須）
 
 各委譲タスクに 6 点すべてを含める。1 つでも欠けると、実行系は暗黙前提を取り違えるか、不能時に完了を装う。
 
-| 項目 | Codex での意味 | ollama での意味 |
-| --- | --- | --- |
-| 1. 対象／入力 | 編集を許可するパス（複数可） | タスク ID（`TASK_CRITERIA` に定義済みのもの）と入力ファイル／stdin。`num_ctx` に収まることを事前検査する |
-| 2. 変更禁止範囲 | 触ってはいけないファイル／ディレクトリ | 任意プロンプトの直投げ禁止。`deny` 判定・未検証モデルへは投げない |
-| 3. 完了条件 | 何ができたら完了か（観測可能な条件） | 期待出力の形（JSON なら `--schema` でスキーマを渡す） |
-| 4. 検証 | 検証コマンド。`npm run build -w <pkg>` / `npx jest <path> --maxWorkers=1` など。**コマンドが対象 package.json の** `scripts` **に存在し、依存パッケージが** `devDependencies` **に揃っているかを委譲前に確認**（CLAUDE.md「検証コマンドの実在確認義務化」）。Codex はサンドボックス内で実行されるため、未インストール devDep や未定義 script のエラーをそのまま返す | 出力をどう確かめるか（JSON パース・字数・ラベル集合への所属）。`conditional` は検証手段を用意した場合のみ |
-| 5. 中断条件 | 何を観測したら止めて報告するか（§2.1） | 検証に落ちたら結果を捨て、Claude 側で実施する。リトライで押し切らない |
-| 6. 委譲プロンプト | Codex に渡す具体的な指示（前提・方針・テスト要件） | `ollama-delegate.cjs` の引数（タスク ID・入力・スキーマ・ラベル） |
+| 項目 | 内容 |
+| --- | --- |
+| 1. 対象／入力 | 編集を許可するパス（複数可） |
+| 2. 変更禁止範囲 | 触ってはいけないファイル／ディレクトリ |
+| 3. 完了条件 | 何ができたら完了か（観測可能な条件） |
+| 4. 検証 | 検証コマンド。`npm run build -w <pkg>` / `npx jest <path> --maxWorkers=1` など。**コマンドが対象 package.json の** `scripts` **に存在し、依存パッケージが** `devDependencies` **に揃っているかを委譲前に確認**（CLAUDE.md「検証コマンドの実在確認義務化」）。Codex はサンドボックス内で実行されるため、未インストール devDep や未定義 script のエラーをそのまま返す |
+| 5. 中断条件 | 何を観測したら止めて報告するか（§2.1） |
+| 6. 委譲プロンプト | Codex に渡す具体的な指示（前提・方針・テスト要件） |
 
 ### 2.1. 中断（abstention）の出口
 
@@ -45,7 +45,7 @@ Claude のセッションの外にある実行系へ作業を渡すときの共�
 
 汎用の中断ルール（前提不整合・検証失敗の反復・完了条件の観測不能・環境制約）は `stopping-rules-playbook.md` にある。委譲プロンプトにこれを同梱し、タスク固有の条件を追記する。
 
-この playbook は Codex・ollama・サブエージェント（同ディレクトリの `agent-rotation.md` の返却契約が持つ `taskStatus: "abstained"` ＋ `abstainReason`）で共通の資産である。実行系ごとに書き換えない。
+この playbook は Codex・サブエージェント（同ディレクトリの `agent-rotation.md` の返却契約が持つ `taskStatus: "abstained"` ＋ `abstainReason`）で共通の資産である。実行系ごとに書き換えない。
 
 **再委任時のモデル昇格**: 能力不足起因の差し戻し・abstain を再委任するときは、前提修正に加えて実行系を 1 段昇格する（haiku → sonnet →（opus / Codex / Claude 自作）。dev-cycle `SKILL.md` §3.1）。同一モデル・同条件の再委任はしない。昇格後も失敗したらユーザーへエスカレーションする。昇格判断の材料は §2.2 の結果行 `[model]` 記録。
 
@@ -64,7 +64,7 @@ Claude のセッションの外にある実行系へ作業を渡すときの共�
 - 委譲見積: [codex:gpt-6-sol] out≈8k / wall≈15m / カテゴリ=定型実装 — 根拠: 類似3件の中央値
 - 委譲結果: 雛形v5 [codex:gpt-6-sol] 採用 — <1 行所感（任意）>
 - 委譲実測: [codex:gpt-6-sol] out≈12k / wall≈22m
-- 委譲結果: 雛形v5 [qwen3:8b] 差し戻し — <乖離内容を 1 行>
+- 委譲結果: 雛形v5 [codex:gpt-6-luna] 差し戻し — <乖離内容を 1 行>
 - 委譲結果: 雛形v5 [codex:gpt-6-sol] abstain — <abstainReason の要約>
 - 委譲見送り: [E2] 1 ファイル 12 行のため main 直執行
 ```
@@ -73,7 +73,7 @@ Claude のセッションの外にある実行系へ作業を渡すときの共�
 - **差し戻し**: 検証で乖離を検出し、再委任または Claude 自作に切り替えた（虚偽完了・仕様取り違え・検証失敗を含む）。
 - **abstain**: 実行系が正規の中断（§2.1）で返した。
 - `雛形vN` は本ファイル冒頭の現行版数を書く（記録時点の契約書式を固定するため）。
-- `[model]` は委譲を実行したモデル／実行系（例: `[codex:gpt-6-sol]`・`[qwen3:8b]`）を角括弧で記す。Codex は `codex:<slug>` とし、`-m` で指定した slug を書く（dev-cycle `SKILL.md` §3.1「Codex の相当モデル」）。v3 以前の `[codex]` はモデル未指定（`~/.codex/config.toml` の既定。2026-09-29 時点は `gpt-6-astra` / `low`、それ以前の既定は記録なし）の実行で、`codex:<slug>` とは別系列として集計する。結果行では**任意**で、`anytime-dev-retro` が版数別に加えモデル別（`delegation.byModel`）でも集計し、委譲先の役割分担（§1）の見直し材料にする。省略した旧書式も後方互換で有効（モデル未指定は `(unspecified)` に集計）。見積り・実測行ではペアリングキーのため**必須**。
+- `[model]` は委譲を実行したモデル／実行系（例: `[codex:gpt-6-sol]`・`[sonnet]`）を角括弧で記す。Codex は `codex:<slug>` とし、`-m` で指定した slug を書く（dev-cycle `SKILL.md` §3.1「Codex の相当モデル」）。v3 以前の `[codex]` はモデル未指定（`~/.codex/config.toml` の既定。2026-09-29 時点は `gpt-6-astra` / `low`、それ以前の既定は記録なし）の実行で、`codex:<slug>` とは別系列として集計する。結果行では**任意**で、`anytime-dev-retro` が版数別に加えモデル別（`delegation.byModel`）でも集計し、委譲先の役割分担（§1）の見直し材料にする。省略した旧書式も後方互換で有効（モデル未指定は `(unspecified)` に集計）。見積り・実測行ではペアリングキーのため**必須**。
 - `[EN]` は見送り行の除外条件 ID（`SKILL.md` §3 の E1〜E5）。見送り行は `anytime-dev-retro` の `grounding.cjs` が集計し、`delegation.delegationRatePct`（委譲 / (委譲 + 見送り)）と `declinedByExclusion` になる。
 
 ### 2.3. 較正表（見積りの初期値）
@@ -92,8 +92,6 @@ Claude のセッションの外にある実行系へ作業を渡すときの共�
 `codex` 列は v3 以前のモデル未指定 `[codex]` の実測で、2026-09-29 以降は更新しない（凍結）。`[codex:<slug>]` の実測が同カテゴリで n≥5 に達するまでは、その slug の見積りに `codex` 列を仮置きとして使う。n≥5 に達したら本表へ `codex:<slug>` 列を新設して実測中央値を置き、以後 `anytime-dev-retro` の「較正表の乖離」はその列を当該セルとして扱う（誤差評価は slug ごとに閉じ、`codex` 列と slug 列を比べない）。「—」はそのカテゴリで通常選ばない組（§1 の委譲先選択・dev-cycle §3.1 に従う）。標本 5 件未満のセルは判定に使わない。`定型実装 × codex` は 2026-08-01 のレトロ実測（n=5・誤差比 out 6.50 / wall 0.53）で較正し、2026-09-26 に再較正した（n=20・実測中央値 out 50.5k / wall 7.5m・誤差比 out 0.95 / wall 0.45。前回値 wall 13m は 08-19 の n=13 実測。abstain 4 件は実測行を持たず中央値に混入していない。T-33）。他のセルは依然として未較正の仮置きである。
 
 出力トークンと所要時間は独立に評価する。出力トークンはタスク規模が、所要時間は環境要因（起動・ビルド・テスト実行）が支配するため、片方の誤差でもう片方を補正しない。
-
-ollama 系は実証済みタスクが限られるため本表に置かず、委譲時に都度見積る。
 
 ## 3. Codex への委任
 
@@ -173,111 +171,7 @@ packages/<pkg>/src/foo.ts の foo() を Result 型に書き換える。
 - 信頼境界の文を入れずに、外部由来のテキスト（Issue 本文・チケット・Web 取得物）を委任プロンプトへ貼る
 - Codex の差分を `git diff` で確認せずにコミットする（`codex-cli.md` 補償統制 3）
 
-## 4. ollama への委譲
-
-**委譲可否は実測で決める。公称ベンチは実測を覆さない。** 公開ベンチマークは理想条件のスコアであり、量子化・プロンプト・`num_ctx` が異なるこの環境で同じ品質が出る保証はない。判定の主軸は実証テスト（スモークベンチ）の pass/fail に置き、ベンチ値は「テストをすり抜けるリスクの警告」としてのみ使う。
-
-**未検証のモデルには何も投げない。** プロファイル未生成・モデル署名が変わった状態での委譲は、`ollama-delegate.cjs` が実行前に拒否する。
-
-### 4.1. 委譲しないもの（レッドフラグ）
-
-| やろうとしていること | なぜ駄目か | 正しい担当 |
-| --- | --- | --- |
-| コード実装・リファクタリング | HumanEval が高くても単関数ベンチにすぎない。実リポジトリの多ファイル編集能力は LiveCodeBench が示すとおり低い | Claude / Codex（§3） |
-| コードレビュー | 偽陽性と見落としの後始末コストが、節約したトークンを上回る | Claude（`pr-review-toolkit:code-reviewer` subagent） |
-| 多段 agentic ループ | 段数 n の成功率は tool F1 の n 乗。F1 0.75 のモデルは 3 段で成功率 0.43 | tool F1 ≥ 0.95 のモデルのみ。無ければ Claude |
-| 長文をそのまま投げる | `num_ctx` 未指定だと **4096 でロードされ、超過分は例外なく黙って切り捨てられる** | `ollama-delegate.cjs` 経由（入力長を事前検査する） |
-
-### 4.2. 手順
-
-> [!NOTE]
-> 本節のコマンド（`ollama-probe.cjs` / `ollama-delegate.cjs` 等）は**スキルディレクトリ**（インストール後は `.claude/skills/anytime-dev-cycle/`）で実行する。`.cjs` と `benchmarks.json` は本ファイルの 1 階層上（SKILL.md の兄弟）に配置されている。
-
-**1. プロファイルを確認する**
-
-```bash
-node ollama-probe.cjs                    # spec + inventory（数秒）
-```
-
-出力の「委譲可否表」を読む。`.anytime/ollama-profile.json` が無い、または導入モデルの署名（name + digest）が変わっていれば **未検証**。次へ進む。
-
-probe は `/api/show` の `capabilities` をプロファイルへ記録する。`thinking` を含むモデルは思考の有無で成績が変わるため、§4.2 手順 3 のベンチ値（例: `ifeval` の non-thinking mode 値）が、委譲時に使う思考モードの値かを確かめてから比べる。Ollama v0.34.3 以降は `/api/show` がモデルごとの思考制御レベルと既定値も返す（2026-09-19 週次調査）。応答のフィールド名は本環境で未確認のため、probe はまだ読んでいない。Ollama を更新した環境で probe を回す時に、応答の実物を見てから取り込む。
-
-**2. 実証実験を実走する（未検証時のみ）**
-
-```bash
-node ollama-probe.cjs --verify           # 実証テスト + VRAM 実測（数分〜十数分）
-```
-
-これが判定の根拠になる。テスト内容と合格基準は `task-criteria.md`。
-
-**VRAM は「総量」ではなく「実行時の空き」を測る。** ブラウザや VS Code が先に VRAM を消費していると、同じ GPU でも載るモデルが変わる。`--verify` は `num_ctx` を段階的に上げて GPU オフロードが崩れる境界を探し、実効値を出す。
-
-**3. 未知モデルのベンチ値を Web から取得する**
-
-probe が `[!] ベンチ未取得のモデル: ...` を出したら、WebSearch / WebFetch で公開スコアを取り、**`.anytime/ollama-benchmarks.json`（ユーザー台帳）へ追記する**。プロファイル JSON は probe が毎回作り直すため、そこに書いても次回消える。
-
-```json
-{
-  "qwen3:8b": {
-    "ifeval": 83.0,
-    "livecodebench": 22.8,
-    "humaneval": null,
-    "toolF1": 0.933,
-    "sources": ["https://arxiv.org/abs/2505.09388"],
-    "notes": "ifeval は non-thinking mode 値",
-    "fetchedAt": "2026-07-12"
-  }
-}
-```
-
-取得すべき指標と情報源は `task-criteria.md` の「ベンチ情報源」表を見る。**数値には必ず出典 URL を添える。見つからない指標は `null` にする**（0 を入れると「下限割れ」で不当に deny され、値をでっち上げると危険側に倒れる）。
-
-`toolF1` は BFCL 公式値ではなく ollama 実行・量子化込みの第三者実測を使う（BFCL 公式は二次資料間で不一致のため）。
-
-**4. 委譲する**
-
-```bash
-node ollama-delegate.cjs --task summarize-short --input doc.md
-node ollama-delegate.cjs --task classification --input issues.txt --labels bug,feature,docs
-node ollama-delegate.cjs --task structured-extraction --input doc.md --schema '{"title":"string","tags":"string[]"}'
-node ollama-delegate.cjs --task embedding --input doc.md
-```
-
-モデルはタスク別に自動選択される（`allow` を `conditional` より優先）。`deny` のタスクは実行前に拒否される。
-
-`conditional` のタスクは既定で拒否される。**結果を自分で検証できる場合に限り** `--allow-conditional` を付ける。
-
-**5. レポートを出力する**
-
-**ollama 委譲を実施したら必ずレポートを出力する。**
-
-```bash
-node ollama-probe.cjs --verify --report <docsRoot>/report/<YYYYMMDD>-ollama-delegation.ja.md
-```
-
-レポートには実効 VRAM・モデルごとの実証テスト結果・委譲可否表・**前回比の昇格/降格デルタ**が入る（`type: "report"` のフロントマター付き。出力先の規約は AGENTS.md）。
-
-デルタは「モデルを入れ替えて何が解禁され、何が失われたか」の記録になり、次回の判断材料になる。
-
-### 4.3. モデルを入れ替えたとき
-
-`ollama pull` は数 GB のダウンロードとディスク消費を伴うため、**実行前にユーザーの承認を取る**。
-
-pull 後は手順 1 に戻る。モデル署名が変わっているので probe が未検証を返し、実証実験 → ベンチ取得 → 判定更新が自動的に一巡する。判定基準（`TASK_CRITERIA` の floors）を書き換える必要はない — 新しいモデルのスコアが閾値を超えれば、そのタスクは自動的に `allow` へ昇格する。
-
-PC スペックに見合うモデルの提案は `node ollama-probe.cjs --vram` が出す（実効 VRAM に収まるモデルを tool F1 の高い順に列挙する）。
-
-### 4.4. アンチパターン（ollama）
-
-- `curl` で `/api/generate` を直接叩く（可否判定と `num_ctx` 検査を迂回する）
-- `num_ctx` を指定せずに長文を投げる（4096 で切り詰められ、要約が入力の一部しか見ていない）
-- 公称ベンチが高いことを根拠に実証テストを飛ばす
-- `conditional` の出力を検証せずに下流へ流す
-- ユーザー承認なしに `ollama pull` を実行する
-- 実装・レビューを「トークン節約のため」に委譲する
-
-## 5. チェックリスト（委譲実行前）
+## 4. チェックリスト（委譲実行前）
 
 - [ ] §1 で委譲先を選んだ（Claude 内で済ませるべき作業を渡していないか）
 - [ ] 委譲を見送ったなら除外 ID（E1〜E5）を `delegation-triage.cjs` で確定し、見送り行を残した
@@ -286,20 +180,12 @@ PC スペックに見合うモデルの提案は `node ollama-probe.cjs --vram` 
 - [ ] 中断条件に `stopping-rules-playbook.md` を同梱した
 - [ ] 破壊的操作（コミット・push・リリース）が委譲プロンプトに含まれていない
 - [ ] （Codex）検証コマンドが対象 package.json の `scripts` に存在し、必要な devDep が `devDependencies` に揃っている
-- [ ] （ollama）タスクの判定が `allow` である（`conditional` なら検証手段を用意した）。入力が `num_ctx` に収まる
 - [ ] （プランファイル）委任ルール宣言と本スキルへのリンクが冒頭にあり、委任しない作業が列挙されている
 
-## 6. ファイル
+## 5. ファイル
 
 | ファイル | 役割 |
 | --- | --- |
-| `stopping-rules-playbook.md` | 中断（abstain）の汎用ルール。Codex・ollama・サブエージェント共通 |
+| `stopping-rules-playbook.md` | 中断（abstain）の汎用ルール。Codex・サブエージェント共通 |
 | `codex-cli.md` | `codex exec` の起動作法・環境制約（bwrap 不可・必須フラグ） |
 | `delegation-triage.cjs` | 段4 の実行手段判定（客観入力 → `codex` / `main[EN]`）。`SKILL.md` §3 の除外条件を機械化したもの |
-| `task-criteria.md` | ollama のタスク種別ごとの判定基準・実証テスト仕様・ベンチ情報源・モデルカタログ |
-| `ollama-probe.cjs` | spec 検出・capability 実測・委譲可否判定・推奨モデル提示（CLI 入口） |
-| `ollama-verify.cjs` | 実証テスト 7 種（probe から呼ばれる） |
-| `ollama-delegate.cjs` | 委譲実行（可否判定と入力長を検査してから送信） |
-| `ollama-benchmarks.cjs` | ベンチ台帳の読み込み・マージ（同梱 + ユーザー） |
-| `benchmarks.json` | 同梱ベンチ台帳（出典 URL 付き）。新モデルは `.anytime/ollama-benchmarks.json` へ追記する |
-| `ollama-report.cjs` | レポート生成（前回比の昇格/降格デルタ付き） |

@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-19
+
+### Added
+
+- On activation, the extension registers its own four Claude Code hooks (`token-budget.sh`, `safe-point.sh`, `flight-review.sh`, `user-feedback.sh`) in `~/.claude/settings.json`. Token consumption, safe points and debriefs are now recorded without the Anytime Agent extension. With both extensions installed, each hook is still registered only once.
+- Token budget settings `anytimeTrail.budget.dailyLimitTokens`, `sessionLimitTokens` and `alertThresholdPct`. Items left unset keep using the former `anytimeAgent.budget.*` values.
+
 ## [2.0.0] - 2026-12-19
 
 ### Removed

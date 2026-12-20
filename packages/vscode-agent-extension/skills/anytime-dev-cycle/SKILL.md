@@ -1,7 +1,7 @@
 ---
 name: anytime-dev-cycle
 effort: medium
-description: "anytime-markdown で「実装して」「直して」「リファクタして」「変更して」「追加して」「開発サイクル」「提案から実装まで」「一気通貫」「/anytime-dev-cycle」と指示された時に使用。単発委譲（「Codex にやらせて」「Codex に委任」「codex exec で実装」「ollama に投げて」「ローカルモデルでやって」）、サブエージェント回転（「サブエージェント回転」「毎タスク compact」「圧縮ステートで引き継ぐ」）、環境診断（「--check」「事前チェック」「preflight」）も対象。ドキュメント作成のみ・レビューのみ・リリースのみでは使わない。"
+description: "anytime-markdown で「実装して」「直して」「リファクタして」「変更して」「追加して」「開発サイクル」「提案から実装まで」「一気通貫」「/anytime-dev-cycle」と指示された時に使用。単発委譲（「Codex にやらせて」「Codex に委任」「codex exec で実装」）、サブエージェント回転（「サブエージェント回転」「毎タスク compact」「圧縮ステートで引き継ぐ」）、環境診断（「--check」「事前チェック」「preflight」）も対象。ドキュメント作成のみ・レビューのみ・リリースのみでは使わない。"
 ---
 
 # anytime-dev-cycle — 開発基本スキル
@@ -22,7 +22,7 @@ description: "anytime-markdown で「実装して」「直して」「リファ�
 | モード | 指示例 | 動き |
 | --- | --- | --- |
 | 開発サイクル（既定） | 「実装して」「直して」「一気通貫で」 | §1 で種別判定し、§2 の工程を必要分だけ順に実行 |
-| 単発委譲 | 「Codex にやらせて」「ollama に投げて」 | サイクルを回さず `references/delegation.md` を読む |
+| 単発委譲 | 「Codex にやらせて」「codex exec で実装」 | サイクルを回さず `references/delegation.md` を読む |
 | 単発回転 | 「サブエージェント回転で」「毎タスク compact」 | サイクルを回さず `references/agent-rotation.md` を読む |
 
 モード判定が曖昧な場合だけ 1 回確認する。単発の「提案書を書いて」「技術記事を書いて」は `anytime-analysis` / `anytime-doc-authoring`、レビューだけは `pr-review-toolkit:code-reviewer` subagent / `anytime-cross-review`、リリースは `production-release` へ直行する。
@@ -34,7 +34,7 @@ description: "anytime-markdown で「実装して」「直して」「リファ�
 - **`--check` 指定時**: プリフライトのみ実行して結果を報告し、サイクル・単発モードは開始しない。
 - **初回必須**: マーカー `<workspace>/.anytime/dev-cycle-preflight.json` が無い、または記録の `skillUpdated` が本ファイルの更新日と異なる場合、**どの入口モードでも本編開始前に必ず実行**する（結果はマーカーへ自動保存され、スキル更新まで再実行不要）。
 - **必須 NG**（git/develop・docs リポ・スキル完全性 → exit 1）: サイクルを開始せず、観測事実を報告して中断する。
-- **任意 NG**（codex CLI・ollama プロファイル・agent-core・並行セッション機構）: ルート宣言に縮退（当該実行手段を選ばない）を明記して続行する。
+- **任意 NG**（codex CLI・agent-core・並行セッション機構）: ルート宣言に縮退（当該実行手段を選ばない）を明記して続行する。
 - **事前調査**（未完了プラン・git 概況）: §2.2 プラン三択と段0 の入力に使う。
 - マーカーは環境チェック結果のキャッシュであり、承認状態・工程進捗は持たせない（ゲートは従来どおりその場の `ok`）。
 
@@ -136,7 +136,7 @@ node .claude/skills/anytime-dev-cycle/delegation-triage.cjs --paths packages/<pk
 | E4 | 対話的な設計判断が実装と不可分（規範・設計の決定そのものが成果物） | `--interactive-design "<理由>"` |
 | E5 | 委譲契約 6 点を組めない（対象パスが未確定） | `--paths` 未指定 |
 
-サブエージェント回転は Codex 委譲の代替ではなく、多段・長い段階リストで**メイン文脈を守る運用機構**として併用する（`references/agent-rotation.md`。独立タスクは `always-fresh`、依存チェーンは `continue-while-cheap`）。ollama は実装・レビューの委譲先にしない（`references/delegation.md` §4.1）。
+サブエージェント回転は Codex 委譲の代替ではなく、多段・長い段階リストで**メイン文脈を守る運用機構**として併用する（`references/agent-rotation.md`。独立タスクは `always-fresh`、依存チェーンは `continue-while-cheap`）。
 
 **fork と fresh の選び分け**: Agent ツールの `subagent_type: "fork"` は会話全体と prompt cache を継承し、**親モデルで動く**（`model` 指定は無視される）。fresh（fork 以外の型）は会話文脈を持たないが `model` を指定できる。global `CLAUDE.md` の委譲 3 条件のうち「独立した文脈で完結する」を満たさないタスクでも fork なら委譲できるが、親モデルで動くため §3.1 のモデル階層によるコスト低減は効かない。**コスト低減が目的なら fresh にモデルを明示し、会話文脈の再説明が委譲の価値を上回る場合だけ fork を使う**。なお CLAUDE.md と `~/.claude/rules/` は fresh でも継承される（2026-09-23 実測）。委任プロンプトへ書き写すのは、スキル本文と会話にしか無い前提（対象パス・直前の判断）だけでよい。
 
@@ -146,7 +146,7 @@ node .claude/skills/anytime-dev-cycle/delegation-triage.cjs --paths packages/<pk
 
 abstain 出口は `references/stopping-rules-playbook.md` 共通。abstained 返却は機械的に再委任せず、理由を評価して「前提修正後に再委任 / スキップ / ユーザーへエスカレーション」を明示選択する。モデル・effort 階層は §3.1 に従い、委譲時は `model` を明示する。
 
-**委譲先の成果は委譲元が検証してから統合する（検証責任は転嫁できない）**。サブエージェント / Codex / ollama の「完了しました」は完了の根拠にならない。返り値を受けた側が実測（テスト実行・`git diff` 確認・対象ファイルの実在と内容確認）で裏取りし、乖離があれば統合せず差し戻す。委譲チェーンが多段でも、各段が直下の成果に責任を持つ（過去にサブエージェントの虚偽完了報告の実例あり）。
+**委譲先の成果は委譲元が検証してから統合する（検証責任は転嫁できない）**。サブエージェント / Codex の「完了しました」は完了の根拠にならない。返り値を受けた側が実測（テスト実行・`git diff` 確認・対象ファイルの実在と内容確認）で裏取りし、乖離があれば統合せず差し戻す。委譲チェーンが多段でも、各段が直下の成果に責任を持つ（過去にサブエージェントの虚偽完了報告の実例あり）。
 
 **実行中の適応トリガ**（検知したら継続せず停止・報告）の正本は `references/stopping-rules-playbook.md`。可逆な失敗は前提を直して再委任してよいが、不可逆・高重大度（冒頭の定義）の失敗は即時停止してユーザーへエスカレーションする（同 playbook「予算・不可逆性」）。
 

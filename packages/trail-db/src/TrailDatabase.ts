@@ -55,7 +55,7 @@ interface AgentMetaFields {
 
 /**
  * importAll() を構成する論理 phase の識別子。
- * UI (OLLAMA panel pipelines) では各 phase が独立した entry として表示される。
+ * 進捗の表示側では各 phase が独立した entry として表示される。
  */
 export type ImportAllPhase =
   | 'import_sessions'
@@ -6673,7 +6673,7 @@ export class TrailDatabase {
       ...(skipImportSessions ? [] : this.collectCodexSessionDirs(codexSessionsDir)),
     ];
 
-    // UI (OllamaProvider tree) が phase 遷移を per-phase でレンダリングできるよう、
+    // 進捗の表示側が phase 遷移を per-phase でレンダリングできるよう、
     // onPhase emit 直後に event loop へ yield する。短い phase が同期連続すると
     // _onDidChangeTreeData.fire() の処理が後回しになり中間状態が見えなくなるため。
     const yieldForUi = async (): Promise<void> => {

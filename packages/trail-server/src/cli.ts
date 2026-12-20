@@ -210,7 +210,7 @@ program
       disabledCaravanAnalyzers: lepDisabledAnalyzers,
       disabledAggregators: lepDisabledAnalyzers,
       githubPrReview,
-      // VS Code 拡張 OllamaProvider が polling して per-phase 表示を更新する
+      // per-phase の進捗を外部から読めるように書き出す
       importAllStatusFilePath: join(dbStorageDir, 'importall-phase-status.json'),
       // stage が memory を含まない run 後に memory scope を skipped 記録する宛先。
       pipelineStatusFilePath: join(dbStorageDir, 'pipeline-status.json'),

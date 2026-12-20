@@ -22,7 +22,7 @@ export class TicketsActionItem extends vscode.TreeItem {
  * 保存先切り替えだけを持つ。ツリーと webview で二重に一覧を持つと、同じデータに
  * 対する更新経路が 2 つできて整合を取り続ける必要が生じる。
  *
- * 文言は既存プロバイダ（OllamaProvider 等）と同じく日本語を直書きする。
+ * 文言は既存プロバイダ（AgentMappingProvider 等）と同じく日本語を直書きする。
  * 本拡張は l10n を構成していないため、`vscode.l10n.t` は使わない。
  */
 export class TicketsViewProvider implements vscode.TreeDataProvider<TicketsActionItem> {

@@ -70,7 +70,7 @@ describe('classifyLayer', () => {
 
   it('classifies an AI/agent module as service-domain', () => {
     expect(classifyLayer({ name: '@anytime-markdown/agent-core' }).layer).toBe('service-domain');
-    expect(classifyLayer({ name: '@anytime-markdown/ollama-core', dependencies: { ollama: '0.5.0' } }).layer).toBe(
+    expect(classifyLayer({ name: '@example/llm-client', dependencies: { ollama: '0.5.0' } }).layer).toBe(
       'service-domain',
     );
   });
