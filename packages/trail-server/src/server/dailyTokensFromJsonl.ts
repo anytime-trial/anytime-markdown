@@ -10,21 +10,20 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
-const jstDateFormatter = new Intl.DateTimeFormat('sv-SE', {
-  timeZone: 'Asia/Tokyo',
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit',
-});
+import { listClaudeSessionFiles } from '@anytime-markdown/trail-db';
 
-/** JST の日付を YYYY-MM-DD で返す（'sv-SE' は ISO 8601 と同じ並びになる）。 */
-function formatJstDate(ms: number): string {
-  return jstDateFormatter.format(ms);
+const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** nowMs を含む JST の 1 日が始まる時刻。JST に夏時間は無いため固定の差で求まる。 */
+function startOfJstDay(nowMs: number): number {
+  return Math.floor((nowMs + JST_OFFSET_MS) / DAY_MS) * DAY_MS - JST_OFFSET_MS;
 }
 
 interface AssistantLine {
   readonly type?: string;
   readonly uuid?: string;
+  readonly isMeta?: boolean;
   readonly timestamp?: string;
   readonly message?: {
     readonly usage?: {
@@ -49,21 +48,12 @@ interface Tally {
   missingTurns: number;
 }
 
-/** 取込対象と同じ範囲（セッション本体と、その subagents 配下）の JSONL を列挙する。 */
+/** 取込と同じ関数で列挙し、数えるファイルの範囲を DB とそろえる。 */
 function* listSessionFiles(projectsDir: string): Generator<string> {
-  for (const project of fs.readdirSync(projectsDir, { withFileTypes: true })) {
-    if (!project.isDirectory()) continue;
-    const projectPath = path.join(projectsDir, project.name);
-    for (const entry of fs.readdirSync(projectPath, { withFileTypes: true })) {
-      if (entry.isDirectory()) {
-        const subagentDir = path.join(projectPath, entry.name, 'subagents');
-        if (!fs.existsSync(subagentDir)) continue;
-        for (const name of fs.readdirSync(subagentDir)) {
-          if (name.endsWith('.jsonl')) yield path.join(subagentDir, name);
-        }
-      } else if (entry.name.endsWith('.jsonl')) {
-        yield path.join(projectPath, entry.name);
-      }
+  for (const project of fs.readdirSync(projectsDir)) {
+    for (const session of listClaudeSessionFiles(path.join(projectsDir, project))) {
+      yield session.mainFile;
+      yield* session.subagentFiles;
     }
   }
 }
@@ -73,24 +63,25 @@ function parseAssistantLine(line: string): AssistantLine | null {
   if (!line.includes('"assistant"')) return null;
   try {
     const entry = JSON.parse(line) as AssistantLine;
-    return entry.type === 'assistant' ? entry : null;
+    // isMeta の行は取込でも除かれる
+    return entry.type === 'assistant' && entry.isMeta !== true ? entry : null;
   } catch {
     // 書き込み途中の最終行は壊れた JSON になる。次の集計で読めるため数えない。
     return null;
   }
 }
 
-function addFile(filePath: string, today: string, seen: Set<string>, tally: Tally): void {
+function addFile(filePath: string, dayStart: number, seen: Set<string>, tally: Tally): void {
   for (const line of fs.readFileSync(filePath, 'utf-8').split('\n')) {
     const entry = parseAssistantLine(line);
     if (!entry) continue;
     const at = Date.parse(entry.timestamp ?? '');
-    if (Number.isNaN(at) || formatJstDate(at) !== today) continue;
-    // 再開したセッションのファイルには元の応答が複製される。DB は uuid が主キーなので 1 行になる。
-    if (entry.uuid) {
-      if (seen.has(entry.uuid)) continue;
-      seen.add(entry.uuid);
-    }
+    if (!(at >= dayStart && at < dayStart + DAY_MS)) continue;
+    // 再開したセッションのファイルには元の応答が複製される。DB は uuid が主キーなので 1 行になる
+    // （uuid の無い行は空文字で取り込まれ、やはり 1 行になる）。
+    const uuid = entry.uuid ?? '';
+    if (seen.has(uuid)) continue;
+    seen.add(uuid);
     const u = entry.message?.usage;
     const tokens = (u?.input_tokens ?? 0) + (u?.output_tokens ?? 0);
     const cached = (u?.cache_read_input_tokens ?? 0) + (u?.cache_creation_input_tokens ?? 0);
@@ -101,14 +92,15 @@ function addFile(filePath: string, today: string, seen: Set<string>, tally: Tall
 }
 
 export function sumDailyTokensFromJsonl(opts: DailyTokensFromJsonlOptions): number {
-  const today = formatJstDate(opts.nowMs);
+  const dayStart = startOfJstDay(opts.nowMs);
   const seen = new Set<string>();
   const tally: Tally = { tokens: 0, turns: 0, missingTurns: 0 };
   try {
     for (const filePath of listSessionFiles(opts.projectsDir)) {
       try {
-        if (formatJstDate(fs.statSync(filePath).mtimeMs) !== today) continue;
-        addFile(filePath, today, seen, tally);
+        // 当日より前に更新が止まったファイルに、当日の応答は無い
+        if (fs.statSync(filePath).mtimeMs < dayStart) continue;
+        addFile(filePath, dayStart, seen, tally);
       } catch (err) {
         opts.logger.warn(
           `[dailyTokensFromJsonl] skipped ${filePath}: ${err instanceof Error ? err.message : String(err)}`,
