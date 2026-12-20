@@ -155,8 +155,10 @@ export class DaemonSinkLogger implements Logger {
     this.inflight = true;
     try {
       while (this.baseUrl !== undefined && this.buffer.length > 0) {
+        const target: string = this.baseUrl;
         const delivered = await this.send(this.buffer.splice(0, this.opts.batchSize));
-        if (!delivered) break;
+        // 送信中に接続先が替わっていたら、新しい接続先へ送り直す。
+        if (!delivered && this.baseUrl === target) break;
       }
     } finally {
       this.inflight = false;

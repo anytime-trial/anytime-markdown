@@ -490,10 +490,10 @@ export async function activate(context: vscode.ExtensionContext) {
 		}
 		const repoName = path.basename(analysisRoot);
 		TrailLogger.info(`C4 analysis [${repoName}]: searching tsconfig.json under ${analysisRoot}`);
-		const tsconfigFiles = findTsconfigCandidates(analysisRoot);
+		const tsconfigFiles = findTsconfigCandidates(analysisRoot, analyzeExcludeRoot);
 		let tsconfigPath: string | undefined;
 		if (tsconfigFiles.length === 0) {
-			if (hasPythonFiles(analysisRoot)) {
+			if (hasPythonFiles(analysisRoot, analyzeExcludeRoot)) {
 				tsconfigPath = undefined; // Python-only 解析
 				TrailLogger.info(`C4 analysis [${repoName}]: no tsconfig.json, analyzing Python sources`);
 			} else {

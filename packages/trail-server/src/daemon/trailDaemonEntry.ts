@@ -42,6 +42,7 @@ import {
   toAnalyzeReleaseScope,
   UnknownRepoError,
 } from '../analyze/AnalyzePipeline';
+import { resolveDefaultTsconfig } from '../analyze/analyzeUtils';
 import type { AnalyzeCurrentOpts, AnalyzeReleaseOpts } from '../analyze/AnalyzePipeline';
 
 import type {
@@ -646,7 +647,7 @@ function wireAnalyzeCallbacks(
     const opts2: AnalyzeCurrentOpts = {
       analysisRoot,
       excludeRoot: opts.excludeRoot,
-      tsconfigPath: req.tsconfigPath,
+      tsconfigPath: req.tsconfigPath || resolveDefaultTsconfig(analysisRoot, opts.excludeRoot),
       // daemon はバンドル出力 (trail-daemon.js) で動くため常に解析子プロセスへ隔離する。
       // HTTP request shape には analyzeChildPath が無く、module const の dist/analyze-child.js を使う。
       compute: { kind: 'child', analyzeChildPath },

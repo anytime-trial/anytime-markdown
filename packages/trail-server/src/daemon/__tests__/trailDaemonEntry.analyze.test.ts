@@ -72,7 +72,19 @@ jest.mock('../../analyze/CodeGraphService', () => ({
   })),
 }));
 
-import { mkdtempSync, rmSync } from 'node:fs';
+jest.mock('../../lep/ingesters/github/GitHubReviewClient', () => ({
+  createFetchGitHubReviewClient: jest.fn(() => ({ kind: 'github-client' })),
+}));
+
+jest.mock('../../lep/ingesters/GitHubPrReviewIngester', () => {
+  const actual = jest.requireActual('../../lep/ingesters/GitHubPrReviewIngester');
+  return {
+    ...actual,
+    GitHubPrReviewIngester: jest.fn((opts: unknown) => new actual.GitHubPrReviewIngester(opts)),
+  };
+});
+
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 
 import { readLiveServerUrl } from '@anytime-markdown/trail-activity/serverEndpoint';
 import { tmpdir } from 'node:os';
@@ -82,6 +94,8 @@ import { _getAnalyzeAllRunnerForTest, _resetForTest, dispatch } from '../trailDa
 import { runAnalyzeCurrentCodePipeline, runAnalyzeReleaseCodePipeline } from '../../analyze/AnalyzePipeline';
 import { TrailDataServer } from '../../server/TrailDataServer';
 import { TrailDatabase } from '@anytime-markdown/trail-db';
+import { createFetchGitHubReviewClient } from '../../lep/ingesters/github/GitHubReviewClient';
+import { GitHubPrReviewIngester } from '../../lep/ingesters/GitHubPrReviewIngester';
 
 // daemon は DB の隣へ接続先を書くため、実ディレクトリを使い捨てにする。
 const DB_DIR = mkdtempSync(join(tmpdir(), 'trail-daemon-entry-'));
@@ -395,11 +409,47 @@ describe('trailDaemonEntry — HTTP 経路 (server.onAnalyzeCurrentCode)', () =>
   it('HTTP 経路でも startHttpServer の excludeRoot を使う', async () => {
     await dispatch('startHttpServer', { ...MINIMAL_HTTP_OPTS, excludeRoot: '/tmp/workspace' });
 
-    await httpArm()({ workspacePath: '/tmp/other-repo' });
+    await httpArm()({ workspacePath: '/tmp/other-repo', tsconfigPath: '/tmp/other-repo/tsconfig.json' });
 
     const calledOpts = (runAnalyzeCurrentCodePipeline as jest.Mock).mock.calls[0][0];
     expect(calledOpts.analysisRoot).toBe('/tmp/other-repo');
     expect(calledOpts.excludeRoot).toBe('/tmp/workspace');
+  });
+
+  describe('tsconfigPath 省略時', () => {
+    let repo: string;
+    let workspace: string;
+    beforeEach(() => {
+      repo = mkdtempSync(join(tmpdir(), 'daemon-http-repo-'));
+      workspace = mkdtempSync(join(tmpdir(), 'daemon-http-ws-'));
+    });
+    afterEach(() => {
+      rmSync(repo, { recursive: true, force: true });
+      rmSync(workspace, { recursive: true, force: true });
+    });
+
+    // 回帰: 探索せずに undefined を渡していたため、TS リポジトリでも Python だけの解析になり、
+    // 保存済みのグラフをほぼ空の結果で上書きしていた。
+    it('workspace の除外設定に従って、最も浅い tsconfig.json を使う', async () => {
+      for (const dir of ['excluded', 'packages/app']) {
+        mkdirSync(join(repo, dir), { recursive: true });
+        writeFileSync(join(repo, dir, 'tsconfig.json'), '{}');
+      }
+      mkdirSync(join(workspace, '.anytime/trail'), { recursive: true });
+      writeFileSync(join(workspace, '.anytime/trail/analyze-exclude'), 'excluded/\n');
+      await dispatch('startHttpServer', { ...MINIMAL_HTTP_OPTS, excludeRoot: workspace });
+
+      await httpArm()({ workspacePath: repo });
+
+      const calledOpts = (runAnalyzeCurrentCodePipeline as jest.Mock).mock.calls[0][0];
+      expect(calledOpts.tsconfigPath).toBe(join(repo, 'packages/app/tsconfig.json'));
+    });
+
+    it('解析対象が無ければ、保存済みのグラフを上書きせずに失敗する', async () => {
+      await dispatch('startHttpServer', MINIMAL_HTTP_OPTS);
+      await expect(httpArm()({ workspacePath: repo })).rejects.toThrow(/No tsconfig\.json or Python files/);
+      expect(runAnalyzeCurrentCodePipeline).not.toHaveBeenCalled();
+    });
   });
 });
 
@@ -462,12 +512,22 @@ describe('trailDaemonEntry — GitHub PR レビュー取込の配線', () => {
 
   // 回帰: sources.github.enabled を有効にしても daemon が設定を捨て、取込が一度も走らなかった。
   it.each([
-    ['トークンあり', 'tok'],
-    ['トークンなし（Ingester が skip をログへ残す）', null],
-  ])('githubPrReview を渡すと取込が有効になる: %s', async (_label, token) => {
-    await dispatch('configure', { ...CFG, githubPrReview: { token, maxPrs: 5 } });
+    ['トークンあり', 'tok', { kind: 'github-client' }],
+    ['トークンなし（Ingester が skip をログへ残す）', null, null],
+  ])('設定が Ingester まで届く: %s', async (_label, token, client) => {
+    (createFetchGitHubReviewClient as jest.Mock).mockClear();
+    await dispatch('configure', { ...CFG, githubPrReview: { token, since: '2026-01-01', maxPrs: 5 } });
     await dispatch('startHttpServer', MINIMAL_HTTP_OPTS);
+
     expect(_getAnalyzeAllRunnerForTest()?.getActiveAnalyzerIds()).toContain('GitHubPrReviewIngester');
+    expect((GitHubPrReviewIngester as unknown as jest.Mock).mock.calls.at(-1)?.[0]).toEqual(
+      expect.objectContaining({ client, since: '2026-01-01', maxPrs: 5 }),
+    );
+    if (token) {
+      expect(createFetchGitHubReviewClient).toHaveBeenCalledWith(expect.objectContaining({ token }));
+    } else {
+      expect(createFetchGitHubReviewClient).not.toHaveBeenCalled();
+    }
   });
 
   it('未指定なら無効のまま', async () => {

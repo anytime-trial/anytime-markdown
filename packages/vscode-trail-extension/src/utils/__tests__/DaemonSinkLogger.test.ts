@@ -121,6 +121,28 @@ describe('DaemonSinkLogger', () => {
       consoleError.mockRestore();
     });
 
+    it('最後の試行中に接続先が替わったら、残りを新しい接続先へ送る', async () => {
+      let sink: DaemonSinkLogger;
+      const fetcher = jest.fn(async (url: string) => {
+        if (url.startsWith('http://localhost:1/')) {
+          sink.setBaseUrl('http://localhost:2');
+          return { ok: false, status: 503 };
+        }
+        return { ok: true, status: 204 };
+      });
+      sink = new DaemonSinkLogger({ baseUrl: undefined, fetcher, retryDelaysMs: [] });
+      sink.info('a');
+
+      sink.setBaseUrl('http://localhost:1');
+      for (let i = 0; i < 100; i++) await Promise.resolve();
+
+      expect(fetcher.mock.calls.map(([url]) => url)).toEqual([
+        'http://localhost:1/api/logs',
+        'http://localhost:2/api/logs',
+      ]);
+      expect(sink.bufferSize()).toBe(0);
+    });
+
     it.each([429, 503])('一時的な失敗（%i）は捨てずに残す', async (status) => {
       const fetcher = jest.fn().mockResolvedValue({ ok: false, status });
       const sink = new DaemonSinkLogger({ baseUrl: undefined, fetcher, batchSize: 2, retryDelaysMs: [] });

@@ -93,6 +93,18 @@ describe('GitHubPrReviewIngester', () => {
     expect(events).toEqual([]);
   });
 
+  it('remote の URL に埋め込まれた認証情報をログへ出さない', async () => {
+    const { ctx, logs } = makeCtx();
+    const ing = new GitHubPrReviewIngester({
+      client: fakeClient({}),
+      gitRoots: ['/r'],
+      gitRemoteReader: remoteReader({ '/r': 'https://oauth2:dummy-secret@gitlab.example.com/a/b.git' }),
+    });
+    await ing.onRunEnd(ctx);
+    expect(logs.join('\n')).toContain('/r: remote is not a GitHub repo');
+    expect(logs.join('\n')).not.toContain('dummy-secret');
+  });
+
   it('emits reviews for allowed states with comments + bodyHash, skipping DISMISSED/PENDING', async () => {
     const client = fakeClient({
       'acme/widget': {

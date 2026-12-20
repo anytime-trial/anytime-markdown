@@ -43,3 +43,19 @@ export function findTsconfigCandidates(
 export function hasPythonFiles(analysisRoot: string, excludeRoot?: string): boolean {
   return discoverPythonFiles(analysisRoot, loadAnalyzeExclude(excludeRoot ?? analysisRoot)).length > 0;
 }
+
+/**
+ * tsconfig の指定が無いときに解析へ渡す tsconfig を決める。候補のうち最も浅いものを返し、
+ * Python だけのリポジトリなら undefined を返す。
+ *
+ * 探索せずに undefined を渡すと、TS リポジトリでも Python だけの解析になり、保存済みの
+ * グラフをほぼ空の結果で上書きする。
+ *
+ * @throws tsconfig.json も Python ファイルも無い場合
+ */
+export function resolveDefaultTsconfig(analysisRoot: string, excludeRoot?: string): string | undefined {
+  const [shallowest] = findTsconfigCandidates(analysisRoot, excludeRoot);
+  if (shallowest) return shallowest.fsPath;
+  if (hasPythonFiles(analysisRoot, excludeRoot)) return undefined;
+  throw new Error(`No tsconfig.json or Python files found under ${analysisRoot}`);
+}
