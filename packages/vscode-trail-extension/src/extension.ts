@@ -58,7 +58,7 @@ import { DaemonClient } from './trail/DaemonClient';
 import { createDaemonConnection } from './trail/daemonConnection';
 import { handleDaemonLifecycle } from './trail/daemonLifecycle';
 import { TrailPanel } from './trail/TrailPanel';
-import { notifyStageIgnored, resolveEffectiveStage } from './utils/analyzeAllStage';
+import { notifyStageIgnored, resolveEffectiveStage, suppressStageNotice } from './utils/analyzeAllStage';
 import { resolveWatchedRepos } from './utils/resolveWatchedRepos';
 import { BUDGET_SECTION, LEGACY_BUDGET_SECTION, resolveTokenBudgetConfig } from './utils/tokenBudgetConfig';
 import { TrailLogger } from './utils/TrailLogger';
@@ -988,6 +988,11 @@ export async function activate(context: vscode.ExtensionContext) {
 					'anytimeTrail.analyzeAllEnabled',
 					enabled,
 				);
+				if (!enabled) {
+					suppressStageNotice(context.workspaceState).catch((err) =>
+						TrailLogger.error('[config change] suppressStageNotice failed', err),
+					);
+				}
 				const matchesRunner = enabled === (analyzeAllRunner !== null);
 				if (!matchesRunner) {
 					void vscode.window.showInformationMessage(

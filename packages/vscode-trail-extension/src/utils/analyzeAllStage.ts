@@ -48,3 +48,8 @@ export async function notifyStageIgnored(
 	await deps.state.update(STAGE_NOTICE_KEY, true);
 	if ((await deps.ask(message)) === 'Enable') await deps.enable();
 }
+
+/** 設定をオフに変えた本人には知らせる必要が無いため、通知済みとして扱う。 */
+export async function suppressStageNotice(state: StageNoticeDeps['state']): Promise<void> {
+	await state.update(STAGE_NOTICE_KEY, true);
+}

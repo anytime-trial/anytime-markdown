@@ -1,4 +1,4 @@
-import { STAGE_NOTICE_KEY, notifyStageIgnored, resolveEffectiveStage } from '../analyzeAllStage';
+import { notifyStageIgnored, resolveEffectiveStage, suppressStageNotice } from '../analyzeAllStage';
 
 describe('resolveEffectiveStage', () => {
 	it.each(['disabled', 'sources', 'primary', 'memory', 'primary+memory', 'all'] as const)(
@@ -21,8 +21,8 @@ describe('resolveEffectiveStage', () => {
 });
 
 describe('notifyStageIgnored', () => {
-	function setup(answer?: 'Enable', alreadyShown = false) {
-		const store = new Map<string, unknown>(alreadyShown ? [[STAGE_NOTICE_KEY, true]] : []);
+	function setup(answer?: 'Enable') {
+		const store = new Map<string, unknown>();
 		const deps = {
 			state: {
 				get: (key: string) => store.get(key),
@@ -42,6 +42,14 @@ describe('notifyStageIgnored', () => {
 		expect(deps.ask).toHaveBeenCalledTimes(1);
 		expect(deps.warn).toHaveBeenCalledTimes(2);
 		expect(deps.enable).not.toHaveBeenCalled();
+	});
+
+	it('利用者が設定をオフへ変えた後は、ログだけ残して通知しない', async () => {
+		const deps = setup();
+		await suppressStageNotice(deps.state);
+		await notifyStageIgnored(false, 'primary+memory', deps);
+		expect(deps.ask).not.toHaveBeenCalled();
+		expect(deps.warn).toHaveBeenCalledTimes(1);
 	});
 
 	it('Enable を選ぶと設定をオンにする', async () => {
