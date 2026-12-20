@@ -16,6 +16,11 @@ interface PendingResolver {
   readonly reject: (error: Error) => void;
 }
 
+/** 送信済みで応答待ちの呼び出し。setupMethod があれば、クラッシュ時に再起動後の再送結果を待つ。 */
+interface PendingCall extends PendingResolver {
+  readonly setupMethod?: ReplayedMethod;
+}
+
 type EventListener = (payload: unknown) => void;
 
 /**
@@ -52,6 +57,11 @@ const REPLAYED_METHODS = [
   'setDocsPath',
   'setTokenBudgetConfig',
 ] as const satisfies readonly MethodName[];
+type ReplayedMethod = (typeof REPLAYED_METHODS)[number];
+
+function isReplayedMethod(method: MethodName): method is ReplayedMethod {
+  return (REPLAYED_METHODS as readonly MethodName[]).includes(method);
+}
 
 /** SIGTERM 後に child が終了するまで待つデフォルト猶予 (ms)。 */
 const DEFAULT_TERM_GRACE_MS = 3000;
@@ -75,10 +85,12 @@ function raceTimeout(p: Promise<void>, ms: number): Promise<boolean> {
 
 export class TrailDaemonHost {
   private child: ChildProcess | null = null;
-  private readonly pending = new Map<string, PendingResolver>();
+  private readonly pending = new Map<string, PendingCall>();
   private readonly listeners = new Map<DaemonEvent['channel'], Set<EventListener>>();
   private readonly lifecycleListeners = new Set<(event: DaemonLifecycleEvent) => void>();
-  private readonly setupCalls = new Map<MethodName, unknown>();
+  private readonly setupCalls = new Map<ReplayedMethod, unknown>();
+  /** 再起動後の再送結果を待っている初期化呼び出し。起動途中で落ちても呼び出し元の処理を続けさせる。 */
+  private readonly parked = new Map<ReplayedMethod, PendingResolver[]>();
   private readonly restartDelaysMs: readonly number[];
   private readonly stableAfterMs: number;
   private nextId = 0;
@@ -130,12 +142,17 @@ export class TrailDaemonHost {
     if (this.child !== child) return;
     this.child = null;
     this.clearTimers();
-    for (const [, resolver] of this.pending) resolver.reject(err);
+    const restartInMs = this.disposed ? undefined : this.restartDelaysMs[this.restartCount];
+    const interrupted = [...this.pending.values()];
     this.pending.clear();
+    for (const call of interrupted) {
+      if (restartInMs !== undefined && call.setupMethod) this.park(call.setupMethod, call);
+      else call.reject(err);
+    }
     if (this.disposed) return;
 
-    const restartInMs = this.restartDelaysMs[this.restartCount];
     if (restartInMs === undefined) {
+      this.rejectParked(err);
       this.emitLifecycle({ kind: 'gaveUp', code, signal });
       return;
     }
@@ -150,21 +167,43 @@ export class TrailDaemonHost {
   private async restart(): Promise<void> {
     this.spawn();
     const child = this.child;
-    for (const method of REPLAYED_METHODS) {
+    // 対象は開始時点で固定する。再送中に呼び出し元が続きの初期化を始めると記録が増えるが、
+    // それは直接送られるため、ここで拾うと二重に実行される。
+    const methods = REPLAYED_METHODS.filter((method) => this.setupCalls.has(method));
+    for (const method of methods) {
       if (!this.setupCalls.has(method)) continue;
       try {
-        await this.send(method, this.setupCalls.get(method));
+        const result = await this.send(method, this.setupCalls.get(method));
+        for (const waiter of this.takeParked(method)) waiter.resolve(result);
       } catch (err) {
-        // 再送中にまた落ちた場合は onChildGone が次の再起動を予約済み。
+        // 再送中にまた落ちた場合は onChildGone が次の再起動を予約済み (待ちはそのまま持ち越す)。
         if (this.child !== child) return;
-        this.emitLifecycle({
-          kind: 'replayFailed',
-          method,
-          error: err instanceof Error ? err.message : String(err),
-        });
+        const error = err instanceof Error ? err : new Error(String(err));
+        const waiters = this.takeParked(method);
+        for (const waiter of waiters) waiter.reject(error);
+        // 待っている呼び出し元がいれば、そちらが失敗を扱う。
+        if (waiters.length === 0) this.emitLifecycle({ kind: 'replayFailed', method, error: error.message });
       }
     }
     if (this.child === child) this.emitLifecycle({ kind: 'restarted' });
+  }
+
+  private park(method: ReplayedMethod, waiter: PendingResolver): void {
+    const waiters = this.parked.get(method);
+    if (waiters) waiters.push(waiter);
+    else this.parked.set(method, [waiter]);
+  }
+
+  private takeParked(method: ReplayedMethod): readonly PendingResolver[] {
+    const waiters = this.parked.get(method) ?? [];
+    this.parked.delete(method);
+    return waiters;
+  }
+
+  private rejectParked(err: Error): void {
+    for (const method of REPLAYED_METHODS) {
+      for (const waiter of this.takeParked(method)) waiter.reject(err);
+    }
   }
 
   private clearTimers(): void {
@@ -197,12 +236,16 @@ export class TrailDaemonHost {
   call(method: MethodName, params?: unknown): Promise<unknown> {
     if (!this.started) throw new Error('TrailDaemonHost not started');
     this.rememberSetupCall(method, params);
-    return this.send(method, params);
+    if (!isReplayedMethod(method)) return this.send(method, params);
+    if (!this.child && this.restartTimer) {
+      return new Promise<unknown>((resolve, reject) => this.park(method, { resolve, reject }));
+    }
+    return this.send(method, params, method);
   }
 
   /** 再起動時に再送する内容を更新する。停止中に呼ばれた分も、復帰時に反映させるため記録する。 */
   private rememberSetupCall(method: MethodName, params: unknown): void {
-    if ((REPLAYED_METHODS as readonly MethodName[]).includes(method)) {
+    if (isReplayedMethod(method)) {
       this.setupCalls.set(method, params);
     } else if (method === 'stop') {
       this.setupCalls.delete('start');
@@ -211,17 +254,16 @@ export class TrailDaemonHost {
     }
   }
 
-  private send(method: MethodName, params: unknown): Promise<unknown> {
+  private send(method: MethodName, params: unknown, setupMethod?: ReplayedMethod): Promise<unknown> {
     const child = this.child;
     if (!child) throw new Error('trail-daemon is not running');
     const id = `r${++this.nextId}`;
     return new Promise<unknown>((resolve, reject) => {
-      this.pending.set(id, { resolve, reject });
+      this.pending.set(id, { resolve, reject, setupMethod });
       const msg: HostMessage = { type: 'request', id, method, params };
       child.send(msg, (err) => {
-        if (!err) return;
-        this.pending.delete(id);
-        reject(err);
+        // 終了と競合した場合は onChildGone が先に引き取っている。
+        if (err && this.pending.delete(id)) reject(err);
       });
     });
   }
@@ -255,6 +297,7 @@ export class TrailDaemonHost {
   async dispose(timeoutMs = DEFAULT_TERM_GRACE_MS): Promise<void> {
     this.disposed = true;
     this.clearTimers();
+    this.rejectParked(new Error('TrailDaemonHost disposed'));
     const child = this.child;
     if (!child) return;
 
@@ -300,8 +343,19 @@ export class TrailDaemonHost {
     }
   }
 
+  /**
+   * 再起動後も同じポートで開くよう、実際に使ったポートを優先ポートとして記録する。
+   * 競合でずれたポートが再起動で元へ戻ると、開いているビューアが古いポートに取り残される。
+   */
+  private keepPort(port: number): void {
+    const params = this.setupCalls.get('startHttpServer');
+    if (typeof params !== 'object' || params === null) return;
+    this.setupCalls.set('startHttpServer', { ...params, preferredPort: port });
+  }
+
   /** event を channel の購読者へ配信する。購読者が無ければ何もしない。 */
   private onEvent(m: DaemonEvent): void {
+    if (m.channel === 'httpReady') this.keepPort(m.payload.port);
     const set = this.listeners.get(m.channel);
     if (!set) return;
     for (const listener of set) {

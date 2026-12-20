@@ -173,4 +173,14 @@ describe('TrailDataServer resilience', () => {
     await closed;
     expect((await send(port, 'GET', '/api/trail/sessions')).status).toBe(200);
   });
+
+  it('文字列化できない値を含む WebSocket メッセージでも落ちない', async () => {
+    const ws = new WebSocket(`ws://127.0.0.1:${port}`);
+    await new Promise<void>((resolve, reject) => { ws.once('open', resolve); ws.once('error', reject); });
+    ws.send('{"type":"perf-report","metric":{"toString":1,"valueOf":1},"ms":1}');
+    // pong が返る = 直前のメッセージの処理を終えて、接続が生きている
+    await new Promise<void>((resolve) => { ws.once('pong', () => resolve()); ws.ping(); });
+    ws.terminate();
+    expect((await send(port, 'GET', '/api/trail/sessions')).status).toBe(200);
+  });
 });

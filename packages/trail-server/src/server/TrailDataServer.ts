@@ -582,7 +582,14 @@ export class TrailDataServer {
 
       this.clients.add(ws);
       ws.on('close', () => this.clients.delete(ws));
-      ws.on('message', (data: unknown) => this.handleWsMessage(data, ws));
+      // HTTP の入口と同じく、処理中の例外でプロセスを落とさない。
+      ws.on('message', (data: unknown) => {
+        try {
+          this.handleWsMessage(data, ws);
+        } catch (err) {
+          this.logger.error('unhandled error in websocket message', err);
+        }
+      });
       this.sendC4CurrentState(ws);
     });
     this.startLogCleanupTimer();

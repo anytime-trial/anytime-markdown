@@ -173,4 +173,69 @@ describe('TrailDaemonHost の自動復帰', () => {
     children[0].crash();
     await rejected;
   });
+
+  it('初期化の途中で落ちても、呼び出し元は復帰後の結果を受け取って続行できる', async () => {
+    const order: string[] = [];
+    const init = (async () => {
+      await host.call('configure', { a: 1 });
+      order.push('configured');
+      await host.call('startHttpServer', { p: 1 });
+      order.push('http');
+    })();
+    children[0].crash();
+    await jest.advanceTimersByTimeAsync(10);
+    children[1].replyOk(0);
+    await flush();
+    expect(order).toEqual(['configured']);
+    // 続きの呼び出しは 1 回だけ送られる (再送と重複すると HTTP サーバーが二重に起動する)
+    expect(children[1].sent.map((m) => m.method)).toEqual(['configure', 'startHttpServer']);
+    children[1].replyOk(1);
+    await init;
+    expect(order).toEqual(['configured', 'http']);
+  });
+
+  it('再起動待ちの間の初期化呼び出しは、復帰後に実行される', async () => {
+    children[0].crash();
+    const p = host.call('configure', {});
+    await jest.advanceTimersByTimeAsync(10);
+    children[1].replyOk(0);
+    await expect(p).resolves.toBeUndefined();
+  });
+
+  it('復帰を断念したら、待っている初期化呼び出しを reject する', async () => {
+    const rejected = expect(host.call('configure', {})).rejects.toThrow(/exited/);
+    children[0].crash();
+    await jest.advanceTimersByTimeAsync(10);
+    children[1].crash();
+    await jest.advanceTimersByTimeAsync(20);
+    children[2].crash();
+    await rejected;
+    expect(kinds()).toEqual(['crashed', 'crashed', 'gaveUp']);
+  });
+
+  it('再起動待ちの間に dispose したら、待っている初期化呼び出しを reject する', async () => {
+    const rejected = expect(host.call('configure', {})).rejects.toThrow(/disposed/);
+    children[0].crash();
+    await host.dispose(30);
+    await rejected;
+  });
+
+  it('待っている初期化呼び出しの失敗は呼び出し元へ返し、通知は重ねない', async () => {
+    const rejected = expect(host.call('configure', {})).rejects.toThrow('bad config');
+    children[0].crash();
+    await jest.advanceTimersByTimeAsync(10);
+    children[1].replyError(0, 'bad config');
+    await rejected;
+    await flush();
+    expect(kinds()).toEqual(['crashed', 'restarted']);
+  });
+
+  it('再起動後は、直前に使っていたポートを優先する', async () => {
+    void host.call('startHttpServer', { preferredPort: 19841, gitRoot: '/r' });
+    children[0].emit('message', { type: 'event', channel: 'httpReady', payload: { port: 19842, url: 'u' } });
+    children[0].replyOk(0);
+    children[0].crash();
+    await jest.advanceTimersByTimeAsync(10);
+    expect(children[1].sent[0].params).toEqual({ preferredPort: 19842, gitRoot: '/r' });
+  });
 });
