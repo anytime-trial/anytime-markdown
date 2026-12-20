@@ -81,10 +81,13 @@ function storagePath(root) {
   return resolve(root, found || DEFAULT_STORAGE_PATH);
 }
 
-// The lep.json in the home folder holds settings for every workspace, so it does not mark one.
+// A lep.json alone is not enough: a repository may track it, and then every worktree has a copy.
+// The one in the home folder holds settings for all workspaces, so it does not mark one either.
 function isWorkspaceRoot(dir) {
-  if (existsSync(join(dir, DEFAULT_STORAGE_PATH, 'activity.db'))) return true;
-  return dir !== homedir() && ['lep.json', 'lep.local.json'].some((name) => existsSync(join(dir, '.anytime/trail', name)));
+  const hasDb = (storage) => existsSync(join(storage, 'activity.db'));
+  if (hasDb(join(dir, DEFAULT_STORAGE_PATH))) return true;
+  const hasSettings = ['lep.json', 'lep.local.json'].some((name) => existsSync(join(dir, '.anytime/trail', name)));
+  return dir !== homedir() && hasSettings && hasDb(storagePath(dir));
 }
 
 function* candidateRoots(cwd) {
@@ -182,7 +185,8 @@ spool_stop_hook_event() {
 # record_hook_event <cwd> <json-line> <api-path>
 # The extension drains the spool of the workspace it has open, so that repository comes first; <cwd>
 # may be a nested repository or a submodule the extension does not know about. A workspace outside git
-# has no spool: send directly, and if that fails keep the record in the spool of <cwd>.
+# has no spool: send directly, and if that fails keep the record in the spool of <cwd>
+# (it is picked up only if that repository is listed in gitRoots of lep.json).
 record_hook_event() {
   local cwd="\$1" line="\$2" root payload
   root=$(node ~/.claude/scripts/lib/trail-server-url.cjs --root "\$cwd" 2>/dev/null)

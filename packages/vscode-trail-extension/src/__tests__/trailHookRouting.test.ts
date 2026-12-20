@@ -80,9 +80,9 @@ describe('Trail hooks routing', () => {
 
   const defaultDb = (root: string): string => join(root, '.anytime', 'trail', 'db', 'activity.db');
   /** この root を、url の daemon が DB を開いているワークスペースにする。 */
-  const openWorkspace = (root: string, url: string): void => {
-    writeServerEndpoint(defaultDb(root), url);
-    writeFileSync(defaultDb(root), '');
+  const openWorkspace = (root: string, url: string, db = defaultDb(root)): void => {
+    writeServerEndpoint(db, url);
+    writeFileSync(db, '');
   };
   const writeLep = (root: string, storagePath: string, name = 'lep.json'): void => {
     mkdirSync(join(root, '.anytime', 'trail'), { recursive: true });
@@ -123,7 +123,7 @@ describe('Trail hooks routing', () => {
     ['絶対パス', (root: string) => join(root, 'abs-db'), (root: string) => join(root, 'abs-db')],
   ])('lep.json で DB の保存先を変えていても見つける: %s', async (_name, dbDir, setting) => {
     writeLep(workspace, setting(workspace));
-    writeServerEndpoint(join(dbDir(workspace), 'activity.db'), mine.url);
+    openWorkspace(workspace, mine.url, join(dbDir(workspace), 'activity.db'));
     await runHook('token-budget.sh', workspace);
     expect(mine.received).toHaveLength(1);
   });
@@ -153,8 +153,27 @@ describe('Trail hooks routing', () => {
     openWorkspace(workspace, mine.url);
     const inner = join(workspace, 'inner');
     writeLep(inner, '');
+    openWorkspace(inner, 'http://127.0.0.1:19999');
+    rmSync(serverEndpointPath(defaultDb(inner)));
     expect(resolveUrl(inner)).toBe('');
     expect(resolveUrl(workspace)).toBe(mine.url);
+  });
+
+  it('lep.json を共有する worktree では、DB を持つ本体を宛先にする', () => {
+    openWorkspace(workspace, mine.url);
+    writeLep(workspace, '');
+    const worktree = join(workspace, '.worktrees', 'x');
+    writeLep(worktree, '');
+    expect(resolveUrl(worktree)).toBe(mine.url);
+  });
+
+  it('ホームの lep.json は全体設定なので、ホームの下の無関係なフォルダーから DB を選ばない', () => {
+    const shared = join(home, 'shared-db');
+    writeLep(home, shared);
+    openWorkspace(home, mine.url, join(shared, 'activity.db'));
+    const other = join(home, 'other');
+    mkdirSync(other);
+    expect(resolveUrl(other)).toBe('');
   });
 
   it('ホームの lep.json が指す DB を、サブフォルダーの宛先と取り違えない', () => {
