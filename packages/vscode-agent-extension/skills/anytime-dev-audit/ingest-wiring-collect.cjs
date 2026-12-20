@@ -385,8 +385,6 @@ async function collectFacts({ workspaceRoot, now, network, home }) {
   const docsRootSetting = settingValue(settings, SETTING_DOCS_ROOT);
   const docsRootRaw = typeof docsRootSetting?.value === 'string' ? docsRootSetting.value.trim() : null;
   const docsRoot = docsRootRaw === null || docsRootRaw === '' ? docsRootRaw : path.resolve(workspaceRoot, docsRootRaw);
-  const markdownDir = path.join(workspaceRoot, '.anytime', 'markdown');
-  const catalogDbPath = path.join(markdownDir, 'catalog.db');
 
   const workspaceRealPath = realPathOrSelf(workspaceRoot);
 
@@ -413,12 +411,6 @@ async function collectFacts({ workspaceRoot, now, network, home }) {
       const declared = readDeclaredDocsRoot(workspaceRoot);
       return declared === null ? null : realPathOrSelf(declared);
     })(),
-    docIndex: {
-      docsRoot,
-      catalogDbPath,
-      catalogExists: fs.existsSync(catalogDbPath),
-      markdownDirExists: fs.existsSync(markdownDir),
-    },
     referencedPaths: [
       ...watched.map((w) => ({ origin: w.origin, path: w.path, realPath: w.realPath, exists: w.exists })),
       ...(docsRoot

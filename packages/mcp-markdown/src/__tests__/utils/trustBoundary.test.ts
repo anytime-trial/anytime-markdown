@@ -1,8 +1,4 @@
-import fs from 'node:fs/promises';
-import os from 'node:os';
-import path from 'node:path';
-import { detectTrust, clipSegments, resolveBoundaryForFile } from '../../utils/trustBoundary';
-
+import { detectTrust, clipSegments } from '../../utils/trustBoundary';
 describe('detectTrust', () => {
   it.each([
     ['# Title', 'workspace'],
@@ -46,50 +42,5 @@ describe('detectTrust', () => {
     expect(clipSegments(segments, 8, 10)).toEqual([{ kind: 'comment', startLine: 8, endLine: 8 }, segments[1]]);
     expect(clipSegments(segments, 11, 12)).toEqual([]);
     expect(segments[0].startLine).toBe(2);
-  });
-});
-
-describe('resolveBoundaryForFile', () => {
-  let dir: string;
-  beforeEach(async () => { dir = await fs.mkdtemp(path.join(os.tmpdir(), 'trust-')); });
-  afterEach(async () => { await fs.rm(dir, { recursive: true, force: true }); });
-
-  it('reads markdown boundaries', async () => {
-    await fs.writeFile(path.join(dir, 'a.md'), '# T');
-    await fs.writeFile(path.join(dir, 'b.markdown'), '---\ntrust: external\n---');
-    expect(await resolveBoundaryForFile(dir, 'a.md')).toBe('workspace');
-    expect(await resolveBoundaryForFile(dir, 'b.markdown')).toBe('external');
-  });
-
-  it('falls back to ANYTIME_MARKDOWN_DOC_ROOT when the hit path is not under rootDir (review #3)', async () => {
-    const docRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'trust-docroot-'));
-    const previous = process.env.ANYTIME_MARKDOWN_DOC_ROOT;
-    try {
-      await fs.writeFile(path.join(docRoot, 'ext.md'), '---\ntrust: external\n---');
-      process.env.ANYTIME_MARKDOWN_DOC_ROOT = docRoot;
-      expect(await resolveBoundaryForFile(dir, 'ext.md')).toBe('external');
-      expect(await resolveBoundaryForFile(dir, '../outside.md')).toBe('unknown');
-      delete process.env.ANYTIME_MARKDOWN_DOC_ROOT;
-      expect(await resolveBoundaryForFile(dir, 'ext.md')).toBe('unknown');
-    } finally {
-      if (previous === undefined) delete process.env.ANYTIME_MARKDOWN_DOC_ROOT;
-      else process.env.ANYTIME_MARKDOWN_DOC_ROOT = previous;
-      await fs.rm(docRoot, { recursive: true, force: true });
-    }
-  });
-
-  it('returns unknown for missing, invalid, malformed and outside files', async () => {
-    await fs.writeFile(path.join(dir, 'a.txt'), '# T');
-    await fs.writeFile(path.join(dir, 'bad.md'), '---\n: bad: [\n---');
-    for (const file of ['missing.md', 'a.txt', 'bad.md', '../outside.md']) {
-      expect(await resolveBoundaryForFile(dir, file)).toBe('unknown');
-    }
-  });
-
-  it('rejects symlinks escaping the root', async () => {
-    await fs.mkdir(path.join(dir, 'root'));
-    await fs.writeFile(path.join(dir, 'outside.md'), '# T');
-    await fs.symlink(path.join(dir, 'outside.md'), path.join(dir, 'root', 'link.md'));
-    expect(await resolveBoundaryForFile(path.join(dir, 'root'), 'link.md')).toBe('unknown');
   });
 });

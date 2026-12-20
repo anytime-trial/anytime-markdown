@@ -142,8 +142,8 @@ function renameLegacyFiles(
 }
 
 /**
- * DB ファイル名変更（2026-08-08: trail.db→activity.db / memory-core.db→caravan-book.db /
- * doc-core.db→catalog.db）のレガシー移行。**DB の owner（open して書き込むプロセス）だけが
+ * DB ファイル名変更（2026-08-08: trail.db→activity.db / memory-core.db→caravan-book.db）の
+ * レガシー移行。**DB の owner（open して書き込むプロセス）だけが
  * 呼ぶ**。サイドカー（mcp-trail 等）は物理リネームせずフォールバック解決に留める —
  * 旧ビルドの拡張が稼働中に別プロセスが改名すると、旧ビルドが空の旧名 DB を再作成する
  * split-brain になるため。

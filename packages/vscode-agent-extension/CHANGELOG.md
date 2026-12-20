@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Changed
+
+- Bundled skill `anytime-dev-audit`: check D6 (document search index) was removed, because Anytime Markdown no longer provides document search. The other check numbers are unchanged.
+
 ### Fixed
 
 - Updating `~/.claude/settings.json` on activation no longer deletes hooks you added yourself. This affected hooks in the same entry as one of this extension's hooks, commands that chain your own steps onto one of its scripts, and hooks with a similar name such as `my-commit-tracker.sh`. A chained command is kept and this extension's own hook is registered as well, so the script can run twice.

@@ -56,7 +56,7 @@ describe('CLI の終了コード契約', () => {
     const r = runCli(['--workspace', sandbox, '--no-network', '--json']);
     expect(r.status).toBe(0);
     const report = JSON.parse(r.stdout);
-    expect(report.findings.map((f) => f.id)).toEqual(['D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7']);
+    expect(report.findings.map((f) => f.id)).toEqual(['D1', 'D2', 'D3', 'D4', 'D5', 'D7']);
     expect(report.summary).toMatchObject({ error: 0 });
   });
 });

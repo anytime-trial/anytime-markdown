@@ -5,7 +5,6 @@
  * - quality.bySeverity: info を含む全体の対処率は実態より悪く出る（severity ごとに分ける）
  * - costWindow30d.opusCostUsd: 占有率は分母縮小で上がるため絶対値と対で読む
  * - delegation.delegationRatePct: 記録 0 件は 0% でなく null（「全部見送った」と誤読させない）
- * - docCore.semanticWired: 本番呼出元の有無。未配線なら充足率 0% は劣化ではない
  */
 const { spawnSync } = require('node:child_process');
 const { DatabaseSync } = require('node:sqlite');
@@ -112,107 +111,5 @@ describe('delegation の委譲率（量）', () => {
     expect(snap.delegation.declined).toBe(0);
     // 0% は「判断はあったが全部見送った」を意味する。記録が無い状態と混ぜない。
     expect(snap.delegation.delegationRatePct).toBeNull();
-  });
-});
-
-describe('docCore.semanticWired（意味検索の配線状態）', () => {
-  function writeCatalog(ws) {
-    const dir = path.join(ws, '.anytime', 'markdown');
-    fs.mkdirSync(dir, { recursive: true });
-    const db = new DatabaseSync(path.join(dir, 'catalog.db'));
-    db.exec('CREATE TABLE catalog_doc (path TEXT PRIMARY KEY, type TEXT)');
-    db.exec('CREATE TABLE catalog_doc_relation (from_path TEXT, to_path TEXT)');
-    db.exec('CREATE TABLE catalog_doc_embedding (path TEXT PRIMARY KEY)');
-    db.prepare('INSERT INTO catalog_doc VALUES (?,?)').run('spec/a.ja.md', 'spec');
-    db.prepare('INSERT INTO catalog_doc VALUES (?,?)').run('report/b.ja.md', 'report');
-    db.close();
-  }
-
-  function writePkg(ws, rel, body) {
-    const abs = path.join(ws, 'packages', rel);
-    fs.mkdirSync(path.dirname(abs), { recursive: true });
-    fs.writeFileSync(abs, body, 'utf8');
-  }
-
-  it('所有パッケージ外に本番呼出が無ければ false', () => {
-    const snap = runGrounding((ws) => {
-      new DatabaseSync(path.join(dbDirOf(ws), 'activity.db')).close();
-      writeCatalog(ws);
-      // 所有パッケージ自身の定義・呼出は配線の証拠にならない
-      writePkg(ws, 'markdown-catalog/src/embedding/embedDocs.ts', 'export function embedDocs() {}\n');
-      writePkg(ws, 'other-pkg/src/index.ts', 'export const x = 1;\n');
-    });
-
-    expect(snap.docCore.semanticWired).toBe(false);
-    expect(snap.docCore.embeddingCoveragePct).toBe(0);
-  });
-
-  it('所有パッケージ外の本番コードが呼んでいれば true', () => {
-    const snap = runGrounding((ws) => {
-      new DatabaseSync(path.join(dbDirOf(ws), 'activity.db')).close();
-      writeCatalog(ws);
-      writePkg(ws, 'other-pkg/src/daemon.ts', 'import { embedDocs } from "x";\nawait embedDocs(db);\n');
-    });
-
-    expect(snap.docCore.semanticWired).toBe(true);
-  });
-
-  it('テストファイル内の呼出は配線とみなさない', () => {
-    const snap = runGrounding((ws) => {
-      new DatabaseSync(path.join(dbDirOf(ws), 'activity.db')).close();
-      writeCatalog(ws);
-      writePkg(ws, 'other-pkg/src/__tests__/e.test.ts', 'embedDocs(fake);\n');
-    });
-
-    expect(snap.docCore.semanticWired).toBe(false);
-  });
-
-  it('走査上限に達したら false でなく null（測定不能）を返す', () => {
-    const snap = runGrounding((ws) => {
-      new DatabaseSync(path.join(dbDirOf(ws), 'activity.db')).close();
-      writeCatalog(ws);
-      // 呼出の無いファイルを 2 つ置き、上限 1 で走査を打ち切らせる
-      writePkg(ws, 'a-pkg/src/one.ts', 'export const a = 1;\n');
-      writePkg(ws, 'b-pkg/src/two.ts', 'export const b = 2;\n');
-    }, { ANYTIME_SEMANTIC_WIRED_MAX_FILES: '1' });
-
-    // やり切れなかった走査の「見つからない」は未配線の証拠にならない。
-    // false を返すと SKILL.md 側が充足率を閾値から外し、本物の配線切れを見逃す。
-    expect(snap.docCore.semanticWired).toBeNull();
-    expect(snap.errors.some((e) => /semanticWired scan incomplete/.test(e))).toBe(true);
-  });
-
-  it('上限に達しても配線が見つかっていれば true を返す', () => {
-    const snap = runGrounding((ws) => {
-      new DatabaseSync(path.join(dbDirOf(ws), 'activity.db')).close();
-      writeCatalog(ws);
-      writePkg(ws, 'a-pkg/src/one.ts', 'await embedDocs(db);\n');
-      writePkg(ws, 'b-pkg/src/two.ts', 'export const b = 2;\n');
-    }, { ANYTIME_SEMANTIC_WIRED_MAX_FILES: '1' });
-
-    expect(snap.docCore.semanticWired).toBe(true);
-  });
-
-  it('走査しきったうえで見つからなければ false（測定不能と区別する）', () => {
-    const snap = runGrounding((ws) => {
-      new DatabaseSync(path.join(dbDirOf(ws), 'activity.db')).close();
-      writeCatalog(ws);
-      writePkg(ws, 'a-pkg/src/one.ts', 'export const a = 1;\n');
-    });
-
-    expect(snap.docCore.semanticWired).toBe(false);
-    expect(snap.errors.some((e) => /semanticWired scan incomplete/.test(e))).toBe(false);
-  });
-
-  it('孤立 doc は type 限定版も併せて出す', () => {
-    const snap = runGrounding((ws) => {
-      new DatabaseSync(path.join(dbDirOf(ws), 'activity.db')).close();
-      writeCatalog(ws);
-    });
-
-    // spec / report の 2 件とも関係を持たないが、限定版は spec の 1 件だけ数える
-    expect(snap.docCore.orphanDocs).toBe(2);
-    expect(snap.docCore.orphanDocsScoped).toBe(1);
-    expect(snap.docCore.orphanScopedTypes).toEqual(['spec', 'plan']);
   });
 });

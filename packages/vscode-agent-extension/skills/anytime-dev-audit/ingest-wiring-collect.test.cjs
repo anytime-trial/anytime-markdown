@@ -323,8 +323,8 @@ describe('collectFacts（実ファイル走査）', () => {
   it('Trail 未導入のワークスペースは dbDir.exists=false になり、判定は対象外へ落ちる', async () => {
     const facts = await collectFacts({ workspaceRoot: sandbox, now: NOW, network: false, home: fakeHome });
     expect(facts.dbDir.exists).toBe(false);
-    // D1〜D5（Trail 未導入）に加え D6（索引機能 未導入）も対象外になる
-    expect(summarize(judge(facts))).toMatchObject({ error: 0, warn: 0, notApplicable: 6 });
+    // D1〜D5 は Trail 未導入のため対象外になる（D6 は欠番）。
+    expect(summarize(judge(facts))).toMatchObject({ error: 0, warn: 0, notApplicable: 5 });
   });
 
   it('settings と lep.json から監視対象・stage・docsRoot を解決する', async () => {
@@ -351,7 +351,6 @@ describe('collectFacts（実ファイル走査）', () => {
       },
     ]);
     expect(facts.lep.config.stage).toBe('All');
-    expect(facts.docIndex.docsRoot).toBe('/nonexistent-docs');
     expect(facts.llm).toEqual([
       { provider: 'ollama', baseUrl: 'http://localhost:11434', status: 'skipped', detail: '--no-network のため未疎通' },
     ]);
@@ -359,7 +358,6 @@ describe('collectFacts（実ファイル走査）', () => {
     const findings = judge(facts);
     expect(byId(findings, 'D1').status).toBe('fired');
     expect(byId(findings, 'D5').status).toBe('fired');
-    expect(byId(findings, 'D6').status).toBe('fired');
     expect(byId(findings, 'D4').status).toBe('unmeasurable');
   });
 
@@ -377,12 +375,6 @@ describe('collectFacts（実ファイル走査）', () => {
     const facts = await collectFacts({ workspaceRoot: sandbox, now: NOW, network: false, home: fakeHome });
     expect(facts.dbDir.exists).toBe(true);
     expect(facts.lep.loadedPaths).toHaveLength(2);
-  });
-
-  it('索引ディレクトリが無いワークスペースでは D6 を対象外にする（誤警報ゼロ）', async () => {
-    const facts = await collectFacts({ workspaceRoot: sandbox, now: NOW, network: false, home: fakeHome });
-    expect(facts.docIndex.markdownDirExists).toBe(false);
-    expect(byId(judge(facts), 'D6').status).toBe('not-applicable');
   });
 });
 

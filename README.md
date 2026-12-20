@@ -168,7 +168,6 @@ Every variable below is optional. The table gives the fallback each server uses 
 | Server | Variable | Falls back to | Purpose |
 | --- | --- | --- | --- |
 | `mcp-markdown` | `ANYTIME_MARKDOWN_ROOT` | `process.cwd()` | Workspace root the server reads and writes Markdown under |
-| `mcp-markdown` | `ANYTIME_MARKDOWN_DOC_DB` | `<root>/.anytime/markdown/catalog.db` | Document search index. `search_docs` needs it; build it from the Anytime Markdown extension ("Rebuild Doc Search Index") |
 | `mcp-trail` | `TRAIL_WORKSPACE_PATH` | `process.cwd()`, with a warning on stderr | Workspace whose databases the tools read. Most tools also take `workspacePath` per call, which wins over the variable |
 | `mcp-trail` | `TRAIL_HOME` | `<workspace>/.anytime/trail` | Directory holding the Trail databases |
 | `mcp-trail` | `TRAIL_REPO_NAME` | the single repository recorded in the database, else the workspace directory name | Disambiguates when the database holds several repositories |

@@ -2,7 +2,7 @@
 /**
  * anytime-dev-retro: 決定論的 grounding。
  *
- * Trail の 3DB(trail-caravan-book / markdown-catalog / trail)を read-only で集計し、開発健全性の
+ * Trail の 2DB(trail-caravan-book / trail)を read-only で集計し、開発健全性の
  * signals snapshot を JSON で **stdout に出力** する。LLM 非依存・MCP 非依存(node:sqlite)
  * なので headless `claude -p` / cron でも完走する。
  *
@@ -29,19 +29,6 @@ function resolveDbDir() {
 }
 
 const DB_DIR = resolveDbDir();
-
-// catalog.db（ドキュメント検索・旧 doc-core.db）は trail DB 群と別系統で
-// <workspace>/.anytime/markdown に置かれる（owner は markdown 拡張の ingest）。
-// trail 側 DB_DIR から開くと通常環境で常に不在エラーになり docCore 指標が測定不能になる。
-// 移行前ワークスペース（旧名のみ実在）は旧名へフォールバックする。
-function resolveDocDbPath() {
-  const dir = path.join(process.cwd(), '.anytime', 'markdown');
-  const current = path.join(dir, 'catalog.db');
-  if (fs.existsSync(current)) return current;
-  const legacy = path.join(dir, 'doc-core.db');
-  if (fs.existsSync(legacy)) return legacy;
-  return current;
-}
 
 function open(file) {
   const p = path.isAbsolute(file) ? file : path.join(DB_DIR, file);
@@ -298,125 +285,6 @@ const snapshot = { generatedAt: new Date().toISOString(), dbDir: DB_DIR, errors:
     total: num(q(db, 'SELECT COUNT(*) c FROM caravan_drift_events'), 'c'),
     unresolved: num(q(db, 'SELECT COUNT(*) c FROM caravan_drift_events WHERE resolved_at IS NULL'), 'c'),
     byType: rows(q(db, 'SELECT drift_type, COUNT(*) c FROM caravan_drift_events GROUP BY drift_type ORDER BY c DESC')),
-  };
-
-  if (db) db.close();
-}
-
-/**
- * 意味検索(searchSemantic)が本番経路へ配線されているかを決定論で判定する。
- *
- * embedding の生成は embedDocs()/embedSections() の呼出でしか起きない。所有パッケージ
- * (markdown-catalog)自身とテストを除いて呼出が 1 件も無ければ、embedding は本番では
- * 決して補充されない = 未配線である。2026-08-19 実測で本番呼出元は 0 件だった。
- * 走査は packages/<pkg>/src 配下の .ts/.cjs/.mjs に限り、最初の一致で打ち切る。
- */
-function detectSemanticWired() {
-  const NEEDLES = ['embedDocs(', 'embedSections('];
-  const OWNER = 'markdown-catalog';
-  // テストから上限到達の分岐を検証できるよう env で上書き可能にする(既定は実運用値)。
-  const MAX = Number(process.env.ANYTIME_SEMANTIC_WIRED_MAX_FILES) > 0
-    ? Number(process.env.ANYTIME_SEMANTIC_WIRED_MAX_FILES)
-    : 20000;
-  const root = path.join(process.cwd(), 'packages');
-  let scanned = 0;
-  let found = false;
-  // 走査を最後までやり切れなかったか(上限到達・読み取り失敗)。やり切れていない走査の
-  // 「見つからなかった」は未配線の証拠にならないため、false でなく null(測定不能)へ倒す。
-  // techDebt スキャナの truncated 明示と同じ規律(上限到達を静かに打ち切ると過小カウントを
-  // 「改善」と誤読する)。ここで誤って false を返すと SKILL.md 側が embeddingCoveragePct を
-  // 閾値から外し、本物の配線切れを見逃す方向に効く。
-  let incomplete = false;
-
-  function walkWired(dir) {
-    if (found) return;
-    // 上限到達での打ち切りは、以降のディレクトリを一切見ていないことを意味する。
-    // ここで incomplete を立てないと「走査しきって見つからなかった」と区別できない。
-    if (scanned >= MAX) { incomplete = true; return; }
-    let entries;
-    try {
-      entries = fs.readdirSync(dir, { withFileTypes: true });
-    } catch (e) {
-      snapshot.errors.push(`semanticWired walk failed ${dir}: ${e.message}`);
-      incomplete = true;
-      return;
-    }
-    entries.sort((x, y) => (x.name < y.name ? -1 : x.name > y.name ? 1 : 0));
-    for (const ent of entries) {
-      if (found) return;
-      if (scanned >= MAX) { incomplete = true; return; }
-      const full = path.join(dir, ent.name);
-      if (ent.isDirectory()) {
-        if (ent.name === 'node_modules' || ent.name === '__tests__' || ent.name === 'dist') continue;
-        walkWired(full);
-        continue;
-      }
-      if (!/\.(ts|cjs|mjs)$/.test(ent.name) || /\.test\./.test(ent.name)) continue;
-      scanned += 1;
-      let text;
-      try {
-        text = fs.readFileSync(full, 'utf8');
-      } catch (e) {
-        snapshot.errors.push(`semanticWired read failed ${full}: ${e.message}`);
-        incomplete = true;
-        continue;
-      }
-      if (NEEDLES.some((n) => text.includes(n))) { found = true; return; }
-    }
-  }
-
-  let pkgs;
-  try {
-    pkgs = fs.readdirSync(root, { withFileTypes: true });
-  } catch (e) {
-    // packages/ を読めない環境では 0 件(=未配線)と断定せず測定不能を返す
-    snapshot.errors.push(`semanticWired scan failed ${root}: ${e.message}`);
-    return null;
-  }
-  for (const pkg of pkgs.sort((x, y) => (x.name < y.name ? -1 : 1))) {
-    if (found) break;
-    if (!pkg.isDirectory() || pkg.name === OWNER) continue;
-    const src = path.join(root, pkg.name, 'src');
-    if (fs.existsSync(src)) walkWired(src);
-  }
-  if (found) return true;
-  if (incomplete) {
-    snapshot.errors.push(`semanticWired scan incomplete (scanned=${scanned} max=${MAX}): 未配線と断定せず測定不能として扱う`);
-    return null;
-  }
-  return false;
-}
-
-// ── catalog.db: セマンティック検索充足 ────────────────────────────────────────
-{
-  const { db, error } = open(resolveDocDbPath());
-  if (error) snapshot.errors.push(error);
-
-  const docs = num(q(db, 'SELECT COUNT(*) c FROM catalog_doc'), 'c');
-  const embeddings = num(q(db, 'SELECT COUNT(*) c FROM catalog_doc_embedding'), 'c');
-  snapshot.docCore = {
-    docs,
-    relations: num(q(db, 'SELECT COUNT(*) c FROM catalog_doc_relation'), 'c'),
-    embeddings,
-    embeddingCoveragePct: pct(embeddings, docs),
-    // 充足率は「在庫」であって可用性ではない。消費側(searchSemantic)が本番経路へ
-    // 配線されていなければ 0% でも実害は無く、閾値を発火させると誤った是正
-    // (消費者のいない embedding の一括生成)へ進む。SKILL.md 側は semanticWired が
-    // false の間このメトリクスを昇格閾値から外す(未配線である事実は毎回レポートへ残す)。
-    semanticWired: detectSemanticWired(),
-    orphanDocs: num(
-      q(db, 'SELECT COUNT(*) c FROM catalog_doc WHERE path NOT IN (SELECT from_path FROM catalog_doc_relation UNION SELECT to_path FROM catalog_doc_relation)'),
-      'c',
-    ),
-    // 相互参照が設計上期待される type に限定した孤立件数。日次リサーチ等の
-    // そもそもリンクを持たない doc を数え続けると、この指標は永久に警告を出す。
-    orphanDocsScoped: num(
-      q(db, `SELECT COUNT(*) c FROM catalog_doc
-              WHERE type IN ('spec','plan')
-                AND path NOT IN (SELECT from_path FROM catalog_doc_relation UNION SELECT to_path FROM catalog_doc_relation)`),
-      'c',
-    ),
-    orphanScopedTypes: ['spec', 'plan'],
   };
 
   if (db) db.close();

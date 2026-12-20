@@ -22,7 +22,7 @@ Anytime Markdown なら、WYSIWYG エディタで Markdown をリッチに表示
 - **AI の編集中はエディタが自動ロック** — Claude Code がファイルを書き換えている間、誤操作を防止
 - **AI 更新箇所をガターでハイライト** — Claude Code が編集した箇所をガターにマーカーを表示して視覚的に通知
 - **3つのモードをワンクリック切り替え** — WYSIWYG・ソース・レビュー
-- **ドキュメント検索とノート網** — ドキュメントリポジトリ全体を横断検索し、文書同士のつながりをグラフで表示
+- **フォルダ索引とノート網** — ドキュメントリポジトリのフォルダごとに索引ページを作り、文書同士のつながりをグラフで表示
 - **履歴とコミット比較** — Timeline ビューから過去のコミット時点の内容と差分比較
 
 記法ごとの解説（そのままエディタへ貼れる例つき）:
@@ -72,13 +72,13 @@ Claude Code がファイルを編集して自動再読み込みされた際、�
 ツールバーのモードメニューから切り替え。
 
 
-## 6. ドキュメント検索とノート網
+## 6. フォルダ索引とノート網
 
-`anytimeMarkdown.docsRoot` にドキュメントリポジトリのルートを設定すると、リポジトリ全体を索引してエディタから横断検索できます。
+`anytimeMarkdown.docsRoot` にドキュメントリポジトリのルートを設定すると、次の機能を使えます。
 
-- **全文検索** — 索引は `catalog.db` に保存され、`anytimeMarkdown.docSearch.intervalMinutes`（既定 30 分）ごとに自動更新。手動更新はコマンドパレットの `Anytime Markdown: ドキュメント検索インデックスを再構築`
+- **フォルダ索引** — `spec`・`tech`・`proposal`・`review`・`report` 配下のフォルダごとに、文書の一覧と概要を載せた `index.<lang>.md` を作る。起動時と 30 分ごとに自動更新。手動更新はコマンドパレットの `Anytime Markdown: ドキュメントのフォルダ索引 (index.<lang>.md) を再生成`
 - **ノート網** — フロントマターの `related` ・ `tags` ・ `c4Scope` と本文中の `.md` リンクから文書同士の関係グラフを構築し、サイドツールバーに表示。関連文書をたどって設計書間を移動できる
-- `docsRoot` が空の場合、索引は無効になり、ノート網は現在のドキュメントが属する git リポジトリにフォールバックします
+- `docsRoot` が空の場合、フォルダ索引は作られず、ノート網は現在のドキュメントが属する git リポジトリにフォールバックします
 
 
 ## 7. 履歴とコミット比較
@@ -119,9 +119,7 @@ Markdown ファイルを開くと、**Anytime Markdown** サイドバーの **Ti
 | `anytimeMarkdown.language` | `auto` | エディタ UI の表示言語（auto / en / ja） |
 | `anytimeMarkdown.themeMode` | `auto` | カラーモード（auto / light / dark） |
 | `anytimeMarkdown.themePreset` | `handwritten` | テーマスタイル（handwritten / professional） |
-| `anytimeMarkdown.docsRoot` | `""` | ドキュメントリポジトリのルート（絶対パス）。ドキュメント検索の索引とノート網パネルで使用（空 = 索引無効・git リポジトリにフォールバック） |
-| `anytimeMarkdown.docSearch.dbPath` | `""` | ドキュメント検索 DB（catalog.db）のパス（空 = `<workspace>/.anytime/markdown/catalog.db`） |
-| `anytimeMarkdown.docSearch.intervalMinutes` | `30` | 自動再索引の間隔（分）。0 = 定期再索引を無効化 |
+| `anytimeMarkdown.docsRoot` | `""` | ドキュメントリポジトリのルート（絶対パス）。フォルダ索引とノート網パネルで使用（空 = 索引を作らず、ノート網は git リポジトリにフォールバック） |
 
 
 ## 11. ライセンス

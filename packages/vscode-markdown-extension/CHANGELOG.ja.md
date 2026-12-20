@@ -6,6 +6,17 @@
 
 ## [Unreleased]
 
+### 削除
+
+- **破壊的変更:** ドキュメント検索を削除しました。検索用のデータベース（`catalog.db`）は、作成も更新もしなくなります。
+  - コマンド「ドキュメント検索インデックスを再構築」と、設定 `anytimeMarkdown.docSearch.dbPath`・`anytimeMarkdown.docSearch.intervalMinutes` を削除しました。
+  - 同梱の MCP サーバー（mcp-markdown）から `search_docs`・`search_sections`・`doc_backlinks`・`doc_neighbors` を削除しました。代わりに、エージェントの組み込み検索とフォルダ索引を使ってください。
+  - 作成済みの `catalog.db` は消しません。不要なら、ワークスペースの `.anytime/markdown/catalog.db`、または `docSearch.dbPath` に設定していたファイルを削除してください。
+
+### 変更
+
+- フォルダ索引（`index.<lang>.md`）は、これまでどおり起動時・30 分ごと・コマンドで生成します。間隔は固定になったため、`docSearch.intervalMinutes` を `0` にしていた場合も 30 分ごとに生成します。
+
 ## [1.28.1] - 2026-12-19
 
 ### 変更
