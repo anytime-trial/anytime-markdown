@@ -248,10 +248,16 @@ export class TrailDaemonHost {
     if (isReplayedMethod(method)) {
       this.setupCalls.set(method, params);
     } else if (method === 'stop') {
-      this.setupCalls.delete('start');
+      this.forgetSetupCall('start', method);
     } else if (method === 'dispose') {
-      this.setupCalls.clear();
+      for (const setupMethod of REPLAYED_METHODS) this.forgetSetupCall(setupMethod, method);
     }
+  }
+
+  /** 再送をやめる。再送結果を待っている呼び出しは解決する機会を失うため、ここで終わらせる。 */
+  private forgetSetupCall(method: ReplayedMethod, cancelledBy: MethodName): void {
+    this.setupCalls.delete(method);
+    for (const waiter of this.takeParked(method)) waiter.reject(new Error(`"${method}" cancelled by "${cancelledBy}"`));
   }
 
   private send(method: MethodName, params: unknown, setupMethod?: ReplayedMethod): Promise<unknown> {

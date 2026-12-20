@@ -238,4 +238,16 @@ describe('TrailDaemonHost の自動復帰', () => {
     await jest.advanceTimersByTimeAsync(10);
     expect(children[1].sent[0].params).toEqual({ preferredPort: 19842, gitRoot: '/r' });
   });
+
+  it.each([
+    ['start', 'stop'],
+    ['configure', 'dispose'],
+  ] as const)('再起動待ちの %s は、%s で取り消されたら reject する', async (method, cancel) => {
+    const rejected = expect(host.call(method, {})).rejects.toThrow(/cancelled/);
+    children[0].crash();
+    expect(() => host.call(cancel)).toThrow(/not running/);
+    await rejected;
+    await jest.advanceTimersByTimeAsync(10);
+    expect(children[1].sent).toEqual([]);
+  });
 });
