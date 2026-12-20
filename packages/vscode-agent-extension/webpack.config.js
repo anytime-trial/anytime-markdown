@@ -16,6 +16,8 @@ const extensionConfig = {
     // agent 拡張が spawn する常駐ワーカー。node:sqlite を import するのはこのバンドルのみ。
     'agent-status-worker': './src/worker/agentStatusWorkerEntry.ts',
     airspace: './src/airspace/airspaceEntry.ts',
+    // ~/.claude/scripts/memory-hook.cjs として配置する、記憶層のフック。
+    'memory-hook': './src/memory/memoryHookEntry.ts',
   },
   output: {
     path: path.resolve(__dirname, 'dist'),

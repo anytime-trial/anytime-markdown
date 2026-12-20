@@ -197,6 +197,11 @@
         "category": "Anytime Agent"
       },
       {
+        "command": "anytime-agent.showMemoryHistory",
+        "title": "%command.showMemoryHistory%",
+        "category": "Anytime Agent"
+      },
+      {
         "command": "anytime-agent.tickets.open",
         "title": "%command.tickets.open%",
         "category": "Anytime Agent"
@@ -384,6 +389,19 @@
           "minimum": 1,
           "maximum": 90,
           "markdownDescription": "%config.workSnapshotRetentionDays.description%"
+        },
+        "anytimeAgent.memory.enabled": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "markdownDescription": "%config.memory.enabled.description%"
+        },
+        "anytimeAgent.memory.flushThresholdTokens": {
+          "type": "integer",
+          "default": 240000,
+          "minimum": 0,
+          "scope": "application",
+          "markdownDescription": "%config.memory.flushThresholdTokens.description%"
         },
         "anytimeAgent.showCodexSessions": {
           "type": "boolean",

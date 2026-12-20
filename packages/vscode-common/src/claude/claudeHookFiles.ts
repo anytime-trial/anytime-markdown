@@ -41,6 +41,7 @@ export interface ClaudeSettings {
     Stop?: HookEntry[];
     UserPromptSubmit?: HookEntry[];
     SessionStart?: HookEntry[];
+    PreCompact?: HookEntry[];
   };
   [key: string]: unknown;
 }

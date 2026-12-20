@@ -161,3 +161,11 @@ export {
   worktreeSlug,
 } from './status/workSnapshot';
 export type { WorkSnapshot, CreateWorkSnapshotResult } from './status/workSnapshot';
+export {
+  commitMemoryChanges,
+  listMemoryStores,
+  listMemoryVersions,
+  memoryRestoreCommand,
+} from './memory/memoryHistory';
+export type { MemorySnapshotResult, MemoryStore, MemoryVersion } from './memory/memoryHistory';
+export { claudeProjectsDir } from './memory/memoryPaths';

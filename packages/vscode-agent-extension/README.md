@@ -20,6 +20,7 @@ Anytime Agent adds an Activity Bar panel that surfaces every Claude Code session
 - **Git activity tracking** — record the git operations the AI performed, filter down to destructive ones, and pull recovery commands
 - **Worktree ownership** — list which session is using which worktree to prevent collisions between concurrent work
 - **Work snapshots** — periodically and non-destructively back up uncommitted work to `refs/anytime/snapshots/`
+- **Memory protection** — keep a history of Claude Code's long-term memory and save decisions before the conversation is compacted
 - **AI Note** — share images, tables, and notes with AI tools so they can act on visual context
 
 
@@ -102,6 +103,14 @@ Periodically backs up uncommitted work (including untracked files) to `refs/anyt
 - Retention: `anytimeAgent.workSnapshotRetentionDays` (default 7 days)
 - List and restore from the Command Palette via `Anytime Agent: Show Work Snapshots`
 
+### Memory Protection
+
+Protects Claude Code's long-term memory (`~/.claude/projects/*/memory/`) and task records (`records/tasks/<task ID>/log.md`).
+
+- **History** — while VS Code is open, memory changes are saved every minute to a local Git history. Nothing is sent anywhere. `Anytime Agent: Show Memory History` in the Command Palette copies a command that restores an earlier version
+- **Secret check** — rejects writes of API keys and similar values. If a secret is written through the shell, that memory is left out of the history and you get a warning. Only known formats are detected
+- **Compaction** — when the context passes the threshold, Claude is asked to write unrecorded decisions to `log.md`. Just before compaction, key points are saved to `.anytime/agent/precompact/` and deleted after 14 days. Claude is asked only in projects that have a `- docsRoot:` line in `CLAUDE.md` or a `docs/records/tasks/` folder
+
 
 ## 6. AI Note
 
@@ -147,6 +156,8 @@ The extension installs Claude Code skills into your workspace `.claude/skills/` 
 | `anytimeAgent.gitActivityRetentionDays` | `90` | Number of days to keep git activity records in the agent-status DB |
 | `anytimeAgent.workSnapshotIntervalMinutes` | `15` | Interval (minutes) for backing up uncommitted work to `refs/anytime/snapshots/`. `0` disables it. Values between 1 and 4 are treated as 5 |
 | `anytimeAgent.workSnapshotRetentionDays` | `7` | Number of days to keep snapshot refs |
+| `anytimeAgent.memory.enabled` | `true` | Enable memory protection. Takes effect after reloading the window |
+| `anytimeAgent.memory.flushThresholdTokens` | `240000` | Context size (tokens) at which Claude is asked to write unrecorded decisions. `0` disables it. Lower it for models with a smaller context window |
 
 ### 8.3 Skill / Ticket Integration
 
