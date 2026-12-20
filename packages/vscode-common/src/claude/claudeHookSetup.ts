@@ -740,14 +740,14 @@ function isLegacyInlineHook(command: string): boolean {
   );
 }
 
-/** 旧方式1 の最初期か。シェルで編集状態をステータスファイルへ書き込む。 */
-function isLegacyShellHook(command: string): boolean {
-  return (
-    (command.startsWith(`echo '{"editing":`) || command.startsWith('FP=$(')) &&
-    command.includes('editing') &&
-    /> [^>;&|\n]*[\\/]claude-code-status\.json$/.test(command)
-  );
-}
+/**
+ * 旧方式1 の最初期（シェルで編集状態をステータスファイルへ書き込む）の 2 形。
+ * 途中に利用者が処理を挟んだコマンドを巻き込まないよう、全文の形で照合する。
+ */
+const LEGACY_SHELL_HOOKS: readonly RegExp[] = [
+  /^echo '\{"editing":(?:true|false),"file":"'\$CLAUDE_FILE_PATH'","timestamp":'\$\(date \+%s000\)'\}' > [^;&|\n]*[\\/]claude-code-status\.json$/,
+  /^FP=\$\((?:jq -r '[^']*'|node -e "[^"]*")\); \[ -n "\$FP" \] && echo "\{\\"editing\\":(?:true|false),\\"file\\":\\"\$FP\\",\\"timestamp\\":\$\(date \+%s(?:000|%3N)\)\}" > [^;&|\n]*[\\/]claude-code-status\.json$/,
+];
 
 /**
  * agent-status 関連のステータス更新フックを除去する（idempotent 再登録用）。
@@ -760,7 +760,7 @@ function removeStatusFileHooks(entries: HookEntry[]): HookEntry[] {
   const legacyRemoved = removeHookHandlers(
     entries,
     (h: HookHandler) =>
-      !!h.command && (isLegacyInlineHook(h.command) || isLegacyShellHook(h.command)),
+      !!h.command && (isLegacyInlineHook(h.command) || LEGACY_SHELL_HOOKS.some((re) => re.test(h.command))),
   );
   return removeHooksByScript(legacyRemoved, 'agent-status-report.mjs');
 }

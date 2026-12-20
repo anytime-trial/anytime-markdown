@@ -38,6 +38,10 @@ const MANAGED: ReadonlyArray<[string, string, Handler]> = [
   ['Stop', 'safe-point.sh', managed('safe-point.sh')],
   ['Stop', 'flight-review.sh', managed('flight-review.sh')],
 ];
+const LEGACY_ECHO =
+  String.raw`echo '{"editing":true,"file":"'$CLAUDE_FILE_PATH'","timestamp":'$(date +%s000)'}' > /tmp/claude-code-status.json`;
+const LEGACY_JQ =
+  String.raw`FP=$(jq -r '.tool_input.file_path // empty'); [ -n "$FP" ] && echo "{\"editing\":true,\"file\":\"$FP\",\"timestamp\":$(date +%s%3N)}" > /home/u/.vscode/claude-code-status.json`;
 const RETIRED = new Set(['session-guard.sh', 'trail-token-budget.sh']);
 
 describe('利用者が書いたフックを残す', () => {
@@ -141,8 +145,8 @@ describe('利用者が書いたフックを残す', () => {
 
   // 過去の版が実際に登録したコマンド（長い部分は省略）
   test.each([
-    ['シェル echo', `echo '{"editing":true,"file":"'$CLAUDE_FILE_PATH'"}' > /tmp/claude-code-status.json`],
-    ['シェル jq', `FP=$(jq -r '.tool_input.file_path // empty'); [ -n "$FP" ] && echo "{\\"editing\\":true}" > /home/u/.vscode/claude-code-status.json`],
+    ['シェル echo', LEGACY_ECHO],
+    ['シェル jq', LEGACY_JQ],
     ['node ファイル', `node -e "let d='';const i=JSON.parse(d),fs=require('fs'),f='/w/.vscode/claude-code-status.json',ts=1;"`],
     ['node セッション別', `node -e "let d='';const i=JSON.parse(d),fs=require('fs'),fb='/w/.vscode/claude-code-status',f=fb+'.json';"`],
     ['node POST', `node -e "let d='';const i=JSON.parse(d);fetch(url+'/api/agent-status/edit',{method:'POST'}).catch(()=>{})"`],
@@ -160,6 +164,9 @@ describe('利用者が書いたフックを残す', () => {
         cmd(`bash ${path.join('~', '.claude', 'claude-code-statusline.sh')}`),
         cmd('node ~/my-claude-code-status-notify.js'),
         cmd('cat /tmp/claude-code-status.json'),
+        cmd(`${LEGACY_ECHO}; bash ~/own.sh`),
+        cmd(LEGACY_ECHO.replace(' > ', '; bash ~/own.sh > ')),
+        cmd(LEGACY_JQ.replace('; [ -n', '; bash ~/own.sh; [ -n')),
         cmd('curl -s http://localhost:1/api/agent-status/edit'),
         cmd(`node -e "console.log('/tmp/claude-code-status.json')"`),
         cmd(`node -e "JSON.parse('1');f='/tmp/claude-code-status.json'" && bash -c "echo own"`),
