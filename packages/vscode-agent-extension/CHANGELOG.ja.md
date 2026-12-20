@@ -6,6 +6,14 @@
 
 ## [Unreleased]
 
+### 追加
+
+- Claude Code の長期記憶（`~/.claude/projects/*/memory/`）を守る機能を追加しました。`anytimeAgent.memory.enabled` で無効にできます。
+  - 記憶の変更を、この PC だけのローカル Git へ 1 分ごとに保存します。`Anytime Agent: 記憶の履歴を表示` から、前の版へ戻すコマンドをコピーできます。
+  - API キーなどの秘密情報を、記憶とタスクの記録（`records/tasks/<タスク ID>/log.md`）へ書く操作を拒否します。
+  - `MEMORY.md` が読み込み上限の 80% に達すると、セッション開始時に知らせます。
+  - 会話が圧縮される前に、未記録の決定を `log.md` へ書くよう Claude に促します。しきい値は `anytimeAgent.memory.flushThresholdTokens` で変えられます。
+
 ### 変更
 
 - 同梱スキル `anytime-dev-audit`: Anytime Markdown がドキュメント検索を廃止したため、点検項目 D6（ドキュメント索引）を削除しました。ほかの項目の番号は変わりません。

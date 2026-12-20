@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Added
+
+- Protection for Claude Code's long-term memory (`~/.claude/projects/*/memory/`). Turn it off with `anytimeAgent.memory.enabled`.
+  - Saves memory changes every minute to a local Git history that stays on this PC. `Anytime Agent: Show Memory History` copies a command that restores an earlier version.
+  - Rejects writes of API keys and other secrets to memory and to task records (`records/tasks/<task ID>/log.md`).
+  - Warns at session start when `MEMORY.md` reaches 80% of its load limit.
+  - Asks Claude to write unrecorded decisions to `log.md` before the conversation is compacted. Change the threshold with `anytimeAgent.memory.flushThresholdTokens`.
+
 ### Changed
 
 - Bundled skill `anytime-dev-audit`: check D6 (document search index) was removed, because Anytime Markdown no longer provides document search. The other check numbers are unchanged.

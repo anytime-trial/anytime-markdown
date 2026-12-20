@@ -34,6 +34,7 @@ import {
   WorktreeOwnershipItem,
   WorktreeOwnershipProvider,
 } from './providers/WorktreeOwnershipProvider';
+import { registerMemoryLayer } from './memory/registerMemoryLayer';
 import { buildNotePageContent } from './notes/noteTemplate';
 import { installClaudeMdGuidance } from './skills/claudeMdGuidance';
 import { installWorkspaceSkills } from './skills/installWorkspaceSkills';
@@ -349,6 +350,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     );
     installAirspaceBundle(workspacePath, context.extensionPath, (message) => AgentLogger.info(message));
   }
+
+  registerMemoryLayer(context);
 
   // セッション保持期間（Claude worker prune と Codex スキャンの recency 絞り込みで共有）。
   const sessionRetentionDays = vscode.workspace
