@@ -1,5 +1,6 @@
 import { ClaudeStatusWatcher } from '../claude/ClaudeStatusWatcher';
 import type { AgentStatusRow, AgentStatusSource } from '../claude/types';
+import fs from 'node:fs';
 import { mkdtempSync, mkdirSync, writeFileSync, appendFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -308,6 +309,40 @@ describe('ClaudeStatusWatcher JSONL enrichment', () => {
       expect(watcher.getAllAgents().get('session')?.contextTokens).toBe(1);
       expect(error).not.toHaveBeenCalled();
     } finally {
+      error.mockRestore();
+    }
+  });
+
+  it('読み取り範囲に見つからなければ、前回のトークン数とタイトルを保つ', async () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2026-12-20T00:00:00Z'));
+    writeFileSync(file, JSON.stringify({ type: 'ai-title', aiTitle: '前回' }) + '\n' + usage(777));
+    watcher = new ClaudeStatusWatcher(source);
+    await flushMicrotasks();
+    appendFileSync(file, JSON.stringify({ type: 'tool', text: 'x'.repeat(5 * 1024 * 1024) }) + '\n');
+    jest.setSystemTime(new Date('2026-12-20T00:00:16Z'));
+    await poll();
+    expect(watcher.getAllAgents().get('session')).toMatchObject({ contextTokens: 777, sessionTitle: '前回' });
+  });
+
+  it('読み取りに失敗したら、大きさが同じでも期限後に読み直す', async () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(new Date('2026-12-20T00:00:00Z'));
+    writeFileSync(file, usage(888));
+    const error = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    const open = jest.spyOn(fs, 'openSync').mockImplementationOnce(() => {
+      throw Object.assign(new Error('busy'), { code: 'EBUSY' });
+    });
+    try {
+      watcher = new ClaudeStatusWatcher(source);
+      await flushMicrotasks();
+      expect(watcher.getAllAgents().get('session')?.contextTokens).toBe(0);
+      expect(error).toHaveBeenCalledTimes(1);
+      jest.setSystemTime(new Date('2026-12-20T00:00:16Z'));
+      await poll();
+      expect(watcher.getAllAgents().get('session')?.contextTokens).toBe(888);
+    } finally {
+      open.mockRestore();
       error.mockRestore();
     }
   });
