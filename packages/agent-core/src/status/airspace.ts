@@ -697,7 +697,9 @@ interface DirState {
 function changeDir(command: readonly string[], state: DirState, stack: DirState[]): DirState {
   if (command[0] === 'popd') return stack.pop() ?? { base: null, alternates: [] };
   if (command[0] === 'pushd') stack.push(state);
-  const move = (from: string | null): string | null => resolveCdBase(command[1], from);
+  // `cd -P dir` / `cd -- dir`。`cd -`（直前の場所）は解決できない行き先として残す。
+  const target = command.slice(1).find((arg) => !/^(--|-[LPen@]+)$/.test(arg));
+  const move = (from: string | null): string | null => resolveCdBase(target, from);
   return {
     base: move(state.base),
     alternates: state.alternates.map(move).filter((dir) => dir !== null),
@@ -712,7 +714,7 @@ function changeDir(command: readonly string[], state: DirState, stack: DirState[
  * そこでの `cd` は後段へ効かない。
  *
  * `test -d x && cd x; git ...` の `cd` は実行されないことがある。`&&` で続く間は実行された
- * と分かるが、それ以降は元のディレクトリも候補（alternates）に残す。
+ * と分かるが、それ以降は元のディレクトリも候補（alternates）に残す。行き先が無い `cd` も同じ。
  */
 function walkCommands(command: string, cwd: string): WalkedCommand[] {
   const commands: WalkedCommand[] = [];
@@ -761,10 +763,16 @@ function walkCommands(command: string, cwd: string): WalkedCommand[] {
       const isPipeMember =
         (beforeKind === 'pipe' && opened === 0) || (afterKind === 'pipe' && closed === 0);
       if (!isPipeMember) {
-        const isConditional =
-          beforeKind === 'and' || beforeKind === 'or' || afterKind === 'or' || blockDepth > 0;
-        if (isConditional && state.base !== null) skipped.push(state.base);
-        state = changeDir(bare, state, stack);
+        const moved = changeDir(bare, state, stack);
+        // 行き先が今は無い cd は失敗し得る（失敗しても `;` の後は元の場所で続く）。
+        const mayBeSkipped =
+          beforeKind === 'and' ||
+          beforeKind === 'or' ||
+          afterKind === 'or' ||
+          blockDepth > 0 ||
+          (moved.base !== null && !isExistingDirectory('/', moved.base));
+        if (mayBeSkipped && state.base !== null) skipped.push(state.base);
+        state = moved;
       }
     } else {
       commands.push({ tokens, ...state });

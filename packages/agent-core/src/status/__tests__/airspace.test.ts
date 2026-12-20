@@ -766,7 +766,7 @@ describe('レビュー回帰: 複合コマンドの破壊的 git を見落とさ
     expect(gate('(cd /elsewhere && ls); git reset --hard')).toBe('deny');
     expect(gate('cd /elsewhere | cat; git reset --hard')).toBe('deny');
     expect(gate('cd /elsewhere & git reset --hard')).toBe('deny');
-    expect(gate('cd /elsewhere && ls | cat; git reset --hard')).toBe('pass');
+    expect(gate('cd /usr && ls | cat; git reset --hard')).toBe('pass');
   });
 
   it('cd 先を解決できないときは自分の作業ツリーとみなし、警告に留める', () => {
@@ -786,9 +786,16 @@ describe('レビュー回帰: 複合コマンドの破壊的 git を見落とさ
   it.each([
     'false && cd /elsewhere; git reset --hard',
     'cd /elsewhere || git reset --hard',
+    'cd /elsewhere; git reset --hard',
     'if test -d x; then cd /elsewhere; fi; git reset --hard',
   ])('条件付きの cd が実行されない場合も考えて警告する: %s', (command) => {
     expect(gate(command)).toBe('warn');
+  });
+
+  it('cd のオプションを行き先と取り違えない', () => {
+    expect(gate('cd -- /repo && git reset --hard', '/elsewhere')).toBe('deny');
+    expect(gate('cd -P /repo && git reset --hard', '/elsewhere')).toBe('deny');
+    expect(gate('cd - && git reset --hard')).toBe('warn');
   });
 
   it('脱出口は付けたコマンドにだけ効く。先頭に付ければ全体へ効く', () => {
