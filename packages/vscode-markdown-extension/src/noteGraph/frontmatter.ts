@@ -195,10 +195,12 @@ export function addRelatedEntry(
   } else {
     // 既存ブロックリスト → related 配下（インデント行・リスト項目とその継続行）の末尾へ挿入
     let insertAt = relatedIdx + 1;
-    while (insertAt < blockLines.length && /^\s/.test(blockLines[insertAt]) && blockLines[insertAt].trim() !== '') {
+    while (insertAt < blockLines.length && blockLines[insertAt].trim() !== '' && (/^\s/.test(blockLines[insertAt]) || /^-( |$)/.test(blockLines[insertAt]))) {
       insertAt += 1;
     }
-    blockLines.splice(insertAt, 0, ...newLines);
+    const firstListItem = blockLines.slice(relatedIdx + 1, insertAt).find((line) => /^(\s*)-( |$)/.test(line));
+    const listIndent = firstListItem?.match(/^(\s*)-( |$)/)?.[1] ?? indent;
+    blockLines.splice(insertAt, 0, ...relatedEntryLines({ to: target, type }, listIndent));
     newBlock = blockLines.join(eol);
   }
 
