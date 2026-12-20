@@ -134,9 +134,8 @@ function readFirstLineSync(path: string, maxBytes: number): string | null {
   }
 }
 
-/** rootDir 配下を再帰走査し rollout-*.jsonl のパス一覧を返す（上限 maxFiles）。 */
-function collectCodexRolloutFiles(rootDir: string, maxFiles: number): string[] {
-  if (maxFiles <= 0) return [];
+/** rootDir 配下を再帰走査し rollout-*.jsonl のパス一覧を返す。 */
+function collectCodexRolloutFiles(rootDir: string): string[] {
   let entries: string[];
   try {
     entries = readdirSync(rootDir, { recursive: true, encoding: 'utf8' });
@@ -148,10 +147,6 @@ function collectCodexRolloutFiles(rootDir: string, maxFiles: number): string[] {
   for (const entry of entries) {
     if (basename(entry).startsWith('rollout-') && entry.endsWith('.jsonl')) {
       files.push(join(rootDir, entry));
-      if (files.length >= maxFiles) {
-        console.error(`[handoff] Codex rollout scan reached maxFiles=${maxFiles}; some sessions may be unreachable`);
-        break;
-      }
     }
   }
   return files;
@@ -167,11 +162,21 @@ export function findCodexRolloutPath(
   rootDir: string,
   maxFiles: number = DEFAULT_MAX_CODEX_SCAN,
 ): string | null {
-  for (const file of collectCodexRolloutFiles(rootDir, maxFiles)) {
+  if (!sessionId) return null;
+  // パスは日付を含むので、降順にすると新しい順になる。
+  const files = collectCodexRolloutFiles(rootDir).sort((a, b) => (a < b ? 1 : -1));
+  // ファイル名は通常セッション ID を含む。該当するものは、件数の上限によらず先に調べる。
+  const named = files.filter((file) => basename(file).includes(sessionId));
+  const others = files.filter((file) => !basename(file).includes(sessionId));
+  const limit = Math.max(0, maxFiles);
+  for (const file of [...named, ...others.slice(0, limit)]) {
     const firstLine = readFirstLineSync(file, CODEX_META_MAX_BYTES);
     if (firstLine === null) continue;
     const meta = parseCodexSessionMeta(firstLine);
     if (meta?.sessionId === sessionId) return file;
+  }
+  if (others.length > limit) {
+    console.error(`[handoff] Codex rollout scan reached maxFiles=${maxFiles}; some sessions may be unreachable`);
   }
   return null;
 }

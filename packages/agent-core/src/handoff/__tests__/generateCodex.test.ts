@@ -174,6 +174,35 @@ describe('findCodexRolloutPath', () => {
     expect(findCodexRolloutPath('sid-a', dir, 0)).toBeNull();
   });
 
+  it('上限より多い rollout でもファイル名に ID がある最新セッションを見つける', () => {
+    const oldDir = join(dir, '2026', '01', '01');
+    const newDir = join(dir, '2026', '12', '20');
+    mkdirSync(oldDir, { recursive: true });
+    mkdirSync(newDir, { recursive: true });
+    for (let i = 0; i < 5; i++) {
+      writeRolloutFixture(oldDir, `rollout-old-${i}.jsonl`, { sessionId: `old-${i}`, cwd: '/repo', userText: '', agentText: '', command: [], changedFiles: {} });
+    }
+    const target = writeRolloutFixture(newDir, 'rollout-2026-12-20-sid-new.jsonl', { sessionId: 'sid-new', cwd: '/repo', userText: '', agentText: '', command: [], changedFiles: {} });
+    expect(findCodexRolloutPath('sid-new', dir, 2)).toBe(target);
+  });
+
+  it('ファイル名に ID が無いときも新しい rollout から探す', () => {
+    const oldDir = join(dir, '2026', '01', '01');
+    const newDir = join(dir, '2026', '12', '20');
+    mkdirSync(oldDir, { recursive: true });
+    mkdirSync(newDir, { recursive: true });
+    for (let i = 0; i < 5; i++) {
+      writeRolloutFixture(oldDir, `rollout-old-${i}.jsonl`, { sessionId: `old-${i}`, cwd: '/repo', userText: '', agentText: '', command: [], changedFiles: {} });
+    }
+    const target = writeRolloutFixture(newDir, 'rollout-new.jsonl', { sessionId: 'sid-new', cwd: '/repo', userText: '', agentText: '', command: [], changedFiles: {} });
+    expect(findCodexRolloutPath('sid-new', dir, 2)).toBe(target);
+  });
+
+  it('ファイル名に ID があっても session_meta.id が違えば採らない', () => {
+    writeRolloutFixture(dir, 'rollout-sid-target.jsonl', { sessionId: 'other', cwd: '/repo', userText: '', agentText: '', command: [], changedFiles: {} });
+    expect(findCodexRolloutPath('sid-target', dir, 1)).toBeNull();
+  });
+
   it('ルートディレクトリが存在しない場合は null', () => {
     expect(findCodexRolloutPath('sid-a', join(dir, 'does-not-exist'))).toBeNull();
   });
