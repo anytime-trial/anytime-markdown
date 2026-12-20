@@ -5,9 +5,9 @@ import {
   CLAUDE_DIR,
   type ClaudeSettings,
   readClaudeSettings,
-  removeHooksByMarker,
+  removeHooksByScript,
   removeObsoleteScript,
-  upsertHookByMarker,
+  upsertHookByScript,
   writeClaudeSettings,
   writeScript,
 } from './claudeHookFiles';
@@ -162,13 +162,13 @@ function registerTrailHooks(settings: ClaudeSettings): void {
   settings.hooks ??= {};
   // 旧名 trail-token-budget.sh のエントリも外す（旧スクリプトは削除されるため、
   // 残すと存在しないパスを指す stale フックになる）。
-  let stop = removeHooksByMarker(settings.hooks.Stop ?? [], 'trail-token-budget.sh');
+  let stop = removeHooksByScript(settings.hooks.Stop ?? [], 'trail-token-budget.sh');
   for (const { script, command } of STOP_HOOKS) {
-    stop = upsertHookByMarker(stop, script, { hooks: [{ type: 'command', command, timeout: 10 }] });
+    stop = upsertHookByScript(stop, script, { hooks: [{ type: 'command', command, timeout: 10 }] });
   }
   settings.hooks.Stop = stop;
 
-  settings.hooks.UserPromptSubmit = upsertHookByMarker(
+  settings.hooks.UserPromptSubmit = upsertHookByScript(
     settings.hooks.UserPromptSubmit ?? [],
     'user-feedback.sh',
     { hooks: [{ type: 'command', command: 'bash ~/.claude/scripts/user-feedback.sh', timeout: 5 }] },

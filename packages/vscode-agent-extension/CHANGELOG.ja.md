@@ -6,6 +6,10 @@
 
 ## [Unreleased]
 
+### 修正
+
+- 起動時に `~/.claude/settings.json` を更新するとき、自分で追加したフックを消すことがある不具合を直しました。本拡張のフックと同じエントリに追加したものや、`my-commit-tracker.sh` のように名前が似たもの、本拡張のスクリプトに自分の処理をつなげたコマンドが対象です。つなげたコマンドは残したうえで本拡張のフックも登録するため、スクリプトが 2 回動くことがあります。
+
 ### 削除
 
 - **破壊的変更:** Anytime Trail だけが使うフック 4 本（`token-budget.sh`・`safe-point.sh`・`flight-review.sh`・`user-feedback.sh`）を、本拡張からは登録しないようにしました。Anytime Trail を使う場合は、自分で登録する 2.1.0 以降へ更新してください。`~/.claude/settings.json` に登録済みのものは残ります。Anytime Trail を使っていなければ、手で削除してかまいません。
