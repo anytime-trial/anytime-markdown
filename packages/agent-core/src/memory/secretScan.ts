@@ -22,6 +22,8 @@ const HAS_DIGIT = /\d/;
 const SECRET_NAME = /SECRET|TOKEN|PASSWORD|PASSWD|API_?KEY|ACCESS_?KEY|PRIVATE_?KEY/;
 /** 変数参照・伏せ字・置き場所の案内など、値そのものではないもの。 */
 const PLACEHOLDER = /^(?:[$<{*…%[(]|process\.env|x+$|\.{3})|REDACTED/i;
+/** `TOKEN_PATH=/home/me/token1.json` のような置き場所の案内。拒否の理由で勧めている書き方なので通す。 */
+const LOCATION_NAME = /_(?:PATH|FILE|DIR)$/;
 const NUMERIC = /^[\d._,-]+$/;
 
 /**
@@ -38,7 +40,7 @@ const PATTERNS: readonly SecretPattern[] = [
   { label: 'GitHub トークン', re: /\b(?:gh[pousr]_|github_pat_)[A-Za-z0-9_]{20,}/g },
   { label: 'Slack トークン', re: /\bxox[baprs]-[A-Za-z0-9-]{10,}/g },
   { label: 'JWT', re: /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{6,}/g },
-  { label: '秘密鍵', re: /-----BEGIN [A-Z ]{0,30}PRIVATE KEY-----\s*[A-Za-z0-9+/=]{16,}/g },
+  { label: '秘密鍵', re: /-----BEGIN [A-Z ]{0,30}PRIVATE KEY-----\s*[A-Za-z0-9+/=]{16,}[A-Za-z0-9+/=\s]*/g },
   {
     label: 'Bearer トークン',
     re: /\bbearer[ \t]+([A-Za-z0-9._~+/-]{20,})/gi,
@@ -47,7 +49,8 @@ const PATTERNS: readonly SecretPattern[] = [
   {
     label: '秘密の環境変数',
     re: /\b([A-Z][A-Z0-9_]*)=["']?([^\s"'`]{8,})/g,
-    accept: (m) => SECRET_NAME.test(m[1]) && !PLACEHOLDER.test(m[2]) && looksGenerated(m[2]),
+    accept: (m) =>
+      SECRET_NAME.test(m[1]) && !LOCATION_NAME.test(m[1]) && !PLACEHOLDER.test(m[2]) && looksGenerated(m[2]),
   },
 ];
 
@@ -67,4 +70,16 @@ export function findSecrets(text: string): SecretFinding[] {
     }
   }
   return findings.sort((a, b) => a.line - b.line);
+}
+
+/** findSecrets が見つける文字列を伏せる。検出と伏せ字で対象が食い違わないよう、同じパターンを使う。 */
+export function maskSecrets(text: string): string {
+  let masked = text;
+  for (const { re, accept } of PATTERNS) {
+    for (const match of [...masked.matchAll(re)].reverse()) {
+      if (accept && !accept(match)) continue;
+      masked = `${masked.slice(0, match.index)}[REDACTED]${masked.slice(match.index + match[0].length)}`;
+    }
+  }
+  return masked;
 }

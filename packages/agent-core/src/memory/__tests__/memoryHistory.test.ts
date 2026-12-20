@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -67,8 +67,60 @@ describe('memoryHistory', () => {
     writeFileSync(file('leak.md'), key);
     const result = await commitMemoryChanges(store);
     expect(result.committed).toBe(1);
-    expect(result.skipped).toEqual([{ file: 'leak.md', findings: [{ label: 'API キー（sk-）', line: 1 }] }]);
+    expect(result.skipped).toEqual([{ file: 'leak.md', reason: expect.stringContaining('1 行目 API キー') }]);
     expect((await listMemoryVersions(store)).map((v) => v.file)).toEqual(['a.md']);
+  });
+
+  test('検査した後に書き換えられても、検査した内容だけを保存する', async () => {
+    writeFileSync(file('a.md'), '検査済み');
+    const committing = commitMemoryChanges(store);
+    // hash-object が終わる前から書き換え続け、どの時点で読み直されても検出できるようにする。
+    const key = ['sk', 'ant', 'abc123def456ghi789'].join('-');
+    const objects = join(store.gitDir, 'objects');
+    const timer = setInterval(() => {
+      const started = existsSync(objects) && execFileSync('find', [objects, '-type', 'f']).length > 0;
+      if (started) writeFileSync(file('a.md'), key);
+    }, 1);
+    await committing;
+    clearInterval(timer);
+    expect(readFileSync(file('a.md'), 'utf8')).toBe(key); // 保存の途中で書き換わったこと
+    const stored = execFileSync('git', [`--git-dir=${store.gitDir}`, 'show', 'HEAD:a.md'], { encoding: 'utf8' });
+    expect(stored).toBe('検査済み');
+  });
+
+  test('まだ保存した版が無ければ、空の一覧を返す', async () => {
+    await commitMemoryChanges(store);
+    expect(await listMemoryVersions(store)).toEqual([]);
+  });
+
+  test('フォルダへのリンクや入れ子のリポジトリがあっても、ほかは保存する', async () => {
+    writeFileSync(file('a.md'), 'a');
+    symlinkSync(tmpdir(), file('link'));
+    execFileSync('git', ['init', '--quiet', file('nested')]);
+    execFileSync('git', [
+      '-C', file('nested'), '-c', 'user.name=t', '-c', 'user.email=t@localhost',
+      'commit', '--quiet', '--allow-empty', '-m', 'init',
+    ]);
+    const result = await commitMemoryChanges(store);
+    expect(result.committed).toBe(1);
+    expect(result.skipped.map((s) => s.file).sort()).toEqual(['link', 'nested/']);
+  });
+
+  test('ファイル名をパターンとして扱わず、改行も変えずに戻す', async () => {
+    writeFileSync(file('note[1].md'), 'v1\n');
+    writeFileSync(file('note1.md'), 'v1\n');
+    await commitMemoryChanges(store);
+    writeFileSync(file('note[1].md'), 'v2\n');
+    writeFileSync(file('note1.md'), 'v2\n');
+    const version = (await listMemoryVersions(store)).find((v) => v.file === 'note[1].md');
+    if (!version) throw new Error('version not found');
+    const config = join(projects, 'gitconfig');
+    writeFileSync(config, '[core]\n\tautocrlf = true\n');
+    execFileSync('bash', ['-c', memoryRestoreCommand(store, version)], {
+      env: { ...process.env, GIT_CONFIG_GLOBAL: config },
+    });
+    expect(readFileSync(file('note[1].md'), 'utf8')).toBe('v1\n');
+    expect(readFileSync(file('note1.md'), 'utf8')).toBe('v2\n');
   });
 
   test('GIT_DIR などの環境変数があっても、別のリポジトリへ書かない', async () => {

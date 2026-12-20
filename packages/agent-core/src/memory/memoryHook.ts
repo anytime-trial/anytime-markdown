@@ -96,7 +96,24 @@ function onPreCompact({ cwd, transcriptPath, flush }: HookInput, warn: (message:
   return null;
 }
 
-function onSessionStart({ raw, cwd, transcriptPath, flush }: HookInput): object | null {
+/**
+ * このセッションが使う長期記憶のフォルダ。会話ログは作業フォルダごとに分かれるが、長期記憶は
+ * 本体リポジトリのプロジェクトに集まるため、worktree とサブフォルダでは本体側を見る。
+ */
+function findMemoryDir(transcriptPath: string, cwd: string, warn: (message: string) => void): string | null {
+  const projectDir = dirname(transcriptPath);
+  const own = join(projectDir, 'memory');
+  if (existsSync(own)) return own;
+  const commonDir = gitOutput(['rev-parse', '--path-format=absolute', '--git-common-dir'], cwd, warn);
+  if (!commonDir) return null;
+  const project = dirname(commonDir).replaceAll(/[^A-Za-z0-9]/g, '-');
+  return join(dirname(projectDir), project, 'memory');
+}
+
+function onSessionStart(
+  { raw, cwd, transcriptPath, flush }: HookInput,
+  warn: (message: string) => void,
+): object | null {
   const parts: string[] = [];
   if (raw.source === 'compact' && flush !== null) {
     resetFlush(flush);
@@ -105,7 +122,8 @@ function onSessionStart({ raw, cwd, transcriptPath, flush }: HookInput): object 
   }
   // 新しいセッションでは会話ログがまだ無いことがあるため、存在を確かめずにパスだけ使う。
   const rawTranscript = transcriptPath || asString(raw.transcript_path);
-  const indexWarning = rawTranscript ? evaluateIndexLimit(join(dirname(rawTranscript), 'memory')) : null;
+  const memoryDir = rawTranscript ? findMemoryDir(rawTranscript, cwd, warn) : null;
+  const indexWarning = memoryDir === null ? null : evaluateIndexLimit(memoryDir);
   if (indexWarning !== null) parts.push(indexWarning);
   if (parts.length === 0) return null;
   return { hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: parts.join('\n\n') } };
@@ -122,7 +140,7 @@ export function runMemoryHook({ mode, flushThreshold, input, warn }: MemoryHookR
     case 'pre-compact':
       return onPreCompact(parsed, warn);
     case 'session-start':
-      return onSessionStart(parsed);
+      return onSessionStart(parsed, warn);
     default:
       warn(`unknown mode: ${mode}`);
       return null;

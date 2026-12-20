@@ -10,7 +10,7 @@ describe('MemoryHistoryRecorder', () => {
   let projectsDir: string;
   let memoryDir: string;
   const logger = { info: jest.fn(), warn: jest.fn() };
-  const onSecretFound = jest.fn();
+  const notify = jest.fn();
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -20,7 +20,7 @@ describe('MemoryHistoryRecorder', () => {
   });
   afterEach(() => rmSync(projectsDir, { recursive: true, force: true }));
 
-  const create = (): MemoryHistoryRecorder => new MemoryHistoryRecorder({ projectsDir, logger, onSecretFound });
+  const create = (): MemoryHistoryRecorder => new MemoryHistoryRecorder({ projectsDir, logger, notify });
 
   test('記憶の変更を保存する', async () => {
     writeFileSync(join(memoryDir, 'a.md'), 'a');
@@ -33,7 +33,18 @@ describe('MemoryHistoryRecorder', () => {
     const recorder = create();
     await recorder.record();
     await recorder.record();
-    expect(onSecretFound).toHaveBeenCalledTimes(1);
+    expect(notify).toHaveBeenCalledTimes(1);
+  });
+
+  test('失敗が続いたときだけ、1 度知らせる', async () => {
+    const recorder = create();
+    await recorder.record();
+    writeFileSync(join(memoryDir, 'a.md'), 'a');
+    writeFileSync(join(projectsDir, '-work', 'memory-history', 'index.lock'), '');
+    for (let i = 0; i < 4; i += 1) await recorder.record();
+    expect(notify).not.toHaveBeenCalled();
+    for (let i = 0; i < 3; i += 1) await recorder.record();
+    expect(notify).toHaveBeenCalledTimes(1);
   });
 
   test('ほかのウィンドウが保存中なら警告せず、次の回で保存する', async () => {
@@ -54,7 +65,6 @@ describe('MemoryHistoryRecorder', () => {
     mkdirSync(join(projectsDir, '-broken', 'memory'), { recursive: true });
     writeFileSync(join(projectsDir, '-broken', 'memory-history'), 'not a directory');
     await create().record();
-    expect(logger.warn).toHaveBeenCalledTimes(1);
     const work = listMemoryStores(projectsDir).find((s) => s.project === '-work');
     expect(work && (await listMemoryVersions(work))).toHaveLength(1);
   });

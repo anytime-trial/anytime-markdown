@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import {
   existsSync,
   mkdirSync,
@@ -113,6 +114,13 @@ describe('runMemoryHook', () => {
       expect(dump).not.toContain(key);
     });
 
+    test('複数行の発言にある環境変数の値も伏せる', () => {
+      const content = '目的\nAUTH_SECRET=hunter2hunter2\nで試す';
+      writeTranscript(JSON.stringify({ type: 'user', message: { content } }));
+      run('pre-compact');
+      expect(readFileSync(dumpFile(), 'utf8')).not.toContain('hunter2');
+    });
+
     test('既存の引き継ぎフォルダには書かない（別セッションへ注入されるため）', () => {
       writeTranscript(userLine);
       run('pre-compact');
@@ -163,6 +171,26 @@ describe('runMemoryHook', () => {
     mkdirSync(join(root, 'memory'));
     writeFileSync(join(root, 'memory', 'MEMORY.md'), 'a\n'.repeat(190));
     expect(JSON.stringify(run('session-start', { source: 'startup' }))).toContain('190 行');
+  });
+
+  test('worktree とサブフォルダでは、本体リポジトリの索引を見る', () => {
+    const git = (...args: string[]): void => {
+      execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@localhost', ...args], { cwd: workspace });
+    };
+    git('init', '--quiet');
+    git('commit', '--quiet', '--allow-empty', '-m', 'init');
+    const worktree = join(root, 'wt');
+    git('worktree', 'add', '--quiet', worktree);
+    const subfolder = join(workspace, 'sub');
+    mkdirSync(subfolder);
+    const projects = join(root, 'projects');
+    const memory = join(projects, workspace.replaceAll(/[^A-Za-z0-9]/g, '-'), 'memory');
+    mkdirSync(memory, { recursive: true });
+    writeFileSync(join(memory, 'MEMORY.md'), 'a\n'.repeat(190));
+    for (const cwd of [worktree, subfolder]) {
+      const transcript_path = join(projects, 'other', 'sess-1.jsonl');
+      expect(JSON.stringify(run('session-start', { cwd, transcript_path }))).toContain('190 行');
+    }
   });
 
   test('記憶への秘密情報の書き込みを拒否する', () => {

@@ -85,7 +85,7 @@ export function registerMemoryLayer(context: vscode.ExtensionContext): void {
   const recorder = new MemoryHistoryRecorder({
     projectsDir: claudeProjectsDir(),
     logger: AgentLogger,
-    onSecretFound: (message) => void vscode.window.showWarningMessage(message),
+    notify: (message) => void vscode.window.showWarningMessage(message),
   });
   void recorder.record();
   const timer = setInterval(() => void recorder.record(), RECORD_INTERVAL_MS);

@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { evaluateIndexLimit, evaluateMemoryWrite } from '../memoryGuard';
-import { findSecrets } from '../secretScan';
+import { findSecrets, maskSecrets } from '../secretScan';
 
 // 検出器の試験用のダミー。リポジトリの秘密情報検査に掛からないよう、実行時に組み立てる。
 const DUMMY_KEY = ['sk', 'ant', 'api03', 'abc123def456ghi789'].join('-');
@@ -29,12 +29,27 @@ describe('findSecrets', () => {
     'API_KEY=process.env.API_KEY',
     'MAX_OUTPUT_TOKENS=64000000',
     'AUTH_SECRET が要る',
+    'E2E_TOKEN_PATH=/home/user1/token.json',
     '`AUTH_SECRET=test-secret-for-ci` を付ける',
     '`-----BEGIN PRIVATE KEY-----` で始まるファイル',
     'task-sk-learn-something-long-name',
     '[[worktree-npm-ci-through-symlink]] 6ef4972edb22d9784e6164d8c14fd71c0aa9',
   ])('普通の文章は検出しない: %s', (text) => {
     expect(findSecrets(text)).toEqual([]);
+  });
+
+  test.each([
+    'cd app && AUTH_SECRET=hunter2hunter2 npm test',
+    `AIza${'a1B2c'.repeat(7)}`,
+    `github_pat_${'a1b2c3d4e5'.repeat(3)}`,
+    `-----BEGIN PRIVATE KEY-----\n${'MIIB'.repeat(8)}\n${'QUJD'.repeat(8)}\n`,
+    `${DUMMY_KEY} と ${DUMMY_KEY}`,
+  ])('見つけたものはすべて伏せる: %s', (text) => {
+    const masked = maskSecrets(`前 ${text} 後`);
+    expect(findSecrets(masked)).toEqual([]);
+    expect(masked).not.toMatch(/hunter2|a1B2c|a1b2c3|QUJD|abc123def/);
+    expect(masked).toMatch(/^前 .*\[REDACTED\]/s);
+    expect(masked.endsWith('後')).toBe(true);
   });
 
   test('行番号を返し、値は含めない', () => {

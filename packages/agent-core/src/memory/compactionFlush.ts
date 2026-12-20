@@ -23,6 +23,7 @@ import { buildHandoffState } from '../handoff/buildHandoff';
 import { parse } from '../handoff/parseTranscript';
 import { renderHandoffMarkdown } from '../handoff/render';
 import { asRecord } from './memoryGuard';
+import { maskSecrets } from './secretScan';
 
 const TAIL_BYTES = 2 * 1024 * 1024;
 const RETENTION_MS = 14 * 24 * 60 * 60 * 1000;
@@ -135,7 +136,8 @@ export function writePrecompactDump(
     `# 圧縮直前の退避\n\n- セッション ID: ${context.sessionId}\n- 日時: ${now.toISOString()}\n`,
   );
   const path = dumpPath(context);
-  writeFileSync(path, body, { mode: 0o600 });
+  // 引き継ぎ用の redact は、文中の `NAME=値` など一部の形式を伏せない。
+  writeFileSync(path, maskSecrets(body), { mode: 0o600 });
   return path;
 }
 
