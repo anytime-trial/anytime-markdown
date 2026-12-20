@@ -63,11 +63,17 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
  * - 現行環境で解決可能なユーザーカスタム構成は上書きしない
  * - パース不能 JSON はバックアップ退避せずスキップ（無通知でファイルを動かさない）
  * - UI 通知は陳腐化したエントリを更新したときだけ出す。失敗しても activate を阻害しない
+ *
+ * 未信頼のワークスペースには手動・自動とも書き込まない。
  */
 export function reconcileMcpServerRegistration(options: McpJsonRegistrationOptions): void {
   const { serverName, displayName, buildEntry, logger, managedEnvKeys, obsoleteEnvKeys, noticeDetail, logDetail } =
     options;
   try {
+    if (!vscode.workspace.isTrusted) {
+      logger.info('[mcp-register] auto: skip (untrusted workspace)');
+      return;
+    }
     const workspaceRoot = workspaceRootOrNull();
     if (workspaceRoot === null) return;
     const mcpJsonPath = path.join(workspaceRoot, MCP_JSON_FILENAME);
@@ -139,6 +145,12 @@ export function reconcileMcpServerRegistration(options: McpJsonRegistrationOptio
  */
 export async function registerMcpServerToJson(options: McpJsonRegistrationOptions): Promise<void> {
   const { serverName, displayName, buildEntry, logger, noticeDetail, logDetail } = options;
+  if (!vscode.workspace.isTrusted) {
+    vscode.window.showErrorMessage(
+      `${displayName}: ワークスペースが信頼されていないため ${MCP_JSON_FILENAME} に登録できません。`,
+    );
+    return;
+  }
   const workspaceRoot = workspaceRootOrNull();
   if (workspaceRoot === null) {
     vscode.window.showErrorMessage(`${displayName}: ワークスペースが開かれていません。`);

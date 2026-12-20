@@ -76,6 +76,7 @@ export class EventEmitter<T> {
 }
 
 export const workspace = {
+	isTrusted: true,
 	workspaceFolders: undefined as unknown[] | undefined,
 	applyEdit: jest.fn(async () => true),
 	onDidChangeTextDocument: jest.fn(() => ({ dispose: () => undefined })),

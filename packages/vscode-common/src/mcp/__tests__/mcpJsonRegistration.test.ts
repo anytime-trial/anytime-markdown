@@ -11,7 +11,7 @@ import {
 import type { McpJsonRegistrationOptions, McpRegistrationLogger } from '../mcpJsonRegistration';
 
 const mockVscode = vscode as unknown as {
-  workspace: { workspaceFolders: Array<{ uri: { fsPath: string } }> | undefined };
+  workspace: { isTrusted: boolean; workspaceFolders: Array<{ uri: { fsPath: string } }> | undefined };
   window: {
     showInformationMessage: jest.Mock;
     showWarningMessage: jest.Mock;
@@ -57,6 +57,23 @@ describe('mcpJsonRegistration', () => {
 
   afterEach(() => {
     fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  describe('未信頼のワークスペース', () => {
+    beforeEach(() => {
+      mockVscode.workspace.isTrusted = false;
+    });
+
+    test('自動登録は .mcp.json を作らない', () => {
+      reconcileMcpServerRegistration(options);
+      expect(fs.existsSync(mcpJson())).toBe(false);
+    });
+
+    test('手動登録も .mcp.json を作らず、理由を知らせる', async () => {
+      await registerMcpServerToJson(options);
+      expect(fs.existsSync(mcpJson())).toBe(false);
+      expect(mockVscode.window.showErrorMessage).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe('reconcileMcpServerRegistration', () => {
