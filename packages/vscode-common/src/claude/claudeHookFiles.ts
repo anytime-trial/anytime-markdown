@@ -51,14 +51,15 @@ const escapeRegExp = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, Str
  * command が拡張の登録した形（`[AGENT_HOME='…'|TRAIL_HOME='…'] [bash|node] ~/.claude/scripts/<script> [引数]`）か。
  * コマンド全体で照合する。一部だけの一致では、`my-safe-point.sh`、別の場所にある同名のスクリプト、
  * `safe-point.sh && own.sh` のような利用者のフックまで消してしまう。
+ * 空白に改行を含めないのは、シェルでは改行が次のコマンドの始まりになるため。
  * 形が違えば利用者のものとして残す。同じスクリプトが 2 回走ることはあるが、利用者の処理を失うより害が小さい。
  */
 function isManagedCommand(command: string, script: string): boolean {
   const home = ['~', '$HOME', '${HOME}', os.homedir()].map(escapeRegExp).join('|');
   const tail = ['', '.claude', 'scripts', script].map(escapeRegExp).join(String.raw`[\\/]`);
-  const env = String.raw`(?:(?:AGENT|TRAIL)_HOME='[^']*'\s+)?`;
+  const env = String.raw`(?:(?:AGENT|TRAIL)_HOME='[^'\n]*'[ \t]+)?`;
   const target = String.raw`["']?(?:${home})["']?${tail}["']?`;
-  return new RegExp(String.raw`^\s*${env}(?:(?:bash|node)\s+)?${target}(?:\s+[\w-]+)*\s*$`).test(command);
+  return new RegExp(String.raw`^${env}(?:(?:bash|node)[ \t]+)?${target}(?:[ \t]+[\w-]+)*$`).test(command);
 }
 
 const handlerCalls = (script: string) => (h: HookHandler): boolean =>

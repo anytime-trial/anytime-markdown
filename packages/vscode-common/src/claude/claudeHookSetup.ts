@@ -728,12 +728,26 @@ function ensureAnytimeGitignored(workspaceRoot: string): void {
   }
 }
 
-/** 旧方式1・2 の inline node hook。ステータスファイルのパスか、POST 先のどちらかを文字列で持つ。 */
-const LEGACY_INLINE_HOOK =
-  /^node -e "[^]*(?:[\\/]claude-code-status(?:\.json)?'|\/api\/agent-status\/edit')[^]*"$/;
-/** 旧方式1 の最初期。シェルでステータスファイルへ書き込む。 */
-const LEGACY_SHELL_HOOK =
-  /^(?:echo '\{"editing":|FP=\$\()[^]*> .*[\\/]claude-code-status\.json$/;
+/**
+ * 旧方式1・2 の inline node hook か。登録したコマンドは途中に `"` を含まないので、
+ * 引用符が 1 組だけであることを確かめ、利用者が後ろへつなげたコマンドを巻き込まないようにする。
+ */
+function isLegacyInlineHook(command: string): boolean {
+  return (
+    /^node -e "[^"]*"$/.test(command) &&
+    command.includes('JSON.parse(') &&
+    (/[\\/]claude-code-status(?:\.json)?'/.test(command) || command.includes("/api/agent-status/edit'"))
+  );
+}
+
+/** 旧方式1 の最初期か。シェルで編集状態をステータスファイルへ書き込む。 */
+function isLegacyShellHook(command: string): boolean {
+  return (
+    (command.startsWith(`echo '{"editing":`) || command.startsWith('FP=$(')) &&
+    command.includes('editing') &&
+    /> [^>;&|\n]*[\\/]claude-code-status\.json$/.test(command)
+  );
+}
 
 /**
  * agent-status 関連のステータス更新フックを除去する（idempotent 再登録用）。
@@ -746,7 +760,7 @@ function removeStatusFileHooks(entries: HookEntry[]): HookEntry[] {
   const legacyRemoved = removeHookHandlers(
     entries,
     (h: HookHandler) =>
-      !!h.command && (LEGACY_INLINE_HOOK.test(h.command) || LEGACY_SHELL_HOOK.test(h.command)),
+      !!h.command && (isLegacyInlineHook(h.command) || isLegacyShellHook(h.command)),
   );
   return removeHooksByScript(legacyRemoved, 'agent-status-report.mjs');
 }

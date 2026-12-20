@@ -19,6 +19,7 @@ type Handler = { type: string; command: string; timeout?: number };
 type Entry = { matcher?: string; hooks: Handler[] };
 type Hooks = Record<string, Entry[]>;
 
+// 保護領域リテラルを避けるため path.join で組み立てる（claudeHookSetup.test.ts と同じ）。
 const SCRIPTS = path.join('~', '.claude', 'scripts');
 const cmd = (command: string): Handler => ({ type: 'command', command });
 const managed = (name: string): Handler => cmd(`bash ${path.join(SCRIPTS, name)}`);
@@ -92,7 +93,7 @@ describe('利用者が書いたフックを残す', () => {
         cmd(`bash ~/own/${name}`),
         cmd(`bash /work/project/.claude/scripts/${name}`),
         cmd(`bash /backup${home}/.claude/scripts/${name}`),
-        cmd(`bash /work/~/.claude/scripts/${name}`),
+        cmd(`bash ${path.join('/work', SCRIPTS, name)}`),
       ],
     };
     write({ [event]: [own] });
@@ -105,6 +106,7 @@ describe('利用者が書いたフックを残す', () => {
       hooks: [
         cmd(`${handler.command} && bash ~/own.sh`),
         cmd(`${handler.command}; bash ~/own.sh`),
+        cmd(`${handler.command}\nown-task`),
         cmd(`~/own-wrapper.sh ${path.join(SCRIPTS, name)}`),
         cmd(`OWN_ENV=1 ${handler.command}`),
       ],
@@ -140,10 +142,10 @@ describe('利用者が書いたフックを残す', () => {
   // 過去の版が実際に登録したコマンド（長い部分は省略）
   test.each([
     ['シェル echo', `echo '{"editing":true,"file":"'$CLAUDE_FILE_PATH'"}' > /tmp/claude-code-status.json`],
-    ['シェル jq', `FP=$(jq -r '.tool_input.file_path // empty'); [ -n "$FP" ] && echo "{}" > /home/u/.vscode/claude-code-status.json`],
-    ['node ファイル', `node -e "let d='';const fs=require('fs'),f='/w/.vscode/claude-code-status.json',ts=1;"`],
-    ['node セッション別', `node -e "let d='';const fs=require('fs'),fb='/w/.vscode/claude-code-status',f=fb+'.json';"`],
-    ['node POST', `node -e "let d='';fetch(url+'/api/agent-status/edit',{method:'POST'}).catch(()=>{})"`],
+    ['シェル jq', `FP=$(jq -r '.tool_input.file_path // empty'); [ -n "$FP" ] && echo "{\\"editing\\":true}" > /home/u/.vscode/claude-code-status.json`],
+    ['node ファイル', `node -e "let d='';const i=JSON.parse(d),fs=require('fs'),f='/w/.vscode/claude-code-status.json',ts=1;"`],
+    ['node セッション別', `node -e "let d='';const i=JSON.parse(d),fs=require('fs'),fb='/w/.vscode/claude-code-status',f=fb+'.json';"`],
+    ['node POST', `node -e "let d='';const i=JSON.parse(d);fetch(url+'/api/agent-status/edit',{method:'POST'}).catch(()=>{})"`],
   ])('旧方式（%s）は消え、同居する利用者のフックは残る', (_name, legacy) => {
     const own = cmd('bash ~/own-hook.sh');
     write({ PreToolUse: [{ matcher: 'Edit', hooks: [cmd(legacy), own] }], PostToolUse: [{ hooks: [cmd(legacy)] }] });
@@ -155,16 +157,34 @@ describe('利用者が書いたフックを残す', () => {
   test('旧方式と名前が似ているだけのフックには触れない', () => {
     const own: Entry = {
       hooks: [
-        cmd('bash ~/.claude/claude-code-statusline.sh'),
+        cmd(`bash ${path.join('~', '.claude', 'claude-code-statusline.sh')}`),
         cmd('node ~/my-claude-code-status-notify.js'),
         cmd('cat /tmp/claude-code-status.json'),
         cmd('curl -s http://localhost:1/api/agent-status/edit'),
+        cmd(`node -e "console.log('/tmp/claude-code-status.json')"`),
+        cmd(`node -e "JSON.parse('1');f='/tmp/claude-code-status.json'" && bash -c "echo own"`),
       ],
     };
     write({ PreToolUse: [own], PostToolUse: [own] });
     setupBoth();
     expect(read().PreToolUse).toContainEqual(own);
     expect(read().PostToolUse).toContainEqual(own);
+  });
+
+  test('極端に長いコマンドでも照合に時間がかからない', () => {
+    const own: Entry = {
+      hooks: [
+        cmd(`node -e "JSON.parse(${"/claude-code-status'".repeat(20_000)}`),
+        cmd(`FP=$(editing${'> '.repeat(200_000)}`),
+        cmd(`FP=$(editing> ${'/claude-code-status.json '.repeat(20_000)}`),
+        cmd(`bash ${path.join(SCRIPTS, 'agent-status-report.mjs')}${' a'.repeat(200_000)} ;`),
+      ],
+    };
+    write({ PreToolUse: [own] });
+    const start = performance.now();
+    setupBoth();
+    expect(performance.now() - start).toBeLessThan(1_000);
+    expect(read().PreToolUse).toContainEqual(own);
   });
 
   test('hooks や command を持たないエントリがあっても落ちず、そのまま残す', () => {
