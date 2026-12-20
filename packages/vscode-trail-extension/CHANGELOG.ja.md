@@ -51,6 +51,7 @@
 
 ### セキュリティ
 
+- レビュー文書や設計書の frontmatter に書かれた JavaScript（`---js`）を、取り込み時に実行しなくなりました。
 - 同梱の `ws` を 8.21.0 から 8.23.1 へ更新した（pong 応答の無制限な自動送信によるメモリ枯渇。GHSA-37g9-w4hg-h9qr）。
 
 ### Trail Core (trail-activity / trail-server / trail-viewer)

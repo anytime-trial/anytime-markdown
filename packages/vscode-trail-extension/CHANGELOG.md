@@ -12,6 +12,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Security
 
+- JavaScript written in the frontmatter of a review or spec document (`---js`) is no longer executed during import.
 - Requests that change data or start analysis are now rejected when they come from an external web page. Previously any page open in your browser could start an analysis or pause the scheduled import.
 - The extension no longer starts in a workspace you have not trusted. Previously, opening an untrusted folder in Restricted Mode still wrote files to it, ran Git, and started the Trail server using settings from that folder. Trust the workspace to use Anytime Trail.
 
