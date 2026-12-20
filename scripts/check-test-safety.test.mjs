@@ -217,3 +217,36 @@ test('空白を含むファイル名も検査対象になる', () => {
   assert.match(r.out, /with space\.test\.ts/);
   rmSync(root, { recursive: true, force: true });
 });
+
+// --- 大きなファイルでも判定が変わらないこと ---
+// `printf | grep -q` は、grep が先頭付近で一致して先に終わると printf が SIGPIPE で落ち、
+// pipefail によって「不一致」に化けていた。パイプ容量（64KiB）を超える入力なら必ず再現する。
+const FILLER = 'const filler = 1;\n'.repeat(10_000);
+
+for (const [name, code] of [
+  ['new TrailDatabase', `const db = ${NEW_TRAIL_DB}('/tmp/x');`],
+  ['保護領域リテラル', `const p = ${HOMEDIR_CALL};`],
+  ['writeFileSync', "fs.writeFileSync('/x', 'evil');"],
+]) {
+  test(`先頭に違反がある大きなファイルを見逃さない: ${name}`, () => {
+    const root = createRepo({ 'src/__tests__/big.test.ts': `${code}\n${FILLER}` });
+    const r = run(root, ['--all']);
+    assert.equal(r.status, 1);
+    assert.match(r.out, /big\.test\.ts/);
+    rmSync(root, { recursive: true, force: true });
+  });
+}
+
+test('先頭で tmpdir + mkdtempSync を使う大きなファイルを違反と誤検知しない', () => {
+  const root = createRepo({
+    // 書き込みを末尾に置き、先頭の許可条件だけが早期一致する並びにする
+    'src/__tests__/big-ok.test.ts': [
+      `const dir = fs.mkdtempSync(${TMPDIR_CALL});`,
+      `${FILLER}fs.writeFileSync(dir + '/x', 'ok');`,
+      '',
+    ].join('\n'),
+  });
+  const r = run(root, ['--all']);
+  assert.equal(r.status, 0, r.out);
+  rmSync(root, { recursive: true, force: true });
+});

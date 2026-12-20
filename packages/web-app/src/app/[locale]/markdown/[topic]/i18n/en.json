@@ -19,7 +19,7 @@
     "samples": {
       "flowchart": {
         "caption": "Flowchart",
-        "note": "`flowchart TD` runs top to bottom. `-->` is an arrow, `{ }` is a decision, `[ ]` is a step. A label placed on an arrow (`-- yes -->`) is drawn as the branch condition."
+        "note": "`flowchart TD` runs top to bottom. `-->` is an arrow, `'{ }'` is a decision, `[ ]` is a step. A label placed on an arrow (`-- yes -->`) is drawn as the branch condition."
       },
       "sequence": {
         "caption": "Sequence diagram",
