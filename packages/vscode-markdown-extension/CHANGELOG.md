@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Removed
+
+- **Breaking:** Document search was removed. The extension no longer creates or updates the search database (`catalog.db`).
+  - The `Rebuild Doc Search Index` command and the settings `anytimeMarkdown.docSearch.dbPath` and `anytimeMarkdown.docSearch.intervalMinutes` are gone.
+  - The bundled MCP server (mcp-markdown) no longer provides `search_docs`, `search_sections`, `doc_backlinks`, or `doc_neighbors`. Use your agent's built-in search together with the folder indexes instead.
+  - An existing `catalog.db` is not deleted. You can delete `.anytime/markdown/catalog.db` in your workspace, or the file you set in `docSearch.dbPath`.
+
+### Changed
+
+- Folder indexes (`index.<lang>.md`) are still generated on startup, every 30 minutes, and from the command. The interval is now fixed, so it also applies if you had set `docSearch.intervalMinutes` to `0`.
+
 ## [1.28.1] - 2026-12-19
 
 ### Changed

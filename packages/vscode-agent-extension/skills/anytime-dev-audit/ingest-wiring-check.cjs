@@ -3,7 +3,7 @@
 //
 // Trail / markdown 拡張の設定（anytimeTrail.workspace.path・anytimeMarkdown.docsRoot）と
 // lep.json（sources.gitRoots / stage / llm.providers.*.baseUrl）を読み、設定値の妥当性だけでなく
-// 「取り込まれた実データの鮮度」まで見て D1〜D7 を判定する。
+// 「取り込まれた実データの鮮度」まで見て D1〜D5 と D7（D6 は欠番）を判定する。
 //
 // Why not 台帳の status を根拠にしない: 2026-09-12 の anytime-travel 実測では、監視対象が空配列で
 // コミット取込が 11 日間停止している間も caravan_pipeline_runs の CommitResolver は 786 回すべて

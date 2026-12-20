@@ -22,7 +22,7 @@ Anytime Markdown gives you a WYSIWYG editor with rich rendering, plus **collabor
 - **Auto-lock while AI is editing** — prevent conflicts when Claude Code is writing to a file
 - **AI change highlight in gutter** — visually mark edited blocks in the gutter when Claude Code modifies the file
 - **Switch between 3 modes with one click** — WYSIWYG, Source, Review
-- **Document search and Note Graph** — search across your entire documentation repository and visualize how documents connect to each other
+- **Folder indexes and Note Graph** — keep an index page for each folder of your documentation repository and visualize how documents connect to each other
 - **History and commit comparison** — compare past commit content against the current version from the Timeline view
 
 Syntax guides, each with worked examples you can paste straight into the editor:
@@ -72,13 +72,13 @@ See at a glance what was rewritten, then press `Escape` to clear the markers.
 Switch with the mode menu in the toolbar.
 
 
-## 6. Document Search and Note Graph
+## 6. Folder Indexes and Note Graph
 
-Set `anytimeMarkdown.docsRoot` to the root of your documentation repository to index the whole repository and search across it from the editor.
+Set `anytimeMarkdown.docsRoot` to the root of your documentation repository to use the following features.
 
-- **Full-text search** — the index is stored in `catalog.db` and refreshed automatically every `anytimeMarkdown.docSearch.intervalMinutes` (default 30 minutes). Trigger a manual rebuild from the Command Palette: `Anytime Markdown: Rebuild Doc Search Index`
+- **Folder indexes** — generates an `index.<lang>.md` for each folder under `spec`, `tech`, `proposal`, `review`, and `report`, listing its documents and their summaries. They are updated on startup and every 30 minutes. To update them manually, run `Anytime Markdown: Regenerate Doc Folder Indexes (index.<lang>.md)` from the Command Palette
 - **Note Graph** — builds a relationship graph between documents from the frontmatter `related`, `tags`, and `c4Scope` fields plus `.md` links in the body, shown in the side toolbar. Follow related documents to move between specs
-- If `docsRoot` is empty, indexing is disabled and the Note Graph falls back to the git repository that the current document belongs to
+- If `docsRoot` is empty, folder indexes are not generated and the Note Graph falls back to the git repository that the current document belongs to
 
 
 ## 7. History and Commit Comparison
@@ -119,9 +119,7 @@ To reinstall them, run `Anytime Markdown: Reinstall Markdown Skills (.claude/ski
 | `anytimeMarkdown.language` | `auto` | Editor UI language (auto / en / ja) |
 | `anytimeMarkdown.themeMode` | `auto` | Color mode (auto / light / dark) |
 | `anytimeMarkdown.themePreset` | `handwritten` | Theme style (handwritten / professional) |
-| `anytimeMarkdown.docsRoot` | `""` | Root of the documentation repository (absolute path). Used by doc search indexing and the Note Graph panel (empty = indexing disabled, falls back to the git repository) |
-| `anytimeMarkdown.docSearch.dbPath` | `""` | Path of the doc search database (catalog.db) (empty = `<workspace>/.anytime/markdown/catalog.db`) |
-| `anytimeMarkdown.docSearch.intervalMinutes` | `30` | Auto re-index interval (minutes). 0 = disable periodic re-indexing |
+| `anytimeMarkdown.docsRoot` | `""` | Root of the documentation repository (absolute path). Used for folder indexes and the Note Graph panel (empty = no folder indexes, and the Note Graph falls back to the git repository) |
 
 
 ## 11. License

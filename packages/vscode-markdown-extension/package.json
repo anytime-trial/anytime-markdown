@@ -27,7 +27,6 @@
     "onLanguage:markdown",
     "onView:anytimeMarkdown.timeline",
     "onCommand:anytime-markdown.registerMcpServer",
-    "onCommand:anytime-markdown.rebuildDocIndex",
     "onCommand:anytime-markdown.reinstallSkills",
     "onCommand:anytime-markdown.regenerateDocIndexes"
   ],
@@ -89,13 +88,9 @@
         "category": "Anytime Markdown"
       },
       {
-        "command": "anytime-markdown.rebuildDocIndex",
-        "title": "%command.rebuildDocIndex%",
-        "category": "Anytime Markdown"
-      },
-      {
         "command": "anytime-markdown.regenerateDocIndexes",
-        "title": "%command.regenerateDocIndexes%"
+        "title": "%command.regenerateDocIndexes%",
+        "category": "Anytime Markdown"
       },
       {
         "command": "anytime-markdown.reinstallSkills",
@@ -252,16 +247,6 @@
           "default": "",
           "description": "%configuration.docsRoot.description%"
         },
-        "anytimeMarkdown.docSearch.dbPath": {
-          "type": "string",
-          "default": "",
-          "description": "%configuration.docSearch.dbPath.description%"
-        },
-        "anytimeMarkdown.docSearch.intervalMinutes": {
-          "type": "number",
-          "default": 30,
-          "description": "%configuration.docSearch.intervalMinutes.description%"
-        },
         "anytimeMarkdown.claudeDocCheckHook": {
           "type": "boolean",
           "default": true,
@@ -360,8 +345,7 @@
       "supported": "limited",
       "description": "Git operations and file system access require workspace trust. Editor and preview features work in untrusted workspaces.",
       "restrictedConfigurations": [
-        "anytimeMarkdown.docsRoot",
-        "anytimeMarkdown.docSearch.dbPath"
+        "anytimeMarkdown.docsRoot"
       ]
     }
   },

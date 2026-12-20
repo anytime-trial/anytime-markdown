@@ -157,7 +157,6 @@ npm install
 | サーバー | 変数 | 未設定時 | 用途 |
 | --- | --- | --- | --- |
 | `mcp-markdown` | `ANYTIME_MARKDOWN_ROOT` | `process.cwd()` | Markdown を読み書きする対象のワークスペースルート |
-| `mcp-markdown` | `ANYTIME_MARKDOWN_DOC_DB` | `<root>/.anytime/markdown/catalog.db` | ドキュメント検索インデックス。`search_docs` に必要で、Anytime Markdown 拡張の "Rebuild Doc Search Index" で構築する |
 | `mcp-trail` | `TRAIL_WORKSPACE_PATH` | `process.cwd()`（stderr へ警告を出す） | ツールが読む DB のあるワークスペース。多くのツールは呼び出しごとの `workspacePath` も受け取り、そちらが優先される |
 | `mcp-trail` | `TRAIL_HOME` | `<workspace>/.anytime/trail` | Trail の DB を置くディレクトリ |
 | `mcp-trail` | `TRAIL_REPO_NAME` | DB に記録された唯一のリポジトリ、無ければワークスペースのディレクトリ名 | DB が複数リポジトリを持つ場合の曖昧性解消 |

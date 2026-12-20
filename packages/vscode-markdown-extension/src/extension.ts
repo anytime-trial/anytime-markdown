@@ -7,8 +7,7 @@ import { WorkerStatusSource } from './claude/WorkerStatusSource';
 import { McpMarkdownServerProvider } from './providers/McpMarkdownServerProvider';
 import { registerMcpRegistrationCommand, reconcileMcpServerRegistration } from './commands/mcpRegistrationCommand';
 import { MarkdownLogger } from './utils/MarkdownLogger';
-import { DocIngestRunner } from './docCore/DocIngestRunner';
-import { resolveDocDbPath } from './docCore/docDbPath';
+import { DocIndexRunner } from './docCore/DocIndexRunner';
 import { installSkills } from './claude/skillInstaller';
 import { reconcileDocCheckHook } from './claude/docCheckHookSetup';
 import { registerSelectPlantUmlJarCommand } from './plantuml/plantUmlHost';
@@ -90,45 +89,26 @@ export function activate(context: vscode.ExtensionContext) {
 		}),
 	);
 
-	// markdown-catalog: markdown 拡張専用 catalog.db を ingest（検索は mcp-markdown が読む）。
-	// docsRoot 未設定なら無効（既定オフ）。DB ドライバは node:sqlite（native 不要）。
-	// 未信頼ワークスペースでは起動しない: 悪意ある `.vscode/settings.json` が docsRoot/dbPath を
-	// 任意パスへ向けると、フォルダを開いただけでワークスペース外の再帰読取 + DB 書込が成立するため。
-	const docCfg = vscode.workspace.getConfiguration('anytimeMarkdown.docSearch');
+	// docsRoot 配下のフォルダ索引（index.<lang>.md）を、起動時と一定間隔で生成する。docsRoot 未設定なら無効。
+	// 未信頼ワークスペースでは起動しない: 悪意ある `.vscode/settings.json` が docsRoot を任意パスへ向けると、
+	// フォルダを開いただけでワークスペース外の再帰読取と索引ファイルの書込が成立するため。
+	const DOC_INDEX_INTERVAL_MS = 30 * 60 * 1000;
 	const docsRoot = (vscode.workspace.getConfiguration('anytimeMarkdown').get<string>('docsRoot') ?? '').trim();
 	const docWsRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
-	let docIngestRunner: DocIngestRunner | undefined;
-
-	// initialRun: 生成直後に ingest を 1 回流すか。コマンドハンドラから呼ぶ場合は false にする
-	// （ハンドラ自身が直後に runOnce するため。初回実行を流すと running ガードに当たり
-	// ハンドラ側の runOnce が空振りする）。
-	const startDocIngest = (initialRun = true): void => {
-		if (docIngestRunner) return; // 既に起動済み（trust 付与での再評価による二重起動を防止）
-		if (!docsRoot || !docWsRoot) return;
-		const dbPath = resolveDocDbPath(docWsRoot, docCfg.get<string>('dbPath'), (msg) => MarkdownLogger.warn(msg));
-		const ingestScriptPath = path.join(extensionDistPath, 'doc-ingest.js');
-		docIngestRunner = new DocIngestRunner(ingestScriptPath, docsRoot, dbPath);
-		context.subscriptions.push(docIngestRunner);
-		if (initialRun) { void docIngestRunner.runOnce(); }
-		const intervalMin = docCfg.get<number>('intervalMinutes') ?? 30;
-		if (intervalMin > 0) {
-			const docIngestInterval = setInterval(() => void docIngestRunner?.runOnce(), intervalMin * 60 * 1000);
-			context.subscriptions.push({ dispose: () => clearInterval(docIngestInterval) });
-		}
+	let docIndexRunner: DocIndexRunner | undefined;
+	// initialRun: 生成直後に 1 回流すか。コマンドハンドラは自分で runOnce するので false にする
+	// （初回実行を流すと running ガードに当たり、ハンドラ側の runOnce が空振りする）。
+	const startDocIndex = (initialRun = true): void => {
+		if (docIndexRunner || !docsRoot || !docWsRoot || !vscode.workspace.isTrusted) return;
+		docIndexRunner = new DocIndexRunner(path.join(extensionDistPath, 'doc-index.js'), docsRoot);
+		context.subscriptions.push(docIndexRunner);
+		if (initialRun) { void docIndexRunner.runOnce(); }
+		const interval = setInterval(() => void docIndexRunner?.runOnce(), DOC_INDEX_INTERVAL_MS);
+		context.subscriptions.push({ dispose: () => clearInterval(interval) });
 	};
-
-	if (vscode.workspace.isTrusted) {
-		startDocIngest();
-	} else if (docsRoot && docWsRoot) {
-		MarkdownLogger.info('markdown-catalog ingest スキップ: ワークスペース未信頼（信頼付与後に再評価）');
-	}
-
-	// 信頼が後から付与された場合（例: 「常に信頼する」を選択）に ingest を開始する。
-	context.subscriptions.push(
-		vscode.workspace.onDidGrantWorkspaceTrust(() => {
-			startDocIngest();
-		}),
-	);
+	if (vscode.workspace.isTrusted) startDocIndex();
+	else if (docsRoot && docWsRoot) MarkdownLogger.info('doc-index スキップ: ワークスペース未信頼（信頼付与後に再評価）');
+	context.subscriptions.push(vscode.workspace.onDidGrantWorkspaceTrust(() => startDocIndex()));
 
 	/** doc 系コマンド共通の前提確認（信頼済みワークスペース + docsRoot 設定済み）。 */
 	const ensureDocPreconditions = (): boolean => {
@@ -148,25 +128,13 @@ export function activate(context: vscode.ExtensionContext) {
 	};
 
 	context.subscriptions.push(
-		vscode.commands.registerCommand('anytime-markdown.rebuildDocIndex', () => {
-			if (!ensureDocPreconditions()) { return; }
-			startDocIngest(false);
-			void docIngestRunner?.runOnce();
-		}),
-		// フォルダ索引（index.<lang>.md）の再生成のみ。検索 DB（rebuildDocIndex）とは別物。
 		vscode.commands.registerCommand('anytime-markdown.regenerateDocIndexes', async () => {
 			if (!ensureDocPreconditions()) { return; }
-			startDocIngest(false);
-			const result = await docIngestRunner?.runOnce('index-only');
+			startDocIndex(false);
+			const result = await docIndexRunner?.runOnce();
 			if (!result) {
 				vscode.window.showWarningMessage(
-					'Anytime Markdown: 索引再生成を開始できませんでした（実行中の可能性）。ログ（出力: Anytime Markdown）を確認してください。',
-				);
-				return;
-			}
-			if (result.docIndexesError || !result.docIndexes) {
-				vscode.window.showErrorMessage(
-					`Anytime Markdown: 索引再生成に失敗しました: ${result.docIndexesError ?? '結果不明'}`,
+					'Anytime Markdown: フォルダ索引を再生成できませんでした（別の生成を実行中か、生成に失敗）。ログ（出力: Anytime Markdown）を確認してください。',
 				);
 				return;
 			}

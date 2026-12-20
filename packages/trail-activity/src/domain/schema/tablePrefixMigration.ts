@@ -1,8 +1,8 @@
 /**
  * テーブル名接頭辞移行（2026-08-08）の対応表とプランナ。
  *
- * DB ファイル名（activity.db / caravan-book.db / catalog.db）に合わせ、所在 DB ごとの
- * 接頭辞（activity_ / caravan_ / catalog_）へテーブルを改名する。対応表は「物理的な
+ * DB ファイル名（activity.db / caravan-book.db）に合わせ、所在 DB ごとの
+ * 接頭辞（activity_ / caravan_）へテーブルを改名する。対応表は「物理的な
  * 所在 DB」基準で分割する — Flight Record 系 5 表は DDL が本パッケージにあっても
  * caravan-book.db 所在（2026-08-07 移設）のため CARAVAN 側に載る。
  *

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// anytime-dev-audit — ingest 配線診断の判定（D1〜D7）。
+// anytime-dev-audit — ingest 配線診断の判定（D1〜D5 と D7。D6 は欠番）。
 //
 // I/O を一切持たない純関数だけを置く。事実の収集は ingest-wiring-collect.cjs、
 // CLI は ingest-wiring-check.cjs が担う。判定をここへ閉じ込めるのは、閾値と発火条件を
@@ -262,44 +262,6 @@ function judgeD5(facts, trailAbsent) {
 }
 
 /**
- * D6: ドキュメント索引。
- *
- * 本スクリプトは全ユーザーのワークスペースへ素のまま展開されるため、索引機能そのものを
- * 使っていない環境（docsRoot 未設定かつ .anytime/markdown が無い）は「未導入」として
- * 対象外にする。D1〜D5 と同じく、未導入と故障を混同しない。
- */
-function judgeD6(facts) {
-  const title = 'ドキュメント索引';
-  const { docsRoot, catalogDbPath, catalogExists, markdownDirExists } = facts.docIndex;
-  const docsRootEmpty = docsRoot === null || docsRoot === '';
-
-  if (docsRootEmpty && !markdownDirExists) {
-    return finding(
-      'D6',
-      title,
-      'warn',
-      'not-applicable',
-      `対象外: ${SETTING_DOCS_ROOT} 未設定かつ ${path.dirname(catalogDbPath)} が無い（ドキュメント索引 未導入）`,
-      facts.docIndex,
-    );
-  }
-  if (docsRootEmpty) {
-    return finding(
-      'D6',
-      title,
-      'warn',
-      'fired',
-      `${SETTING_DOCS_ROOT} が空（拡張はドキュメント索引を無効化する）。${path.dirname(catalogDbPath)} は在るため設定の欠落が疑われる`,
-      facts.docIndex,
-    );
-  }
-  if (!catalogExists) {
-    return finding('D6', title, 'warn', 'fired', `${SETTING_DOCS_ROOT}=${docsRoot} だが ${catalogDbPath} が無い`, facts.docIndex);
-  }
-  return finding('D6', title, 'warn', 'ok', `${SETTING_DOCS_ROOT}=${docsRoot} / ${catalogDbPath} あり`, facts.docIndex);
-}
-
-/**
  * D7: 他プロジェクトの設定残骸。
  *
  * ワークスペース外そのものは異常ではない。docsRoot を意図的に外部リポジトリへ置く運用が
@@ -328,10 +290,10 @@ function judgeD7(facts) {
   );
 }
 
-const JUDGES = [judgeD1, judgeD2, judgeD3, judgeD4, judgeD5, judgeD6, judgeD7];
+const JUDGES = [judgeD1, judgeD2, judgeD3, judgeD4, judgeD5, judgeD7];
 
 /**
- * 収集済みの事実から D1〜D7 を判定する（純関数・I/O なし）。
+ * 収集済みの事実から D1〜D5 と D7 を判定する（D6 は欠番、純関数・I/O なし）。
  * status: fired = 判定条件に該当 / ok = 該当なし / unmeasurable = 測れなかった（0 ではない）/
  *         not-applicable = 対象外（未導入）。
  */
@@ -357,7 +319,6 @@ module.exports = {
   judgeD3,
   judgeD4,
   judgeD5,
-  judgeD6,
   judgeD7,
   summarize,
   hoursBetween,

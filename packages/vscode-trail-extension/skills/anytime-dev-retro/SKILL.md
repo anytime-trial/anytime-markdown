@@ -2,18 +2,18 @@
 name: anytime-dev-retro
 effort: medium
 disable-model-invocation: true
-description: "手動起動専用（`/anytime-dev-retro`。モデルは自動起動しない）。開発のふりかえり: Trail の 3DB を横断分析し、前回デルタに基づく健全性レポートと閾値超の改善提案＋チケットを生成する（セッション粒度の LLM コスト分析を含む）。週次スケジュールは `claude -p '/anytime-dev-retro'` で起動する。引数に「インシデント分析」「ポストモーテム」を添えるとインシデントモード、「doctrine を抽出」を添えると doctrine 抽出モード（--delta / --category）。環境診断は anytime-dev-audit、設計書生成は anytime-reverse-spec。"
+description: "手動起動専用（`/anytime-dev-retro`。モデルは自動起動しない）。開発のふりかえり: Trail の 2DB を横断分析し、前回デルタに基づく健全性レポートと閾値超の改善提案＋チケットを生成する（セッション粒度の LLM コスト分析を含む）。週次スケジュールは `claude -p '/anytime-dev-retro'` で起動する。引数に「インシデント分析」「ポストモーテム」を添えるとインシデントモード、「doctrine を抽出」を添えると doctrine 抽出モード（--delta / --category）。環境診断は anytime-dev-audit、設計書生成は anytime-reverse-spec。"
 ---
 
 # anytime-dev-retro — 開発のふりかえり（定期分析＋インシデント要件化＋doctrine 抽出）
 
-更新日: 2026-09-29（チケットリポジトリの既定値の記述を削除し、チケットを使わない運用を `ticketStatus: "not-used"` として未起票と区別。2026-08-22 に旧 `anytime-reverse-doctrine` を doctrine 抽出モードとして統合）
+更新日: 2026-12-20（Anytime Markdown の文書検索の廃止に合わせ、`docCore` の指標を削除。2026-09-29: チケットリポジトリの既定値の記述を削除し、チケットを使わない運用を `ticketStatus: "not-used"` として未起票と区別。2026-08-22 に旧 `anytime-reverse-doctrine` を doctrine 抽出モードとして統合）
 
-Trail が蓄積する 3 つのローカル DB を横断分析し、**前回からの変化（デルタ）に基づく**健全性レポートを出力する。変化が閾値を超えたシグナルだけ改善提案に昇格させ、提案書に加えてチケットを起票する（毎回同じ指摘を繰り返さないのが本スキルの肝）。
+Trail が蓄積する 2 つのローカル DB を横断分析し、**前回からの変化（デルタ）に基づく**健全性レポートを出力する。変化が閾値を超えたシグナルだけ改善提案に昇格させ、提案書に加えてチケットを起票する（毎回同じ指摘を繰り返さないのが本スキルの肝）。
 
-コスト面は**セッション粒度の LLM コスト分析**（Opus 占有率・cache_read 二乗膨張・「高コスト×compact 未使用」のセッション衛生・週次トレンド。旧 `anytime-token-budget` を 2026-07-18 に統合）を含む。実装は専用 grounding（`grounding.token-budget.cjs`）で、3DB 横断の grounding（`grounding.cjs`）と 2 本立てで実行する。リアルタイムのトークン予算監視（Stop フック `token-budget.sh` → viewer タブバー）は本スキルとは別機構で、統合対象外。
+コスト面は**セッション粒度の LLM コスト分析**（Opus 占有率・cache_read 二乗膨張・「高コスト×compact 未使用」のセッション衛生・週次トレンド。旧 `anytime-token-budget` を 2026-07-18 に統合）を含む。実装は専用 grounding（`grounding.token-budget.cjs`）で、2DB 横断の grounding（`grounding.cjs`）と 2 本立てで実行する。リアルタイムのトークン予算監視（Stop フック `token-budget.sh` → viewer タブバー）は本スキルとは別機構で、統合対象外。
 
-- 分析対象 DB（read-only）: `<workspace>/.anytime/trail/db/{activity.db, caravan-book.db, catalog.db}`。Flight Record（`caravan_flight_reviews` / `instructions` / `caravan_instruction_sessions`）は 2026-08-07 に activity.db から caravan-book.db へ移設した。grounding はテーブル実在で読み先を選ぶ（未移行 DB では activity.db 側フォールバック。`flightRecord.source` に読み先を出力する）。コスト詳細は `activity.db` の `activity_session_costs`（session×model 別・`estimated_cost_usd`）/ `sessions`（`message_count` / `peak_context_tokens` / `compact_count` / `sub_agent_count` / `git_branch`）を `grounding.token-budget.cjs` で集計する。
+- 分析対象 DB（read-only）: `<workspace>/.anytime/trail/db/{activity.db, caravan-book.db}`。Flight Record（`caravan_flight_reviews` / `instructions` / `caravan_instruction_sessions`）は 2026-08-07 に activity.db から caravan-book.db へ移設した。grounding はテーブル実在で読み先を選ぶ（未移行 DB では activity.db 側フォールバック。`flightRecord.source` に読み先を出力する）。コスト詳細は `activity.db` の `activity_session_costs`（session×model 別・`estimated_cost_usd`）/ `sessions`（`message_count` / `peak_context_tokens` / `compact_count` / `sub_agent_count` / `git_branch`）を `grounding.token-budget.cjs` で集計する。
 - 分析対象ソース（read-only 走査）: ワークスペース配下の `SHORTCUT:` 意図的簡略化マーカー（台帳化・`no-trigger` 検出。判定はスキル同梱 `shortcutMarkers.cjs` に一本化し、CI ゲート `scripts/check-shortcut-markers.mjs`＝`npm run check-skills` と同一実装）。規約は `~/.claude/rules/code-quality.md` 2.1。
 - 分析対象メモリ（read-only 走査）: プロジェクトメモリ（`~/.claude/projects/<project>/memory/*.md`）の再発シグナル（スキル同梱 `recurrence.cjs`）。「同種の罠 2 回再発で constraint 昇格」「スキル乖離 2 回でスキル本文反映」の昇格候補を機械提示する。**検出のみで自動書き込みはしない**（メモリ領域は保護領域。作成はユーザー承認後）。
 - 出力先: `<docsRoot>/`（`report/_signals/` ＝スナップショット、`report/` ＝健全性レポート、`proposal/` ＝閾値超の改善提案）
@@ -32,7 +32,7 @@ Trail が蓄積する 3 つのローカル DB を横断分析し、**前回か�
 
 ```bash
 mkdir -p <docsRoot>/report/_signals <docsRoot>/report/_signals/token-budget
-# (1) 3DB 横断の健全性 grounding
+# (1) 2DB 横断の健全性 grounding
 node .claude/skills/anytime-dev-retro/grounding.cjs > <docsRoot>/report/_signals/<YYYYMMDD>.json
 # (2) セッション粒度のコスト grounding（旧 anytime-token-budget）
 node .claude/skills/anytime-dev-retro/grounding.token-budget.cjs > <docsRoot>/report/_signals/token-budget/<YYYYMMDD>.json
@@ -61,9 +61,6 @@ node .claude/skills/anytime-dev-retro/grounding.token-budget.cjs > <docsRoot>/re
 | 観点の穴 `quality.checklistNone` / クラスタ `quality.checklistNoneClusters`（checklist_ref='none' のカテゴリ×パッケージ束・2 件以上） | memory | 新規クラスタ出現 / 増加（null は列未マイグレーション＝測定不能） |
 | 条文効果 `quality.checklistByRef30d`（章別・30 日窓の観点キー付き指摘件数） | memory | 条文化・改訂した章の件数が減らない（2 回連続はメタ還流対象） |
 | 未解決 drift（`drift.byType` から spec_vs_code を除いて算出。設計書ドリフトは dev-cycle 段5 へ移管） | memory | 上昇 / 新種別出現 |
-| embedding 充足率 `docCore.embeddingCoveragePct` | markdown-catalog | 低下（**`docCore.semanticWired` が false の間は判定しない**。§4 参照） |
-| 意味検索の配線状態 `docCore.semanticWired` | source | true → false（配線が外れた＝本当の劣化）。`null` は走査未完了＝**測定不能**で、false（未配線と確定）と区別する |
-| 孤立 doc `docCore.orphanDocsScoped`（`orphanScopedTypes` = spec / plan に限定） | markdown-catalog | 上昇（`orphanDocs` 全体は索引範囲の拡大で動くため参照値に留める） |
 | cc>15 関数数 `hotspotOver15` と `hotspots` top | trail | 上昇 / 新規高 cc 関数 |
 | SHORTCUT 技術負債 `techDebt.shortcutMarkers` / `techDebt.noTriggerMarkers` | source | 上昇 / no-trigger 増 |
 | スキル健全性 `skillHealth.brokenRefs` / `staleOver90` / `unused30d` | source+trail | 上昇 |
@@ -158,7 +155,6 @@ node .claude/skills/anytime-dev-retro/grounding.token-budget.cjs > <docsRoot>/re
 昇格閾値（いずれか）:
 
 - spec_vs_code 以外で新しい種別の drift が出現、または spec_vs_code を除く未解決 drift が前回比 +20% 以上。
-- `docCore.embeddingCoveragePct` が 90% を下回る、または前回比 10pt 以上低下。**ただし `docCore.semanticWired` が false の間は昇格させない**（消費側が本番経路へ配線されていない機能の在庫状態であり、可用性ではないため）。未配線である事実はレポートへ毎回残す（沈黙させない）。`semanticWired` が true → false へ転じた場合は、配線が外れた＝本当の劣化として昇格させる。**`semanticWired` が `null`（走査上限到達・ディレクトリ読み取り失敗）のときは測定不能**として扱い、充足率も配線状態もデルタ判定に使わない(`errors` に `semanticWired scan incomplete` が積まれる)。
 - `quality.unaddressedFindings` が前回比 +10 以上、または `quality.reviewerEmpty` が増加して全レビューの過半。
 - `hotspots` に前回スナップショットに無い cc>200 の新規関数が出現。
 - `costWindow30d.opusCostSharePct`（30 日窓）が前回比 +5pt 以上、**かつ `costWindow30d.opusCostUsd` が前回比で増加**（AND 条件）。占有率だけが上がり絶対コストが横ばい・減少なら、分母縮小による見かけの上昇としてレポートに明記し、提案へ昇格させない。または `costWindow30d.cacheReadSharePct` が 99% 超で `costWindow30d.sessionsOver1000Msgs`（30 日窓）が増加。累積の `cost.*` では機械的に発火するため窓値で判定する。

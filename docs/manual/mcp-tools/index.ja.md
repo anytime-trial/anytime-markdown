@@ -18,7 +18,7 @@ excerpt: "マニュアル/mcp-tools 配下の frontmatter から自動生成し�
 
 ### [MCP ツールマニュアル（anytime 拡張が提供するサーバー）](mcp-tools.ja.md) `operations`
 
-anytime 拡張が提供する MCP サーバー（markdown / trail / graph / cms）の登録手順と、各サーバーが公開するツールの一覧・使い分け。ドキュメント検索と編集、コード構造の探索、過去の経緯の引き出し、承認と判断の記録、図の作成、S3 への公開までを、用途から引ける形で整理する。
+anytime 拡張が提供する MCP サーバー（markdown / trail / graph / cms）の登録手順と、各サーバーが公開するツールの一覧・使い分け。ドキュメントの部分読みと編集、コード構造の探索、過去の経緯の引き出し、承認と判断の記録、図の作成、S3 への公開までを、用途から引ける形で整理する。
 
 関連: ../memory-operations/memory-operations.ja.md
 

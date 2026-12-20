@@ -6,7 +6,7 @@
 
 ## 保存先
 
-- `lep.json` の `database.storagePath`（既定 `.anytime/trail/db`）を `anytimeTrail.workspace.path` 起点で解決する。既定構成の実体は `<wsRoot>/.anytime/trail/db/activity.db`、同ディレクトリに `caravan-book.db`。`catalog.db` は `<wsRoot>/.anytime/markdown/` 配下。参照前に実在を確認する。
+- `lep.json` の `database.storagePath`（既定 `.anytime/trail/db`）を `anytimeTrail.workspace.path` 起点で解決する。既定構成の実体は `<wsRoot>/.anytime/trail/db/activity.db`、同ディレクトリに `caravan-book.db`。参照前に実在を確認する。
 
 ## 用途別テーブル
 
