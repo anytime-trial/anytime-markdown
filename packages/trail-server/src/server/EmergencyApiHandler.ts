@@ -23,6 +23,7 @@ import type { TrailDatabase } from '@anytime-markdown/trail-db';
 
 import type { Logger } from '../runtime/Logger';
 import { sendServerError } from './errorResponse';
+import { isLocalhostOrigin } from './requestGuards';
 
 const execFileAsync = promisify(execFile);
 
@@ -30,8 +31,6 @@ const JSON_HEADERS = { 'Content-Type': 'application/json' } as const;
 
 /** 変更系 POST に必須のカスタムヘッダ。単純リクエストでは付けられない = CSRF 遮断。 */
 const EMERGENCY_HEADER = 'x-anytime-emergency';
-
-const LOCALHOST_ORIGIN = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
 
 /** git の commit hash（短縮 7 桁〜完全 40 桁）。これ以外は git へ渡さない。 */
 const COMMIT_HASH = /^[0-9a-f]{7,40}$/i;
@@ -307,7 +306,7 @@ export class EmergencyApiHandler {
     res: http.ServerResponse,
   ): Promise<Record<string, unknown> | null> {
     const origin = req.headers.origin ?? '';
-    if (origin !== '' && !LOCALHOST_ORIGIN.test(origin)) {
+    if (origin !== '' && !isLocalhostOrigin(origin)) {
       // localhost バインドは他オリジンからの送信自体を防げないため、ここで拒否する
       this.logger.warn(`[emergency] rejected mutation from origin: ${origin}`);
       sendError(res, 403, 'Forbidden origin');

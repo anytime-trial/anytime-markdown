@@ -84,6 +84,7 @@ import { sendServerError } from './errorResponse';
 import { handlePostLogs } from './logsApi';
 import { CaravanApiHandler } from './CaravanApiHandler';
 import { PromptsApiHandler } from './PromptsApiHandler';
+import { badRequestMessage, isForbiddenMutation, isLocalhostOrigin, parseRequestUrl } from './requestGuards';
 import { ANY_METHOD, createRouteContext, type RouteDescriptor, RouteTable } from './routing';
 import type { ClientMessage, ServerMessage } from './types';
 import { readWorkspaceTickets } from './workspaceTickets';
@@ -558,16 +559,23 @@ export class TrailDataServer {
 
   async start(port: number): Promise<void> {
     const server = http.createServer((req, res) => {
-      this.handleHttp(req, res);
+      void this.handleHttp(req, res);
     });
-    this.httpServer = server;
+    await this.listen(server, port);
 
+    // listen の成功後に attach する。WebSocketServer は HTTP サーバーの error を自身へ再 emit するため、
+    // 先に作ると EADDRINUSE が listen の reject より前に未捕捉例外となりプロセスごと落ちる。
+    this.httpServer = server;
+    server.on('error', (err) => this.logger.error('http server error', err));
     const wss = new WebSocketServer({ server });
     this.wsServer = wss;
+    wss.on('error', (err) => this.logger.error('websocket server error', err));
 
     wss.on('connection', (ws: WebSocket, req: http.IncomingMessage) => {
       const origin = req.headers.origin ?? '';
-      if (origin && !/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) {
+      // 不正フレーム等の protocol error。リスナーが無いと未捕捉例外になる（切断は ws が行う）。
+      ws.on('error', (err) => this.logger.warn(`websocket client error: ${err.message}`));
+      if (origin && !isLocalhostOrigin(origin)) {
         ws.close(4003, 'Forbidden origin');
         return;
       }
@@ -577,17 +585,17 @@ export class TrailDataServer {
       ws.on('message', (data: unknown) => this.handleWsMessage(data, ws));
       this.sendC4CurrentState(ws);
     });
+    this.startLogCleanupTimer();
+  }
 
+  private listen(server: http.Server, port: number): Promise<void> {
     return new Promise<void>((resolve, reject) => {
-      server.once('error', (err: NodeJS.ErrnoException) => {
-        if (err.code === 'EADDRINUSE') {
-          reject(new Error(`Port ${port} is already in use`));
-        } else {
-          reject(err);
-        }
-      });
+      const onError = (err: NodeJS.ErrnoException): void => {
+        reject(err.code === 'EADDRINUSE' ? new Error(`Port ${port} is already in use`) : err);
+      };
+      server.once('error', onError);
       server.listen(port, BIND_HOST, () => {
-        this.startLogCleanupTimer();
+        server.off('error', onError);
         resolve();
       });
     });
@@ -757,21 +765,57 @@ export class TrailDataServer {
   /** CORS: localhost のみ許可する。 */
   private applyCors(req: http.IncomingMessage, res: http.ServerResponse): void {
     const origin = req.headers.origin;
-    if (origin && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) {
+    if (origin && isLocalhostOrigin(origin)) {
       res.setHeader('Access-Control-Allow-Origin', origin);
     }
     res.setHeader('Vary', 'Origin');
   }
 
-  private handleHttp(
+  /**
+   * HTTP の入口。ハンドラの同期例外と reject はすべてここで応答に変える。
+   * 1 件でも漏れると未捕捉例外となり、daemon（取込・ビューア・記録 API）が丸ごと止まる。
+   */
+  private async handleHttp(
     req: http.IncomingMessage,
     res: http.ServerResponse,
-  ): void {
-    if (!this.allowRequest(res)) return;
-    this.applyCors(req, res);
+  ): Promise<void> {
+    try {
+      if (!this.allowRequest(res)) return;
+      this.applyCors(req, res);
+      await this.routeRequest(req, res);
+    } catch (err) {
+      this.respondUnhandledError(req, res, err);
+    }
+  }
 
-    const url = new URL(req.url ?? '', `http://${BIND_HOST}`);
+  private respondUnhandledError(req: http.IncomingMessage, res: http.ServerResponse, err: unknown): void {
+    const badRequest = badRequestMessage(err);
+    if (badRequest === null) {
+      this.logger.error(`unhandled error in ${req.method ?? 'GET'} ${req.url ?? ''}`, err);
+    }
+    if (res.headersSent) {
+      // 応答の途中で失敗した。status は変えられないので、閉じて待ち続けさせない。
+      res.end();
+      return;
+    }
+    if (badRequest === null) {
+      sendServerError(res);
+      return;
+    }
+    res.writeHead(400, JSON_HEADERS);
+    res.end(JSON.stringify({ error: badRequest }));
+  }
+
+  private async routeRequest(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
+    const url = parseRequestUrl(req, `http://${BIND_HOST}`);
     const method = req.method ?? 'GET';
+
+    if (isForbiddenMutation(method, req.headers.origin)) {
+      this.logger.warn(`rejected ${method} ${url.pathname} from origin: ${req.headers.origin}`);
+      res.writeHead(403, JSON_HEADERS);
+      res.end(JSON.stringify({ error: 'Forbidden origin' }));
+      return;
+    }
 
     const matched = this.getRoutes().match(method, url.pathname);
     if (!matched) {
@@ -780,7 +824,7 @@ export class TrailDataServer {
       return;
     }
 
-    matched.handler(createRouteContext({ req, res, url, method, params: matched.params }));
+    await matched.handler(createRouteContext({ req, res, url, method, params: matched.params }));
   }
 
   // -------------------------------------------------------------------------
@@ -847,7 +891,7 @@ export class TrailDataServer {
     // （後だと 'open' が指示 ID として食われる）。
     // Flight Record のワークスペース選択肢。activity.db（指示・実行記録）と trail-caravan-book
     // （バグ修正・レビュー・乖離）は別 DB なので、両方の distinct を統合して 1 本で返す。
-    t.exact('GET', '/api/trail/workspaces', ({ res }) => void this.handleListWorkspaces(res));
+    t.exact('GET', '/api/trail/workspaces', ({ res }) => this.handleListWorkspaces(res));
     t.exact('GET', '/api/trail/instructions/open', ({ res, url }) => this.handleListOpenInstructions(res, url.searchParams));
     t.exact('GET', '/api/trail/instructions', ({ res, url }) => this.handleListInstructionRecords(res, url.searchParams));
     t.exact('POST', '/api/trail/instructions', ({ req, res }) => this.handleDeclareInstruction(req, res));
@@ -872,9 +916,9 @@ export class TrailDataServer {
    */
   private registerEmergencyRoutes(t: RouteTable): void {
     t.exact('GET', '/api/trail/emergency-state', ({ req, res }) => this.emergencyApi.handleGetState(req, res));
-    t.exact('POST', '/api/trail/emergency/kill-switch', ({ req, res }) => void this.emergencyApi.handleKillSwitch(req, res));
-    t.exact('POST', '/api/trail/emergency/release', ({ req, res }) => void this.emergencyApi.handleRelease(req, res));
-    t.exact('POST', '/api/trail/emergency/rollback', ({ req, res }) => void this.emergencyApi.handleRollback(req, res));
+    t.exact('POST', '/api/trail/emergency/kill-switch', ({ req, res }) => this.emergencyApi.handleKillSwitch(req, res));
+    t.exact('POST', '/api/trail/emergency/release', ({ req, res }) => this.emergencyApi.handleRelease(req, res));
+    t.exact('POST', '/api/trail/emergency/rollback', ({ req, res }) => this.emergencyApi.handleRollback(req, res));
   }
 
   /** ログ・設定・トレースファイル。 */
@@ -895,40 +939,40 @@ export class TrailDataServer {
 
   /** C4 モデル本体（リリース・モデル・DSM・ツリー・ドキュメント紐付け・カバレッジ）。 */
   private registerC4ModelRoutes(t: RouteTable): void {
-    t.exact('GET', '/api/c4/releases', ({ res }) => void this.handleC4ReleasesEndpoint(res));
+    t.exact('GET', '/api/c4/releases', ({ res }) => this.handleC4ReleasesEndpoint(res));
     t.exact('GET', '/api/c4/model', (ctx) =>
-      void this.handleC4ModelEndpoint(ctx.res, ctx.query('release', 'current'), ctx.queryOpt('repo')));
+      this.handleC4ModelEndpoint(ctx.res, ctx.query('release', 'current'), ctx.queryOpt('repo')));
     t.exact('GET', '/api/c4/communities', ({ res, url }) => this.c4ManualApi.listCommunities(res, url));
     t.exact('GET', '/api/c4/dsm', (ctx) =>
       this.handleC4DsmEndpoint(ctx.res, ctx.query('release', 'current'), ctx.queryOpt('repo')));
-    t.exact('GET', '/api/c4/tree', ({ res }) => void this.handleC4TreeEndpoint(res));
+    t.exact('GET', '/api/c4/tree', ({ res }) => this.handleC4TreeEndpoint(res));
     t.exact('GET', '/api/c4/doc-links', ({ res }) => this.docsApi.handleListDocLinks(res));
-    t.exact('GET', '/api/docs-index', (ctx) => void this.docsApi.handleDocsIndex(ctx.res, ctx.queryOpt('repo')));
+    t.exact('GET', '/api/docs-index', (ctx) => this.docsApi.handleDocsIndex(ctx.res, ctx.queryOpt('repo')));
     t.exact('GET', '/api/c4/coverage', (ctx) =>
-      void this.handleC4CoverageEndpoint(ctx.res, ctx.query('release', 'current'), ctx.queryOpt('repo')));
+      this.handleC4CoverageEndpoint(ctx.res, ctx.query('release', 'current'), ctx.queryOpt('repo')));
   }
 
   /** C4 解析系（ファイル・関数・複雑度・呼び出し関係）。 */
   private registerC4AnalysisRoutes(t: RouteTable): void {
     t.exact('GET', '/api/c4/file-analysis', (ctx) =>
-      void this.handleC4FileAnalysisEndpoint(ctx.res, ctx.query('tag', 'current'), ctx.queryOpt('repo')));
+      this.handleC4FileAnalysisEndpoint(ctx.res, ctx.query('tag', 'current'), ctx.queryOpt('repo')));
     t.exact('GET', '/api/c4/function-analysis', (ctx) =>
-      void this.handleC4FunctionAnalysisEndpoint(ctx.res, ctx.query('tag', 'current'), ctx.queryOpt('repo')));
+      this.handleC4FunctionAnalysisEndpoint(ctx.res, ctx.query('tag', 'current'), ctx.queryOpt('repo')));
     // Complexity は累積指標のため release パラメータは受け取らない
     // (古いクライアントが付与しても無視する)
-    t.exact('GET', '/api/c4/complexity', (ctx) => void this.handleC4ComplexityEndpoint(ctx.res, ctx.queryOpt('repo')));
-    t.exact('GET', '/api/c4/exports', (ctx) => void this.handleC4ExportsEndpoint(ctx.res, ctx.query('componentId', '')));
-    t.exact('GET', '/api/c4/functions', (ctx) => void this.handleC4FunctionsEndpoint(ctx.res, ctx.query('elementId', '')));
+    t.exact('GET', '/api/c4/complexity', (ctx) => this.handleC4ComplexityEndpoint(ctx.res, ctx.queryOpt('repo')));
+    t.exact('GET', '/api/c4/exports', (ctx) => this.handleC4ExportsEndpoint(ctx.res, ctx.query('componentId', '')));
+    t.exact('GET', '/api/c4/functions', (ctx) => this.handleC4FunctionsEndpoint(ctx.res, ctx.query('elementId', '')));
     t.exact('GET', '/api/c4/flowchart', (ctx) =>
-      void this.handleC4FlowchartEndpoint(
+      this.handleC4FlowchartEndpoint(
         ctx.res,
         ctx.query('componentId', ''),
         ctx.query('symbolId', ''),
         ctx.query('type', 'control') as 'control' | 'call',
       ));
-    t.exact('GET', '/api/c4/sequence', (ctx) => void this.handleC4SequenceEndpoint(ctx.res, ctx.query('elementId', '')));
+    t.exact('GET', '/api/c4/sequence', (ctx) => this.handleC4SequenceEndpoint(ctx.res, ctx.query('elementId', '')));
     t.exact('GET', '/api/c4/function-graph', (ctx) =>
-      void this.handleC4FunctionGraphEndpoint(ctx.res, ctx.query('elementId', '')));
+      this.handleC4FunctionGraphEndpoint(ctx.res, ctx.query('elementId', '')));
     t.exact('GET', '/api/c4/call-hierarchy', (ctx) => {
       this.handleCallHierarchyEndpoint(ctx.res, {
         file: ctx.query('file', ''),
@@ -946,30 +990,30 @@ export class TrailDataServer {
   private registerC4ManualRoutes(t: RouteTable): void {
     t.exact('POST', '/api/c4/communities/upsert-summaries', ({ req, res, url }) => {
       if (!this.requireJsonContentType(req, res)) return;
-      void this.c4ManualApi.upsertCommunitySummaries(req, res, url);
+      return this.c4ManualApi.upsertCommunitySummaries(req, res, url);
     });
     t.exact('POST', '/api/c4/communities/upsert-mappings', ({ req, res, url }) => {
       if (!this.requireJsonContentType(req, res)) return;
-      void this.c4ManualApi.upsertCommunityMappings(req, res, url);
+      return this.c4ManualApi.upsertCommunityMappings(req, res, url);
     });
     t.exact('POST', '/api/c4/manual-elements', ({ req, res, url }) => {
       if (!this.requireJsonContentType(req, res)) return;
-      void this.c4ManualApi.createElement(req, res, url);
+      return this.c4ManualApi.createElement(req, res, url);
     });
     // ID は percent-decode せずに渡す（現行の挙動を保つ）。
     t.pattern('PATCH', /^\/api\/c4\/manual-elements\/([^/]+)$/, ({ req, res, url, params }) =>
-      void this.c4ManualApi.updateElement(req, res, url, params[0]));
+      this.c4ManualApi.updateElement(req, res, url, params[0]));
     t.pattern('DELETE', /^\/api\/c4\/manual-elements\/([^/]+)$/, ({ res, url, params }) =>
       this.c4ManualApi.deleteElement(res, url, params[0]));
     t.exact('GET', '/api/c4/manual-relationships', ({ res, url }) => this.c4ManualApi.listRelationships(res, url));
     t.exact('POST', '/api/c4/manual-relationships', ({ req, res, url }) =>
-      void this.c4ManualApi.createRelationship(req, res, url));
+      this.c4ManualApi.createRelationship(req, res, url));
     t.pattern('DELETE', /^\/api\/c4\/manual-relationships\/([^/]+)$/, ({ res, url, params }) =>
       this.c4ManualApi.deleteRelationship(res, url, params[0]));
     t.exact('GET', '/api/c4/manual-groups', ({ res, url }) => this.c4ManualApi.listGroups(res, url));
-    t.exact('POST', '/api/c4/manual-groups', ({ req, res, url }) => void this.c4ManualApi.createGroup(req, res, url));
+    t.exact('POST', '/api/c4/manual-groups', ({ req, res, url }) => this.c4ManualApi.createGroup(req, res, url));
     t.pattern('PATCH', /^\/api\/c4\/manual-groups\/([^/]+)$/, ({ req, res, url, params }) =>
-      void this.c4ManualApi.updateGroup(req, res, url, params[0]));
+      this.c4ManualApi.updateGroup(req, res, url, params[0]));
     t.pattern('DELETE', /^\/api\/c4\/manual-groups\/([^/]+)$/, ({ res, url, params }) =>
       this.c4ManualApi.deleteGroup(res, url, params[0]));
   }
@@ -989,7 +1033,7 @@ export class TrailDataServer {
         this.codeGraphApi.handleGetCommit(ctx.res, commit, ctx.queryOpt('repo'));
         return;
       }
-      void this.codeGraphApi.handleGet(ctx.res, release ?? 'current', ctx.queryOpt('repo'));
+      return this.codeGraphApi.handleGet(ctx.res, release ?? 'current', ctx.queryOpt('repo'));
     });
     t.exact('GET', '/api/code-graph/releases', (ctx) =>
       this.codeGraphApi.handleGetReleases(ctx.res, ctx.queryOpt('repo')));
@@ -999,21 +1043,21 @@ export class TrailDataServer {
     t.exact('GET', '/api/code-graph/query', (ctx) => {
       const depthRaw = ctx.url.searchParams.get('depth');
       const depth = depthRaw === null ? undefined : clampInt(depthRaw, 0, 0, 3);
-      void this.codeGraphApi.handleQuery(ctx.res, ctx.query('q', ''), ctx.queryOpt('repo'), depth);
+      return this.codeGraphApi.handleQuery(ctx.res, ctx.query('q', ''), ctx.queryOpt('repo'), depth);
     });
     t.exact('GET', '/api/code-graph/explain', (ctx) =>
-      void this.codeGraphApi.handleExplain(ctx.res, ctx.query('id', ''), ctx.queryOpt('repo')));
+      this.codeGraphApi.handleExplain(ctx.res, ctx.query('id', ''), ctx.queryOpt('repo')));
     t.exact('GET', '/api/code-graph/path', (ctx) =>
-      void this.codeGraphApi.handlePath(ctx.res, ctx.query('from', ''), ctx.query('to', ''), ctx.queryOpt('repo')));
+      this.codeGraphApi.handlePath(ctx.res, ctx.query('from', ''), ctx.query('to', ''), ctx.queryOpt('repo')));
   }
 
   /** リポジトリ分析（結合・欠陥リスク・バス係数・ホットスポット・整合・活動量）。 */
   private registerInsightRoutes(t: RouteTable): void {
     t.exact('GET', '/api/temporal-coupling', ({ res, url }) => this.handleTemporalCoupling(res, url.searchParams));
     t.exact('GET', '/api/defect-risk', ({ res, url }) => this.handleDefectRisk(res, url.searchParams));
-    t.exact('GET', '/api/bus-factor', ({ res, url }) => void this.handleBusFactor(res, url.searchParams));
+    t.exact('GET', '/api/bus-factor', ({ res, url }) => this.handleBusFactor(res, url.searchParams));
     t.exact('GET', '/api/hotspot', ({ res, url }) => this.handleHotspot(res, url.searchParams));
-    t.exact('GET', '/api/alignment', ({ res, url }) => void this.alignmentApi.handle(res, url.searchParams));
+    t.exact('GET', '/api/alignment', ({ res, url }) => this.alignmentApi.handle(res, url.searchParams));
     t.exact('GET', '/api/activity-heatmap', ({ res, url }) => this.handleActivityHeatmap(res, url.searchParams));
     t.exact('GET', '/api/activity-trend', ({ res, url }) => this.handleActivityTrend(res, url.searchParams));
     t.exact('GET', '/api/author-heatmap', ({ res, url }) => this.handleAuthorHeatmap(res, url.searchParams));
@@ -1043,7 +1087,7 @@ export class TrailDataServer {
         ctx.res.end(JSON.stringify({ error: 'sessionId required' }));
         return;
       }
-      void this.caravanApi.listRationaleNodes({ sessionId }).then((rationale) => {
+      return this.caravanApi.listRationaleNodes({ sessionId }).then((rationale) => {
         ctx.res.writeHead(200, JSON_HEADERS);
         ctx.res.end(JSON.stringify({ rationale }));
       });
@@ -1089,7 +1133,7 @@ export class TrailDataServer {
     // 画面検索の計測イベント（記録は検索機能の受け入れ条件。失敗は ok:false で fail-open）
     t.exact('POST', '/api/caravan/knowledge-graph/search-events', (ctx) => {
       if (!this.requireJsonContentType(ctx.req, ctx.res)) return;
-      void this.readJsonBody(ctx.req).then(async (body) => {
+      return this.readJsonBody(ctx.req).then(async (body) => {
         const b = body as Record<string, unknown>;
         const kind = typeof b['kind'] === 'string' ? b['kind'] : '';
         const query = typeof b['query'] === 'string' ? b['query'] : '';
@@ -1118,7 +1162,7 @@ export class TrailDataServer {
     });
 
     t.exact('GET', '/api/caravan/drift/by-day', (ctx) => {
-      void this.caravanApi.listDriftHistoryByDay({
+      return this.caravanApi.listDriftHistoryByDay({
         since: ctx.queryOpt('since'),
         until: ctx.queryOpt('until'),
         driftType: ctx.queryOpt('driftType'),
@@ -1145,7 +1189,7 @@ export class TrailDataServer {
 
     t.prefix('GET', '/api/caravan/drift/events/', (ctx) => {
       const eventId = decodePathParam(ctx.pathname, '/api/caravan/drift/events/');
-      void this.caravanApi.getDriftEventDetail(eventId).then((data) => {
+      return this.caravanApi.getDriftEventDetail(eventId).then((data) => {
         if (!data) { ctx.res.writeHead(404); ctx.res.end(); return; }
         ctx.res.writeHead(200, JSON_HEADERS);
         ctx.res.end(JSON.stringify(data));
@@ -1158,7 +1202,7 @@ export class TrailDataServer {
     t.prefix('POST', '/api/caravan/drift/events/', (ctx) => {
       if (!this.requireJsonContentType(ctx.req, ctx.res)) return;
       const eventId = decodePathParam(ctx.pathname, '/api/caravan/drift/events/', '/resolve');
-      void this.readJsonBody(ctx.req).then(async (body) => {
+      return this.readJsonBody(ctx.req).then(async (body) => {
         const note = typeof (body as Record<string, unknown>)['resolutionNote'] === 'string'
           ? (body as Record<string, string>)['resolutionNote']
           : '';
