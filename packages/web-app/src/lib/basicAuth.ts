@@ -29,28 +29,29 @@ export function checkBasicAuth(request: NextRequest): NextResponse | null {
   }
 
   const authHeader = request.headers.get('Authorization');
-  if (!authHeader?.startsWith('Basic ')) {
-    return new NextResponse(JSON.stringify({ error: 'Authentication required' }), {
-      status: 401,
-      headers: {
-        'WWW-Authenticate': 'Basic realm="CMS"',
-        'Content-Type': 'application/json',
-      },
-    });
-  }
+  if (!authHeader?.startsWith('Basic ')) return unauthorized('Authentication required');
 
+  // RFC 7617: user-id にコロンは入らず、password には入り得る。最初のコロンで分ける
   const decoded = Buffer.from(authHeader.slice(6), 'base64').toString('utf-8');
-  const [user, password] = decoded.split(':');
+  const separator = decoded.indexOf(':');
+  if (separator < 0) return unauthorized('Invalid credentials');
+  const user = decoded.slice(0, separator);
+  const password = decoded.slice(separator + 1);
 
-  if (!safeEqual(user, CMS_USER) || !safeEqual(password, CMS_PASSWORD)) {
-    return new NextResponse(JSON.stringify({ error: 'Invalid credentials' }), {
-      status: 401,
-      headers: {
-        'WWW-Authenticate': 'Basic realm="CMS"',
-        'Content-Type': 'application/json',
-      },
-    });
-  }
+  // 片方が一致しなくても両方を比較し、どちらが違ったかを応答時間から読ませない
+  const userOk = safeEqual(user, CMS_USER);
+  const passwordOk = safeEqual(password, CMS_PASSWORD);
+  if (!userOk || !passwordOk) return unauthorized('Invalid credentials');
 
   return null;
+}
+
+function unauthorized(message: string): NextResponse {
+  return new NextResponse(JSON.stringify({ error: message }), {
+    status: 401,
+    headers: {
+      'WWW-Authenticate': 'Basic realm="CMS"',
+      'Content-Type': 'application/json',
+    },
+  });
 }
