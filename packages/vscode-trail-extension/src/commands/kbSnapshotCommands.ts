@@ -12,7 +12,7 @@
 // upgrade: 外部 daemon 運用で復元を使う要望が出たら daemon 側に HTTP shutdown ルートを追加する.
 // 注: vscode.l10n.t は l10n バンドル未配線（package.json に "l10n" フィールドなし）のため
 // runtime メッセージは英語固定（既存 emergencyCommands.ts と同方針）。command title のみ nls で ja/en 対応。
-import type { TrailDatabase } from '@anytime-markdown/trail-db';
+import type { IntegrityAlert, TrailDatabase } from '@anytime-markdown/trail-db';
 import type { KbShrinkAlert } from '@anytime-markdown/trail-activity';
 import * as vscode from 'vscode';
 
@@ -96,7 +96,17 @@ export function registerKbSnapshotCommands(
 	);
 }
 
-/** Shrink Audit 警告の通知。extension.ts が TrailDatabase.setKbShrinkAlertHandler に配線する。 */
+/** 行数急減の警告。拡張と daemon、どちらの TrailDatabase が検知しても同じ書式で残す。 */
+export function logIntegrityAlerts(alerts: readonly IntegrityAlert[]): void {
+	for (const a of alerts) {
+		TrailLogger.warn(
+			`[DatabaseIntegrity] Suspicious data loss in "${a.table}": ${a.previous} → ${a.current} rows ` +
+				`(loss rate ${(a.lossRate * 100).toFixed(1)}%). Inspect write history immediately.`,
+		);
+	}
+}
+
+/** Shrink Audit 警告の通知。拡張の TrailDatabase と daemon の kbShrink イベントの両方に配線する。 */
 export function notifyKbShrink(alert: KbShrinkAlert): void {
 	TrailLogger.warn(
 		`[kb-audit] shrink detected: ${alert.table} (${alert.repoName}) ${alert.before} -> ${alert.after} (loss ${(alert.lossRate * 100).toFixed(0)}%)`,

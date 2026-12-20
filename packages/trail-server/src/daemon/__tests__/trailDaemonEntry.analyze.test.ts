@@ -28,6 +28,8 @@ jest.mock('../../analyze/AnalyzePipeline', () => ({
 jest.mock('@anytime-markdown/trail-db', () => ({
   TrailDatabase: jest.fn().mockImplementation(() => ({
     init: jest.fn(async () => {}),
+    setKbShrinkAlertHandler: jest.fn(),
+    setIntegrityAlertHandler: jest.fn(),
     saveCurrentGraph: jest.fn(),
     importCurrentCoverage: jest.fn(() => 0),
     deleteReleaseCodeGraphs: jest.fn(),
@@ -79,6 +81,7 @@ import { join } from 'node:path';
 import { _getAnalyzeAllRunnerForTest, _resetForTest, dispatch } from '../trailDaemonEntry';
 import { runAnalyzeCurrentCodePipeline, runAnalyzeReleaseCodePipeline } from '../../analyze/AnalyzePipeline';
 import { TrailDataServer } from '../../server/TrailDataServer';
+import { TrailDatabase } from '@anytime-markdown/trail-db';
 
 // daemon は DB の隣へ接続先を書くため、実ディレクトリを使い捨てにする。
 const DB_DIR = mkdtempSync(join(tmpdir(), 'trail-daemon-entry-'));
@@ -385,5 +388,91 @@ describe('trailDaemonEntry — HTTP 経路 (server.onAnalyzeCurrentCode)', () =>
       kind: 'child',
       analyzeChildPath: expect.stringMatching(/analyze-child\.js$/),
     });
+  });
+
+  // 回帰: IPC 経路だけが excludeRoot を渡しており、HTTP・MCP 経由の解析は lep.json の
+  // workspace.excludeRoot を無視して解析対象リポ自身の analyze-exclude を読んでいた。
+  it('HTTP 経路でも startHttpServer の excludeRoot を使う', async () => {
+    await dispatch('startHttpServer', { ...MINIMAL_HTTP_OPTS, excludeRoot: '/tmp/workspace' });
+
+    await httpArm()({ workspacePath: '/tmp/other-repo' });
+
+    const calledOpts = (runAnalyzeCurrentCodePipeline as jest.Mock).mock.calls[0][0];
+    expect(calledOpts.analysisRoot).toBe('/tmp/other-repo');
+    expect(calledOpts.excludeRoot).toBe('/tmp/workspace');
+  });
+});
+
+describe('trailDaemonEntry — TrailDatabase の構築', () => {
+  const realSend = process.send;
+  let sent: unknown[];
+
+  beforeEach(() => {
+    _resetForTest();
+    (TrailDatabase as unknown as jest.Mock).mockClear();
+    sent = [];
+    process.send = ((m: unknown) => sent.push(m) > 0) as typeof process.send;
+  });
+  afterEach(() => {
+    process.send = realSend;
+  });
+
+  type Handler = (payload: unknown) => void;
+  function db(): { init: jest.Mock; setKbShrinkAlertHandler: jest.Mock; setIntegrityAlertHandler: jest.Mock } {
+    return (TrailDatabase as unknown as jest.Mock).mock.results[0].value;
+  }
+
+  it('グラフの急縮小と行数の急減を拡張へ通知する', async () => {
+    await dispatch('startHttpServer', MINIMAL_HTTP_OPTS);
+
+    const shrink = { table: 'activity_current_graphs', repoName: 'r', before: 100, after: 10, lossRate: 0.9 };
+    const alerts = [{ table: 'activity_sessions', previous: 100, current: 1, lossRate: 0.99, capturedAt: 't' }];
+    (db().setKbShrinkAlertHandler.mock.calls[0][0] as Handler)(shrink);
+    (db().setIntegrityAlertHandler.mock.calls[0][0] as Handler)(alerts);
+
+    expect(sent).toContainEqual({ type: 'event', channel: 'kbShrink', payload: shrink });
+    expect(sent).toContainEqual({ type: 'event', channel: 'integrityAlert', payload: { alerts } });
+  });
+
+  it('init() 中の警告も拾えるよう、ハンドラを init() より先に登録する', async () => {
+    await dispatch('startHttpServer', MINIMAL_HTTP_OPTS);
+    const initOrder = db().init.mock.invocationCallOrder[0];
+    expect(db().setKbShrinkAlertHandler.mock.invocationCallOrder[0]).toBeLessThan(initOrder);
+    expect(db().setIntegrityAlertHandler.mock.invocationCallOrder[0]).toBeLessThan(initOrder);
+  });
+
+  it('起動時バックアップは拡張に任せ、TrailDatabase の警告は daemon のログへ流す', async () => {
+    await dispatch('startHttpServer', MINIMAL_HTTP_OPTS);
+
+    const [, , generations, logger] = (TrailDatabase as unknown as jest.Mock).mock.calls[0];
+    expect(generations).toBe(0);
+    (logger as { warn(m: string): void }).warn('snapshot failed');
+    expect(sent).toContainEqual(
+      expect.objectContaining({
+        channel: 'log',
+        payload: expect.objectContaining({ level: 'warn', message: expect.stringContaining('snapshot failed') }),
+      }),
+    );
+  });
+});
+
+describe('trailDaemonEntry — GitHub PR レビュー取込の配線', () => {
+  beforeEach(() => _resetForTest());
+  const CFG = { ...MINIMAL_CFG, stage: 'primary' as const };
+
+  // 回帰: sources.github.enabled を有効にしても daemon が設定を捨て、取込が一度も走らなかった。
+  it.each([
+    ['トークンあり', 'tok'],
+    ['トークンなし（Ingester が skip をログへ残す）', null],
+  ])('githubPrReview を渡すと取込が有効になる: %s', async (_label, token) => {
+    await dispatch('configure', { ...CFG, githubPrReview: { token, maxPrs: 5 } });
+    await dispatch('startHttpServer', MINIMAL_HTTP_OPTS);
+    expect(_getAnalyzeAllRunnerForTest()?.getActiveAnalyzerIds()).toContain('GitHubPrReviewIngester');
+  });
+
+  it('未指定なら無効のまま', async () => {
+    await dispatch('configure', CFG);
+    await dispatch('startHttpServer', MINIMAL_HTTP_OPTS);
+    expect(_getAnalyzeAllRunnerForTest()?.getActiveAnalyzerIds()).not.toContain('GitHubPrReviewIngester');
   });
 });

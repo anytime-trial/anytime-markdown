@@ -187,4 +187,21 @@ describe('TrailDaemonHttpClient', () => {
     host.emit('tokenBudgetExceeded', status);
     expect(received).toHaveLength(1);
   });
+
+  it('onKbShrink / onIntegrityAlert が daemon の警告イベントを受け取り、解除後は届かない', () => {
+    const host = makeMockHost();
+    const client = new TrailDaemonHttpClient(host as never);
+    const shrink = { table: 'activity_current_graphs', repoName: 'r', before: 100, after: 10, lossRate: 0.9 };
+    const integrity = { alerts: [] };
+    const received: unknown[] = [];
+
+    const unsubs = [client.onKbShrink((p) => received.push(p)), client.onIntegrityAlert((p) => received.push(p))];
+    host.emit('kbShrink', shrink);
+    host.emit('integrityAlert', integrity);
+    expect(received).toEqual([shrink, integrity]);
+
+    for (const unsub of unsubs) unsub();
+    host.emit('kbShrink', shrink);
+    expect(received).toHaveLength(2);
+  });
 });

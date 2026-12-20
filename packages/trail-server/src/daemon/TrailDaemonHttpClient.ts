@@ -4,6 +4,9 @@
 // extension (host) はこのクライアントを通じて startHttpServer を呼び出し、
 // httpReady イベントで実際のポート / URL を受け取る。
 
+import type { KbShrinkAlert } from '@anytime-markdown/trail-activity';
+import type { IntegrityAlert } from '@anytime-markdown/trail-db';
+
 import type { TrailDaemonHost } from './TrailDaemonHost';
 import type {
   SerializableHttpServerOptions,
@@ -88,5 +91,15 @@ export class TrailDaemonHttpClient {
    */
   onTokenBudgetExceeded(cb: (status: SerializableTokenBudgetExceededPayload) => void): () => void {
     return this.host.on('tokenBudgetExceeded', cb);
+  }
+
+  /** daemon の書き込みでグラフが大きく縮んだときの警告を購読する。戻り値は unsubscribe 関数。 */
+  onKbShrink(cb: (alert: KbShrinkAlert) => void): () => void {
+    return this.host.on('kbShrink', cb);
+  }
+
+  /** daemon の書き込みでテーブルの行数が急減したときの警告を購読する。戻り値は unsubscribe 関数。 */
+  onIntegrityAlert(cb: (payload: { readonly alerts: readonly IntegrityAlert[] }) => void): () => void {
+    return this.host.on('integrityAlert', cb);
   }
 }
