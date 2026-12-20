@@ -7,6 +7,24 @@ import {
 
 // ---------- parseFrontmatter ----------
 describe("parseFrontmatter", () => {
+  // 指摘 11: CRLF の文書でフロントマターを本文と誤認していた
+  test("CRLF の区切りでもフロントマターを分離し、YAML は LF にそろえる", () => {
+    const md = "---\r\ntitle: Hello\r\ntags: [a]\r\n---\r\n\r\n# Body\r\n";
+    expect(parseFrontmatter(md)).toEqual({
+      frontmatter: "title: Hello\ntags: [a]",
+      body: "# Body\r\n",
+    });
+  });
+
+  test("CRLF でフロントマターのみ（本文なし）", () => {
+    expect(parseFrontmatter("---\r\ntitle: Only\r\n---")).toEqual({ frontmatter: "title: Only", body: "" });
+  });
+
+  test("CRLF で閉じ区切りが無ければフロントマターとして扱わない", () => {
+    const md = "---\r\ntitle: x\r\n# Body";
+    expect(parseFrontmatter(md)).toEqual({ frontmatter: null, body: md });
+  });
+
   test("フロントマター付き Markdown をパースできる", () => {
     const md = "---\ntitle: Hello\n---\n\n# Body";
     expect(parseFrontmatter(md)).toEqual({

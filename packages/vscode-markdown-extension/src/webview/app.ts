@@ -41,6 +41,7 @@ import { buildWebviewFileHandlers } from './fileHandlers';
 import { isInternalLink } from './linkClick';
 import { createVsCodeEmbedProviders } from './vscodeEmbedProviders';
 import { applyWebviewTheme } from './webviewTheme';
+import { createContentOrigin, USER_ACTION_EVENTS } from './contentOrigin';
 import { createWebImportBridgeProvider } from './webImportBridge';
 import { createPlantUmlBridge, createPlantUmlRendererSwitch, type PlantUmlRendererSettings } from './plantUmlBridge';
 import { createNoteGraphPanel, type NoteGraphPanelHandle } from '@anytime-markdown/graph-core';
@@ -59,6 +60,8 @@ let isClaudeEditing = false;
 // localStorage bridge: intercept content key to sync with VS Code
 const CONTENT_KEY = STORAGE_KEY_CONTENT;
 let currentContent: string | null = null;
+// 本文変更に添える「元の版」と「ユーザー操作の後か」。ホストはこれで古い変更と読込時の正規化を除く
+const contentOrigin = createContentOrigin();
 
 const originalSetItem = localStorage.setItem.bind(localStorage);
 const originalGetItem = localStorage.getItem.bind(localStorage);
@@ -68,7 +71,7 @@ localStorage.setItem = (key: string, value: string) => {
   if (key === CONTENT_KEY) {
     currentContent = value;
     if (!isClaudeEditing) {
-      vscode.postMessage({ type: 'contentChanged', content: value });
+      vscode.postMessage({ type: 'contentChanged', content: value, ...contentOrigin.stamp() });
     }
     return;
   }
@@ -483,10 +486,12 @@ function pushLiveUpdate(): void {
 
 function handleSetContent(message: {
   content: string;
+  revision?: unknown;
   compareContent?: string;
   agentEdits?: Array<{ heading: string; occurrence?: number }>;
 }): void {
   const isInitial = !state.ready;
+  contentOrigin.onHostContent(message.revision);
   currentContent = message.content;
   if (isInitial) {
     if (typeof message.compareContent === 'string') {
@@ -570,6 +575,11 @@ function handleSetSettings(s: {
   if (needsRemount) remountEditor();
 }
 
+/** VS Code 側の UI（コメント一覧・コマンド・クリップボード・画像保存）を経由したユーザー操作を、webview の操作と同じく扱う。 */
+function markHostRelayedUserAction(): void {
+  contentOrigin.onUserAction();
+}
+
 function handleMessage(event: MessageEvent): void {
   // VS Code webview のメッセージは origin が空文字列または vscode-webview:// スキーム
   if (event.origin && !event.origin.startsWith('vscode-webview://')) return;
@@ -610,7 +620,10 @@ function handleMessage(event: MessageEvent): void {
       if (typeof message.ratio === 'number') handleSyncScroll(message);
       return;
     case 'toggleSectionNumbers':
-      if (typeof message.show === 'boolean') dispatchCustomEvent('vscode-toggle-section-numbers', message.show);
+      if (typeof message.show === 'boolean') {
+        markHostRelayedUserAction();
+        dispatchCustomEvent('vscode-toggle-section-numbers', message.show);
+      }
       return;
     case 'scrollToHeading':
       if (typeof message.pos === 'number') dispatchCustomEvent('vscode-scroll-to-heading', message.pos);
@@ -619,13 +632,22 @@ function handleMessage(event: MessageEvent): void {
       if (typeof message.pos === 'number') dispatchCustomEvent('vscode-scroll-to-comment', message.pos);
       return;
     case 'resolveComment':
-      if (typeof message.id === 'string') dispatchCustomEvent('vscode-resolve-comment', message.id);
+      if (typeof message.id === 'string') {
+        markHostRelayedUserAction();
+        dispatchCustomEvent('vscode-resolve-comment', message.id);
+      }
       return;
     case 'unresolveComment':
-      if (typeof message.id === 'string') dispatchCustomEvent('vscode-unresolve-comment', message.id);
+      if (typeof message.id === 'string') {
+        markHostRelayedUserAction();
+        dispatchCustomEvent('vscode-unresolve-comment', message.id);
+      }
       return;
     case 'deleteComment':
-      if (typeof message.id === 'string') dispatchCustomEvent('vscode-delete-comment', message.id);
+      if (typeof message.id === 'string') {
+        markHostRelayedUserAction();
+        dispatchCustomEvent('vscode-delete-comment', message.id);
+      }
       return;
     case 'loadHistoryContent':
       if (typeof message.content === 'string') handleLoadHistoryContent(message);
@@ -634,6 +656,8 @@ function handleMessage(event: MessageEvent): void {
       if (typeof message.baseUri === 'string') handleSetBaseUri(message);
       return;
     case 'imageSaved':
+      // 画像の保存はユーザーの貼り付け・保存操作の結果。requestId 付きでも発信元ノードが本文を変える
+      markHostRelayedUserAction();
       // requestId 付きの保存は発信元ノード（GIF ノード等）が直接受け取るため、
       // グローバルの画像挿入（カーソル位置へ挿入）は行わない。二重挿入の防止。
       if (typeof message.requestId === 'string') return;
@@ -641,14 +665,21 @@ function handleMessage(event: MessageEvent): void {
       return;
     case 'imageDownloaded':
       if (typeof message.originalUrl === 'string' && typeof message.localPath === 'string') {
+        markHostRelayedUserAction();
         dispatchCustomEvent('vscode-image-downloaded', { originalUrl: message.originalUrl, localPath: message.localPath });
       }
       return;
     case 'pasteMarkdown':
-      if (typeof message.text === 'string') dispatchCustomEvent('vscode-paste-markdown', message.text);
+      if (typeof message.text === 'string') {
+        markHostRelayedUserAction();
+        dispatchCustomEvent('vscode-paste-markdown', message.text);
+      }
       return;
     case 'pasteCodeBlock':
-      if (typeof message.text === 'string') dispatchCustomEvent('vscode-paste-codeblock', message.text);
+      if (typeof message.text === 'string') {
+        markHostRelayedUserAction();
+        dispatchCustomEvent('vscode-paste-codeblock', message.text);
+      }
       return;
     case 'setAutoReload':
       if (typeof message.enabled === 'boolean') {
@@ -744,6 +775,9 @@ export function startApp(container: HTMLElement): void {
     const content = (e as CustomEvent<string>).detail;
     vscode.postMessage({ type: 'saveCompareFile', content });
   });
+  for (const type of USER_ACTION_EVENTS) {
+    document.addEventListener(type, () => contentOrigin.onUserAction(), { capture: true, passive: true });
+  }
   installScrollSync();
   installLinkInterception();
   vscode.postMessage({ type: 'ready' });

@@ -15,7 +15,7 @@ import type { Editor } from "@anytime-markdown/markdown-core";
 import { DEBOUNCE_MEDIUM } from "../constants/timing";
 import { setContentFromHost } from "../extensions/hostContentReplace";
 import { extractHeadings, getEditorStorage, type HeadingItem } from "../types";
-import { parseFrontmatter, preprocessMarkdown } from "../utils/frontmatterHelpers";
+import { parseFrontmatter } from "../utils/frontmatterHelpers";
 import { getMarkdownFromEditorSafe } from "../utils/markdownSerializer";
 import { preserveBlankLines, sanitizeMarkdown } from "../utils/sanitizeMarkdown";
 
@@ -190,7 +190,7 @@ export function createAutoReloadController(editor: Editor): AutoReloadController
  * VS Code 拡張からの外部コンテンツ更新（`vscode-set-content`・メニュー Undo/Redo / Git History 等）。
  *
  * React 版の useEditorSideEffects（WYSIWYG）+ useVSCodeSourceContentSync（source）の統合。
- * source モード中は textarea テキストのみ更新し、WYSIWYG 中はフロントマターを分離して
+ * source モード中は textarea へフロントマター込みの全文を渡し、WYSIWYG 中はフロントマターを分離して
  * `setContent`（emitUpdate=false・保存ループ防止）する。
  */
 export function installVSCodeContentSync(
@@ -207,8 +207,10 @@ export function installVSCodeContentSync(
     const content = (e as CustomEvent<string>).detail;
     if (typeof content !== "string") return;
     if (handlers.getSourceMode()) {
-      const { body } = preprocessMarkdown(content);
-      handlers.setSourceText(body);
+      // textarea はフロントマターとコメントのデータブロックを含む全文を持つ（enterMode と同じ形）。
+      // 本文だけを渡すと、ソースモードを抜ける時の同期でそれらが文書から消える。
+      handlers.setFrontmatter(parseFrontmatter(content).frontmatter);
+      handlers.setSourceText(content);
       return;
     }
     if (editor.isDestroyed) return;
