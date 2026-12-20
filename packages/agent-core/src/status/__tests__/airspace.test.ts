@@ -767,6 +767,9 @@ describe('レビュー回帰: 複合コマンドの破壊的 git を見落とさ
     expect(gate('cd /elsewhere | cat; git reset --hard')).toBe('deny');
     expect(gate('cd /elsewhere & git reset --hard')).toBe('deny');
     expect(gate('cd /usr && ls | cat; git reset --hard')).toBe('pass');
+    expect(gate('{ cd /usr; echo ok; } | cat; git reset --hard')).toBe('deny');
+    expect(gate('echo x | { cd /usr; cat; }; git reset --hard')).toBe('deny');
+    expect(gate('{ cd /usr; echo ok; }; git reset --hard')).toBe('pass');
   });
 
   it('cd 先を解決できないときは自分の作業ツリーとみなし、警告に留める', () => {

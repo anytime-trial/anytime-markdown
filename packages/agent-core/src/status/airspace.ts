@@ -719,6 +719,7 @@ function changeDir(command: readonly string[], state: DirState, stack: DirState[
 function walkCommands(command: string, cwd: string): WalkedCommand[] {
   const commands: WalkedCommand[] = [];
   const outer: DirState[] = []; // `(` に入る前の状態
+  const braces: { state: DirState; isPiped: boolean }[] = []; // `{` に入る前の状態
   const stack: DirState[] = []; // pushd
   let state: DirState = { base: cwd, alternates: [] };
   let listState = state; // 直近の `;` / 改行 / `&` の時点の状態
@@ -740,6 +741,7 @@ function walkCommands(command: string, cwd: string): WalkedCommand[] {
     const opensBlock = BLOCK_OPENERS.has(tokens[0]);
     if (opensBlock) blockDepth += 1;
     if (BLOCK_CLOSERS.has(tokens[0])) blockDepth = Math.max(0, blockDepth - 1);
+    const startsBrace = tokens[0] === '{';
     while (tokens.length > 0 && COMMAND_LEADERS.has(tokens[0])) tokens.shift();
     const { tokens: bare } = stripCommandPrefix(tokens);
 
@@ -757,6 +759,7 @@ function walkCommands(command: string, cwd: string): WalkedCommand[] {
     if (beforeKind === 'sequence') listState = state;
 
     for (let count = 0; count < opened; count += 1) outer.push(state);
+    if (startsBrace) braces.push({ state, isPiped: beforeKind === 'pipe' });
 
     if (bare[0] === 'cd' || bare[0] === 'pushd' || bare[0] === 'popd') {
       // パイプの一員として直接走る cd は後段へ効かない。`| (cd x && ...)` の中では効く。
@@ -778,6 +781,14 @@ function walkCommands(command: string, cwd: string): WalkedCommand[] {
       commands.push({ tokens, ...state });
     }
 
+    if (tokens[0] === '}') {
+      // パイプの一員になった `{ }` はサブシェルで走るため、中の cd は外へ効かない。
+      const brace = braces.pop();
+      if (brace !== undefined && (brace.isPiped || afterKind === 'pipe')) {
+        state = brace.state;
+        skipped = [];
+      }
+    }
     for (let count = 0; count < closed; count += 1) {
       state = outer.pop() ?? state;
       skipped = [];
