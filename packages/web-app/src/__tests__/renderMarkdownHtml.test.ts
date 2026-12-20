@@ -172,3 +172,19 @@ describe('renderMarkdownToSafeHtml', () => {
     });
   });
 });
+
+describe('先頭・末尾の C0 制御文字（レビュー指摘 #6）', () => {
+  // ブラウザは URL の前後の C0 制御文字と空白を落としてから解釈する（URL Standard）
+  test.each(['\u0001', '\u0000', '\u001f', '\u000b', '\u000c', ' \u0001 '])(
+    '先頭の %j を挟んだ javascript: を href に出さない',
+    (prefix) => {
+      const html = renderMarkdownToSafeHtml(`[a](<${prefix}javascript:alert(1)>)`);
+      expect(html).not.toMatch(/href="[^"]*javascript:/i);
+    },
+  );
+
+  test('前後の C0 制御文字を除いた相対リンクは残す', () => {
+    const html = renderMarkdownToSafeHtml('[a](<\u0001/report/x\u0001>)');
+    expect(html).toContain('href="/report/x"');
+  });
+});

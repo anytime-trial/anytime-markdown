@@ -38,9 +38,12 @@ const URL_IGNORED_CHAR_CODES = new Set([0x09, 0x0a, 0x0d]);
  * 正当なリンクがエラーもログもなく別の URL になる。
  */
 function sanitizeUrl(raw: string): string | null {
+  // 前後は String#trim でなく C0 制御文字と空白（U+0000–U+0020）を落とす。ブラウザは URL の
+  // 前後からこの範囲を除いてから解釈するため、trim が残す `\u0001javascript:` もスキーム付きになる。
   const cleaned = Array.from(raw)
     .filter((ch) => !URL_IGNORED_CHAR_CODES.has(ch.charCodeAt(0)))
     .join('')
+    .replace(/^[\u0000-\u0020]+|[\u0000-\u0020]+$/g, '')
     .trim();
   if (cleaned === '') return null;
 
