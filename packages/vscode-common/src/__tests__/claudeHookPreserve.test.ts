@@ -91,11 +91,31 @@ describe('利用者が書いたフックを残す', () => {
         managed(`${name}.bak`),
         cmd(`bash ~/own/${name}`),
         cmd(`bash /work/project/.claude/scripts/${name}`),
+        cmd(`bash /backup${home}/.claude/scripts/${name}`),
+        cmd(`bash /work/~/.claude/scripts/${name}`),
       ],
     };
     write({ [event]: [own] });
     setupBoth();
     expect(read()[event]).toContainEqual(own);
+  });
+
+  test.each(MANAGED)('%s: %s に利用者の処理をつなげたコマンドは残り、正規の登録も入る', (event, name, handler) => {
+    const own: Entry = {
+      hooks: [
+        cmd(`${handler.command} && bash ~/own.sh`),
+        cmd(`${handler.command}; bash ~/own.sh`),
+        cmd(`~/own-wrapper.sh ${path.join(SCRIPTS, name)}`),
+        cmd(`OWN_ENV=1 ${handler.command}`),
+      ],
+    };
+    write({ [event]: [own] });
+    setupBoth();
+    expect(read()[event]).toContainEqual(own);
+    expect(count(event, handler.command)).toBe(RETIRED.has(name) ? 0 : 1);
+    const settled = raw();
+    setupBoth();
+    expect(raw()).toBe(settled);
   });
 
   test.each([
@@ -117,20 +137,34 @@ describe('利用者が書いたフックを残す', () => {
     expect(commands.filter((c) => c.includes('safe-point.sh'))).toEqual([managed('safe-point.sh').command]);
   });
 
-  test('旧方式のインラインフックと同居していても、利用者のフックは残る', () => {
+  // 過去の版が実際に登録したコマンド（長い部分は省略）
+  test.each([
+    ['シェル echo', `echo '{"editing":true,"file":"'$CLAUDE_FILE_PATH'"}' > /tmp/claude-code-status.json`],
+    ['シェル jq', `FP=$(jq -r '.tool_input.file_path // empty'); [ -n "$FP" ] && echo "{}" > /home/u/.vscode/claude-code-status.json`],
+    ['node ファイル', `node -e "let d='';const fs=require('fs'),f='/w/.vscode/claude-code-status.json',ts=1;"`],
+    ['node セッション別', `node -e "let d='';const fs=require('fs'),fb='/w/.vscode/claude-code-status',f=fb+'.json';"`],
+    ['node POST', `node -e "let d='';fetch(url+'/api/agent-status/edit',{method:'POST'}).catch(()=>{})"`],
+  ])('旧方式（%s）は消え、同居する利用者のフックは残る', (_name, legacy) => {
     const own = cmd('bash ~/own-hook.sh');
-    write({
-      PreToolUse: [
-        { matcher: 'Edit', hooks: [cmd("node -e \"fetch(url+'/api/agent-status/edit')\""), own] },
-        { matcher: 'Write', hooks: [own, cmd('echo x > /tmp/claude-code-status.json')] },
-      ],
-    });
+    write({ PreToolUse: [{ matcher: 'Edit', hooks: [cmd(legacy), own] }], PostToolUse: [{ hooks: [cmd(legacy)] }] });
     setupBoth();
-    expect(read().PreToolUse.slice(0, 2)).toEqual([
-      { matcher: 'Edit', hooks: [own] },
-      { matcher: 'Write', hooks: [own] },
-    ]);
-    expect(raw()).not.toMatch(/claude-code-status|agent-status\/edit/);
+    expect(read().PreToolUse[0]).toEqual({ matcher: 'Edit', hooks: [own] });
+    expect(count('PreToolUse', legacy) + count('PostToolUse', legacy)).toBe(0);
+  });
+
+  test('旧方式と名前が似ているだけのフックには触れない', () => {
+    const own: Entry = {
+      hooks: [
+        cmd('bash ~/.claude/claude-code-statusline.sh'),
+        cmd('node ~/my-claude-code-status-notify.js'),
+        cmd('cat /tmp/claude-code-status.json'),
+        cmd('curl -s http://localhost:1/api/agent-status/edit'),
+      ],
+    };
+    write({ PreToolUse: [own], PostToolUse: [own] });
+    setupBoth();
+    expect(read().PreToolUse).toContainEqual(own);
+    expect(read().PostToolUse).toContainEqual(own);
   });
 
   test('hooks や command を持たないエントリがあっても落ちず、そのまま残す', () => {

@@ -48,18 +48,21 @@ export interface ClaudeSettings {
 const escapeRegExp = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
 
 /**
- * command が `~/.claude/scripts/<script>` を呼ぶか。
- * パスとファイル名の全体で照合する。部分一致にすると、`my-safe-point.sh` や別の場所にある同名の
- * スクリプトなど、利用者のフックまで拡張の登録と見なして消してしまう。
+ * command が拡張の登録した形（`[AGENT_HOME='…'|TRAIL_HOME='…'] [bash|node] ~/.claude/scripts/<script> [引数]`）か。
+ * コマンド全体で照合する。一部だけの一致では、`my-safe-point.sh`、別の場所にある同名のスクリプト、
+ * `safe-point.sh && own.sh` のような利用者のフックまで消してしまう。
+ * 形が違えば利用者のものとして残す。同じスクリプトが 2 回走ることはあるが、利用者の処理を失うより害が小さい。
  */
-function callsManagedScript(command: string, script: string): boolean {
+function isManagedCommand(command: string, script: string): boolean {
   const home = ['~', '$HOME', '${HOME}', os.homedir()].map(escapeRegExp).join('|');
   const tail = ['', '.claude', 'scripts', script].map(escapeRegExp).join(String.raw`[\\/]`);
-  return new RegExp(String.raw`(?:${home})["']?${tail}(?=$|[\s"'\`;&|<>)])`).test(command);
+  const env = String.raw`(?:(?:AGENT|TRAIL)_HOME='[^']*'\s+)?`;
+  const target = String.raw`["']?(?:${home})["']?${tail}["']?`;
+  return new RegExp(String.raw`^\s*${env}(?:(?:bash|node)\s+)?${target}(?:\s+[\w-]+)*\s*$`).test(command);
 }
 
 const handlerCalls = (script: string) => (h: HookHandler): boolean =>
-  !!h.command && callsManagedScript(h.command, script);
+  !!h.command && isManagedCommand(h.command, script);
 
 /**
  * isTarget に当たるハンドラを外す。ハンドラが残らないエントリは消す。
@@ -76,13 +79,13 @@ export function removeHookHandlers(
   });
 }
 
-/** `~/.claude/scripts/<script>` を呼ぶフックを外す。 */
+/** 拡張が登録した `~/.claude/scripts/<script>` のフックを外す。 */
 export function removeHooksByScript(entries: HookEntry[], script: string): HookEntry[] {
   return removeHookHandlers(entries, handlerCalls(script));
 }
 
 /**
- * `~/.claude/scripts/<script>` を呼ぶフックを entry 1 件へ置き換える。無ければ末尾へ足す（idempotent 登録用）。
+ * 拡張が登録した `~/.claude/scripts/<script>` のフックを entry 1 件へ置き換える。無ければ末尾へ足す（idempotent 登録用）。
  * 元の位置を保つのは、Agent 拡張と Trail 拡張が同じイベントへ登録するため。外して末尾へ足すと、
  * 起動のたびに両者の順序が入れ替わり settings.json が書き換わり続ける。
  * 利用者のフックと同居している場合は、利用者の分を元のエントリに残し、その直後へ entry を置く。
