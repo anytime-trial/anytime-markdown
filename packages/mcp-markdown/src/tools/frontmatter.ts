@@ -6,9 +6,11 @@
 import fs from 'node:fs/promises';
 import { appendAgentEdit } from '../utils/agentEditLedger';
 import { randomUUID } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { parseMatter, stringifyMatter } from '@anytime-markdown/markdown-catalog';
 import { resolveSecurePath, validateFileExtension } from '../utils/securePath';
 import { assertNoLockViolation } from '../utils/sectionLockGuard';
+import { applyFrontmatterEdits } from './frontmatterText';
 
 const ALLOWED_EXTENSIONS = ['.md', '.markdown'];
 
@@ -44,6 +46,8 @@ export interface UpdateFrontmatterSummary {
   removedKeys: string[];
   /** frontmatter が無く新規付与した場合 true。 */
   createdFrontmatter: boolean;
+  /** 対象キーの行だけを書き換えた場合 true。false は frontmatter 全体を再生成した。 */
+  preservedFormatting: boolean;
 }
 
 /**
@@ -89,7 +93,20 @@ export async function updateFrontmatter(
     }
   }
 
-  const next = stringifyMatter(parsed.content, data);
+  const edited = applyFrontmatterEdits(content, { set: input.set ?? {}, removeKeys: input.removeKeys ?? [] });
+  let preservedFormatting = false;
+  if (edited !== null) {
+    try {
+      const candidate = parseMatter(edited);
+      preservedFormatting = candidate.content === parsed.content && isDeepStrictEqual(
+        JSON.parse(JSON.stringify(candidate.data)),
+        JSON.parse(JSON.stringify(data)),
+      );
+    } catch (error) {
+      console.error(`[mcp-markdown] frontmatter line edit could not be verified, falling back to full serialization: ${input.path}`, error);
+    }
+  }
+  const next = preservedFormatting && edited !== null ? edited : stringifyMatter(parsed.content, data);
   assertNoLockViolation(content, next, input.path);
   // atomic write: 同一ディレクトリの tmp に書いて rename（部分書込みでの破損を防ぐ）。
   // tmp 名は UUID で一意化（単一プロセス内の同一ファイル並行更新でも衝突しない）。
@@ -102,5 +119,5 @@ export async function updateFrontmatter(
     tool: 'update_frontmatter',
     heading: null,
   });
-  return { path: input.path, setKeys, removedKeys, createdFrontmatter: !hadFrontmatter };
+  return { path: input.path, setKeys, removedKeys, createdFrontmatter: !hadFrontmatter, preservedFormatting };
 }
