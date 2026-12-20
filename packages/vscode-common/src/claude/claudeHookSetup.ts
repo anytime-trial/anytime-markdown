@@ -20,7 +20,9 @@ import {
 
 // commit-tracker.sh — Bash ツール後に git commit を検出し agent-status ワーカーへ通知する。
 // 旧実装の git-state ファイル + trail サーバ /api/message-commits を廃止し、agent-status DB に一本化。
-// 直近 HEAD はワーカーの GET から取得し、git で差分件数を数えて POST /commit する。
+// 直近 HEAD はワーカーの GET から取得し、それ以降のコミット操作を reflog で数えて POST /commit する。
+// 2 点間の差分件数で数えると、ブランチ切替や pull で入った他人のコミットまで加わる。
+// 直近 HEAD が reflog に無ければ、どこから数えるか決められないため 0 件とする。
 // ワーカー未起動（agent-worker.json 無し / 接続失敗）なら何もせず exit 0（記録欠落許容）。
 function commitTrackerScriptContent(): string {
   return `#!/usr/bin/env bash
@@ -53,9 +55,23 @@ COUNT=0
 HASH=""
 COMMITTED_AT=""
 if [ -n "\$LAST" ] && [ "\$LAST" != "\$CURRENT" ]; then
-  COUNT=$(cd "\$CWD" && git rev-list --count "\${LAST}..\${CURRENT}" 2>/dev/null || echo 0)
-  HASH="\$CURRENT"
-  COMMITTED_AT=$(cd "\$CWD" && git log -1 --format=%cI "\$CURRENT" 2>/dev/null | node -e "let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>{try{process.stdout.write(new Date(d.trim()).toISOString())}catch{}})" || true)
+  # 新しい順に並ぶ。pull のマージコミットは数えない
+  MADE=$(cd "\$CWD" && git log -g --format='%H %gs' HEAD 2>/dev/null | awk -v last="\$LAST" '
+    \$1 == last { found = 1; exit }
+    {
+      hash = \$1
+      sub(/^[^ ]+ /, "")
+      if (/^(commit|cherry-pick|revert|am)( \\([^)]*\\))?:/ || /^merge .*: Merge made by/) {
+        if (count++ == 0) newest = hash
+      }
+    }
+    END { if (found && count > 0) print count, newest; else print 0 }
+  ' || echo 0)
+  COUNT="\${MADE%% *}"
+  if [ "\$COUNT" != "0" ]; then HASH="\${MADE#* }"; fi
+fi
+if [ -n "\$HASH" ]; then
+  COMMITTED_AT=$(cd "\$CWD" && git log -1 --format=%cI "\$HASH" 2>/dev/null | node -e "let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>{try{process.stdout.write(new Date(d.trim()).toISOString())}catch{}})" || true)
 fi
 
 # POST /commit（COUNT=0 のシードでも last_head を更新）
@@ -144,7 +160,8 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
 
-const PLAN_DIR_PREFIX = '/Shared/anytime-markdown-docs/plan/';
+// プランの置き場所は環境ごとに違うため、絶対パスでなくフォルダ名で見分ける。
+const PLAN_FILE = /[\\\\/]plans?[\\\\/](?:.*[\\\\/])?[^\\\\/]+\\.md$/i;
 const CHANGE_TARGET_HEADING = '## 変更対象ファイル';
 const WORKER_TIMEOUT_MS = 1500;
 
@@ -534,7 +551,7 @@ function buildBody(mode, input, cwd, root, branch) {
   }
   if (mode === 'planned') {
     const fp = input.tool_input && input.tool_input.file_path;
-    if (!fp || !fp.startsWith(PLAN_DIR_PREFIX)) return null;
+    if (!fp || !PLAN_FILE.test(fp)) return null;
     let content = '';
     try {
       content = fs.readFileSync(fp, 'utf8');
