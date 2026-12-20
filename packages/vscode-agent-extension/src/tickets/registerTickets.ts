@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import * as path from 'node:path';
 import { promisify } from 'node:util';
 import * as vscode from 'vscode';
+import { resolveGitExecutable } from '@anytime-markdown/trail-activity/gitExecutable';
 import { resolveLocale } from '@anytime-markdown/vscode-common';
 
 import { TicketsViewProvider } from '../providers/TicketsViewProvider';
@@ -33,7 +34,7 @@ const CONFIG_SECTION = 'anytimeAgent.tickets.github';
  */
 async function git(args: string[], cwd: string, logger: TicketsLogger): Promise<string | null> {
   try {
-    const { stdout } = await run('git', args, { cwd });
+    const { stdout } = await run(resolveGitExecutable(), args, { cwd });
     return stdout.trim();
   } catch (error) {
     logger.warn(

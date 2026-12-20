@@ -4,6 +4,7 @@ import { access, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs
 import { dirname } from 'node:path';
 import { promisify } from 'node:util';
 import type { LocalGitIo } from '@anytime-markdown/tickets-core';
+import { resolveGitExecutable } from '@anytime-markdown/trail-activity/gitExecutable';
 
 const run = promisify(execFile);
 
@@ -22,7 +23,7 @@ export function createLocalGitIo(repoRoot: string): LocalGitIo {
   const git = async (args: string[]): Promise<string> => {
     try {
       // execFile は引数を配列で渡すためシェルを経由しない（パスに空白等があっても安全）。
-      const { stdout } = await run('git', args, { cwd: repoRoot });
+      const { stdout } = await run(resolveGitExecutable(), args, { cwd: repoRoot });
       return stdout;
     } catch (error) {
       // 呼び出し側は失敗の種類（非 fast-forward か push 先が無いか等）を stderr の文言で
