@@ -23,6 +23,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - Rollback to Safe Point said that the working tree would not be modified, but it switched the branch and files. The behavior is unchanged; the confirmation now states what switches and that uncommitted changes are kept.
 - With several windows open, Kill Switch, safe-point and debrief records could be written to another window's database. The MCP server now also connects to the server that has the target workspace open.
 - Closing a window while records were being sent no longer loses unsent safe points, debriefs and detection events.
+- With several windows open, token consumption notices and post-hoc correction records sent by the Claude Code hooks could reach another window. Corrections made while the Trail server is stopped are now kept and recorded on the next connection.
 
 ## [2.1.0] - 2026-12-19
 

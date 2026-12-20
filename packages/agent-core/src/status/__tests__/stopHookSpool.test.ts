@@ -40,6 +40,13 @@ function safePoint(overrides: Partial<Extract<StopHookSpoolEvent, { kind: 'safe_
   };
 }
 
+function userFeedback(overrides: Partial<Extract<StopHookSpoolEvent, { kind: 'user_feedback' }>['payload']> = {}): StopHookSpoolEvent {
+  return {
+    kind: 'user_feedback',
+    payload: { sessionId: 'sess-1', occurredAt: '2026-08-02T10:00:00.000Z', prompt: 'やり直して', ...overrides },
+  };
+}
+
 /** 引き取って、全件を送信済みとして確定する。 */
 function drainStopHookSpool(dir: string, onError?: (m: string) => void): readonly StopHookSpoolEvent[] {
   const claim = claimStopHookSpool(dir, onError);
@@ -76,6 +83,16 @@ describe('stopHookSpool', () => {
     const drained = drainStopHookSpool(dir);
     expect(drained).toHaveLength(1);
     expect(drained[0]?.kind).toBe('safe_point');
+  });
+
+  it('accepts user_feedback and rejects payloads the server would refuse', () => {
+    appendStopHookSpool(dir, userFeedback());
+    appendStopHookSpool(dir, userFeedback({ sessionId: '' }));
+    appendStopHookSpool(dir, userFeedback({ occurredAt: '' }));
+
+    const errors: string[] = [];
+    expect(drainStopHookSpool(dir, (m) => errors.push(m))).toEqual([userFeedback()]);
+    expect(errors).toHaveLength(2);
   });
 
   it('skips corrupted or mistyped lines but keeps healthy ones, reporting via onError', () => {
@@ -155,6 +172,11 @@ describe('consolidateStopHookSpoolEvents', () => {
     ];
     const out = consolidateStopHookSpoolEvents(events);
     expect(out.filter((e) => e.kind === 'safe_point')).toHaveLength(2);
+  });
+
+  it('keeps every user_feedback in one session (each is a separate correction)', () => {
+    const events = [userFeedback(), userFeedback({ occurredAt: '2026-08-02T10:01:00.000Z' })];
+    expect(consolidateStopHookSpoolEvents(events)).toEqual(events);
   });
 
   it('preserves mixed kinds', () => {
