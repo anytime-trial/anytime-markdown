@@ -245,13 +245,19 @@ export class LocalGitProvider implements TicketProvider {
    *
    * 未追跡のまま消すと git の履歴に何も残らず、続く `git add` も pathspec エラーになる
    * （ファイルは消えたのに失敗と表示される）。ここで失敗した場合はファイルに触れずに終わる。
-   * `--ignored` は、除外されたチケットを「変更なし」と誤認して消さないために付ける。
+   * `--ignored` と `--untracked-files=all` は、除外されたチケットや、利用者の設定
+   * （`status.showUntrackedFiles=no`）で隠れた未追跡を「変更なし」と誤認して消さないために付ける。
    */
   private async commitPending(relativePath: string): Promise<void> {
+    const isClean = async (): Promise<boolean> => {
+      const args = ['status', '--porcelain', '--untracked-files=all', '--ignored', '--', relativePath];
+      return (await this.io.git(args)).trim() === '';
+    };
     try {
-      const status = await this.io.git(['status', '--porcelain', '--ignored', '--', relativePath]);
-      if (status.trim() === '') return;
+      if (await isClean()) return;
       await this.io.git(['add', '--', relativePath]);
+      // インデックスだけに差分があった場合は、add で HEAD と一致して commit するものが無くなる。
+      if (await isClean()) return;
       await this.io.git(['commit', '-m', `ticket: save ${relativePath}`, '--', relativePath]);
     } catch (error) {
       throw new Error(

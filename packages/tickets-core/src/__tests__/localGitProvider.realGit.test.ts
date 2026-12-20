@@ -54,6 +54,7 @@ describe('未コミットのチケットを削除・アーカイブする（実 
   it.each([
     ['未追跡', (): void => undefined],
     ['stage 済み', (): void => void git('add', '--', REL)],
+    ['設定で隠れた未追跡', (): void => void git('config', 'status.showUntrackedFiles', 'no')],
   ])('%s の削除は成功し、内容を git の履歴から戻せる', async (_label, prepare) => {
     prepare();
     await provider().remove({ path: REL, version: TEXT });
@@ -69,6 +70,17 @@ describe('未コミットのチケットを削除・アーカイブする（実 
     fs.writeFileSync(path.join(root, REL), edited);
     await provider().remove({ path: REL, version: edited });
     expect(git('show', `HEAD~1:${REL}`)).toBe(edited);
+  });
+
+  it('インデックスだけに差分があっても削除できる', async () => {
+    git('add', '--', REL);
+    git('commit', '-q', '-m', 'add');
+    fs.writeFileSync(path.join(root, REL), 'staged\n');
+    git('add', '--', REL);
+    fs.writeFileSync(path.join(root, REL), TEXT);
+    await provider().remove({ path: REL, version: TEXT });
+    expect(git('show', `HEAD~1:${REL}`)).toBe(TEXT);
+    expect(git('status', '--porcelain')).toBe('');
   });
 
   it('コミット済みなら余分なコミットを作らない', async () => {
