@@ -4,6 +4,7 @@ import type { TrailDatabase } from '@anytime-markdown/trail-db';
 
 import type { Logger } from '../runtime/Logger';
 import { sendServerError } from './errorResponse';
+import { BadRequestError } from './requestGuards';
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' } as const;
 
@@ -72,7 +73,7 @@ export class C4ManualApiHandler {
     if (!repoName) { res.writeHead(400); res.end('repoName required'); return; }
     const existing = this.trailDb.getManualElements(repoName).find(e => e.id === id);
     if (!existing) { res.writeHead(404); res.end('not found'); return; }
-    const body = await this.readJsonBody(req);
+    const body = await this.readJsonObject(req);
     this.trailDb.updateManualElement(repoName, id, body as { name?: string; description?: string; external?: boolean });
     const updated = this.trailDb.getManualElements(repoName).find(e => e.id === id);
     res.writeHead(200, JSON_HEADERS);
@@ -95,7 +96,7 @@ export class C4ManualApiHandler {
   async createRelationship(req: http.IncomingMessage, res: http.ServerResponse, url: URL): Promise<void> {
     const repoName = url.searchParams.get('repoName');
     if (!repoName) { res.writeHead(400); res.end('repoName required'); return; }
-    const body = await this.readJsonBody(req) as Record<string, unknown>;
+    const body = await this.readJsonObject(req);
     if (!body?.fromId || !body?.toId) { res.writeHead(400); res.end('invalid body'); return; }
     const id = this.trailDb.saveManualRelationship(repoName, {
       fromId: String(body.fromId),
@@ -140,7 +141,7 @@ export class C4ManualApiHandler {
   async createGroup(req: http.IncomingMessage, res: http.ServerResponse, url: URL): Promise<void> {
     const repoName = url.searchParams.get('repoName');
     if (!repoName) { res.writeHead(400); res.end('repoName required'); return; }
-    const body = await this.readJsonBody(req) as Record<string, unknown>;
+    const body = await this.readJsonObject(req);
     if (!Array.isArray(body?.memberIds) || body.memberIds.length < 2) {
       res.writeHead(400); res.end('memberIds must have at least 2 elements'); return;
     }
@@ -157,7 +158,7 @@ export class C4ManualApiHandler {
   async updateGroup(req: http.IncomingMessage, res: http.ServerResponse, url: URL, id: string): Promise<void> {
     const repoName = url.searchParams.get('repoName');
     if (!repoName) { res.writeHead(400); res.end('repoName required'); return; }
-    const body = await this.readJsonBody(req) as Record<string, unknown>;
+    const body = await this.readJsonObject(req);
     let labelValue: string | null | undefined;
     if ('label' in body) {
       labelValue = body.label == null ? null : String(body.label);
@@ -280,6 +281,13 @@ export class C4ManualApiHandler {
     return true;
   }
 
+  /** 本文を JSON オブジェクトとして読む。壊れた JSON・オブジェクト以外は BadRequestError（入口で 400）。 */
+  private async readJsonObject(req: http.IncomingMessage): Promise<Record<string, unknown>> {
+    const body = await this.readJsonBody(req);
+    if (typeof body !== 'object' || body === null) throw new BadRequestError('body must be a JSON object');
+    return body as Record<string, unknown>;
+  }
+
   private readJsonBody(req: http.IncomingMessage): Promise<unknown> {
     return new Promise((resolve, reject) => {
       const chunks: Buffer[] = [];
@@ -289,7 +297,7 @@ export class C4ManualApiHandler {
           resolve(JSON.parse(Buffer.concat(chunks).toString('utf-8')));
         } catch (e) {
           this.logger.warn(`[C4ManualApiHandler.readJsonBody] invalid JSON: ${e instanceof Error ? e.message : String(e)}`);
-          reject(e);
+          reject(new BadRequestError('invalid JSON body', { cause: e }));
         }
       });
       req.on('error', reject);

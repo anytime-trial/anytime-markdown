@@ -55,6 +55,7 @@ import { TraceCodeLensProvider } from './providers/TraceCodeLensProvider';
 import { TraceScriptLensProvider } from './providers/TraceScriptLensProvider';
 import { TRAIL_BUNDLED_SKILLS, TRAIL_SKILL_MARKER } from './skills/bundledSkills';
 import { DaemonClient } from './trail/DaemonClient';
+import { handleDaemonLifecycle } from './trail/daemonLifecycle';
 import { TrailPanel } from './trail/TrailPanel';
 import { DaemonSinkLogger } from './utils/DaemonSinkLogger';
 import { resolveWatchedRepos } from './utils/resolveWatchedRepos';
@@ -67,6 +68,7 @@ let trailDb: TrailDatabase | undefined;
 let pipelineProvider: PipelineProvider | undefined;
 let trailDaemonHost: TrailDaemonHost | null = null;
 let analyzeAllRunner: AnalyzeAllRunnerClient | null = null;
+let daemonLogSink: { readonly url: string; readonly sink: DaemonSinkLogger } | null = null;
 let extensionDistPath = '';
 // C4 ドキュメントリンク用ドキュメントディレクトリ (lep.json workspace.docsPath)。
 // 旧 VS Code 設定 anytimeTrail.workspace.docsPath は廃止。activate で lepConfig から解決する。
@@ -127,10 +129,19 @@ function wireDaemonLogSink(
 	context: vscode.ExtensionContext,
 	minLevel: LepLogLevel,
 ): void {
+	// httpReady は daemon の再起動のたびに届く。重ねて登録するとログが二重に保存されるため、
+	// 同じ URL なら使い続け、URL が変わったら差し替える。
+	if (daemonLogSink?.url === daemonUrl) return;
+	if (daemonLogSink) {
+		TrailLogger.removeSink(daemonLogSink.sink);
+		void daemonLogSink.sink.dispose();
+	}
 	const sink = new DaemonSinkLogger({ baseUrl: daemonUrl, component: 'TrailLogger', minLevel });
 	TrailLogger.addSink(sink);
+	daemonLogSink = { url: daemonUrl, sink };
 	context.subscriptions.push({
 		dispose: (): void => {
+			if (daemonLogSink?.sink === sink) daemonLogSink = null;
 			TrailLogger.removeSink(sink);
 			void sink.dispose();
 		},
@@ -622,6 +633,7 @@ export async function activate(context: vscode.ExtensionContext) {
 		if (!externalDaemonInfo && trailDb && hostCaravanBookLocally && dbStorageDir && wsRootForDb) {
 			const daemonPath = path.join(extensionDistPath, 'trail-daemon.js');
 			trailDaemonHost = new TrailDaemonHost(daemonPath);
+			trailDaemonHost.onLifecycle(handleDaemonLifecycle);
 			trailDaemonHost.start();
 
 			// IPC イベント: ログ・進捗・インポートフェーズ
@@ -900,6 +912,9 @@ export async function activate(context: vscode.ExtensionContext) {
 				}
 			} catch (err) {
 				TrailLogger.error(`Trail import [${repoName}] failed`, err);
+				void vscode.window.showErrorMessage(
+					`Trail: refresh failed - ${err instanceof Error ? err.message : String(err)}`,
+				);
 			}
 		}),
 	);

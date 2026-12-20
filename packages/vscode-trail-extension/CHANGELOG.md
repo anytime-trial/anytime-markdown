@@ -10,8 +10,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 - Bundled skill `anytime-dev-retro`: the metrics read from the document search database (`docCore`) were removed, because Anytime Markdown no longer provides document search.
 
+### Security
+
+- Requests that change data or start analysis are now rejected when they come from an external web page. Previously any page open in your browser could start an analysis or pause the scheduled import.
+
 ### Fixed
 
+- The Trail daemon no longer stops when the viewer port is already in use. It moves on to the next port, so a second VS Code window works.
+- A malformed URL, a broken JSON body or an invalid WebSocket frame no longer stops the Trail daemon. The server answers with an error instead.
+- If the Trail daemon stops unexpectedly, it is now restarted automatically, up to three times in a row. If it keeps stopping, a notification offers to reload the window.
 - Updating `~/.claude/settings.json` on activation no longer deletes hooks you added yourself. This affected hooks in the same entry as one of this extension's hooks, commands that chain your own steps onto one of its scripts, and hooks with a similar name such as `my-safe-point.sh`. A chained command is kept and this extension's own hook is registered as well, so the script can run twice.
 
 ## [2.1.0] - 2026-12-19

@@ -5,7 +5,7 @@
 // (CaravanBookService / AnalyzeAllRunner) は daemon 内 (`trailDaemonEntry.ts` 経由でのみロード)
 // に閉じこめる。
 
-export { TrailDaemonHost } from './TrailDaemonHost';
+export { type DaemonLifecycleEvent, TrailDaemonHost } from './TrailDaemonHost';
 export { AnalyzeAllRunnerClient } from './AnalyzeAllRunnerClient';
 export { AnalyzeCommandClient } from './AnalyzeCommandClient';
 export { TrailDaemonHttpClient } from './TrailDaemonHttpClient';

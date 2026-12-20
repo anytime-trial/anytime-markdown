@@ -29,7 +29,11 @@ export interface RouteContext {
   queryOpt(name: string): string | undefined;
 }
 
-export type RouteHandler = (ctx: RouteContext) => void;
+/**
+ * 非同期ハンドラは Promise を**返す**（`void` で捨てない）。捨てると reject が入口の
+ * エラー処理を素通りし、unhandledRejection でプロセスが落ちる。
+ */
+export type RouteHandler = (ctx: RouteContext) => void | Promise<void>;
 
 /** ルート台帳の 1 行。テストのゴールデンマスターに使う。 */
 export interface RouteDescriptor {
