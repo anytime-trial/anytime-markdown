@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Updating `~/.claude/settings.json` on activation no longer deletes hooks you added yourself. This affected hooks in the same entry as one of this extension's hooks, and hooks with a similar name such as `my-safe-point.sh`.
+
 ## [2.1.0] - 2026-12-19
 
 ### Added

@@ -6,9 +6,10 @@ import {
   type HookEntry,
   type HookHandler,
   readClaudeSettings,
-  removeHooksByMarker,
+  removeHookHandlers,
+  removeHooksByScript,
   removeObsoleteScript,
-  upsertHookByMarker,
+  upsertHookByScript,
   writeClaudeSettings,
   writeScript,
 } from './claudeHookFiles';
@@ -735,15 +736,12 @@ function ensureAnytimeGitignored(workspaceRoot: string): void {
  * のいずれも対象にし、次回生成で確実に置換する（重複積み上げ防止・旧世代マイグレーション）。
  */
 function removeStatusFileHooks(entries: HookEntry[]): HookEntry[] {
-  return entries.filter(
-    (m) =>
-      !m.hooks?.some(
-        (h: HookHandler) =>
-          h.command?.includes('claude-code-status') ||
-          h.command?.includes('/api/agent-status/edit') ||
-          h.command?.includes('agent-status-report.mjs'),
-      ),
+  const legacyRemoved = removeHookHandlers(
+    entries,
+    (h: HookHandler) =>
+      !!h.command?.includes('claude-code-status') || !!h.command?.includes('/api/agent-status/edit'),
   );
+  return removeHooksByScript(legacyRemoved, 'agent-status-report.mjs');
 }
 
 /**
@@ -830,7 +828,7 @@ export function setupClaudeHooks(workspaceRoot?: string): boolean {
 
   // SessionStart フック: 同じ作業ツリーに他の生存セッションがいれば worktree 分離を助言する。
   // 衝突を「起こしてから迎撃する」のではなく「そもそも同じ空域に 2 機を入れない」ための入口ゲート。
-  settings.hooks.SessionStart = removeHooksByMarker(
+  settings.hooks.SessionStart = removeHooksByScript(
     settings.hooks.SessionStart,
     'agent-status-report.mjs',
   );
@@ -842,17 +840,17 @@ export function setupClaudeHooks(workspaceRoot?: string): boolean {
 
   // PostToolUse hook: commit-tracker.sh (agent-status ワーカーへコミット検出を通知)
   // AGENT_HOME 注入は撤去し、script 内の walk-up（lib/agent-home.sh）に解決を委ねる。
-  settings.hooks.PostToolUse = removeHooksByMarker(settings.hooks.PostToolUse, 'commit-tracker.sh');
+  settings.hooks.PostToolUse = removeHooksByScript(settings.hooks.PostToolUse, 'commit-tracker.sh');
   settings.hooks.PostToolUse.push({
     matcher: 'Bash',
     hooks: [{ type: 'command', command: 'bash ~/.claude/scripts/commit-tracker.sh', timeout: 5 }],
   });
 
   // 廃止した session-guard.sh の登録を外す（スクリプトは上で削除するため、残すと stale フックになる）。
-  settings.hooks.UserPromptSubmit = removeHooksByMarker(settings.hooks.UserPromptSubmit, 'session-guard.sh');
+  settings.hooks.UserPromptSubmit = removeHooksByScript(settings.hooks.UserPromptSubmit, 'session-guard.sh');
 
   // UserPromptSubmit hook: handoff-inject.sh（pending handoff を先頭で一度だけ注入し消費）
-  settings.hooks.UserPromptSubmit = upsertHookByMarker(
+  settings.hooks.UserPromptSubmit = upsertHookByScript(
     settings.hooks.UserPromptSubmit,
     'handoff-inject.sh',
     { hooks: [{ type: 'command', command: 'bash ~/.claude/scripts/handoff-inject.sh', timeout: 5 }] },

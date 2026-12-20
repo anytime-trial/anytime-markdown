@@ -45,24 +45,56 @@ export interface ClaudeSettings {
   [key: string]: unknown;
 }
 
-/** 指定マーカー文字列を含むフックエントリを除去する（idempotent 更新用） */
-export function removeHooksByMarker(entries: HookEntry[], marker: string): HookEntry[] {
-  return entries.filter((e) => !e.hooks?.some((h) => h.command?.includes(marker)));
+const escapeRegExp = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
+
+/**
+ * command が `~/.claude/scripts/<script>` を呼ぶか。
+ * パスとファイル名の全体で照合する。部分一致にすると、`my-safe-point.sh` や別の場所にある同名の
+ * スクリプトなど、利用者のフックまで拡張の登録と見なして消してしまう。
+ */
+function callsManagedScript(command: string, script: string): boolean {
+  const home = ['~', '$HOME', '${HOME}', os.homedir()].map(escapeRegExp).join('|');
+  const tail = ['', '.claude', 'scripts', script].map(escapeRegExp).join(String.raw`[\\/]`);
+  return new RegExp(String.raw`(?:${home})["']?${tail}(?=$|[\s"'\`;&|<>)])`).test(command);
+}
+
+const handlerCalls = (script: string) => (h: HookHandler): boolean =>
+  !!h.command && callsManagedScript(h.command, script);
+
+/**
+ * isTarget に当たるハンドラを外す。ハンドラが残らないエントリは消す。
+ * エントリごと消さないのは、利用者が同じエントリへ自分のフックを足していることがあるため。
+ */
+export function removeHookHandlers(
+  entries: HookEntry[],
+  isTarget: (handler: HookHandler) => boolean,
+): HookEntry[] {
+  return entries.flatMap((e) => {
+    if (!e.hooks?.some(isTarget)) return [e];
+    const rest = e.hooks.filter((h) => !isTarget(h));
+    return rest.length > 0 ? [{ ...e, hooks: rest }] : [];
+  });
+}
+
+/** `~/.claude/scripts/<script>` を呼ぶフックを外す。 */
+export function removeHooksByScript(entries: HookEntry[], script: string): HookEntry[] {
+  return removeHookHandlers(entries, handlerCalls(script));
 }
 
 /**
- * 指定マーカーを含むエントリを entry 1 件へ置き換える。無ければ末尾へ足す（idempotent 登録用）。
+ * `~/.claude/scripts/<script>` を呼ぶフックを entry 1 件へ置き換える。無ければ末尾へ足す（idempotent 登録用）。
  * 元の位置を保つのは、Agent 拡張と Trail 拡張が同じイベントへ登録するため。外して末尾へ足すと、
  * 起動のたびに両者の順序が入れ替わり settings.json が書き換わり続ける。
+ * 利用者のフックと同居している場合は、利用者の分を元のエントリに残し、その直後へ entry を置く。
  */
-export function upsertHookByMarker(entries: HookEntry[], marker: string, entry: HookEntry): HookEntry[] {
-  const isTarget = (e: HookEntry): boolean => !!e.hooks?.some((h) => h.command?.includes(marker));
-  const index = entries.findIndex(isTarget);
+export function upsertHookByScript(entries: HookEntry[], script: string, entry: HookEntry): HookEntry[] {
+  const index = entries.findIndex((e) => e.hooks?.some(handlerCalls(script)));
   if (index === -1) return [...entries, entry];
-  return entries.flatMap((e, i) => {
-    if (i === index) return [entry];
-    return isTarget(e) ? [] : [e];
-  });
+  return [
+    ...removeHooksByScript(entries.slice(0, index + 1), script),
+    entry,
+    ...removeHooksByScript(entries.slice(index + 1), script),
+  ];
 }
 
 /**
