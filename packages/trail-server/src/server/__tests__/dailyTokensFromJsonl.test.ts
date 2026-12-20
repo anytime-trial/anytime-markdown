@@ -18,10 +18,11 @@ interface Usage {
   cacheCreation?: number;
 }
 
-function assistant(uuid: string, sessionId: string, timestamp: string, u: Usage): string {
+function assistant(uuid: string, sessionId: string, timestamp: string, u: Usage, requestId?: string): string {
   return JSON.stringify({
     type: 'assistant',
     uuid,
+    requestId,
     sessionId,
     timestamp,
     cwd: '/repo',
@@ -90,6 +91,15 @@ describe('sumDailyTokensFromJsonl', () => {
     expect(sum()).toBe(11);
   });
 
+  it('複数行に分かれた 1 回の応答は 1 回だけ数える', () => {
+    write(`p/${SID_A}.jsonl`, [
+      assistant('a1', SID_A, NOON, { input: 10, output: 5 }, 'r1'),
+      assistant('a2', SID_A, NOON, { input: 10, output: 5 }, 'r1'),
+      assistant('a3', SID_A, NOON, { input: 1, output: 1 }, 'r2'),
+    ]);
+    expect(sum()).toBe(17);
+  });
+
   it('壊れた行は飛ばし、projects が無ければ 0 を返して警告を残す', () => {
     write(`p/${SID_A}.jsonl`, ['{"type":"assistant", broken', assistant('a1', SID_A, NOON, { input: 9 })]);
     expect(sum()).toBe(9);
@@ -110,6 +120,8 @@ describe('sumDailyTokensFromJsonl', () => {
         user('u1', SID_A, now),
         assistant('a1', SID_A, now, { input: 100, output: 50, cacheRead: 80_000 }),
         assistant('a2', SID_A, now, {}),
+        assistant('b1', SID_A, now, { input: 40, output: 9 }, 'r1'),
+        assistant('b2', SID_A, now, { input: 40, output: 9 }, 'r1'),
         JSON.stringify({ ...JSON.parse(assistant('m1', SID_A, now, { input: 700 })), isMeta: true }),
         assistant('a3', SID_A, now, { input: 30, output: 21, cacheCreation: 500 }),
       ]);

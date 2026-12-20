@@ -127,7 +127,9 @@ export const CREATE_MESSAGES = `CREATE TABLE IF NOT EXISTS activity_messages (
   tool_result_size INTEGER,
   agent_description TEXT,
   agent_model TEXT,
-  subagent_type TEXT
+  subagent_type TEXT,
+  -- 1 = この行の usage は同じ応答 (request_id) の別の行で数える。合計を取る集計は 0 の行だけを足す
+  usage_duplicate INTEGER NOT NULL DEFAULT 0 CHECK (usage_duplicate IN (0, 1))
 ) STRICT`;
 
 // Phase D flip: PK を (session_id, commit_hash) → (session_id, repo_id, commit_hash) へ再設計し、
