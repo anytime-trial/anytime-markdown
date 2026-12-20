@@ -354,6 +354,7 @@ describe('setupClaudeHooks', () => {
       const outside = path.join(tmpWorkspace, 'README.md');
       fs.writeFileSync(outside, 'x');
       expect(runInject({ HANDOFF_PATH: outside })).toBe('');
+      expect(runInject({ HANDOFF_PATH: `${handoffDir}/../../../README.md` })).toBe('');
       expect(fs.existsSync(outside)).toBe(true);
     });
   });

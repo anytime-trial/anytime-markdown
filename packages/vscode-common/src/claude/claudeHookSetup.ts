@@ -79,11 +79,15 @@ function handoffInjectScriptContent(): string {
 # handoff-inject.sh — inject the handoff named by HANDOFF_PATH once on first prompt, then consume
 set -eu
 
+# 入力は使わないが読み切る。読まずに終わると、書き込む側が EPIPE になることがある
+cat > /dev/null
+
 # Windows のパス区切りを揃える
 FILE="\${HANDOFF_PATH:-}"
 FILE="\${FILE//\\\\//}"
 # GC と rename を引き継ぎフォルダの中に限る
 case "\$FILE" in
+  */../*) exit 0 ;;
   */.anytime/agent/handoff/*.md) ;;
   *) exit 0 ;;
 esac
