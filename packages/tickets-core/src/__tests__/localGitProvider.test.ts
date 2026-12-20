@@ -255,7 +255,7 @@ describe('LocalGitProvider', () => {
       await makeProvider(io).remove({ path: '.tickets/T-1-test.md', version: io.hash(TICKET_TEXT) });
 
       expect(io.files[`${ROOT}/.tickets/T-1-test.md`]).toBeUndefined();
-      expect(io.gitCalls.map((c) => c[0])).toEqual(['add', 'commit', 'push']);
+      expect(io.gitCalls.map((c) => c[0])).toEqual(['status', 'add', 'commit', 'push']);
     });
 
     it('archive も版数不一致なら拒否し、ファイルを動かさない', async () => {
