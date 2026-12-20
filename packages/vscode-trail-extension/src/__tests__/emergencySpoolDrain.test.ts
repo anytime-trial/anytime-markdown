@@ -8,7 +8,7 @@ import {
   emergencySpoolPath,
 } from '@anytime-markdown/agent-core';
 import type { EmergencySpoolEvent } from '@anytime-markdown/agent-core';
-import { drainOnce } from '../emergency/emergencySpoolDrain';
+import { drainOnce, startEmergencySpoolDrain } from '../emergency/emergencySpoolDrain';
 
 const SERVER_URL = 'http://localhost:19842';
 
@@ -162,5 +162,42 @@ describe('emergencySpoolDrain', () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(claimEmergencySpool(airspaceDir).events.map((e) => e.reason)).toEqual(['b', 'c', 'stuck']);
+  });
+
+  it('waits and resends when the server rate-limits a long backlog', async () => {
+    for (let i = 0; i < 61; i++) appendEmergencySpool(airspaceDir, event(`e${i}`));
+    let windowCount = 0;
+    fetchMock.mockImplementation(async () => (++windowCount > 60 ? { ok: false, status: 429 } : { ok: true }));
+    const sleep = jest.fn(async () => {
+      windowCount = 0;
+    });
+
+    const ingested = await drainOnce({ getWorkspacePaths: () => [repo], getServerUrl: () => SERVER_URL, sleep });
+
+    expect(ingested).toBe(61);
+    expect(sleep).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends the backlog as soon as the daemon connects, without overlapping runs', async () => {
+    appendEmergencySpool(airspaceDir, event('backlog'));
+    let url: string | undefined;
+    let release: () => void = () => undefined;
+    fetchMock.mockImplementation(() => new Promise((resolve) => { release = () => resolve({ ok: true }); }));
+    const drain = startEmergencySpoolDrain({ getWorkspacePaths: () => [repo], getServerUrl: () => url });
+    try {
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(fetchMock).not.toHaveBeenCalled();
+
+      url = SERVER_URL;
+      drain.drainNow();
+      appendEmergencySpool(airspaceDir, event('later'));
+      drain.drainNow();
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      release();
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(claimEmergencySpool(airspaceDir).events.map((e) => e.reason)).toEqual(['later']);
+    } finally {
+      drain.dispose();
+    }
   });
 });

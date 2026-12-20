@@ -81,12 +81,11 @@ describe('claimJsonlSpool', () => {
 
   it('未送信分が上限を超えたら新しい側を落とし、破棄を報告する', () => {
     spool('a', 'b', 'c');
-    claim().settle(['a', 'b', 'c'].slice());
-    errors = [];
-    const held = claim(2);
-    held.settle(held.events);
+        const held = claim(2);
+    // 送信側は失敗した先頭の記録を末尾へ回す。それでも落とすのは最も新しい c
+    held.settle(['b', 'c', 'a']);
     expect(errors).toHaveLength(1);
-    expect(claim().events).toEqual(['a', 'b']);
+    expect(claim().events).toEqual(['b', 'a']);
   });
 
   it('未送信分を書けないときは、元の退避ファイルを残して次回に再送する', () => {

@@ -111,17 +111,19 @@ export function claimStopHookSpool(
   });
 }
 
-/** sessionId ごとに endedAt 最大の flight_review payload を選ぶ。 */
+type FlightReviewEvent = Extract<StopHookSpoolEvent, { kind: 'flight_review' }>;
+
+/** sessionId ごとに endedAt 最大の flight_review を選ぶ。 */
 function pickLatestFlightReviews(
   events: readonly StopHookSpoolEvent[],
-): Map<string, FlightReviewSpoolPayload> {
-  const latestFlightReview = new Map<string, FlightReviewSpoolPayload>();
+): Map<string, FlightReviewEvent> {
+  const latestFlightReview = new Map<string, FlightReviewEvent>();
   for (const ev of events) {
     if (ev.kind !== 'flight_review') continue;
     const prev = latestFlightReview.get(ev.payload.sessionId);
     // 孤児 .draining 回収で行順が時系列と入れ替わり得るため、配列順でなく endedAt で比較する。
-    if (!prev || ev.payload.endedAt >= prev.endedAt) {
-      latestFlightReview.set(ev.payload.sessionId, ev.payload);
+    if (!prev || ev.payload.endedAt >= prev.payload.endedAt) {
+      latestFlightReview.set(ev.payload.sessionId, ev);
     }
   }
   return latestFlightReview;
@@ -133,7 +135,7 @@ function pickLatestFlightReviews(
  *   サーバは sessionId で upsert するため中間ターンの再送は無駄打ちになる）。
  * - safe_point: 完全一致タプルを 1 件へ（curl タイムアウト再送・二重追記の吸収。
  *   最終防衛はサーバ側 recordSafePoint の冪等 INSERT）。
- * 返却順は入力の初出順を保つ。
+ * 返却順は入力の初出順を保つ。要素は入力と同じ参照を返す（spool の上限処理が引き取り順と照合する）。
  */
 export function consolidateStopHookSpoolEvents(
   events: readonly StopHookSpoolEvent[],
@@ -148,7 +150,7 @@ export function consolidateStopHookSpoolEvents(
       if (emittedSessions.has(ev.payload.sessionId)) continue;
       emittedSessions.add(ev.payload.sessionId);
       const latest = latestFlightReview.get(ev.payload.sessionId);
-      if (latest) out.push({ kind: 'flight_review', payload: latest });
+      if (latest) out.push(latest);
       continue;
     }
     const key = JSON.stringify([

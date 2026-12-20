@@ -14,7 +14,8 @@ export interface FetchLike {
 }
 
 export interface DaemonSinkLoggerOptions {
-  readonly baseUrl: string;
+  /** undefined は未接続。setBaseUrl で接続先が決まるまで、ログをバッファに溜める。 */
+  readonly baseUrl: string | undefined;
   readonly component?: string;
   readonly minLevel?: LogLevel;
   readonly fetcher?: FetchLike;
@@ -39,14 +40,15 @@ const DEFAULT_RETRY_DELAYS_MS: ReadonlyArray<number> = [1000, 3000, 9000];
  * - dispose() best-effort flushes remaining buffer
  */
 export class DaemonSinkLogger implements Logger {
-  private readonly opts: Required<DaemonSinkLoggerOptions>;
+  private readonly opts: Required<Omit<DaemonSinkLoggerOptions, 'baseUrl'>>;
+  private baseUrl: string | undefined;
   private buffer: LogEntryPayload[] = [];
   private timer: ReturnType<typeof setTimeout> | null = null;
   private inflight = false;
 
   constructor(options: DaemonSinkLoggerOptions) {
+    this.baseUrl = options.baseUrl;
     this.opts = {
-      baseUrl: options.baseUrl,
       component: options.component ?? 'TrailLogger',
       minLevel: options.minLevel ?? 'debug',
       fetcher:
@@ -58,6 +60,12 @@ export class DaemonSinkLogger implements Logger {
       ringMax: options.ringMax ?? DEFAULT_RING_MAX,
       retryDelaysMs: options.retryDelaysMs ?? DEFAULT_RETRY_DELAYS_MS,
     };
+  }
+
+  /** 接続先を差し替える。undefined の間は送信せず、次の接続先が決まったら溜めた分を送る。 */
+  setBaseUrl(baseUrl: string | undefined): void {
+    this.baseUrl = baseUrl;
+    if (baseUrl !== undefined) void this.flush();
   }
 
   /** Test/diagnostic helper. */
@@ -85,6 +93,7 @@ export class DaemonSinkLogger implements Logger {
   child(scope: string): Logger {
     return new DaemonSinkLogger({
       ...this.opts,
+      baseUrl: this.baseUrl,
       component: `${this.opts.component}.${scope}`,
     });
   }
@@ -135,7 +144,7 @@ export class DaemonSinkLogger implements Logger {
   }
 
   async flush(): Promise<void> {
-    if (this.inflight || this.buffer.length === 0) return;
+    if (this.inflight || this.baseUrl === undefined || this.buffer.length === 0) return;
     this.inflight = true;
     const batch = this.buffer.splice(0, this.buffer.length);
     try {
@@ -146,7 +155,6 @@ export class DaemonSinkLogger implements Logger {
   }
 
   private async send(batch: LogEntryPayload[]): Promise<void> {
-    const url = `${this.opts.baseUrl.replace(/\/$/, '')}/api/logs`;
     const init = {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -154,6 +162,9 @@ export class DaemonSinkLogger implements Logger {
     };
 
     for (let attempt = 0; attempt <= this.opts.retryDelaysMs.length; attempt++) {
+      // 再試行の待ち時間に切断・差し替えが起き得るため、毎回いまの接続先を使う。
+      if (this.baseUrl === undefined) break;
+      const url = `${this.baseUrl.replace(/\/$/, '')}/api/logs`;
       try {
         const res = await this.opts.fetcher(url, init);
         if (res.ok) return;
@@ -165,7 +176,7 @@ export class DaemonSinkLogger implements Logger {
         await new Promise((r) => setTimeout(r, delay));
       }
     }
-    // すべて失敗。OutputChannel には残るので致命的でない。
+    // すべて失敗したか、途中で切断された。OutputChannel には残るので致命的でない。
     // 古いものから捨ててバッファに戻す (リングサイズに収める)。
     const space = Math.max(0, this.opts.ringMax - this.buffer.length);
     if (space > 0) {

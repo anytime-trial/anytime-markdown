@@ -56,9 +56,9 @@ import { TraceCodeLensProvider } from './providers/TraceCodeLensProvider';
 import { TraceScriptLensProvider } from './providers/TraceScriptLensProvider';
 import { TRAIL_BUNDLED_SKILLS, TRAIL_SKILL_MARKER } from './skills/bundledSkills';
 import { DaemonClient } from './trail/DaemonClient';
+import { createDaemonConnection } from './trail/daemonConnection';
 import { handleDaemonLifecycle } from './trail/daemonLifecycle';
 import { TrailPanel } from './trail/TrailPanel';
-import { DaemonSinkLogger } from './utils/DaemonSinkLogger';
 import { resolveWatchedRepos } from './utils/resolveWatchedRepos';
 import { BUDGET_SECTION, LEGACY_BUDGET_SECTION, resolveTokenBudgetConfig } from './utils/tokenBudgetConfig';
 import { TrailLogger } from './utils/TrailLogger';
@@ -69,7 +69,6 @@ let trailDb: TrailDatabase | undefined;
 let pipelineProvider: PipelineProvider | undefined;
 let trailDaemonHost: TrailDaemonHost | null = null;
 let analyzeAllRunner: AnalyzeAllRunnerClient | null = null;
-let daemonLogSink: { readonly url: string; readonly sink: DaemonSinkLogger } | null = null;
 let extensionDistPath = '';
 // C4 ドキュメントリンク用ドキュメントディレクトリ (lep.json workspace.docsPath)。
 // 旧 VS Code 設定 anytimeTrail.workspace.docsPath は廃止。activate で lepConfig から解決する。
@@ -123,31 +122,6 @@ function isAnalyzeAllEnabled(): boolean {
 	return vscode.workspace
 		.getConfiguration('anytimeTrail.analyzeAll')
 		.get<boolean>('enabled', false);
-}
-
-function wireDaemonLogSink(
-	daemonUrl: string,
-	context: vscode.ExtensionContext,
-	minLevel: LepLogLevel,
-): void {
-	// httpReady は daemon の再起動のたびに届く。重ねて登録するとログが二重に保存されるため、
-	// 同じ URL なら使い続け、URL が変わったら差し替える。
-	if (daemonLogSink?.url === daemonUrl) return;
-	if (daemonLogSink) {
-		TrailLogger.removeSink(daemonLogSink.sink);
-		void daemonLogSink.sink.dispose();
-	}
-	const sink = new DaemonSinkLogger({ baseUrl: daemonUrl, component: 'TrailLogger', minLevel });
-	TrailLogger.addSink(sink);
-	daemonLogSink = { url: daemonUrl, sink };
-	context.subscriptions.push({
-		dispose: (): void => {
-			if (daemonLogSink?.sink === sink) daemonLogSink = null;
-			TrailLogger.removeSink(sink);
-			void sink.dispose();
-		},
-	});
-	TrailLogger.info(`[DaemonSinkLogger] wired url=${daemonUrl} minLevel=${minLevel}`);
 }
 
 // setupServerCallbacks は削除 — openDocLink / openFile は TrailDaemonHttpClient
@@ -459,12 +433,21 @@ export async function activate(context: vscode.ExtensionContext) {
 	const useExternalDaemon = vscode.workspace
 		.getConfiguration('anytimeTrail.daemon')
 		.get<boolean>('useExternalDaemon', false);
+	// 登録は下の Emergency Protocol 節。接続するたびに、停止中に溜まった spool をすぐ送る。
+	const spoolDrains: SpoolDrainHandle[] = [];
+	const daemonConnection = createDaemonConnection({
+		minLevel: lepConfig.logs.minLevel,
+		onConnected: () => {
+			for (const drain of spoolDrains) drain.drainNow();
+		},
+	});
+	context.subscriptions.push(daemonConnection);
+
 	const daemonClient = new DaemonClient({ logger: TrailLogger.asLogger(), workspaceRoot: wsRootForDb });
 	const externalDaemonInfo = useExternalDaemon ? daemonClient.detect() : undefined;
 	if (externalDaemonInfo) {
 		TrailLogger.info(`[DaemonClient] Using external daemon at ${externalDaemonInfo.url} (pid=${externalDaemonInfo.pid})`);
-		TrailPanel.setDaemonUrl(externalDaemonInfo.url);
-		wireDaemonLogSink(externalDaemonInfo.url, context, lepConfig.logs.minLevel);
+		daemonConnection.connect(externalDaemonInfo.url);
 	} else if (useExternalDaemon) {
 		TrailLogger.warn('[DaemonClient] anytimeTrail.daemon.useExternalDaemon=true but no live daemon found; falling back to local server mode');
 	}
@@ -616,9 +599,6 @@ export async function activate(context: vscode.ExtensionContext) {
 
 	const trailPort = vscode.workspace.getConfiguration('anytimeTrail.viewer').get<number>('port', 19841);
 
-	// daemon へ接続するたびに、停止中に溜まった spool をすぐ送る (登録は下の Emergency Protocol 節)。
-	const spoolDrains: SpoolDrainHandle[] = [];
-
 	// Initialize DB and start daemon HTTP server in background — do not block activate
 	void (async () => {
 		try {
@@ -637,11 +617,9 @@ export async function activate(context: vscode.ExtensionContext) {
 		if (!externalDaemonInfo && trailDb && hostCaravanBookLocally && dbStorageDir && wsRootForDb) {
 			const daemonPath = path.join(extensionDistPath, 'trail-daemon.js');
 			trailDaemonHost = new TrailDaemonHost(daemonPath);
+			// 接続先を先に外す。異常終了のログは即時送信されるため、後にすると古いポートへ届く。
+			trailDaemonHost.onLifecycle(daemonConnection.handleLifecycle);
 			trailDaemonHost.onLifecycle(handleDaemonLifecycle);
-			trailDaemonHost.onLifecycle((event) => {
-				// 停止中のポートは別ウィンドウの daemon が取り得る。復帰時の httpReady まで接続先なしとして扱う。
-				if (event.kind === 'crashed' || event.kind === 'gaveUp') TrailPanel.setDaemonUrl(undefined);
-			});
 			trailDaemonHost.start();
 
 			// IPC イベント: ログ・進捗・インポートフェーズ
@@ -702,12 +680,10 @@ export async function activate(context: vscode.ExtensionContext) {
 			httpClient = new TrailDaemonHttpClient(trailDaemonHost);
 			analyzeCmdClient = new AnalyzeCommandClient(trailDaemonHost);
 
-			// IPC イベント: httpReady → TrailPanel.setDaemonUrl + DaemonSinkLogger 配線
+			// IPC イベント: httpReady → 接続先の反映
 			httpClient.onHttpReady(({ url }) => {
 				TrailLogger.info(`[TrailDaemonHttpClient] httpReady: ${url}`);
-				TrailPanel.setDaemonUrl(url);
-				for (const drain of spoolDrains) drain.drainNow();
-				wireDaemonLogSink(url, context, lepConfig.logs.minLevel);
+				daemonConnection.connect(url);
 			});
 
 			// IPC イベント: openDocLink → VS Code でドキュメントを開く
@@ -1078,7 +1054,7 @@ export async function activate(context: vscode.ExtensionContext) {
 			if (trailDaemonHost) {
 				await trailDaemonHost.dispose();
 				trailDaemonHost = null;
-				TrailPanel.setDaemonUrl(undefined);
+				daemonConnection.disconnect();
 			}
 		},
 	});

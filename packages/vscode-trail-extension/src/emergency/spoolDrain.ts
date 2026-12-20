@@ -10,6 +10,10 @@ import { resolveSpoolDrainDirs } from './spoolDrainRoots';
 
 const DRAIN_INTERVAL_MS = 60_000;
 const POST_TIMEOUT_MS = 3000;
+const HTTP_TOO_MANY_REQUESTS = 429;
+/** レート制限の窓（1 秒）を確実に抜ける待ち時間と、1 件あたりの再送回数。 */
+const RATE_LIMIT_WAIT_MS = 1100;
+const RATE_LIMIT_RETRIES = 3;
 
 export interface SpoolDrainDeps {
   /** drain 候補ルート（設定値・workspaceFolders・lep.json gitRoots）。git-common-dir 単位で重複排除される（T-32）。 */
@@ -21,7 +25,11 @@ export interface SpoolDrainDeps {
   getServerUrl: () => string | undefined;
   /** 省略時は TrailLogger.warn。テストで警告を捕捉するために差し替える。 */
   warn?: (message: string) => void;
+  /** テスト用の差し替え口。 */
+  sleep?: (ms: number) => Promise<void>;
 }
+
+const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 export interface SpoolDrainSource<T> {
   readonly label: string;
@@ -32,7 +40,7 @@ export interface SpoolDrainSource<T> {
 }
 
 /** rejected はその 1 件だけの失敗、unreachable はサーバー側の失敗で、続けて送っても届かない。 */
-type PostOutcome = 'accepted' | 'rejected' | 'unreachable';
+type PostOutcome = 'accepted' | 'rejected' | 'rateLimited' | 'unreachable';
 
 async function postEvent<T>(source: SpoolDrainSource<T>, serverUrl: string, event: T): Promise<PostOutcome> {
   const { path, body } = source.toRequest(event);
@@ -45,11 +53,28 @@ async function postEvent<T>(source: SpoolDrainSource<T>, serverUrl: string, even
       signal: AbortSignal.timeout(POST_TIMEOUT_MS),
     });
     if (res.ok) return 'accepted';
+    if (res.status === HTTP_TOO_MANY_REQUESTS) return 'rateLimited';
     TrailLogger.warn(`${source.label}: POST rejected: ${url} (HTTP ${res.status})`);
     return 'rejected';
   } catch (err) {
     TrailLogger.error(`${source.label}: POST failed: ${url}`, err);
     return 'unreachable';
+  }
+}
+
+/** サーバーの受付上限に達したら待って同じ記録を送り直す。溜まった記録を 1 周期で送り切るため。 */
+async function postWithinRateLimit<T>(
+  source: SpoolDrainSource<T>,
+  event: T,
+  deps: SpoolDrainDeps,
+): Promise<PostOutcome | 'disconnected'> {
+  for (let attempt = 0; ; attempt++) {
+    // daemon は送信の途中でも落ちて別ポートで復帰し得るため、送るたびに宛先を確かめる。
+    const serverUrl = deps.getServerUrl();
+    if (serverUrl === undefined) return 'disconnected';
+    const outcome = await postEvent(source, serverUrl, event);
+    if (outcome !== 'rateLimited' || attempt >= RATE_LIMIT_RETRIES) return outcome;
+    await (deps.sleep ?? sleep)(RATE_LIMIT_WAIT_MS);
   }
 }
 
@@ -61,10 +86,8 @@ async function sendEvents<T>(
 ): Promise<readonly T[]> {
   const rejected: T[] = [];
   for (const [index, event] of events.entries()) {
-    // daemon は送信の途中でも落ちて別ポートで復帰し得るため、1 件ごとに宛先を確かめる。
-    const serverUrl = deps.getServerUrl();
-    if (serverUrl === undefined) return [...events.slice(index), ...rejected];
-    const outcome = await postEvent(source, serverUrl, event);
+    const outcome = await postWithinRateLimit(source, event, deps);
+    if (outcome === 'disconnected' || outcome === 'rateLimited') return [...events.slice(index), ...rejected];
     if (outcome === 'unreachable') return [...events.slice(index + 1), ...rejected, event];
     if (outcome === 'rejected') rejected.push(event);
   }

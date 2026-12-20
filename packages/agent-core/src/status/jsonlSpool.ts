@@ -173,28 +173,48 @@ function readClaimedFile<T>(file: string, ctx: ClaimContext<T>): { claimed: Clai
   return { claimed: { file, bytesRead: raw.length }, rows };
 }
 
-/** 引き取り後に足された行。rename 前にファイルを開いていた書き手は、rename 後も同じ実体へ書く。 */
+/**
+ * 引き取り後に足された行。rename 前にファイルを開いていた書き手は、rename 後も同じ実体へ書く。
+ * 書き手とのロックは取らない。書き手はどれも開いた直後に 1 行書いて閉じるため、送信の往復を
+ * またいで開いたままになるのは、書き手がその間に停止させられた場合に限られる。
+ */
 function readLateRows<T>(files: readonly ClaimedFile[], ctx: ClaimContext<T>): T[] {
   return files.flatMap(({ file, bytesRead }) =>
     parseSpoolLines(readFileSync(file).subarray(bytesRead).toString('utf8'), ctx.isValid, ctx.onError),
   );
 }
 
-/** 未送信分を所有者なしの退避ファイルとして原子的に書く。上限超過は新しい側を落として通知する。 */
-function writeRetained<T>(remaining: readonly T[], ctx: ClaimContext<T>): void {
+/**
+ * 上限を超えた分を、引き取り時の順序で新しい側から選ぶ（発端の記録を残す）。
+ * `remaining` は送信側が並べ替えるため、その末尾が新しいとは限らない。
+ */
+function selectOverflow<T>(remaining: readonly T[], events: readonly T[], max: number): ReadonlySet<T> {
+  if (remaining.length <= max) return new Set();
+  const order = new Map(events.map((event, index) => [event, index]));
+  const rank = (row: T): number => order.get(row) ?? events.length;
+  return new Set([...remaining].sort((a, b) => rank(a) - rank(b)).slice(max));
+}
+
+/** 未送信分を所有者なしの退避ファイルとして原子的に書く。 */
+function writeRetained<T>(remaining: readonly T[], events: readonly T[], ctx: ClaimContext<T>): void {
   if (remaining.length === 0) return;
-  for (const dropped of remaining.slice(ctx.max)) {
+  const overflow = selectOverflow(remaining, events, ctx.max);
+  for (const dropped of overflow) {
     ctx.onError(`spool が上限 ${ctx.max} 件に達したため未送信の記録を破棄した: ${JSON.stringify(dropped).slice(0, 200)}`);
   }
-  const body = remaining.slice(0, ctx.max).map((row) => `${JSON.stringify(row)}\n`).join('');
+  const body = remaining.filter((row) => !overflow.has(row)).map((row) => `${JSON.stringify(row)}\n`).join('');
   const target = `${ctx.path}${CLAIM_INFIX}retained-${randomUUID()}`;
   writeFileSync(`${target}.tmp`, body, 'utf8');
   renameSync(`${target}.tmp`, target);
 }
 
-function settleClaim<T>(files: readonly ClaimedFile[], remaining: readonly T[], ctx: ClaimContext<T>): void {
+function settleClaim<T>(
+  { files, events }: { readonly files: readonly ClaimedFile[]; readonly events: readonly T[] },
+  remaining: readonly T[],
+  ctx: ClaimContext<T>,
+): void {
   try {
-    writeRetained([...remaining, ...readLateRows(files, ctx)], ctx);
+    writeRetained([...remaining, ...readLateRows(files, ctx)], events, ctx);
   } catch (err) {
     // 未送信分を残せないうちに消すと失われる。元ファイルを残し、次回に全件を再送する。
     ctx.onError(`未送信の記録を残せなかった (${describeError(err)})。退避 spool を残して次回再送する: ${ctx.path}`);
@@ -229,5 +249,5 @@ export function claimJsonlSpool<T>(ctx: ClaimContext<T>): JsonlSpoolClaim<T> {
     files.push(read.claimed);
     events.push(...read.rows);
   }
-  return { events, settle: (remaining) => settleClaim(files, remaining, ctx) };
+  return { events, settle: (remaining) => settleClaim({ files, events }, remaining, ctx) };
 }
