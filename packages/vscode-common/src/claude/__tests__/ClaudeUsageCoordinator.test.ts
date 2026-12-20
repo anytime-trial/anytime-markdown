@@ -165,4 +165,25 @@ describe('ClaudeUsageCoordinator', () => {
       rows: [row],
     });
   });
+
+  it('fetches again after the backoff when the first fetch was rate limited', async () => {
+    let now = Date.parse('2026-07-12T13:00:00.000Z');
+    const client = clientReturning(
+      { kind: 'rateLimited' },
+      { kind: 'ok', rows: [row], unknownKinds: [] },
+    );
+    const coordinator = new ClaudeUsageCoordinator({
+      cachePath: await makeCachePath(),
+      client,
+      ttlMs: 600_000,
+      now: () => now,
+    });
+
+    await coordinator.refresh();
+    // 待機（5 分）は終わったが、キャッシュの期限（10 分）は切れていない時点。
+    now += 6 * 60_000;
+
+    await expect(coordinator.refresh()).resolves.toMatchObject({ kind: 'fresh', rows: [row] });
+    expect(client.fetchUsage).toHaveBeenCalledTimes(2);
+  });
 });
