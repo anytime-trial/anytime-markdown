@@ -12056,7 +12056,7 @@ export class TrailDatabase {
       `SELECT m.session_id, s.source, m.timestamp, m.input_tokens, m.output_tokens, m.cache_read_tokens, m.cache_creation_tokens, m.model
        FROM activity_messages m
        INNER JOIN activity_sessions s ON s.id = m.session_id
-       WHERE m.type = 'assistant' AND m.timestamp >= ? AND m.timestamp <= ?`,
+       WHERE m.type = 'assistant' AND m.usage_duplicate = 0 AND m.timestamp >= ? AND m.timestamp <= ?`,
       [f, t],
     );
     if (asstRes[0]) this.attributeAssistantTokens(asstRes[0].values, usersBySession, tokensByUserUuid);

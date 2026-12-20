@@ -70,6 +70,10 @@ describe('1 回の応答が複数行に分かれた記録の集計', () => {
     expect([totals.inputTokens, totals.outputTokens]).toEqual([110, 220]);
     const daily = inner.db.exec("SELECT kind, SUM(input_tokens), SUM(tokens) FROM activity_daily_counts WHERE kind IN ('cost_actual', 'cost_skill', 'model') GROUP BY kind ORDER BY kind");
     expect(daily[0].values).toEqual([['cost_actual', 110, 0], ['cost_skill', 110, 0], ['model', 0, 330]]);
+    const from = new Date(Date.parse(NOW) - 60_000).toISOString();
+    const to = new Date(Date.parse(NOW) + 60_000).toISOString();
+    const [message] = db.getQualityMetricsInputs(from, to, '2025-01-01T00:00:00.000Z', '2025-01-02T00:00:00.000Z').messages;
+    expect([message.input_tokens, message.output_tokens, message.cache_read_tokens]).toEqual([110, 220, 121_000]);
     const model = db.getCombinedData('day', 30).modelStats;
     expect(model).toEqual([expect.objectContaining({ count: 4, tokens: 330, tokenTotalTurns: 2, tokenMissingTurns: 0 })]);
   }
