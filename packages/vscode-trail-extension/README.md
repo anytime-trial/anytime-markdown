@@ -143,7 +143,7 @@ Run these from the command palette (`Ctrl+Shift+P`).
 | --- | --- | --- |
 | `anytimeTrail.workspace.path` | `""` | Absolute path of the workspace to analyze. Used by both Code Graph and C4 Model analysis. When empty, the workspace currently open in VS Code is used |
 | `anytimeTrail.viewer.port` | `19841` | Port number for the Trail Viewer server |
-| `anytimeTrail.budget.dailyLimitTokens` | `null` | Daily token limit. `null` disables it |
+| `anytimeTrail.budget.dailyLimitTokens` | `null` | Daily token limit. Counts input and output tokens of the day (JST), excluding cache. `null` disables it |
 | `anytimeTrail.budget.sessionLimitTokens` | `null` | Per-session token limit. `null` disables it |
 | `anytimeTrail.budget.alertThresholdPct` | `80` | Warning threshold (%) against the limits |
 | `anytimeTrail.daemon.useExternalDaemon` | `false` | Use an externally-running trail-server daemon. Requires `npx anytime-trail-server start` to be running first |
