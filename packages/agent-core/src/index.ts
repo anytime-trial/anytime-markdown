@@ -166,6 +166,7 @@ export {
   listMemoryStores,
   listMemoryVersions,
   memoryRestoreCommand,
+  prepareMemoryRestore,
 } from './memory/memoryHistory';
 export type { MemorySnapshotResult, MemoryStore, MemoryVersion } from './memory/memoryHistory';
 export { claudeProjectsDir } from './memory/memoryPaths';

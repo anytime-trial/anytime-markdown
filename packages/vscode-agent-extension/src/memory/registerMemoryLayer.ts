@@ -5,6 +5,7 @@ import {
   listMemoryStores,
   listMemoryVersions,
   memoryRestoreCommand,
+  prepareMemoryRestore,
   type MemoryStore,
 } from '@anytime-markdown/agent-core';
 import { formatLocalDateTime, removeMemoryHooks, setupMemoryHooks } from '@anytime-markdown/vscode-common';
@@ -59,6 +60,7 @@ async function showMemoryHistory(): Promise<void> {
     { title: '記憶の履歴（戻すコマンドをコピーします）', placeHolder: '戻したい版を選択', matchOnDescription: true },
   );
   if (picked === undefined) return;
+  prepareMemoryRestore(store);
   // 今の記憶を上書きするため、ここでは実行しない。
   const command = memoryRestoreCommand(store, picked.version);
   await vscode.env.clipboard.writeText(command);
