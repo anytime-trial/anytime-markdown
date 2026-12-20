@@ -149,6 +149,8 @@ export async function commitMemoryChanges(store: MemoryStore): Promise<MemorySna
     }
   }
   if (indexEntries.length > 0) {
+    // 検査していない内容がインデックスに残っていると一緒に保存されるため、前回の版から組み立て直す。
+    await git(store, ['read-tree', (await hasCommits(store)) ? 'HEAD' : '--empty']);
     await git(store, ['update-index', '--replace', '-z', '--index-info'], indexEntries.join(''));
     await git(store, ['commit', '--quiet', '--no-verify', '-m', `memory: ${indexEntries.length} files`]);
   }

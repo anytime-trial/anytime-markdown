@@ -88,6 +88,23 @@ describe('memoryHistory', () => {
     expect(stored).toBe('検査済み');
   });
 
+  test.each([true, false])('検査していない内容がステージされていても保存しない（保存済みの版: %s）', async (hasVersion) => {
+    if (hasVersion) {
+      writeFileSync(file('b.md'), 'b');
+      await commitMemoryChanges(store);
+    } else {
+      execFileSync('git', [`--git-dir=${store.gitDir}`, `--work-tree=${store.memoryDir}`, 'init', '--quiet']);
+    }
+    writeFileSync(file('leak.md'), ['sk', 'ant', 'abc123def456ghi789'].join('-'));
+    execFileSync('git', [`--git-dir=${store.gitDir}`, `--work-tree=${store.memoryDir}`, 'add', 'leak.md'], {
+      cwd: store.memoryDir,
+    });
+    writeFileSync(file('a.md'), 'a');
+    await commitMemoryChanges(store);
+    const files = (await listMemoryVersions(store)).map((v) => v.file).sort();
+    expect(files).toEqual(hasVersion ? ['a.md', 'b.md'] : ['a.md']);
+  });
+
   test('まだ保存した版が無ければ、空の一覧を返す', async () => {
     await commitMemoryChanges(store);
     expect(await listMemoryVersions(store)).toEqual([]);
