@@ -57,12 +57,29 @@ describe('frontmatter tools', () => {
 
   it('updateFrontmatter adds frontmatter when absent', async () => {
     await fs.writeFile(path.join(tmpDir, 'plain.md'), '# Just a body\n\nno frontmatter here\n');
-    await updateFrontmatter({ path: 'plain.md', set: { title: 'Added' } }, tmpDir);
+    const summary = await updateFrontmatter({ path: 'plain.md', set: { title: 'Added' } }, tmpDir);
+    expect(summary).toMatchObject({ createdFrontmatter: true, preservedFormatting: false });
     const content = await fs.readFile(path.join(tmpDir, 'plain.md'), 'utf-8');
     expect(content.startsWith('---')).toBe(true);
     const data = await getFrontmatter({ path: 'plain.md' }, tmpDir);
     expect(data.title).toBe('Added');
     expect(content).toContain('no frontmatter here');
+  });
+
+  it('preserves unquoted dates and comments when setting status', async () => {
+    const content = '---\ndate: 2026-01-01\n# comment\nstatus: draft\n---\n\nBody\n';
+    await fs.writeFile(path.join(tmpDir, 'a.md'), content);
+    const summary = await updateFrontmatter({ path: 'a.md', set: { status: 'published' } }, tmpDir);
+    expect(await fs.readFile(path.join(tmpDir, 'a.md'), 'utf-8'))
+      .toBe(content.replace('status: draft', 'status: published'));
+    expect(summary).toMatchObject({ preservedFormatting: true, createdFrontmatter: false });
+  });
+
+  it('falls back when replacing an anchor would change an untouched alias value', async () => {
+    await fs.writeFile(path.join(tmpDir, 'a.md'), '---\nsource: &value old\ncopy: *value\n---\nBody\n');
+    const summary = await updateFrontmatter({ path: 'a.md', set: { source: 'new' } }, tmpDir);
+    expect(await getFrontmatter({ path: 'a.md' }, tmpDir)).toEqual({ source: 'new', copy: 'old' });
+    expect(summary).toMatchObject({ preservedFormatting: false });
   });
 
   it('updateFrontmatter returns a summary of set/removed keys', async () => {

@@ -34,7 +34,7 @@ function main() {
     process.exit(1);
   }
   process.stdout.write(
-    `[gen-doc-index] wrote ${result.written}, unchanged ${result.unchanged} folder indexes under ${docDir}\n`,
+    `[gen-doc-index] wrote ${result.written}, unchanged ${result.unchanged}, skipped ${result.skipped} (hand-written) folder indexes under ${docDir}\n`,
   );
 }
 

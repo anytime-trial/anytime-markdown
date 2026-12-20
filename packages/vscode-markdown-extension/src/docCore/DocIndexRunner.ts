@@ -4,7 +4,7 @@ import * as vscode from 'vscode';
 import { MarkdownLogger } from '../utils/MarkdownLogger';
 
 export interface DocIndexRunResult {
-  readonly docIndexes: { readonly written: number; readonly unchanged: number };
+  readonly docIndexes: { readonly written: number; readonly unchanged: number; readonly skipped: number };
 }
 
 export class DocIndexRunner implements vscode.Disposable {

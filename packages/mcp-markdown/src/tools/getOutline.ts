@@ -16,15 +16,23 @@ export interface GetOutlineInput {
 export function extractHeadingsFromText(markdown: string): HeadingNode[] {
   const lines = markdown.split('\n');
   const headings: HeadingNode[] = [];
-  let inCodeBlock = false;
+  let fence: { character: string; length: number } | undefined;
 
   for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    if (line.startsWith('```')) {
-      inCodeBlock = !inCodeBlock;
+    const line = lines[i].replace(/\r$/, '');
+    if (fence) {
+      const closing = /^ {0,3}(`+|~+)[ \t]*$/.exec(line);
+      if (closing && closing[1][0] === fence.character && closing[1].length >= fence.length) {
+        fence = undefined;
+      }
       continue;
     }
-    if (inCodeBlock) continue;
+
+    const opening = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+    if (opening && (opening[1][0] === '~' || !opening[2].includes('`'))) {
+      fence = { character: opening[1][0], length: opening[1].length };
+      continue;
+    }
 
     const match = /^(#{1,6})\s+(\S.*)?$/.exec(line);
     if (match) {
