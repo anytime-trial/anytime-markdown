@@ -30,7 +30,10 @@ describe('createContentOrigin', () => {
     expect(origin.stamp().baseRevision).toBe(4);
   });
 
-  it('watches keyboard, pointer, clipboard and drop operations', () => {
-    expect([...USER_ACTION_EVENTS].sort()).toEqual(['cut', 'drop', 'keydown', 'paste', 'pointerdown']);
+  // レビュー指摘: IME 確定などの keydown を伴わない入力が正規化として捨てられていた
+  it('watches keyboard, pointer, clipboard, drop and text input operations', () => {
+    expect([...USER_ACTION_EVENTS].sort()).toEqual(
+      ['beforeinput', 'compositionend', 'cut', 'drop', 'keydown', 'paste', 'pointerdown'],
+    );
   });
 });

@@ -200,8 +200,6 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
     const sync = new EditorSyncState();
     let debounceTimer: ReturnType<typeof setTimeout> | undefined;
     let disposed = false;
-    // onWillSave〜onDidSave の間。保存時の整形（formatOnSave 等）による変更をこの間に受ける
-    let saving = false;
 
     const isLargeFile = () => document.getText().length > 100 * 1024;
 
@@ -280,24 +278,20 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
     const docChangeSubscription = vscode.workspace.onDidChangeTextDocument((e) => {
       if (!isThisDocument(e.document) || e.contentChanges.length === 0) { return; }
       if (sync.classifyDocumentChange(document.getText()) === 'synced') { return; }
-      // Undo/Redo と保存時の整形は、この文書に対する操作の結果なので通知なしで反映する
+      // Undo/Redo はこの文書に対するユーザー操作の結果なので通知なしで反映する
       const isUndoRedo = e.reason === vscode.TextDocumentChangeReason.Undo
         || e.reason === vscode.TextDocumentChangeReason.Redo;
-      if (isUndoRedo || saving) {
+      if (isUndoRedo) {
         updateWebview();
       } else {
         showExternalChangeNotification(document.getText());
       }
     });
 
-    const saveSubscription = vscode.Disposable.from(
-      vscode.workspace.onWillSaveTextDocument((e) => {
-        if (isThisDocument(e.document)) { saving = true; }
-      }),
-      vscode.workspace.onDidSaveTextDocument((d) => {
-        if (isThisDocument(d)) { saving = false; }
-      }),
-    );
+    // 自分の保存の全文を覚え、遅れて届くウォッチャー通知を外部変更と取り違えないようにする
+    const saveSubscription = vscode.workspace.onDidSaveTextDocument((d) => {
+      if (isThisDocument(d)) { sync.markSaved(d.getText()); }
+    });
 
     // AI 編集台帳（mcp-markdown の agent-edits.jsonl）の照合。開いた時刻より後の
     // mcp-markdown 経由の書込を、再読込時に識別表示の対象として webview へ渡す（共用 UI 優先 3）
@@ -327,6 +321,16 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
     this.autoReloadSetter = (enabled: boolean) => { autoReload = enabled; };
     const showExternalChangeNotification = (content: string) => {
       if (disposed) { return; }
+      // 反映待ちの編集があれば黙って捨てず、どちらを残すかを選ばせる
+      const pendingEdit = sync.takePendingContent();
+      if (pendingEdit !== null) {
+        if (debounceTimer) {
+          clearTimeout(debounceTimer);
+          debounceTimer = undefined;
+        }
+        promptConflict(pendingEdit, () => sendExternalContent(content));
+        return;
+      }
       // 自動再読み込みモード: 通知なしで即座にコンテンツを更新
       if (autoReload) {
         sendExternalContent(content);
@@ -351,11 +355,12 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
     );
     const checkDiskContent = async () => {
       if (disposed) { return; }
-      // 自分の保存はディスクと文書が一致するので、下の内容比較で除かれる
       try {
         const bytes = await vscode.workspace.fs.readFile(document.uri);
         const diskContent = new TextDecoder().decode(bytes);
         if (diskContent === document.getText()) { return; }
+        // 自分の保存の通知が、次の編集の反映後に遅れて届いた（文書は先へ進んでいる）
+        if (sync.isOwnSave(diskContent)) { return; }
         showExternalChangeNotification(diskContent);
       } catch (err) {
         MarkdownLogger.error(`checkDiskContent: failed to read ${document.uri.fsPath}`, err);
@@ -475,7 +480,11 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
 
     const handleSaveCompareFile = async (message: Record<string, unknown>) => {
       const destination = this.compareTarget.getSaveDestination();
-      if (destination && typeof message.content === 'string') {
+      if (destination === null) {
+        vscode.window.showInformationMessage('コミットとの比較の右側には保存先がないため、保存されません');
+        return;
+      }
+      if (typeof message.content === 'string') {
         try {
           await vscode.workspace.fs.writeFile(destination, new TextEncoder().encode(message.content));
         } catch (err) {
@@ -487,18 +496,21 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
     let conflictPromptVisible = false;
 
     /** 反映待ちの外部変更と webview の編集が競合した。どちらを残すかをユーザーに選ばせる。 */
-    const promptConflict = (content: string) => {
+    const promptConflict = (content: string, reload: () => void = ctx.updateWebview) => {
       if (conflictPromptVisible) {
         sync.requeue(content);
         return;
       }
+      const fileName = path.basename(ctx.document.uri.fsPath);
       if (ctx.getDisposed()) {
-        // パネルを閉じた後は再読込の先が無い。外部変更を残し、編集は捨てたことを記録する
+        // パネルを閉じた後は選び直す画面が無い。外部変更を残し、編集を保存しなかったことを知らせる
         MarkdownLogger.warn(`contentChanged: dropped an edit that conflicts with an external change on close: ${ctx.document.uri.fsPath}`);
+        vscode.window.showWarningMessage(
+          `${fileName}: 閉じる前の編集は外部の変更と競合したため保存しませんでした`
+        );
         return;
       }
       conflictPromptVisible = true;
-      const fileName = path.basename(ctx.document.uri.fsPath);
       vscode.window.showWarningMessage(
         `${fileName} はエディタの編集を保存する前に外部で変更されました`,
         '上書き',
@@ -510,7 +522,7 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
           sync.requeue(content);
           void flushPendingEdit();
         } else if (selection === '再読込' && !ctx.getDisposed()) {
-          ctx.updateWebview();
+          reload();
         } else {
           // 閉じた場合は選び直せるように保留へ戻す（次の編集が届けば新しい方が優先される）
           sync.requeue(content);
@@ -557,7 +569,10 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
 
     const handleContentChanged = (message: Record<string, unknown>) => {
       let newContent = message.content;
-      if (typeof newContent !== 'string' || typeof message.baseRevision !== 'number') { return; }
+      if (typeof newContent !== 'string' || typeof message.baseRevision !== 'number') {
+        MarkdownLogger.warn(`contentChanged: ignored a message without content or baseRevision: ${ctx.document.uri.fsPath}`);
+        return;
+      }
       if (newContent && !newContent.endsWith("\n")) { newContent += "\n"; }
       const decision = sync.receiveWebviewContent(
         { content: newContent, baseRevision: message.baseRevision, userEdit: message.userEdit === true },
@@ -568,9 +583,14 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
         if (decision.first) {
           const fileName = path.basename(ctx.document.uri.fsPath);
           vscode.window.showInformationMessage(
-            `${fileName}: 保存時にフォーマット整形が行われます`
+            `${fileName}: エディタの整形による差分は、次に編集した時に保存されます`
           );
         }
+        return;
+      }
+      if (decision.kind === 'stale') {
+        // 外部変更を送った後に届いた、それより前の内容に基づく編集。webview は送った内容で置き換わる
+        MarkdownLogger.info(`contentChanged: dropped an edit made on an older revision: ${ctx.document.uri.fsPath}`);
         return;
       }
       if (decision.kind !== 'schedule') { return; }

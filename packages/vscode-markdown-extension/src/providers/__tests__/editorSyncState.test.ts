@@ -159,4 +159,33 @@ describe('EditorSyncState', () => {
       expect(state.classifyDocumentChange('ab\n')).toBe('external');
     });
   });
+
+  describe('isOwnSave', () => {
+    // レビュー指摘: 自分の保存のウォッチャー通知が、次の編集の反映後に遅れて届くと外部変更と取り違えていた
+    it('recognises disk content written by one of our recent saves', () => {
+      const state = new EditorSyncState();
+      state.markSaved('n\n');
+      state.markSaved('n+1\n');
+      expect(state.isOwnSave('n\n')).toBe(true);
+      expect(state.isOwnSave('n+1\r\n')).toBe(true);
+      expect(state.isOwnSave('external\n')).toBe(false);
+    });
+
+    it('keeps only a bounded number of saves', () => {
+      const state = new EditorSyncState();
+      for (let i = 0; i < 20; i++) { state.markSaved(`v${i}\n`); }
+      expect(state.isOwnSave('v0\n')).toBe(false);
+      expect(state.isOwnSave('v19\n')).toBe(true);
+    });
+  });
+
+  describe('takePendingContent', () => {
+    it('hands over the pending edit so that an external change can be resolved without losing it', () => {
+      const { state, revision } = synced('a\n');
+      state.receiveWebviewContent({ content: 'ab\n', baseRevision: revision, userEdit: true }, 'a\n');
+      expect(state.takePendingContent()).toBe('ab\n');
+      expect(state.hasPending()).toBe(false);
+      expect(state.takePendingContent()).toBeNull();
+    });
+  });
 });

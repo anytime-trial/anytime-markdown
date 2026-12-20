@@ -38,6 +38,9 @@ export type ApplyDecision =
 /** synced: webview は既にこの内容を持つ（自分の反映・送信済みの内容への読み直し）。 */
 export type DocumentChangeOrigin = 'synced' | 'external';
 
+/** ウォッチャーの通知が遅れても自分の保存と分かるように覚えておく保存の数。 */
+const RECENT_SAVES_LIMIT = 8;
+
 function sameText(a: string, b: string): boolean {
   return a === b || a.replaceAll('\r\n', '\n') === b.replaceAll('\r\n', '\n');
 }
@@ -52,6 +55,8 @@ export class EditorSyncState {
   /** 最後に webview へ送った本文。文書の全文と違うのはディスクの内容を送った時。 */
   private sentContent: string | null = null;
   private normalizationSeen = false;
+  /** 最近保存した全文（改行コードは LF にそろえる）。古いものから捨てる。 */
+  private readonly recentSaves: string[] = [];
 
   /**
    * webview へ本文を送ったことを記録し、送る版番号を返す。
@@ -79,6 +84,13 @@ export class EditorSyncState {
     }
     this.pending = message.content;
     return { kind: 'schedule' };
+  }
+
+  /** 保留中の変更を反映せずに取り出す（外部変更との競合をユーザーに選ばせる時に使う）。 */
+  takePendingContent(): string | null {
+    const content = this.pending;
+    this.pending = null;
+    return content;
   }
 
   hasPending(): boolean {
@@ -116,6 +128,17 @@ export class EditorSyncState {
 
   markApplyFailed(): void {
     this.applying = null;
+  }
+
+  /** 自分が保存した全文を記録する。 */
+  markSaved(docText: string): void {
+    this.recentSaves.push(docText.replaceAll('\r\n', '\n'));
+    if (this.recentSaves.length > RECENT_SAVES_LIMIT) { this.recentSaves.shift(); }
+  }
+
+  /** ディスクの内容が最近の自分の保存のどれかと一致するか。 */
+  isOwnSave(diskText: string): boolean {
+    return this.recentSaves.includes(diskText.replaceAll('\r\n', '\n'));
   }
 
   classifyDocumentChange(docText: string): DocumentChangeOrigin {

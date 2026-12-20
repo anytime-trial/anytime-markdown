@@ -7,7 +7,11 @@
  */
 
 /** ユーザー操作と見なす DOM イベント（capture で document に張る）。 */
-export const USER_ACTION_EVENTS: readonly string[] = ['keydown', 'pointerdown', 'paste', 'cut', 'drop'];
+export const USER_ACTION_EVENTS: readonly string[] = [
+  'keydown', 'pointerdown', 'paste', 'cut', 'drop',
+  // IME 確定・音声入力・スペル候補の置換は keydown を伴わないことがある
+  'beforeinput', 'compositionend',
+];
 
 export interface ContentStamp {
   readonly baseRevision: number;

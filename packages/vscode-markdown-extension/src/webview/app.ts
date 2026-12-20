@@ -575,7 +575,7 @@ function handleSetSettings(s: {
   if (needsRemount) remountEditor();
 }
 
-/** VS Code 側の UI（コメント一覧・コマンド）でのユーザー操作を webview の操作と同じく扱う。 */
+/** VS Code 側の UI（コメント一覧・コマンド・クリップボード・画像保存）を経由したユーザー操作を、webview の操作と同じく扱う。 */
 function markHostRelayedUserAction(): void {
   contentOrigin.onUserAction();
 }
@@ -656,6 +656,8 @@ function handleMessage(event: MessageEvent): void {
       if (typeof message.baseUri === 'string') handleSetBaseUri(message);
       return;
     case 'imageSaved':
+      // 画像の保存はユーザーの貼り付け・保存操作の結果。requestId 付きでも発信元ノードが本文を変える
+      markHostRelayedUserAction();
       // requestId 付きの保存は発信元ノード（GIF ノード等）が直接受け取るため、
       // グローバルの画像挿入（カーソル位置へ挿入）は行わない。二重挿入の防止。
       if (typeof message.requestId === 'string') return;
@@ -663,14 +665,21 @@ function handleMessage(event: MessageEvent): void {
       return;
     case 'imageDownloaded':
       if (typeof message.originalUrl === 'string' && typeof message.localPath === 'string') {
+        markHostRelayedUserAction();
         dispatchCustomEvent('vscode-image-downloaded', { originalUrl: message.originalUrl, localPath: message.localPath });
       }
       return;
     case 'pasteMarkdown':
-      if (typeof message.text === 'string') dispatchCustomEvent('vscode-paste-markdown', message.text);
+      if (typeof message.text === 'string') {
+        markHostRelayedUserAction();
+        dispatchCustomEvent('vscode-paste-markdown', message.text);
+      }
       return;
     case 'pasteCodeBlock':
-      if (typeof message.text === 'string') dispatchCustomEvent('vscode-paste-codeblock', message.text);
+      if (typeof message.text === 'string') {
+        markHostRelayedUserAction();
+        dispatchCustomEvent('vscode-paste-codeblock', message.text);
+      }
       return;
     case 'setAutoReload':
       if (typeof message.enabled === 'boolean') {
