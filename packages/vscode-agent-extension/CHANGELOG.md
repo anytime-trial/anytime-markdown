@@ -22,6 +22,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 - Updating `~/.claude/settings.json` on activation no longer deletes hooks you added yourself. This affected hooks in the same entry as one of this extension's hooks, commands that chain your own steps onto one of its scripts, and hooks with a similar name such as `my-commit-tracker.sh`. A chained command is kept and this extension's own hook is registered as well, so the script can run twice.
 - Fetching Claude usage now gives up after 15 seconds without a complete response. It shows the previous values as stale, or an error if there are none. Previously, usage stopped updating while the request hung.
+- The status worker now restarts by itself when it stops, including when the window that started it is closed. After a reboot, another process that reuses the old process ID is no longer mistaken for the worker.
+- A handoff is now given only to the session started with **Start claude in a new terminal**. Previously, the first session to send a prompt received it. To hand off to any other session, copy the handoff path and paste it.
+- `claude -p` runs are no longer asked to write unrecorded decisions at the end. The request replaced their final report.
+- Work snapshots now work in folders whose name starts with a dot, such as `.claude`, and in repositories with many untracked files.
+- `Anytime Agent: Show Memory History` now lists projects whose whole memory folder was lost, so you can restore it.
+- Warnings about destructive Git operations no longer stop after the status database is recreated. The Git Activity view now keeps showing destructive operations after 200 newer operations.
+- Saving several tickets in quick succession no longer fails on a Git lock or assigns the same ID twice. A push that does not finish within 60 seconds is stopped and reported.
+- The ticket board now tells you once when the ticket repository has no push destination and changes stay on this PC.
 
 ### Removed
 

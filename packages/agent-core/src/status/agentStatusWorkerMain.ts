@@ -20,9 +20,12 @@ import {
   AGENT_WORKER_SCHEMA_VERSION,
   agentStatusDbPath,
   agentWorkerJsonPath,
+  isWorkerAlive,
+  readWorkerInfo,
   removeWorkerInfo,
   writeWorkerInfo,
 } from './agentWorkerInfo';
+import type { AgentWorkerInfo } from './types';
 
 const DEFAULT_RETENTION_DAYS = 7;
 const DEFAULT_GIT_ACTIVITY_RETENTION_DAYS = 90;
@@ -35,6 +38,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  * 警告が出るまでの遅延がユーザーに知覚される。
  */
 const SPOOL_DRAIN_INTERVAL_MS = 3000;
+const OWNERSHIP_CHECK_INTERVAL_MS = 5000;
 
 /**
  * 未使用セッションの保持日数を env から解決する。
@@ -91,6 +95,12 @@ export async function runWorker(workspaceRoot: string): Promise<void> {
   const dbPath = agentStatusDbPath(validatedRoot);
   const jsonPath = agentWorkerJsonPath(validatedRoot);
 
+  // 複数のウィンドウがほぼ同時に起動した場合は、先に動き出したワーカーに任せる。
+  if (await isWorkerAlive(jsonPath)) {
+    console.error('[agent-status] another worker is already running; exiting');
+    return;
+  }
+
   // 書き込み系を保護する Bearer トークン。agent-worker.json（0600）にのみ書き、
   // それを読める同一ユーザーの hook/拡張だけが POST できる。
   const token = randomBytes(32).toString('hex');
@@ -142,7 +152,7 @@ export async function runWorker(workspaceRoot: string): Promise<void> {
   const worker = new AgentStatusWorker(store, token);
   await worker.start(0);
 
-  writeWorkerInfo(jsonPath, {
+  const info: AgentWorkerInfo = {
     schemaVersion: AGENT_WORKER_SCHEMA_VERSION,
     pid: process.pid,
     host: '127.0.0.1',
@@ -151,7 +161,8 @@ export async function runWorker(workspaceRoot: string): Promise<void> {
     startedAt: new Date().toISOString(),
     dbPath,
     token,
-  });
+  };
+  writeWorkerInfo(jsonPath, info);
 
   // 未使用セッションの定期 prune: 起動時に 1 回＋日次。古い行を agent_sessions から削除する。
   const retentionDays = resolveRetentionDays();
@@ -180,14 +191,39 @@ export async function runWorker(workspaceRoot: string): Promise<void> {
     shuttingDown = true;
     clearInterval(pruneTimer);
     clearInterval(spoolTimer);
+    clearInterval(ownershipTimer);
     // 終了前に最後の drain をかけ、フックが書いた直近の記録を取りこぼさない
     drainSpoolIntoDb();
-    removeWorkerInfo(jsonPath);
+    removeWorkerInfo(jsonPath, process.pid);
     void worker.stop().finally(() => {
       store.close();
       process.exit(0);
     });
   };
+
+  /**
+   * 接続情報が自分を指しているかを確かめる。別のワーカーが稼働していれば譲って終了し、
+   * 記録が消えたか死んだワーカーを指していれば書き直す（誰も接続できない状態を残さない）。
+   */
+  const reconcileOwnership = async (): Promise<void> => {
+    if (readWorkerInfo(jsonPath)?.pid === process.pid) return;
+    const replaced = await isWorkerAlive(jsonPath);
+    if (shuttingDown) return;
+    if (replaced) {
+      console.error('[agent-status] another worker took over; exiting');
+      shutdown();
+    } else {
+      writeWorkerInfo(jsonPath, info);
+    }
+  };
+  const ownershipTimer = setInterval(() => {
+    reconcileOwnership().catch((err: unknown) => {
+      console.error(
+        `[agent-status] ownership check failed: ${err instanceof Error ? (err.stack ?? err.message) : String(err)}`,
+      );
+    });
+  }, OWNERSHIP_CHECK_INTERVAL_MS);
+  ownershipTimer.unref();
 
   process.on('SIGINT', shutdown);
   process.on('SIGTERM', shutdown);
