@@ -3,6 +3,23 @@ import { type NextRequest, NextResponse } from "next/server";
 import { fetchWithRetry, validateGitHubRepo } from "../../../../lib/fetchWithRetry";
 import { getGitHubToken } from "../../../../lib/githubAuth";
 
+/**
+ * Contents API の URL を組み立てる。path に `.`・`..`・空のセグメントがあれば null。
+ *
+ * セグメントごとの encodeURIComponent は `..` をそのまま残し、URL の正規化で
+ * /contents の外（collaborators 等）へ遡らせてしまうため、セグメント単位で拒否する。
+ * ref は文字列連結でなく searchParams で渡し、別のクエリパラメータを足させない。
+ */
+function buildContentsUrl(repo: string, path: string, ref?: string): URL | null {
+  const trimmed = path.replace(/^\/+|\/+$/g, "");
+  const segments = trimmed === "" ? [] : trimmed.split("/");
+  if (segments.some((seg) => seg === "" || seg === "." || seg === "..")) return null;
+  const url = new URL(`https://api.github.com/repos/${repo}/contents/`);
+  url.pathname += segments.map((seg) => encodeURIComponent(seg)).join("/");
+  if (ref) url.searchParams.set("ref", ref);
+  return url;
+}
+
 export async function GET(request: NextRequest): Promise<NextResponse> {
   const token = await getGitHubToken();
   if (!token) {
@@ -15,12 +32,12 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   if (!repo || !validateGitHubRepo(repo) || path === null || !ref) {
     return NextResponse.json({ error: "Invalid or missing params" }, { status: 400 });
   }
-  const encodedPath = path
-    .split("/")
-    .map((seg) => encodeURIComponent(seg))
-    .join("/");
+  const contentsUrl = buildContentsUrl(repo, path, ref);
+  if (!contentsUrl) {
+    return NextResponse.json({ error: "Invalid or missing params" }, { status: 400 });
+  }
   const res = await fetchWithRetry(
-    `https://api.github.com/repos/${repo}/contents/${encodedPath}?ref=${ref}`,
+    contentsUrl.toString(),
     {
       headers: {
         Authorization: `Bearer ${token}`,
@@ -73,17 +90,18 @@ export async function PUT(request: NextRequest): Promise<NextResponse> {
   if (!repo || !validateGitHubRepo(repo) || !path) {
     return NextResponse.json({ error: "Invalid or missing params" }, { status: 400 });
   }
-  const encodedPath = path
-    .split("/")
-    .map((seg) => encodeURIComponent(seg))
-    .join("/");
+  const contentsUrl = buildContentsUrl(repo, path);
+  if (!contentsUrl) {
+    return NextResponse.json({ error: "Invalid or missing params" }, { status: 400 });
+  }
 
   // 既存ファイル更新時: sha が未指定なら自動取得
   let fileSha = sha;
   if (!fileSha && content != null) {
-    const branchQuery = branch ? `?ref=${branch}` : "";
+    const shaUrl = new URL(contentsUrl);
+    if (branch) shaUrl.searchParams.set("ref", branch);
     const getRes = await fetchWithRetry(
-      `https://api.github.com/repos/${repo}/contents/${encodedPath}${branchQuery}`,
+      shaUrl.toString(),
       {
         headers: {
           Authorization: `Bearer ${token}`,
@@ -98,7 +116,7 @@ export async function PUT(request: NextRequest): Promise<NextResponse> {
   }
 
   const res = await fetchWithRetry(
-    `https://api.github.com/repos/${repo}/contents/${encodedPath}`,
+    contentsUrl.toString(),
     {
       method: "PUT",
       headers: {

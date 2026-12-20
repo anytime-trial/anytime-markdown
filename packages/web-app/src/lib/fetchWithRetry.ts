@@ -42,8 +42,13 @@ function validateUrl(input: string | URL | Request): void {
  */
 const REPO_PATTERN = /^[a-zA-Z0-9._-]+\/[a-zA-Z0-9._-]+$/;
 
+/** `.` と `..` は名前として通すと URL の正規化でパスを遡らせるため拒否する。 */
+function isDotSegment(segment: string): boolean {
+  return segment === "." || segment === "..";
+}
+
 export function validateGitHubRepo(repo: string): boolean {
-  return REPO_PATTERN.test(repo);
+  return REPO_PATTERN.test(repo) && !repo.split("/").some(isDotSegment);
 }
 
 export async function fetchWithRetry(
