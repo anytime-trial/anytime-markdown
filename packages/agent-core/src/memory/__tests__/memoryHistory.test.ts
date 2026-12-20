@@ -7,6 +7,7 @@ import {
   listMemoryStores,
   listMemoryVersions,
   memoryRestoreCommand,
+  prepareMemoryRestore,
   type MemoryStore,
 } from '../memoryHistory';
 
@@ -49,6 +50,19 @@ describe('memoryHistory', () => {
     rmSync(file('a.md'));
     expect((await commitMemoryChanges(store)).committed).toBe(1);
     const [version] = await listMemoryVersions(store);
+    execFileSync('bash', ['-c', memoryRestoreCommand(store, version)]);
+    expect(readFileSync(file('a.md'), 'utf8')).toBe('残したい');
+  });
+
+  test('記憶フォルダを丸ごと失っても、一覧に出て戻せる', async () => {
+    writeFileSync(file('a.md'), '残したい');
+    await commitMemoryChanges(store);
+    rmSync(store.memoryDir, { recursive: true });
+
+    expect(listMemoryStores(projects)).toEqual([store]);
+    expect(await commitMemoryChanges(store)).toEqual({ committed: 0, skipped: [] });
+    const [version] = await listMemoryVersions(store);
+    prepareMemoryRestore(store);
     execFileSync('bash', ['-c', memoryRestoreCommand(store, version)]);
     expect(readFileSync(file('a.md'), 'utf8')).toBe('残したい');
   });

@@ -10,6 +10,7 @@
 //   POST   /api/agent-status/git-activity — git 操作記録   (要 Bearer)
 //   GET    /api/agent-status            — 全行 { version, data: [...] }
 //   GET    /api/agent-status/git-activity — git 操作履歴 { version, data: [...] }
+//   GET    /api/agent-status/health     — 生存確認 { version, pid }
 //   GET    /api/agent-status/:sessionId — 単一  { version, data }
 //   DELETE /api/agent-status/:sessionId — 行削除             (要 Bearer)
 //
@@ -19,6 +20,7 @@
 
 import * as http from 'node:http';
 import type { AgentStatusStore } from './AgentStatusStore';
+import { WORKER_HEALTH_PATH } from './agentWorkerInfo';
 import { generateHandoff, generateCodexHandoff } from '../handoff/generate';
 import {
   AGENT_STATUS_API_VERSION,
@@ -262,6 +264,11 @@ export class AgentStatusWorker {
 
   /** GET（読み取り）と DELETE（行削除）を処理する。該当が無ければ false。 */
   private handleReadOrDelete(res: http.ServerResponse, method: string, pathname: string): boolean {
+    if (method === 'GET' && pathname === WORKER_HEALTH_PATH) {
+      sendJson(res, 200, { version: AGENT_STATUS_API_VERSION, pid: process.pid });
+      return true;
+    }
+
     if (method === 'GET' && pathname === '/api/agent-status/git-activity') {
       sendJson(res, 200, {
         version: AGENT_STATUS_API_VERSION,

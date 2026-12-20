@@ -5,8 +5,8 @@
 // リモートは設定しない。
 
 import { execFile } from 'node:child_process';
-import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { promisify } from 'node:util';
 
 import { resolveGitExecutable } from '@anytime-markdown/trail-activity/gitExecutable';
@@ -57,7 +57,9 @@ export interface MemoryVersion {
   readonly file: string;
 }
 
-/** 記憶を持つプロジェクトを列挙する。 */
+const hasHistory = (store: MemoryStore): boolean => existsSync(join(store.gitDir, 'HEAD'));
+
+/** 記憶を持つプロジェクトを列挙する。記憶フォルダを失い、履歴だけが残るプロジェクトも含む。 */
 export function listMemoryStores(projectsDir: string): MemoryStore[] {
   if (!existsSync(projectsDir)) return [];
   return readdirSync(projectsDir, { withFileTypes: true })
@@ -67,7 +69,7 @@ export function listMemoryStores(projectsDir: string): MemoryStore[] {
       memoryDir: join(projectsDir, name, 'memory'),
       gitDir: join(projectsDir, name, 'memory-history'),
     }))
-    .filter((store) => existsSync(store.memoryDir));
+    .filter((store) => existsSync(store.memoryDir) || hasHistory(store));
 }
 
 /** GIT_DIR や GIT_INDEX_FILE を引き継ぐと、別のリポジトリへコミットしてしまう。 */
@@ -85,7 +87,8 @@ async function git(store: MemoryStore, args: readonly string[], stdin?: Buffer |
       `--work-tree=${store.memoryDir}`,
       ...args,
     ],
-    { cwd: store.memoryDir, env: cleanEnv(), timeout: GIT_TIMEOUT_MS, maxBuffer: MAX_OUTPUT_BYTES },
+    // 記憶フォルダを失っていても履歴を読めるよう、その親で実行する。
+    { cwd: dirname(store.gitDir), env: cleanEnv(), timeout: GIT_TIMEOUT_MS, maxBuffer: MAX_OUTPUT_BYTES },
   );
   if (stdin !== undefined) {
     // git が先に終わると書き込みが EPIPE になる。原因は終了コード側の例外で伝わる。
@@ -134,7 +137,9 @@ function readChange(path: string): MemoryChange {
  * 検査を通らずに保存され得る。検査したバイト列そのものを登録する。
  */
 export async function commitMemoryChanges(store: MemoryStore): Promise<MemorySnapshotResult> {
-  if (!existsSync(join(store.gitDir, 'HEAD'))) await git(store, ['init', '--quiet']);
+  // フォルダごと無いのは消失とみなし、「全ファイルの削除」としては記録しない。
+  if (!existsSync(store.memoryDir)) return { committed: 0, skipped: [] };
+  if (!hasHistory(store)) await git(store, ['init', '--quiet']);
   const skipped: SkippedMemory[] = [];
   const indexEntries: string[] = [];
   for (const file of await changedFiles(store)) {
@@ -158,7 +163,7 @@ export async function commitMemoryChanges(store: MemoryStore): Promise<MemorySna
 }
 
 async function hasCommits(store: MemoryStore): Promise<boolean> {
-  if (!existsSync(join(store.gitDir, 'HEAD'))) return false;
+  if (!hasHistory(store)) return false;
   return (await git(store, ['for-each-ref', '--count=1', 'refs/heads'])) !== '';
 }
 
@@ -186,6 +191,11 @@ export async function listMemoryVersions(
 
 const shellQuote = (value: string): string =>
   process.platform === 'win32' ? `"${value}"` : `'${value.replaceAll("'", String.raw`'\''`)}'`;
+
+/** 記憶フォルダを失っていれば空で作る。フォルダが無いと、戻すコマンドは失敗する。 */
+export function prepareMemoryRestore(store: MemoryStore): void {
+  mkdirSync(store.memoryDir, { recursive: true });
+}
 
 /** その版へ戻すコマンドを組み立てる。実行はしない（今の内容を上書きするため、人に委ねる）。 */
 export function memoryRestoreCommand(store: MemoryStore, version: MemoryVersion): string {

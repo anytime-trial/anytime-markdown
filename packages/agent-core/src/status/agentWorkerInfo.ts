@@ -1,6 +1,6 @@
 // status/agentWorkerInfo.ts — agent-worker.json の読み書きと生存確認
 //
-// trail の DaemonLifecycle と同作法（アトミック書き込み・process.kill(pid,0) 生存確認）。
+// アトミックに書き込み、生存は pid とワーカー自身の応答で確かめる。
 // SQLite を import しないため consumer 拡張からも安全に利用できる。
 
 import {
@@ -17,6 +17,10 @@ import type { AgentWorkerInfo } from './types';
 
 // v2: token フィールド（書き込み系 Bearer 認証）を追加。
 export const AGENT_WORKER_SCHEMA_VERSION = 2;
+
+/** 生存確認に使うパス。旧版のワーカーはセッション ID `health` の照会と解釈して 200 を返す。 */
+export const WORKER_HEALTH_PATH = '/api/agent-status/health';
+const HEALTH_TIMEOUT_MS = 2000;
 
 /** ワークスペース直下の agent-worker.json のパスを返す */
 export function agentWorkerJsonPath(workspaceRoot: string): string {
@@ -51,10 +55,10 @@ export function writeWorkerInfo(jsonPath: string, info: AgentWorkerInfo): void {
   renameSync(tmp, jsonPath);
 }
 
-export function removeWorkerInfo(jsonPath: string): void {
-  if (existsSync(jsonPath)) {
-    rmSync(jsonPath);
-  }
+/** agent-worker.json を消す。ownerPid を渡すと、別のワーカーが書いた記録は残す。 */
+export function removeWorkerInfo(jsonPath: string, ownerPid?: number): void {
+  if (ownerPid !== undefined && readWorkerInfo(jsonPath)?.pid !== ownerPid) return;
+  rmSync(jsonPath, { force: true });
 }
 
 function isPidAlive(pid: number): boolean {
@@ -67,9 +71,28 @@ function isPidAlive(pid: number): boolean {
   }
 }
 
-/** agent-worker.json が存在し、その pid が生存しているか */
-export function isWorkerAlive(jsonPath: string): boolean {
+/**
+ * 記録された URL で、記録どおりのワーカーが応答するか。
+ *
+ * OS やコンテナの再起動後は同じ pid を別のプロセスが使い得るため、pid の生存だけでは判断できない。
+ * 応答が遅い場合は処理中とみなす。ここで死亡と判定すると、ワーカーを二重に起動してしまう。
+ */
+async function respondsAsWorker(info: AgentWorkerInfo): Promise<boolean> {
+  try {
+    const res = await fetch(`${info.url}${WORKER_HEALTH_PATH}`, {
+      signal: AbortSignal.timeout(HEALTH_TIMEOUT_MS),
+    });
+    const body = (await res.json()) as { version?: unknown; pid?: unknown };
+    // 旧版のワーカーは pid を返さない。
+    return typeof body.version === 'number' && (body.pid === undefined || body.pid === info.pid);
+  } catch (err) {
+    // 接続拒否・JSON でない応答は、そのポートにワーカーが居ないことを示す。
+    return (err as { name?: string }).name === 'TimeoutError';
+  }
+}
+
+/** agent-worker.json に記録されたワーカーが稼働しているか */
+export async function isWorkerAlive(jsonPath: string): Promise<boolean> {
   const info = readWorkerInfo(jsonPath);
-  if (!info) return false;
-  return isPidAlive(info.pid);
+  return info !== undefined && isPidAlive(info.pid) && respondsAsWorker(info);
 }

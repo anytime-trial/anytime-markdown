@@ -17,6 +17,7 @@ import * as vscode from 'vscode';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import type { AgentSource } from '@anytime-markdown/agent-core';
 import type { SessionTreeItem } from '../providers/AgentMappingItem';
 
@@ -167,7 +168,8 @@ async function handoffSession(item?: SessionTreeItem): Promise<void> {
 
   // handoff doc を書き出す（Claude は注入 hook が読む。Codex は失敗時のパスコピー用）。
   const handoffDir = path.join(root, '.anytime', 'agent', 'handoff');
-  const handoffPath = path.join(handoffDir, `${sessionId}.md`);
+  // 前回の引き継ぎ先は同じ HANDOFF_PATH を持ち続けるため、毎回別の名前にする。
+  const handoffPath = path.join(handoffDir, `${sessionId}-${randomUUID()}.md`);
   try {
     fs.mkdirSync(handoffDir, { recursive: true });
     fs.writeFileSync(handoffPath, injection);

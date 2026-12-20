@@ -208,6 +208,10 @@ export function createGitHubProvider(source: GitHubTicketSource, token: string):
  * 外部ホストへ出ないため許可ホストリスト（SSRF ガード）も認証トークンも要らない。
  * 認証はクローンが既に持っている git の資格情報（SSH 鍵等）に委ねる。
  */
-export function createLocalGitProvider(source: LocalGitTicketSource, io: LocalGitIo): TicketProvider {
-  return createTicketProvider({ provider: 'local-git', repoRoot: source.repoRoot, io });
+export function createLocalGitProvider(
+  source: LocalGitTicketSource,
+  io: LocalGitIo,
+  onWarn: (message: string) => void,
+): TicketProvider {
+  return createTicketProvider({ provider: 'local-git', repoRoot: source.repoRoot, io, onWarn });
 }

@@ -1,3 +1,5 @@
+import * as fs from 'node:fs';
+import * as os from 'node:os';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 
@@ -20,6 +22,14 @@ const { registerTicketsFeature } = require('../registerTickets') as typeof impor
 
 const TICKETS_DIR = '/Shared/anytime-ticket';
 const WORKSPACE_ROOT = '/ws';
+
+async function waitUntil(condition: () => boolean): Promise<void> {
+  const deadline = Date.now() + 3000;
+  while (!condition()) {
+    if (Date.now() > deadline) throw new Error('timeout');
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+}
 
 interface GitCall {
   file: string;
@@ -98,6 +108,7 @@ async function openPanel(
   provider = 'github-contents',
 ): Promise<{
   fireReady: () => Promise<void>;
+  send: (message: unknown) => Promise<void>;
   warnCalls: () => unknown[][];
 }> {
   const handlers = new Map<string, (...a: unknown[]) => unknown>();
@@ -156,6 +167,9 @@ async function openPanel(
     fireReady: async () => {
       await onMessage?.({ type: 'ready' });
       await new Promise((r) => setImmediate(r));
+    },
+    send: async (message) => {
+      await onMessage?.(message);
     },
     warnCalls: () => (logger.warn as jest.Mock).mock.calls,
   };
@@ -290,6 +304,36 @@ describe('local-git プロバイダの配線', () => {
     const configCalls = gitCalls().filter((c) => c.args.join(' ') === 'config user.name');
     expect(configCalls).toHaveLength(1);
     expect(configCalls[0].cwd).toBe(TICKETS_DIR);
+  });
+
+  it('push 先が無ければ、保存がこの PC に留まっていることを画面で 1 度だけ知らせる', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'register-tickets-'));
+    try {
+      const panel = await openPanel(root, 'local-git');
+      await panel.fireReady();
+      execFileMock.mockImplementation((...args: unknown[]) => {
+        const cb = args[args.length - 1] as (e: unknown, v?: unknown) => void;
+        if (!(args[1] as string[]).includes('push')) return cb(null, { stdout: '', stderr: '' });
+        cb(Object.assign(new Error('failed'), { stderr: 'fatal: No configured push destination.' }));
+      });
+      const posted = (vscode.window.createWebviewPanel as jest.Mock).mock.results[0].value.webview
+        .postMessage as jest.Mock;
+      for (const id of ['1', '2']) {
+        await panel.send({
+          type: 'rpc',
+          id,
+          method: 'create',
+          params: { title: id, status: 'backlog', priority: 'medium' },
+        });
+        await waitUntil(() => posted.mock.calls.some(([m]) => m.type === 'rpcResult' && m.id === id));
+      }
+
+      const warnings = (vscode.window.showWarningMessage as jest.Mock).mock.calls.map(([m]) => m as string);
+      expect(warnings).toEqual([expect.stringContaining('push 先')]);
+      expect(panel.warnCalls().filter(([m]) => String(m).includes('push 先'))).toHaveLength(2);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it('サインインコマンドは「不要」と伝える（成功したと誤解させない）', async () => {
