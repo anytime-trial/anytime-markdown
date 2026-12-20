@@ -1,3 +1,6 @@
+import { lookup } from 'node:dns/promises';
+import { BlockList, isIP } from 'node:net';
+
 // Inlined OGP/SSRF helpers for VS Code extension host.
 // Kept intentionally in sync with markdown-core/src/utils/{ogpParser, ssrfGuard}.
 // See /Shared/anytime-markdown-docs/plan/20260424-embed-block-design.ja.md §6.
@@ -12,24 +15,52 @@ export interface OgpData {
   rawHtml?: string | null;
 }
 
-export function isPrivateAddress(ip: string): boolean {
-  const v4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(ip);
-  if (v4) {
-    const a = Number(v4[1]);
-    const b = Number(v4[2]);
-    if (a === 0) return true;
-    if (a === 10) return true;
-    if (a === 127) return true;
-    if (a === 169 && b === 254) return true;
-    if (a === 172 && b >= 16 && b <= 31) return true;
-    if (a === 192 && b === 168) return true;
-    return false;
+// 内部ネットワーク・予約済みの IPv4 範囲。web-app の ssrfGuard.ts と同じ範囲にそろえる。
+const BLOCKED_V4: ReadonlyArray<readonly [string, number]> = [
+  ['0.0.0.0', 8],
+  ['10.0.0.0', 8],
+  ['100.64.0.0', 10],
+  ['127.0.0.0', 8],
+  ['169.254.0.0', 16],
+  ['172.16.0.0', 12],
+  ['192.0.0.0', 24],
+  ['192.168.0.0', 16],
+  ['198.18.0.0', 15],
+  ['224.0.0.0', 4],
+  ['240.0.0.0', 4],
+];
+
+const BLOCKED_V6: ReadonlyArray<readonly [string, number]> = [
+  ['::', 96], // 未指定・ループバック・IPv4 互換（廃止済み）
+  ['::ffff:0:0:0', 96], // IPv4 変換（SIIT）
+  ['64:ff9b:1::', 48], // ローカル用 NAT64
+  ['2002::', 16], // 6to4（廃止済み）
+  ['fc00::', 7],
+  ['fe80::', 10],
+  ['fec0::', 10], // サイトローカル（廃止済み）
+  ['ff00::', 8],
+];
+
+// IPv4 を埋め込む IPv6 の接頭辞（射影・NAT64）。埋め込まれた IPv4 と同じホストへ届く。
+const V4_EMBEDDING_PREFIXES = ['::ffff:', '64:ff9b::'];
+
+const blockedAddresses = new BlockList();
+for (const [network, prefix] of BLOCKED_V4) {
+  blockedAddresses.addSubnet(network, prefix, 'ipv4');
+  for (const embedding of V4_EMBEDDING_PREFIXES) {
+    blockedAddresses.addSubnet(`${embedding}${network}`, 96 + prefix, 'ipv6');
   }
-  const lower = ip.toLowerCase();
-  if (lower === '::1') return true;
-  if (/^fc[0-9a-f]{2}:/.test(lower) || /^fd[0-9a-f]{2}:/.test(lower)) return true;
-  if (/^fe[89ab][0-9a-f]:/.test(lower)) return true;
-  return false;
+}
+for (const [network, prefix] of BLOCKED_V6) {
+  blockedAddresses.addSubnet(network, prefix, 'ipv6');
+}
+
+/** 内部ネットワークのアドレスか。IP アドレスとして解釈できない値も、拒否側に倒して true を返す。 */
+export function isPrivateAddress(ip: string): boolean {
+  const address = ip.replace(/%.*$/, ''); // リンクローカルのゾーン ID（fe80::1%eth0）
+  const version = isIP(address);
+  if (version === 0) return true;
+  return blockedAddresses.check(address, version === 4 ? 'ipv4' : 'ipv6');
 }
 
 export async function assertSafeUrl(url: string): Promise<void> {
@@ -37,8 +68,8 @@ export async function assertSafeUrl(url: string): Promise<void> {
   if (u.protocol !== 'https:' && u.protocol !== 'http:') {
     throw new Error('scheme-not-allowed');
   }
-  const { lookup } = await import('node:dns/promises');
-  const records = await lookup(u.hostname, { all: true });
+  // URL.hostname は IPv6 リテラルを角括弧つきで返し、そのままでは lookup が失敗する
+  const records = await lookup(u.hostname.replace(/^\[|\]$/g, ''), { all: true });
   for (const r of records) {
     if (isPrivateAddress(r.address)) throw new Error('private-address');
   }
@@ -139,4 +170,50 @@ export function parseOgpHtml(html: string, baseUrl: string): OgpData {
     favicon: absolutize(rawIcon, baseUrl),
     rawHtml: html,
   };
+}
+
+/** 応答本文を上限つきで読む。上限を超えたら null。 */
+async function readBodyWithin(res: Response, maxBytes: number): Promise<Buffer | null> {
+  // ファストパス: Content-Length で全読み込み前に弾く（無い・偽の場合は読み込み後に確かめる）
+  const declaredLength = Number(res.headers.get('content-length'));
+  if (Number.isFinite(declaredLength) && declaredLength > maxBytes) return null;
+  const body = Buffer.from(await res.arrayBuffer());
+  return body.byteLength > maxBytes ? null : body;
+}
+
+const OGP_TIMEOUT_MS = 5_000;
+const OGP_MAX_BYTES = 2 * 1024 * 1024;
+
+/** 埋め込みカード用に OGP を取得する。取得できなければ理由コードの例外を投げる。 */
+export async function fetchOgp(url: string): Promise<OgpData> {
+  const res = await safeFetch(url, {
+    signal: AbortSignal.timeout(OGP_TIMEOUT_MS),
+    headers: { 'User-Agent': 'anytime-markdown-ogp/1.0' },
+  });
+  if (!res.ok) throw new Error(`upstream-${res.status}`);
+  if (!(res.headers.get('content-type') ?? '').includes('html')) throw new Error('unsupported-content');
+  const body = await readBodyWithin(res, OGP_MAX_BYTES);
+  if (!body) throw new Error('too-large');
+  return parseOgpHtml(new TextDecoder().decode(body), url);
+}
+
+const IMAGE_TIMEOUT_MS = 10_000;
+const IMAGE_MAX_BYTES = 10 * 1024 * 1024;
+const IMAGE_EXTENSIONS: Readonly<Record<string, string>> = {
+  'image/png': 'png',
+  'image/jpeg': 'jpg',
+  'image/gif': 'gif',
+  'image/webp': 'webp',
+  'image/svg+xml': 'svg',
+  'image/bmp': 'bmp',
+};
+
+/** 外部画像を取得する。応答がエラー・画像以外・10MB 超なら null、宛先の拒否と通信失敗は例外。 */
+export async function fetchRemoteImage(url: string): Promise<{ data: Buffer; ext: string } | null> {
+  const res = await safeFetch(url, { signal: AbortSignal.timeout(IMAGE_TIMEOUT_MS) });
+  if (!res.ok) return null;
+  const ext = IMAGE_EXTENSIONS[(res.headers.get('content-type') ?? '').split(';')[0].trim()];
+  if (!ext) return null;
+  const data = await readBodyWithin(res, IMAGE_MAX_BYTES);
+  return data ? { data, ext } : null;
 }

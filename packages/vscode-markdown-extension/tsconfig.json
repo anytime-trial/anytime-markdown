@@ -17,6 +17,7 @@
 		"src/utils/__tests__/**/*",
 		"src/docCore/__tests__/**/*",
 		"src/commands/__tests__/**/*",
-		"src/plantuml/__tests__/**/*"
+		"src/plantuml/__tests__/**/*",
+		"src/providers/__tests__/**/*"
 	]
 }

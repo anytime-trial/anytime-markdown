@@ -35,7 +35,11 @@ const extensionConfig = {
         exclude: /node_modules/,
         use: [
           {
-            loader: 'ts-loader'
+            loader: 'ts-loader',
+            options: {
+              // 共有パッケージ（markdown-catalog）のソースも取り込むため、rootDir を packages/ へ広げる。
+              compilerOptions: { rootDir: path.resolve(__dirname, '..'), composite: false },
+            },
           }
         ]
       }

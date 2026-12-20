@@ -193,4 +193,10 @@ lang: "ja"
     expect(refs.filter((r) => r === 'spec/fm-path.md')).toHaveLength(1);
     expect(refs).toContain('spec/body-path.ts');
   });
+
+  test('---js の frontmatter を実行しない', () => {
+    const content = '---js\n{ type: (globalThis.__executed = true, "review") }\n---\n本文\n';
+    expect(parseReviewDoc({ rel_path: 'review/a.md', content })).toBeNull();
+    expect(globalThis).not.toHaveProperty('__executed');
+  });
 });

@@ -1,4 +1,4 @@
-import matter from 'gray-matter';
+import { parseMatter } from '@anytime-markdown/markdown-catalog';
 
 export type TrustBoundary = 'workspace' | 'external' | 'unknown';
 export interface UntrustedSegment {
@@ -15,8 +15,7 @@ export interface TrustInfo {
 export function detectTrust(markdown: string): TrustInfo {
   let boundary: TrustBoundary;
   try {
-    // Disable gray-matter's cache: failed parses otherwise leave cached empty data.
-    boundary = matter(markdown, {}).data.trust === 'external' ? 'external' : 'workspace';
+    boundary = parseMatter(markdown).data.trust === 'external' ? 'external' : 'workspace';
   } catch {
     boundary = 'unknown';
   }

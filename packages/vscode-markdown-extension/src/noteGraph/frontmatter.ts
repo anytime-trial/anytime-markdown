@@ -9,7 +9,7 @@
  * せず、related エントリを既存テキストへサージカルに追記して diff 汚染とキー順喪失を防ぐ。
  */
 
-import matter from 'gray-matter';
+import { parseMatter } from '@anytime-markdown/markdown-catalog';
 import { coerceRelationType, type RelatedRef, type RelationType } from './relations';
 import type { NoteDocInput } from './types';
 import { extractBodyLinks } from './bodyLinks';
@@ -83,7 +83,7 @@ export function extractNoteDoc(
 ): NoteDocInput | null {
   let data: { [key: string]: unknown };
   try {
-    data = matter(content).data as { [key: string]: unknown };
+    data = parseMatter(content).data as { [key: string]: unknown };
   } catch {
     // YAML 構文エラーはノード化せずスキップ（呼び出し側 scan がパス込みでログする）
     return null;
@@ -133,7 +133,7 @@ function relatedEntryLines(ref: RelatedRef, indent: string): string[] {
 /** content から正規化済みの既存 related を取り出す（gray-matter 解析）。 */
 function existingRelated(content: string, warn: (message: string) => void): RelatedRef[] {
   try {
-    return normalizeRelatedData(matter(content).data.related, warn);
+    return normalizeRelatedData(parseMatter(content).data.related, warn);
   } catch {
     return [];
   }

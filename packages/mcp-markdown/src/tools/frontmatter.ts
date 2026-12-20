@@ -6,7 +6,7 @@
 import fs from 'node:fs/promises';
 import { appendAgentEdit } from '../utils/agentEditLedger';
 import { randomUUID } from 'node:crypto';
-import matter from 'gray-matter';
+import { parseMatter, stringifyMatter } from '@anytime-markdown/markdown-catalog';
 import { resolveSecurePath, validateFileExtension } from '../utils/securePath';
 import { assertNoLockViolation } from '../utils/sectionLockGuard';
 
@@ -32,7 +32,7 @@ export async function getFrontmatter(
   validateFileExtension(input.path, ALLOWED_EXTENSIONS);
   const filePath = resolveSecurePath(rootDir, input.path);
   const content = await fs.readFile(filePath, 'utf-8');
-  return matter(content).data as Record<string, unknown>;
+  return parseMatter(content).data as Record<string, unknown>;
 }
 
 /** update_frontmatter の実施サマリ（何を set/削除したかを本文なしで検証できるようにする）。 */
@@ -68,8 +68,8 @@ export async function updateFrontmatter(
   }
   const filePath = resolveSecurePath(rootDir, input.path);
   const content = await fs.readFile(filePath, 'utf-8');
-  const parsed = matter(content);
-  const hadFrontmatter = matter.test(content);
+  const parsed = parseMatter(content);
+  const hadFrontmatter = content.startsWith('---');
   const data: Record<string, unknown> = { ...(parsed.data as Record<string, unknown>) };
 
   const setKeys: string[] = [];
@@ -89,7 +89,7 @@ export async function updateFrontmatter(
     }
   }
 
-  const next = matter.stringify(parsed.content, data);
+  const next = stringifyMatter(parsed.content, data);
   assertNoLockViolation(content, next, input.path);
   // atomic write: 同一ディレクトリの tmp に書いて rename（部分書込みでの破損を防ぐ）。
   // tmp 名は UUID で一意化（単一プロセス内の同一ファイル並行更新でも衝突しない）。

@@ -174,4 +174,10 @@ Body
     });
     expect(outcome).toBeDefined();
   });
+
+  test('---js の frontmatter を実行しない', () => {
+    const content = '---js\n{ type: (globalThis.__executed = true, "spec") }\n---\n本文\n';
+    expect(parseFrontmatter({ rel_path: 'spec/a.md', content })).toMatchObject({ ok: false, reason: 'invalid' });
+    expect(globalThis).not.toHaveProperty('__executed');
+  });
 });

@@ -15,6 +15,7 @@ module.exports = {
     '**/docCore/__tests__/**/*.test.ts',
     '**/commands/__tests__/**/*.test.ts',
     '**/plantuml/__tests__/**/*.test.ts',
+    '**/providers/__tests__/**/*.test.ts',
   ],
   transform: {
     '^.+\\.ts$': ['ts-jest', { isolatedModules: true }],

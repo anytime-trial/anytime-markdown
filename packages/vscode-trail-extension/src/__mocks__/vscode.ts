@@ -63,6 +63,7 @@ export const workspace = {
     get: jest.fn(),
     update: jest.fn(),
   })),
+  isTrusted: true,
   workspaceFolders: [],
   onDidChangeConfiguration: jest.fn(),
   fs: {

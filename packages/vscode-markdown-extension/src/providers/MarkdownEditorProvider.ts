@@ -612,21 +612,9 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
       if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return;
 
       try {
-        fs.mkdirSync(imagesDir, { recursive: true });
-        const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), 10_000);
-        const res = await fetch(url, { signal: controller.signal });
-        clearTimeout(timeout);
-        if (!res.ok) return;
-
-        const contentType = res.headers.get('content-type') ?? '';
-        const extMap: Record<string, string> = {
-          'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif',
-          'image/webp': 'webp', 'image/svg+xml': 'svg', 'image/bmp': 'bmp',
-        };
-        const ext = extMap[contentType.split(';')[0].trim()];
-        // 許可されていない Content-Type の場合はスキップ
-        if (!ext) return;
+        const { fetchRemoteImage } = await import('./embedFetchHelpers.js');
+        const image = await fetchRemoteImage(url);
+        if (!image) return;
         const now = new Date();
         const ts = [
           now.getFullYear(),
@@ -637,19 +625,14 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
           String(now.getMinutes()).padStart(2, '0'),
           String(now.getSeconds()).padStart(2, '0'),
         ].join('');
-        const fileName = `dl-${ts}.${ext}`;
+        const fileName = `dl-${ts}.${image.ext}`;
         const filePath = path.join(imagesDir, fileName);
 
         // パス走査防止: 解決後のパスが imagesDir 内であることを検証
         if (!path.resolve(filePath).startsWith(path.resolve(imagesDir))) return;
 
-        // ファストパス: Content-Length で 10MB 超を全読み込み前に弾く（ヒープ圧迫の軽減）
-        const declaredLen = Number(res.headers.get('content-length'));
-        if (Number.isFinite(declaredLen) && declaredLen > 10 * 1024 * 1024) return;
-        const arrayBuf = await res.arrayBuffer();
-        // サイズ上限: 10MB（Content-Length が無い/偽の場合の保険）
-        if (arrayBuf.byteLength > 10 * 1024 * 1024) return;
-        fs.writeFileSync(filePath, Buffer.from(arrayBuf));
+        fs.mkdirSync(imagesDir, { recursive: true });
+        fs.writeFileSync(filePath, image.data);
 
         const relativePath = `images/${fileName}`;
         ctx.webviewPanel.webview.postMessage({
@@ -742,25 +725,8 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
       const url = typeof message.url === 'string' ? message.url : '';
       if (!requestId || !url) return;
       try {
-        const { parseOgpHtml, assertSafeUrl } = await import('./embedFetchHelpers.js');
-        await assertSafeUrl(url);
-        const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), 5_000);
-        const res = await fetch(url, {
-          signal: controller.signal,
-          headers: { 'User-Agent': 'anytime-markdown-ogp/1.0' },
-        });
-        clearTimeout(timeout);
-        if (!res.ok) throw new Error(`upstream-${res.status}`);
-        const ct = res.headers.get('content-type') ?? '';
-        if (!ct.includes('html')) throw new Error('unsupported-content');
-        // ファストパス: Content-Length で 2MB 超を全読み込み前に弾く
-        const declaredLen = Number(res.headers.get('content-length'));
-        if (Number.isFinite(declaredLen) && declaredLen > 2 * 1024 * 1024) throw new Error('too-large');
-        const buf = await res.arrayBuffer();
-        if (buf.byteLength > 2 * 1024 * 1024) throw new Error('too-large');
-        const html = new TextDecoder().decode(Buffer.from(buf));
-        const data = parseOgpHtml(html, url);
+        const { fetchOgp } = await import('./embedFetchHelpers.js');
+        const data = await fetchOgp(url);
         ctx.webviewPanel.webview.postMessage({ type: 'ogpResult', requestId, data });
       } catch (err) {
         const error = err instanceof Error ? err.message : 'fetch-failed';
