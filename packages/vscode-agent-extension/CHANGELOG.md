@@ -30,6 +30,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - Warnings about destructive Git operations no longer stop after the status database is recreated. The Git Activity view now keeps showing destructive operations after 200 newer operations.
 - Saving several tickets in quick succession no longer fails on a Git lock or assigns the same ID twice. A push that does not finish within 60 seconds is stopped and reported.
 - The ticket board now tells you once when the ticket repository has no push destination and changes stay on this PC.
+- The commit count of a session no longer grows when you switch branches or pull. It now counts only commits made there.
+- **Planned** files now appear in any environment. Plans are Markdown files in a folder named `plan` or `plans`. Previously, only one fixed path on the developer's machine worked.
+- The delete menu now appears for stale sessions marked with ⚠️.
+- **Open AI Note Skill** now opens the skill installed in the workspace. Previously, it looked in your home folder and reported that the file was missing.
+- The ticket board now reloads its tickets when you run the reload command or sign in to GitHub.
+- Handing off a Codex session no longer fails when there are more than 2,000 sessions.
+- Claude usage no longer appears empty after the first request is rate limited. It is fetched again when the wait ends.
+- The token count and ⚠️ no longer disappear after a large tool result, and session titles appear without reloading the window.
 
 ### Removed
 
