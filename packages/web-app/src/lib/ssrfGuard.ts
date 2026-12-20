@@ -61,20 +61,151 @@ export async function assertSafeUrl(url: string): Promise<void> {
     }
 }
 
+interface LookupAddress {
+    readonly address: string;
+    readonly family: number;
+}
+
+type LookupCallback = (
+    err: NodeJS.ErrnoException | null,
+    address?: string | LookupAddress[],
+    family?: number,
+) => void;
+
+export type LookupFunction = (
+    hostname: string,
+    options: { all?: boolean; family?: number },
+    callback: LookupCallback,
+) => void;
+
 /**
- * Fetches `url`, validating every hop against {@link assertSafeUrl}.
+ * The `lookup` handed to `net.connect`, so the address actually connected to is checked.
  *
- * Redirects are resolved manually: letting fetch follow them would only validate
- * the first URL, so any public host could bounce the request to a private address.
+ * {@link assertSafeUrl} alone cannot stop DNS rebinding: the name may resolve to a
+ * different address between the check and the connection.
  */
-export async function safeFetch(url: string, init: RequestInit = {}): Promise<Response> {
+export const guardedLookup: LookupFunction = (hostname, options, callback) => {
+    import("node:dns").then(({ lookup }) => {
+        lookup(hostname, { family: options.family ?? 0, all: true }, (err, addresses) => {
+            if (err) return callback(err);
+            if (addresses.length === 0) return callback(Object.assign(new Error("no-address"), { code: "ENOTFOUND" }));
+            if (addresses.some((a) => isPrivateAddress(a.address))) return callback(new Error("private-address"));
+            if (options.all) return callback(null, addresses);
+            return callback(null, addresses[0].address, addresses[0].family);
+        });
+    }, (err: Error) => callback(err));
+};
+
+export interface TransportOptions {
+    readonly signal?: AbortSignal;
+    readonly headers?: Readonly<Record<string, string>>;
+    readonly lookup: LookupFunction;
+}
+
+/** Sends one GET and does not follow redirects. */
+export type Transport = (url: URL, options: TransportOptions) => Promise<Response>;
+
+const BODYLESS_STATUSES: readonly number[] = [101, 204, 205, 304];
+
+type Zlib = typeof import("node:zlib");
+type IncomingMessage = import("node:http").IncomingMessage;
+
+function decodeBody(res: IncomingMessage, zlib: Zlib): NodeJS.ReadableStream {
+    switch ((res.headers["content-encoding"] ?? "").toLowerCase()) {
+        case "gzip":
+        case "x-gzip":
+            return res.pipe(zlib.createGunzip());
+        case "deflate":
+            return res.pipe(zlib.createInflate());
+        case "br":
+            return res.pipe(zlib.createBrotliDecompress());
+        default:
+            return res;
+    }
+}
+
+function toHeaders(res: IncomingMessage): Headers {
+    const headers = new Headers();
+    for (const [name, value] of Object.entries(res.headers)) {
+        if (value === undefined) continue;
+        for (const v of Array.isArray(value) ? value : [value]) headers.append(name, v);
+    }
+    return headers;
+}
+
+/**
+ * Transport over node:http(s) rather than global fetch: fetch gives no hook into the
+ * resolution used for the connection, and pinning it through undici would add a
+ * direct dependency.
+ */
+export const nodeTransport: Transport = async (url, options) => {
+    const [http, https, zlib, { Readable }] = await Promise.all([
+        import("node:http"),
+        import("node:https"),
+        import("node:zlib"),
+        import("node:stream"),
+    ]);
+    const client = url.protocol === "https:" ? https : http;
+    return new Promise<Response>((resolve, reject) => {
+        const req = client.request(url, {
+            method: "GET",
+            headers: { "accept-encoding": "gzip, deflate, br", ...options.headers },
+            // No pooled sockets: a socket opened without the guard must not be reused.
+            agent: false,
+            lookup: options.lookup,
+            signal: options.signal,
+        }, (res) => {
+            const headers = toHeaders(res);
+            const status = res.statusCode ?? 502;
+            if (BODYLESS_STATUSES.includes(status)) {
+                res.resume();
+                resolve(new Response(null, { status, headers }));
+                return;
+            }
+            const body = decodeBody(res, zlib);
+            if (body !== res) {
+                headers.delete("content-encoding");
+                headers.delete("content-length");
+            }
+            const stream = Readable.toWeb(Readable.from(body)) as ReadableStream<Uint8Array>;
+            resolve(new Response(stream, { status, headers }));
+        });
+        req.on("error", reject);
+        req.end();
+    });
+};
+
+export interface SafeFetchInit {
+    readonly signal?: AbortSignal;
+    readonly headers?: Readonly<Record<string, string>>;
+}
+
+export interface SafeFetchResult {
+    readonly response: Response;
+    /** The URL after redirects: resolve relative URLs in the body against this. */
+    readonly url: string;
+}
+
+/**
+ * GETs `url`, validating every hop.
+ *
+ * Redirects are resolved manually so that each hop is checked, and each connection
+ * goes through {@link guardedLookup} so that the address connected to is the
+ * address that was checked.
+ */
+export async function safeFetch(
+    url: string,
+    init: SafeFetchInit = {},
+    transport: Transport = nodeTransport,
+): Promise<SafeFetchResult> {
     let target = url;
     for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
         await assertSafeUrl(target);
-        const res = await fetch(target, { ...init, redirect: "manual" });
-        if (!REDIRECT_STATUSES.includes(res.status)) return res;
+        const response = await transport(new URL(target), { ...init, lookup: guardedLookup });
+        if (!REDIRECT_STATUSES.includes(response.status)) return { response, url: target };
 
-        const location = res.headers.get("location");
+        await response.body?.cancel();
+        const location = response.headers.get("location");
         if (!location) throw new Error("redirect-without-location");
         target = new URL(location, target).toString();
     }
