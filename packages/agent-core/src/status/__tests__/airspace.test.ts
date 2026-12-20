@@ -671,6 +671,15 @@ describe('parseBashWriteTargets — Bash 経由の書き込み対象を推定す
     expect(parseBashWriteTargets('cd "$DIR" && echo x > a.ts', cwd)).toEqual([]);
   });
 
+  it('&> の & とサブシェル内の cd を正しく扱う', () => {
+    expect(parseBashWriteTargets('cd sub && echo a &> x.log && echo b > y', cwd)).toEqual([
+      '/repo/sub/x.log',
+      '/repo/sub/y',
+    ]);
+    expect(parseBashWriteTargets('echo x | (cd sub && tee b.txt)', cwd)).toEqual(['/repo/sub/b.txt']);
+    expect(parseBashWriteTargets('cat <<\\EOF > note.md\necho > z.md\nEOF', cwd)).toEqual(['/repo/note.md']);
+  });
+
   it('パイプラインを挟んでも、その前の cd は後段へ効き続ける', () => {
     expect(parseBashWriteTargets('cd /other && ls | cat; echo x > a.ts', cwd)).toEqual(['/other/a.ts']);
   });
@@ -719,6 +728,12 @@ describe('レビュー回帰: 複合コマンドの破壊的 git を見落とさ
     'npm test 2>&1 && git reset --hard',
     "# don't worry\ngit reset --hard",
     "cat > a.txt <<'EOS'\nbody\nEOS\ngit reset --hard",
+    "echo '<<END'\ngit reset --hard\nEND",
+    '# <<END\ngit reset --hard\nEND',
+    'cat <<< END\ngit reset --hard\nEND',
+    'pushd /elsewhere && popd && git reset --hard',
+    'cd "$X"; cd /repo && git reset --hard',
+    'cd "$X" && git worktree remove --force /repo',
   ])('deny: %s', (command) => {
     expect(gate(command)).toBe('deny');
   });
@@ -732,6 +747,15 @@ describe('レビュー回帰: 複合コマンドの破壊的 git を見落とさ
     'cd /elsewhere && git reset --hard',
     'echo "git status && git reset --hard"',
     "cat > a.md <<'EOS'\ngit reset --hard\nEOS",
+    'cat > a.md <<\\EOS\ngit reset --hard\nEOS',
+    "cat > a.md <<'END DOC'\ngit reset --hard\nEND DOC",
+    'cat > a.md <<-EOS\n\tgit reset --hard\n\tEOS',
+    "git commit -m \"$(cat <<'EOS'\nsay \"x\n; git reset --hard\nEOS\n)\"",
+    'cd /elsewhere && npm run build &> build.log && git reset --hard',
+    'cd /elsewhere || exit 1; git reset --hard',
+    'mkdir -p /elsewhere && cd /elsewhere && git reset --hard',
+    'pushd /elsewhere && git reset --hard && popd',
+    'tar c . | (cd /elsewhere && git clean -fd)',
     'git status # ; git reset --hard',
     'git commit -m "say \\"x\\"; git reset --hard"',
   ])('pass: %s', (command) => {
@@ -749,6 +773,22 @@ describe('レビュー回帰: 複合コマンドの破壊的 git を見落とさ
     expect(gate('cd "$DIR" && git reset --hard')).toBe('warn');
     // -C が絶対パスなら cd 先に関係なく対象が決まる
     expect(gate('cd "$DIR" && git -C /repo reset --hard')).toBe('deny');
+  });
+
+  it.each([
+    'git -C "$WT" reset --hard',
+    'git -C ~/other reset --hard',
+    'for d in /a /b; do git -C "$d" reset --hard; done',
+  ])('-C の値を展開できないときは警告に留める: %s', (command) => {
+    expect(gate(command)).toBe('warn');
+  });
+
+  it.each([
+    'false && cd /elsewhere; git reset --hard',
+    'cd /elsewhere || git reset --hard',
+    'if test -d x; then cd /elsewhere; fi; git reset --hard',
+  ])('条件付きの cd が実行されない場合も考えて警告する: %s', (command) => {
+    expect(gate(command)).toBe('warn');
   });
 
   it('脱出口は付けたコマンドにだけ効く。先頭に付ければ全体へ効く', () => {

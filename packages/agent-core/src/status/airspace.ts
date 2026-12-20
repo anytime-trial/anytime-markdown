@@ -413,43 +413,57 @@ export function evaluateBashGate(
   if (isAirspaceDisabledByCommand(command)) return { kind: 'pass' };
 
   let strictest: GateVerdict = { kind: 'pass' };
-  for (const { tokens, base } of walkCommands(command, cwd)) {
-    const verdict = evaluateGitSegment(tokens, base, liveClaims, myWorktree, cwd);
-    if (verdict.kind === 'deny') return verdict;
-    if (verdict.kind === 'warn') strictest = verdict;
+  for (const { tokens, base, alternates } of walkCommands(command, cwd)) {
+    // リダイレクト先を引数に残すと、`git checkout main > out.log` をファイルの復元と取り違える。
+    const git = parseGitTokens(splitRedirects(tokens).rest);
+    if (!git.isGit || git.env.get(AIRSPACE_ENV) === 'off') continue;
+
+    const candidates = [
+      // 行き先の分からない `cd "$DIR"` は自分の作業ツリーとみなすが、推測で止めずに警告へ留める。
+      { dir: base ?? cwd, isCertain: base !== null },
+      ...alternates.map((dir) => ({ dir, isCertain: false })),
+    ];
+    for (const { dir, isCertain } of candidates) {
+      const verdict = evaluateGitAt(git, dir, isCertain, liveClaims, { worktree: myWorktree, cwd });
+      if (verdict.kind === 'deny') return verdict;
+      if (verdict.kind === 'warn') strictest = verdict;
+    }
   }
   return strictest;
 }
 
-/** 1 つのコマンドの衝突判定。`base` が null なら `cd` 先を解決できていない。 */
-function evaluateGitSegment(
-  tokens: readonly string[],
-  base: string | null,
+/** `dir` で git を実行したときの衝突判定。`dir` が推測なら、破棄系でも警告に留める。 */
+function evaluateGitAt(
+  git: ParsedGitCommand,
+  dir: string,
+  isCertain: boolean,
   liveClaims: readonly AirspaceClaim[],
-  myWorktree: string,
-  cwd: string,
+  mine: { readonly worktree: string; readonly cwd: string },
 ): GateVerdict {
-  // リダイレクト先を引数に残すと、`git checkout main > out.log` をファイルの復元と取り違える。
-  const git = parseGitTokens(splitRedirects(tokens).rest);
-  if (!git.isGit || git.env.get(AIRSPACE_ENV) === 'off') return { kind: 'pass' };
-
   // `-C <dir>` は git の実行ディレクトリを変える。以降の相対パスはすべてここが基点になる。
-  const runDir = resolve(base ?? cwd, git.dirOverride ?? '.');
-  // `cd "$DIR"` の先は分からない。自分の作業ツリーとみなすが、推測で止めずに警告へ留める。
-  const isGuess = base === null && !(git.dirOverride !== null && isAbsolute(git.dirOverride));
-  const discardVerdict = isGuess ? 'warn' : 'deny';
+  // `-C "$WT"` は展開できないため、どこで実行されるかは推測になる。
+  const override = git.dirOverride;
+  const isOverrideKnown = override === null || isResolvablePath(override);
+  const runDir = resolve(dir, isOverrideKnown ? (override ?? '.') : '.');
+  const isRunDirCertain =
+    isOverrideKnown && (isCertain || (override !== null && isAbsolute(override)));
 
   const removeTarget = worktreeRemoveTarget(git);
   if (removeTarget !== null) {
-    return victimVerdict(liveClaims, resolve(runDir, removeTarget), discardVerdict);
+    const isTargetCertain = isRunDirCertain || isAbsolute(removeTarget);
+    return victimVerdict(
+      liveClaims,
+      resolve(runDir, removeTarget),
+      isTargetCertain ? 'deny' : 'warn',
+    );
   }
 
   const kind = classifyParsedGit(git, {
     fileExists: (target) => existsSync(resolve(runDir, target)),
   });
   if (kind === 'none') return { kind: 'pass' };
-  const targetWorktree = runDir === resolve(cwd) ? myWorktree : findWorktreeRoot(runDir);
-  return victimVerdict(liveClaims, targetWorktree, kind === 'discard' ? discardVerdict : 'warn');
+  const target = runDir === resolve(mine.cwd) ? mine.worktree : findWorktreeRoot(runDir);
+  return victimVerdict(liveClaims, target, kind === 'discard' && isRunDirCertain ? 'deny' : 'warn');
 }
 
 export function evaluateEditGate(
@@ -506,40 +520,110 @@ interface WalkedCommand {
   readonly tokens: readonly string[];
   /** 実行ディレクトリ。解決できない `cd`（変数展開・グロブ）の後は null。 */
   readonly base: string | null;
+  /** 条件付きの `cd` が実行されなかった場合の実行ディレクトリ。 */
+  readonly alternates: readonly string[];
 }
 
-type SeparatorKind = 'sequence' | 'conditional' | 'pipe' | 'background';
+type SeparatorKind = 'sequence' | 'and' | 'or' | 'pipe' | 'background';
 
 /** `;` と改行は他の区切りに続けて書ける（`&&\n` / `;\n`）ため、残った演算子で決める。 */
 function separatorKind(separator: string): SeparatorKind {
   const operator = separator.replace(/[;\n]/g, '');
   if (operator === '') return 'sequence';
   if (operator === '&') return 'background';
-  return operator === '|' || operator === '|&' ? 'pipe' : 'conditional';
+  if (operator === '&&') return 'and';
+  return operator === '||' ? 'or' : 'pipe';
+}
+
+/** ヒアドキュメントの開始。終端語は引用符・`\` 付きでも書ける（`<<'END DOC'` / `<<\EOF`）。 */
+const HEREDOC_START = /<<(-?)[ \t]*(?:"([^"\n]+)"|'([^'\n]+)'|((?:\\?[^\s;&|<>()"'\\])+))/y;
+
+/** `from` の行から終端行を探し、その行末（改行の位置）を返す。見つからなければ null。 */
+function findHeredocEnd(command: string, from: number, word: string, stripTabs: boolean): number | null {
+  let start = from;
+  while (start < command.length) {
+    const newline = command.indexOf('\n', start);
+    const end = newline === -1 ? command.length : newline;
+    const line = command.slice(start, end);
+    if ((stripTabs ? line.replace(/^\t+/, '') : line) === word) return end;
+    start = end + 1;
+  }
+  return null;
 }
 
 /**
  * ヒアドキュメントの本文を取り除く。本文はコマンドではないが、`git reset --hard` や `>` を
- * 含む文書を書き出すことは普通にある。終端が見つからなければ演算子ではないとみなして残す。
+ * 含む文書を書き出すことは普通にある。
+ *
+ * 引用符とコメントの中の `<<` は開始とみなさない（後続の実コマンドを本文として捨ててしまう）。
+ * ただし `"$(cat <<'EOF' ...)"` は二重引用符の中でもコマンドなので、入れ子を追う。
+ * 終端が見つからなければ演算子ではないとみなして残す。
  */
 function stripHeredocBodies(command: string): string {
-  const lines = command.split('\n');
-  const kept: string[] = [];
-  for (let index = 0; index < lines.length; index += 1) {
-    kept.push(lines[index]);
-    for (const match of lines[index].matchAll(/(?<!<)<<(-?)\s*(["']?)([\w.-]+)\2/g)) {
-      const end = lines.findIndex(
-        (line, at) => at > index && (match[1] === '-' ? line.replace(/^\t+/, '') : line) === match[3],
-      );
-      if (end !== -1) index = end;
+  const nesting: ('quote' | 'paren')[] = [];
+  let pending: { word: string; stripTabs: boolean }[] = [];
+  let kept = '';
+  let index = 0;
+
+  const keep = (length: number): void => {
+    kept += command.slice(index, index + length);
+    index += length;
+  };
+
+  while (index < command.length) {
+    const char = command[index];
+    const inQuote = nesting.at(-1) === 'quote';
+
+    if (char === '\\') {
+      keep(2);
+    } else if (char === '"') {
+      if (inQuote) nesting.pop();
+      else nesting.push('quote');
+      keep(1);
+    } else if (command.startsWith('$(', index)) {
+      nesting.push('paren');
+      keep(2);
+    } else if (inQuote) {
+      keep(1);
+    } else if (char === "'") {
+      const close = command.indexOf("'", index + 1);
+      keep(close === -1 ? command.length : close - index + 1);
+    } else if (char === '(') {
+      nesting.push('paren');
+      keep(1);
+    } else if (char === ')') {
+      if (nesting.at(-1) === 'paren') nesting.pop();
+      keep(1);
+    } else if (char === '#' && /(^|[\s;&|()])$/.test(kept.slice(-1))) {
+      const newline = command.indexOf('\n', index);
+      keep((newline === -1 ? command.length : newline) - index);
+    } else if (command.startsWith('<<<', index)) {
+      keep(3);
+    } else if (command.startsWith('<<', index)) {
+      HEREDOC_START.lastIndex = index;
+      const match = HEREDOC_START.exec(command);
+      if (match !== null) {
+        const word = match[2] ?? match[3] ?? match[4].replaceAll('\\', '');
+        pending.push({ word, stripTabs: match[1] === '-' });
+      }
+      keep(match === null ? 2 : match[0].length);
+    } else if (char === '\n') {
+      keep(1);
+      for (const { word, stripTabs } of pending) {
+        const end = findHeredocEnd(command, index, word, stripTabs);
+        if (end !== null) index = Math.min(end + 1, command.length);
+      }
+      pending = [];
+    } else {
+      keep(1);
     }
   }
-  return kept.join('\n');
+  return kept;
 }
 
 /**
  * 引用符・エスケープ・コメントを尊重して `;` `|` `&` `改行` で区切る。
- * `2>&1` の `&` は区切りではない。
+ * `2>&1` と `&>file` の `&` は区切りではない。
  */
 function splitSegments(command: string): CommandSegment[] {
   const segments: { text: string; before: string; after: string }[] = [];
@@ -553,7 +637,9 @@ function splitSegments(command: string): CommandSegment[] {
     if (quote === null && separator !== '' && (char === ' ' || char === '\t')) continue;
 
     const isSeparator =
-      quote === null && /[;|&\n]/.test(char) && !(char === '&' && current.endsWith('>'));
+      quote === null &&
+      /[;|&\n]/.test(char) &&
+      !(char === '&' && (current.endsWith('>') || command[index + 1] === '>'));
     if (isSeparator) {
       if (current.trim() !== '') {
         segments.push({ text: current, before, after: '' });
@@ -598,6 +684,25 @@ function splitSegments(command: string): CommandSegment[] {
 
 /** コマンドの前に置かれるシェルの予約語と、後続をそのまま実行するコマンド。 */
 const COMMAND_LEADERS = new Set(['{', '!', 'if', 'then', 'elif', 'else', 'while', 'until', 'do', 'time', 'command']);
+const BLOCK_OPENERS = new Set(['if', 'while', 'until', 'for', 'case', 'select']);
+const BLOCK_CLOSERS = new Set(['fi', 'done', 'esac']);
+
+/** 実行ディレクトリの推定。 */
+interface DirState {
+  readonly base: string | null;
+  readonly alternates: readonly string[];
+}
+
+/** `cd` 系コマンドを適用する。`popd` の戻り先は `stack` から取り、分からなければ null。 */
+function changeDir(command: readonly string[], state: DirState, stack: DirState[]): DirState {
+  if (command[0] === 'popd') return stack.pop() ?? { base: null, alternates: [] };
+  if (command[0] === 'pushd') stack.push(state);
+  const move = (from: string | null): string | null => resolveCdBase(command[1], from);
+  return {
+    base: move(state.base),
+    alternates: state.alternates.map(move).filter((dir) => dir !== null),
+  };
+}
 
 /**
  * 複合コマンドを 1 つずつ取り出し、それぞれの実行ディレクトリを添えて返す。
@@ -605,41 +710,70 @@ const COMMAND_LEADERS = new Set(['{', '!', 'if', 'then', 'elif', 'else', 'while'
  * `cd` を追わないと `cd packages/foo && sed -i ... src/a.ts` の対象を元の cwd 基準で解決し、
  * 本物の衝突を取りこぼす。パイプ・バックグラウンド・`( )` の中はサブシェルで走るため、
  * そこでの `cd` は後段へ効かない。
+ *
+ * `test -d x && cd x; git ...` の `cd` は実行されないことがある。`&&` で続く間は実行された
+ * と分かるが、それ以降は元のディレクトリも候補（alternates）に残す。
  */
 function walkCommands(command: string, cwd: string): WalkedCommand[] {
   const commands: WalkedCommand[] = [];
-  const outer: (string | null)[] = []; // `(` に入る前の実行ディレクトリ
-  let base: string | null = cwd;
-  let listBase: string | null = cwd; // 直近の `;` / 改行 / `&` の時点の実行ディレクトリ
+  const outer: DirState[] = []; // `(` に入る前の状態
+  const stack: DirState[] = []; // pushd
+  let state: DirState = { base: cwd, alternates: [] };
+  let listState = state; // 直近の `;` / 改行 / `&` の時点の状態
+  let skipped: string[] = []; // 条件付きの cd が実行されなかった場合の行き先
+  let blockDepth = 0;
 
   for (const { text, before, after } of splitSegments(stripHeredocBodies(command))) {
-    if (before !== '') {
-      const kind = separatorKind(before);
-      if (kind === 'background') base = listBase;
-      if (kind === 'sequence') listBase = base;
-    }
+    const beforeKind = before === '' ? null : separatorKind(before);
+    const afterKind = after === '' ? null : separatorKind(after);
 
     const opened = /^[\s(]*/.exec(text)?.[0].replace(/\s/g, '').length ?? 0;
-    for (let count = 0; count < opened; count += 1) outer.push(base);
     const inner = text.replace(/^[\s(]+/, '');
     const unquoted = inner.replace(/\\.|"(?:\\.|[^"\\])*"|'[^']*'/g, '');
     const closed = Math.min(
-      outer.length,
+      outer.length + opened,
       Math.max(0, unquoted.split(')').length - unquoted.split('(').length),
     );
-    const body = closed === 0 ? inner : inner.replace(/[\s)]+$/, '');
-
-    const tokens = tokenize(body);
+    const tokens = tokenize(closed === 0 ? inner : inner.replace(/[\s)]+$/, ''));
+    const opensBlock = BLOCK_OPENERS.has(tokens[0]);
+    if (opensBlock) blockDepth += 1;
+    if (BLOCK_CLOSERS.has(tokens[0])) blockDepth = Math.max(0, blockDepth - 1);
     while (tokens.length > 0 && COMMAND_LEADERS.has(tokens[0])) tokens.shift();
     const { tokens: bare } = stripCommandPrefix(tokens);
-    const inPipeline = [before, after].some((s) => s !== '' && separatorKind(s) === 'pipe');
-    if (bare[0] === 'cd') {
-      if (!inPipeline) base = resolveCdBase(bare[1], base);
+
+    if (beforeKind === 'background') {
+      state = listState;
+      skipped = [];
+    } else if (beforeKind !== null && beforeKind !== 'and') {
+      // `cd x || exit` の後は、cd が成功した場合にしか続かない。
+      const isBailOut = beforeKind === 'or' && (bare[0] === 'exit' || bare[0] === 'return');
+      if (!isBailOut) {
+        state = { ...state, alternates: [...new Set([...state.alternates, ...skipped])] };
+      }
+      skipped = [];
+    }
+    if (beforeKind === 'sequence') listState = state;
+
+    for (let count = 0; count < opened; count += 1) outer.push(state);
+
+    if (bare[0] === 'cd' || bare[0] === 'pushd' || bare[0] === 'popd') {
+      // パイプの一員として直接走る cd は後段へ効かない。`| (cd x && ...)` の中では効く。
+      const isPipeMember =
+        (beforeKind === 'pipe' && opened === 0) || (afterKind === 'pipe' && closed === 0);
+      if (!isPipeMember) {
+        const isConditional =
+          beforeKind === 'and' || beforeKind === 'or' || afterKind === 'or' || blockDepth > 0;
+        if (isConditional && state.base !== null) skipped.push(state.base);
+        state = changeDir(bare, state, stack);
+      }
     } else {
-      commands.push({ tokens, base });
+      commands.push({ tokens, ...state });
     }
 
-    for (let count = 0; count < closed; count += 1) base = outer.pop() ?? null;
+    for (let count = 0; count < closed; count += 1) {
+      state = outer.pop() ?? state;
+      skipped = [];
+    }
   }
   return commands;
 }
@@ -653,8 +787,9 @@ function resolveWriteTarget(base: string, token: string | undefined): string | n
 
 /** `cd <target>` 後の基準ディレクトリ。解決できない `cd`（変数展開・グロブ）以降は推定を止める（null）。 */
 function resolveCdBase(target: string | undefined, base: string | null): string | null {
-  if (target === undefined || !isResolvablePath(target) || base === null) return null;
-  return resolve(base, target);
+  if (target === undefined || !isResolvablePath(target)) return null;
+  if (isAbsolute(target)) return resolve(target);
+  return base === null ? null : resolve(base, target);
 }
 
 /**
@@ -668,8 +803,8 @@ function splitRedirects(tokens: readonly string[]): { rest: string[]; redirectTa
   const redirectTargets: (string | undefined)[] = [];
   for (let index = 0; index < tokens.length; index += 1) {
     const token = tokens[index];
-    // `> path` / `>> path` / `>path` / `2>path` / `2>&1`。
-    const redirect = /^(\d*)(>>?)(.*)$/.exec(token);
+    // `> path` / `>> path` / `>path` / `2>path` / `2>&1` / `&>path`。
+    const redirect = /^(\d*|&)(>>?)(.*)$/.exec(token);
     if (redirect === null) {
       rest.push(token);
       continue;
@@ -677,7 +812,7 @@ function splitRedirects(tokens: readonly string[]): { rest: string[]; redirectTa
     const inlineTarget = redirect[3];
     const target = inlineTarget === '' ? tokens[index + 1] : inlineTarget;
     if (inlineTarget === '') index += 1;
-    if (redirect[1] === '') redirectTargets.push(target);
+    if (redirect[1] === '' || redirect[1] === '&') redirectTargets.push(target);
   }
   return { rest, redirectTargets };
 }
