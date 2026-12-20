@@ -146,7 +146,7 @@ Marketplace から導入すれば従来通り利用できます。\
 | `anytimeTrail.budget.sessionLimitTokens` | `null` | セッションあたりのトークン上限。`null` で無効 |
 | `anytimeTrail.budget.alertThresholdPct` | `80` | 上限に対する警告閾値（%） |
 | `anytimeTrail.daemon.useExternalDaemon` | `false` | 外部で起動済みの trail-server デーモンを利用する。先に `npx anytime-trail-server start` を起動しておく必要がある |
-| `anytimeTrail.analyzeAll.enabled` | `false` | AnalyzeAll パイプライン（importAll + trail-caravan-book runOnce）を有効化する。OFF のときパイプラインツリービューは非表示になり、自動実行・手動実行ともに行われない |
+| `anytimeTrail.analyzeAll.enabled` | `false` | AnalyzeAll パイプライン（importAll + trail-caravan-book runOnce）を有効化する。OFF のときパイプラインツリービューは非表示になり、自動実行・手動実行ともに行われない。ON のときの実行範囲は `lep.json` の `stage` で決まる（`disabled` なら `primary+memory`）。反映には Reload Window が必要 |
 | `anytimeTrail.lep.configPath` | `""` | `lep.json` の代替パス。指定時はこのファイルのみを読み込む（標準の `.anytime/trail/lep.json` 探索はスキップ）。反映には Reload Window が必要 |
 
 > **DB の保存先について**: `activity.db` ほか各 DB の保存先は VS Code 設定ではなく `lep.json` の

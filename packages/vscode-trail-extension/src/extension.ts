@@ -58,6 +58,7 @@ import { DaemonClient } from './trail/DaemonClient';
 import { createDaemonConnection } from './trail/daemonConnection';
 import { handleDaemonLifecycle } from './trail/daemonLifecycle';
 import { TrailPanel } from './trail/TrailPanel';
+import { notifyStageIgnored, resolveEffectiveStage } from './utils/analyzeAllStage';
 import { resolveWatchedRepos } from './utils/resolveWatchedRepos';
 import { BUDGET_SECTION, LEGACY_BUDGET_SECTION, resolveTokenBudgetConfig } from './utils/tokenBudgetConfig';
 import { TrailLogger } from './utils/TrailLogger';
@@ -312,7 +313,6 @@ export async function activate(context: vscode.ExtensionContext) {
 	// で一度きり lep.json へ移行し、以後読まない。
 	const lepLogger = { warn: (m: string) => TrailLogger.warn(m), info: (m: string) => TrailLogger.info(m) };
 	let lepConfig: LepConfig = DEFAULT_LEP_CONFIG;
-	let lepStage: LepStage = isAnalyzeAllEnabled() ? 'primary+memory' : 'disabled';
 	let lepDisabledAnalyzers: readonly string[] = [];
 	let githubPrReview: SerializableAnalyzeAllConfig['githubPrReview'];
 	if (wsRootForDb) {
@@ -340,10 +340,9 @@ export async function activate(context: vscode.ExtensionContext) {
 				logger: lepLogger,
 			});
 			lepConfig = lep.config;
-			lepStage = lep.config.stage;
 			lepDisabledAnalyzers = disabledAnalyzerIds(lep.config);
 			TrailLogger.info(
-				`[LepConfig] resolved stage=${lepStage} (loaded ${lep.loadedPaths.length} file(s))`,
+				`[LepConfig] lep.json stage=${lep.config.stage} (loaded ${lep.loadedPaths.length} file(s))`,
 			);
 
 			// 新ソース参照実装 (Step 4b): GitHub PR review。opt-in (sources.github.enabled)。
@@ -359,14 +358,26 @@ export async function activate(context: vscode.ExtensionContext) {
 				);
 			}
 		} catch (err) {
-			// version / stage 不正 (LepConfigError) は起動を止めず warn に留め、旧 boolean 由来の
-			// fallback stage で続行する (extension の activate を壊さないため)。
+			// version / stage 不正 (LepConfigError) は起動を止めず warn に留め、既定の lep.json 設定で
+			// 続行する (extension の activate を壊さないため)。
 			TrailLogger.warn(
-				`[LepConfig] failed to load lep.json: ${err instanceof Error ? err.message : String(err)}. ` +
-					`fallback stage=${lepStage}`,
+				`[LepConfig] failed to load lep.json: ${err instanceof Error ? err.message : String(err)}. Using the default lep.json settings.`,
 			);
 		}
 	}
+	// 実行するかどうかは VS Code 設定、実行範囲は lep.json の stage が決める。
+	const analyzeAllEnabled = isAnalyzeAllEnabled();
+	const lepStage: LepStage = resolveEffectiveStage(analyzeAllEnabled, lepConfig.stage);
+	TrailLogger.info(`[LepConfig] effective stage=${lepStage} (analyzeAll.enabled=${analyzeAllEnabled})`);
+	notifyStageIgnored(analyzeAllEnabled, lepConfig.stage, {
+		state: context.workspaceState,
+		warn: (message) => TrailLogger.warn(message),
+		ask: (message) => vscode.window.showWarningMessage(message, 'Enable'),
+		enable: () =>
+			vscode.workspace
+				.getConfiguration('anytimeTrail.analyzeAll')
+				.update('enabled', true, vscode.ConfigurationTarget.Workspace),
+	}).catch((err) => TrailLogger.error('[LepConfig] stage notice failed', err));
 	// docsPath は lep.json workspace.docsPath で一元管理する (旧 anytimeTrail.workspace.docsPath は廃止)。
 	lepWorkspaceDocsPath = lepConfig.workspace.docsPath;
 	// code graph / C4 解析の除外ルートは lep.json workspace.excludeRoot で一元管理する。
@@ -629,7 +640,7 @@ export async function activate(context: vscode.ExtensionContext) {
 			// dbStorageDir はこのブロックの if 条件 (498行) で非 null 保証済み。
 			const trailDbPath = path.join(dbStorageDir, 'activity.db');
 
-			// AnalyzeAllRunner (lep.json stage !== 'disabled' の場合のみ)
+			// AnalyzeAllRunner (設定がオンの場合のみ。stage は resolveEffectiveStage の結果)
 			if (lepStage !== 'disabled') {
 				const cfg: SerializableAnalyzeAllConfig = {
 					trailDbPath,

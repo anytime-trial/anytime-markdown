@@ -17,6 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Fixed
 
+- The `anytimeTrail.analyzeAll.enabled` setting now always takes effect. Previously it was used only when `lep.json` was first created, so turning it off later did not stop imports, and turning it on later did nothing. If you left the setting off and relied on `stage` in `lep.json`, imports now stop until you turn the setting on; a notification offers to do so.
 - The Trail daemon no longer stops when the viewer port is already in use. It moves on to the next port, so a second VS Code window works.
 - A malformed URL, a broken JSON body or an invalid WebSocket frame no longer stops the Trail daemon. The server answers with an error instead.
 - If the Trail daemon stops unexpectedly, it is now restarted automatically, up to three times in a row. If it keeps stopping, a notification offers to reload the window.
