@@ -11,7 +11,7 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs';
-import { basename, isAbsolute, join, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 
 // Airspace は善意のエージェント向けの誤操作防止網であり、セキュリティ境界ではない。
 // コマンド分類は文字列の単純なパターン照合なので、npm 経由、alias、変数展開などは対象外。
@@ -228,11 +228,17 @@ function skipGitGlobalOptions(args: readonly string[]): { index: number; dirOver
     const flag = args[index];
     index += 1;
     if (TAKES_VALUE.has(flag) && index < args.length) {
-      if (flag === '-C') dirOverride = args[index];
+      // 複数の -C は直前の -C からの相対パスとして積み重なる（git の仕様）。
+      if (flag === '-C') dirOverride = resolveFrom(dirOverride, args[index]);
       index += 1;
     }
   }
   return { index, dirOverride };
+}
+
+/** `base` からの相対パスとしてつなぐ。絶対パスならそのまま返す。 */
+function resolveFrom(base: string | null, path: string): string {
+  return base === null || isAbsolute(path) ? path : join(base, path);
 }
 
 /** 解析済みの git コマンド。分類・削除対象の解決・衝突判定が共通で使う。 */
@@ -246,7 +252,11 @@ interface ParsedGitCommand {
 }
 
 function parseGitCommand(command: string): ParsedGitCommand {
-  const { env, tokens } = stripCommandPrefix(tokenize(command));
+  return parseGitTokens(tokenize(command));
+}
+
+function parseGitTokens(commandTokens: readonly string[]): ParsedGitCommand {
+  const { env, tokens } = stripCommandPrefix(commandTokens);
   if (tokens[0] !== 'git') {
     return { env, isGit: false, dirOverride: null, subcommand: null, args: [] };
   }
@@ -304,7 +314,13 @@ export function classifyGitCommand(
   command: string,
   context: GitCommandContext = {},
 ): GitCommandKind {
-  const { isGit, subcommand, args } = parseGitCommand(command);
+  return classifyParsedGit(parseGitCommand(command), context);
+}
+
+function classifyParsedGit(
+  { isGit, subcommand, args }: ParsedGitCommand,
+  context: GitCommandContext,
+): GitCommandKind {
   if (!isGit || subcommand === null) return 'none';
 
   if (subcommand === 'reset') return args.includes('--hard') ? 'discard' : 'none';
@@ -325,7 +341,10 @@ export function classifyGitCommand(
  * ゲートを張る必要が無い（過剰な deny を避ける）。
  */
 export function parseWorktreeRemoveTarget(command: string): string | null {
-  const { isGit, subcommand, args } = parseGitCommand(command);
+  return worktreeRemoveTarget(parseGitCommand(command));
+}
+
+function worktreeRemoveTarget({ isGit, subcommand, args }: ParsedGitCommand): string | null {
   if (!isGit || subcommand !== 'worktree') return null;
   if (args[0] !== 'remove') return null;
 
@@ -346,6 +365,21 @@ function canonicalize(path: string): string {
   }
 }
 
+/**
+ * `dir` を含む作業ツリーのルートを返す。クレームはルートで記録されるため、サブフォルダの
+ * まま突合すると一致しない。`.git` は通常のリポジトリではフォルダ、worktree ではファイル。
+ * git 管理外（未作成のパスを含む）なら `dir` をそのまま返す。
+ */
+function findWorktreeRoot(dir: string): string {
+  let current = canonicalize(dir);
+  for (;;) {
+    if (existsSync(join(current, '.git'))) return current;
+    const parent = dirname(current);
+    if (parent === current) return dir;
+    current = parent;
+  }
+}
+
 /** 指定した作業ツリーで生存しているセッションを探し、居れば判定を返す。居なければ pass。 */
 function victimVerdict(
   liveClaims: readonly AirspaceClaim[],
@@ -359,16 +393,13 @@ function victimVerdict(
 }
 
 /**
- * Bash コマンドの衝突判定。
+ * Bash コマンドの衝突判定。複合コマンドは全セグメントを判定し、最も厳しい結果を返す。
  *
  * 突合先（どの作業ツリーが被害を受けるか）はコマンドによって変わる:
  * - `git worktree remove --force <path>` は**引数で指定した別の作業ツリー**を消す
- * - `git -C <path> reset --hard` は**指定先の作業ツリー**を壊す
- * - それ以外は自分がいる作業ツリー
+ * - それ以外は、`cd` と `-C` を反映した**実行ディレクトリを含む作業ツリー**を壊す
  *
- * 自分の worktree としか突合しないと、上 2 つは一致せず素通りする（どちらも実測で確認）。
- * `-C` と相対パスの併用（`git -C <dir> worktree remove --force ../victim`）では、実 git が
- * `<dir>` 基点で解決するため、こちらも同じ基点で解決しないと削除対象を取り違える。
+ * 自分の worktree としか突合しないと、別の作業ツリーを壊す形が素通りする（どちらも実測で確認）。
  *
  * `cwd` は相対パス引数の解決基点。省略時は myWorktree を使う。
  */
@@ -381,21 +412,44 @@ export function evaluateBashGate(
   // 脱出口はコマンド行から読む（フックの process.env には届かないため）。
   if (isAirspaceDisabledByCommand(command)) return { kind: 'pass' };
 
-  const { dirOverride } = parseGitCommand(command);
-  // `-C <dir>` は git の実行ディレクトリを変える。以降の相対パスはすべてここが基点になる。
-  const baseDir = dirOverride === null ? cwd : resolve(cwd, dirOverride);
+  let strictest: GateVerdict = { kind: 'pass' };
+  for (const { tokens, base } of walkCommands(command, cwd)) {
+    const verdict = evaluateGitSegment(tokens, base, liveClaims, myWorktree, cwd);
+    if (verdict.kind === 'deny') return verdict;
+    if (verdict.kind === 'warn') strictest = verdict;
+  }
+  return strictest;
+}
 
-  const removeTarget = parseWorktreeRemoveTarget(command);
+/** 1 つのコマンドの衝突判定。`base` が null なら `cd` 先を解決できていない。 */
+function evaluateGitSegment(
+  tokens: readonly string[],
+  base: string | null,
+  liveClaims: readonly AirspaceClaim[],
+  myWorktree: string,
+  cwd: string,
+): GateVerdict {
+  // リダイレクト先を引数に残すと、`git checkout main > out.log` をファイルの復元と取り違える。
+  const git = parseGitTokens(splitRedirects(tokens).rest);
+  if (!git.isGit || git.env.get(AIRSPACE_ENV) === 'off') return { kind: 'pass' };
+
+  // `-C <dir>` は git の実行ディレクトリを変える。以降の相対パスはすべてここが基点になる。
+  const runDir = resolve(base ?? cwd, git.dirOverride ?? '.');
+  // `cd "$DIR"` の先は分からない。自分の作業ツリーとみなすが、推測で止めずに警告へ留める。
+  const isGuess = base === null && !(git.dirOverride !== null && isAbsolute(git.dirOverride));
+  const discardVerdict = isGuess ? 'warn' : 'deny';
+
+  const removeTarget = worktreeRemoveTarget(git);
   if (removeTarget !== null) {
-    return victimVerdict(liveClaims, resolve(baseDir, removeTarget), 'deny');
+    return victimVerdict(liveClaims, resolve(runDir, removeTarget), discardVerdict);
   }
 
-  const targetDir = dirOverride === null ? myWorktree : baseDir;
-  const kind = classifyGitCommand(command, {
-    fileExists: (target) => existsSync(resolve(targetDir, target)),
+  const kind = classifyParsedGit(git, {
+    fileExists: (target) => existsSync(resolve(runDir, target)),
   });
   if (kind === 'none') return { kind: 'pass' };
-  return victimVerdict(liveClaims, targetDir, kind === 'discard' ? 'deny' : 'warn');
+  const targetWorktree = runDir === resolve(cwd) ? myWorktree : findWorktreeRoot(runDir);
+  return victimVerdict(liveClaims, targetWorktree, kind === 'discard' ? discardVerdict : 'warn');
 }
 
 export function evaluateEditGate(
@@ -438,63 +492,156 @@ function isResolvablePath(token: string): boolean {
   return !token.startsWith('&');
 }
 
-/** 1 つのコマンド。`separator` は直前の区切り（先頭セグメントは undefined）。 */
+/** 1 つのコマンド。前後の区切りは `cd` の効果が及ぶ範囲を決める。 */
 interface CommandSegment {
   readonly text: string;
-  readonly separator: string | undefined;
+  /** 直前の区切り。先頭セグメントは空文字。 */
+  readonly before: string;
+  /** 直後の区切り。末尾セグメントは空文字。 */
+  readonly after: string;
+}
+
+/** `cd` を追跡しながら取り出した 1 つのコマンド。 */
+interface WalkedCommand {
+  readonly tokens: readonly string[];
+  /** 実行ディレクトリ。解決できない `cd`（変数展開・グロブ）の後は null。 */
+  readonly base: string | null;
+}
+
+type SeparatorKind = 'sequence' | 'conditional' | 'pipe' | 'background';
+
+/** `;` と改行は他の区切りに続けて書ける（`&&\n` / `;\n`）ため、残った演算子で決める。 */
+function separatorKind(separator: string): SeparatorKind {
+  const operator = separator.replace(/[;\n]/g, '');
+  if (operator === '') return 'sequence';
+  if (operator === '&') return 'background';
+  return operator === '|' || operator === '|&' ? 'pipe' : 'conditional';
 }
 
 /**
- * `cd` の効果が後段へ伝わる区切りか。
- *
- * `;` と改行は組み合わせ自由（`;\n` も普通の複数行表記）なので落とし、残った演算子が
- * `&&` / `||` だけなら伝わる。単独の `|`（パイプ）と `&`（バックグラウンド）は前段が
- * サブシェルで走るため伝わらない。
+ * ヒアドキュメントの本文を取り除く。本文はコマンドではないが、`git reset --hard` や `>` を
+ * 含む文書を書き出すことは普通にある。終端が見つからなければ演算子ではないとみなして残す。
  */
-function propagatesCd(separator: string): boolean {
-  return separator.replace(/[;\n]/g, '').replace(/&&|\|\|/g, '') === '';
+function stripHeredocBodies(command: string): string {
+  const lines = command.split('\n');
+  const kept: string[] = [];
+  for (let index = 0; index < lines.length; index += 1) {
+    kept.push(lines[index]);
+    for (const match of lines[index].matchAll(/(?<!<)<<(-?)\s*(["']?)([\w.-]+)\2/g)) {
+      const end = lines.findIndex(
+        (line, at) => at > index && (match[1] === '-' ? line.replace(/^\t+/, '') : line) === match[3],
+      );
+      if (end !== -1) index = end;
+    }
+  }
+  return kept.join('\n');
 }
 
-/** 引用符を尊重して `;` `|` `&` `改行` で区切る。クオート内の区切り文字では切らない。 */
+/**
+ * 引用符・エスケープ・コメントを尊重して `;` `|` `&` `改行` で区切る。
+ * `2>&1` の `&` は区切りではない。
+ */
 function splitSegments(command: string): CommandSegment[] {
-  const isSeparator = (char: string): boolean =>
-    char === ';' || char === '|' || char === '&' || char === '\n';
-
-  const segments: CommandSegment[] = [];
+  const segments: { text: string; before: string; after: string }[] = [];
   let current = '';
-  let separator: string | undefined; // いま組み立てているセグメントの直前の区切り
-  let run = ''; // 連続する区切り文字（`&&` / `||` を 1 つとして扱う）
+  let before = '';
+  let separator = ''; // 連続する区切り文字（`&&` / `;\n` を 1 つとして扱う）
   let quote: string | null = null;
 
-  const flush = (): void => {
-    if (current.trim() !== '') segments.push({ text: current, separator });
-    current = '';
-  };
+  for (let index = 0; index < command.length; index += 1) {
+    const char = command[index];
+    if (quote === null && separator !== '' && (char === ' ' || char === '\t')) continue;
 
-  for (const char of command) {
+    const isSeparator =
+      quote === null && /[;|&\n]/.test(char) && !(char === '&' && current.endsWith('>'));
+    if (isSeparator) {
+      if (current.trim() !== '') {
+        segments.push({ text: current, before, after: '' });
+        current = '';
+      }
+      separator += char;
+      continue;
+    }
+    // コメントは行末まで読み飛ばす（改行は区切りとして次の周回で処理する）。
+    if (quote === null && char === '#' && /(^|[\s()])$/.test(current)) {
+      while (index + 1 < command.length && command[index + 1] !== '\n') index += 1;
+      continue;
+    }
+    if (separator !== '') {
+      const previous = segments.at(-1);
+      if (previous !== undefined) previous.after = separator;
+      before = separator;
+      separator = '';
+      current = '';
+    }
+    if (char === '\\' && quote !== "'") {
+      const next = command[index + 1] ?? '';
+      index += 1;
+      // 行継続は空白と同じ。それ以外は次の 1 文字を区切りや引用符として扱わない。
+      current += next === '\n' ? ' ' : char + next;
+      continue;
+    }
     if (quote !== null) {
-      current += char;
       if (char === quote) quote = null;
-      continue;
-    }
-    if (char === '"' || char === "'") {
+    } else if (char === '"' || char === "'") {
       quote = char;
-      current += char;
-      continue;
-    }
-    if (isSeparator(char)) {
-      if (run === '') flush();
-      run += char;
-      continue;
-    }
-    if (run !== '') {
-      separator = run;
-      run = '';
     }
     current += char;
   }
-  flush();
+  if (current.trim() !== '') segments.push({ text: current, before, after: '' });
+  else if (separator !== '') {
+    const last = segments.at(-1);
+    if (last !== undefined) last.after = separator;
+  }
   return segments;
+}
+
+/** コマンドの前に置かれるシェルの予約語と、後続をそのまま実行するコマンド。 */
+const COMMAND_LEADERS = new Set(['{', '!', 'if', 'then', 'elif', 'else', 'while', 'until', 'do', 'time', 'command']);
+
+/**
+ * 複合コマンドを 1 つずつ取り出し、それぞれの実行ディレクトリを添えて返す。
+ *
+ * `cd` を追わないと `cd packages/foo && sed -i ... src/a.ts` の対象を元の cwd 基準で解決し、
+ * 本物の衝突を取りこぼす。パイプ・バックグラウンド・`( )` の中はサブシェルで走るため、
+ * そこでの `cd` は後段へ効かない。
+ */
+function walkCommands(command: string, cwd: string): WalkedCommand[] {
+  const commands: WalkedCommand[] = [];
+  const outer: (string | null)[] = []; // `(` に入る前の実行ディレクトリ
+  let base: string | null = cwd;
+  let listBase: string | null = cwd; // 直近の `;` / 改行 / `&` の時点の実行ディレクトリ
+
+  for (const { text, before, after } of splitSegments(stripHeredocBodies(command))) {
+    if (before !== '') {
+      const kind = separatorKind(before);
+      if (kind === 'background') base = listBase;
+      if (kind === 'sequence') listBase = base;
+    }
+
+    const opened = /^[\s(]*/.exec(text)?.[0].replace(/\s/g, '').length ?? 0;
+    for (let count = 0; count < opened; count += 1) outer.push(base);
+    const inner = text.replace(/^[\s(]+/, '');
+    const unquoted = inner.replace(/\\.|"(?:\\.|[^"\\])*"|'[^']*'/g, '');
+    const closed = Math.min(
+      outer.length,
+      Math.max(0, unquoted.split(')').length - unquoted.split('(').length),
+    );
+    const body = closed === 0 ? inner : inner.replace(/[\s)]+$/, '');
+
+    const tokens = tokenize(body);
+    while (tokens.length > 0 && COMMAND_LEADERS.has(tokens[0])) tokens.shift();
+    const { tokens: bare } = stripCommandPrefix(tokens);
+    const inPipeline = [before, after].some((s) => s !== '' && separatorKind(s) === 'pipe');
+    if (bare[0] === 'cd') {
+      if (!inPipeline) base = resolveCdBase(bare[1], base);
+    } else {
+      commands.push({ tokens, base });
+    }
+
+    for (let count = 0; count < closed; count += 1) base = outer.pop() ?? null;
+  }
+  return commands;
 }
 
 /** 書き込み対象トークンを `base` 基準の絶対パスへ解決する。解決できない形と `/dev/` 配下は null。 */
@@ -558,27 +705,13 @@ function commandWriteTargets(rest: readonly string[], base: string): string[] {
  * 推定が外れても実害は誤検知の warn 1 件にとどまる一方、推定しない限り検知は永久に 0 件になる。
  * それでも解決できない形（変数展開・グロブ）は返さない — 実在しないパスと衝突しても意味がない。
  *
- * ヒアドキュメントは本文を読まない。`<<` を含むコマンドは最初の改行までで打ち切る
- * （本文中の `>` を書き込み対象と誤読しないため。2 つ目以降のヒアドキュメントは取りこぼす）。
+ * ヒアドキュメントは本文を読まない（本文中の `>` を書き込み対象と誤読しないため）。
  */
 export function parseBashWriteTargets(command: string, cwd: string): string[] {
-  const scope = command.includes('<<') ? command.split('\n')[0] : command;
   const targets: string[] = [];
-  // `cd` 先を追跡する。追わないと `cd packages/foo && sed -i ... src/a.ts` の書き込み先を
-  // 元の cwd 基準で解決し、実在しないパスを台帳へ書いたうえで本物の衝突を取りこぼす。
-  // 解決できない `cd`（変数展開・グロブ）以降は推定を止める（null）。
-  let base: string | null = cwd;
 
-  for (const segment of splitSegments(scope)) {
-    // パイプ・バックグラウンドの前段はサブシェルで走るため、そこでの cd は後段へ効かない。
-    if (segment.separator !== undefined && !propagatesCd(segment.separator)) {
-      base = cwd;
-    }
-    const tokens = tokenize(segment.text);
-    if (tokens[0] === 'cd') {
-      base = resolveCdBase(tokens[1], base);
-      continue;
-    }
+  for (const { tokens, base } of walkCommands(command, cwd)) {
+    // 誤ったパスを台帳へ書くより取りこぼす。
     if (base === null) continue;
 
     const { rest, redirectTargets } = splitRedirects(tokens);
