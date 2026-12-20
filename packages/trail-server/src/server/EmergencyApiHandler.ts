@@ -200,8 +200,9 @@ export class EmergencyApiHandler {
   }
 
   /**
-   * 非破壊ロールバック。選択されたセーフポイントから recover ブランチを切るだけで、
-   * 現在の作業ツリー・履歴は変更しない（S1 §3.3 の採用案と同一方式）。
+   * 非破壊ロールバック。選択されたセーフポイントから recover ブランチを切って切り替える。
+   * 作業ツリーのファイルはその時点の内容に変わる。未コミットの変更と既存ブランチは残り、
+   * 衝突時は git が切替を拒否して何も変わらない（S1 §3.3 の採用案と同一方式）。
    */
   async handleRollback(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
     const body = await this.readMutationBody(req, res);

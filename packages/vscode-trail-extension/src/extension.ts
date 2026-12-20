@@ -44,6 +44,7 @@ import * as vscode from 'vscode';
 import { registerMcpRegistrationCommand, reconcileMcpServerRegistration } from './commands/mcpRegistrationCommand';
 import { getTraceOutputDir, registerTraceCommands } from './commands/traceCommands';
 import { registerEmergencyCommands } from './commands/emergencyCommands';
+import type { SpoolDrainHandle } from './emergency/spoolDrain';
 import { startEmergencySpoolDrain } from './emergency/emergencySpoolDrain';
 import { startStopHookSpoolDrain } from './emergency/stopHookSpoolDrain';
 import { notifyKbShrink, registerKbSnapshotCommands } from './commands/kbSnapshotCommands';
@@ -615,6 +616,9 @@ export async function activate(context: vscode.ExtensionContext) {
 
 	const trailPort = vscode.workspace.getConfiguration('anytimeTrail.viewer').get<number>('port', 19841);
 
+	// daemon へ接続するたびに、停止中に溜まった spool をすぐ送る (登録は下の Emergency Protocol 節)。
+	const spoolDrains: SpoolDrainHandle[] = [];
+
 	// Initialize DB and start daemon HTTP server in background — do not block activate
 	void (async () => {
 		try {
@@ -634,6 +638,10 @@ export async function activate(context: vscode.ExtensionContext) {
 			const daemonPath = path.join(extensionDistPath, 'trail-daemon.js');
 			trailDaemonHost = new TrailDaemonHost(daemonPath);
 			trailDaemonHost.onLifecycle(handleDaemonLifecycle);
+			trailDaemonHost.onLifecycle((event) => {
+				// 停止中のポートは別ウィンドウの daemon が取り得る。復帰時の httpReady まで接続先なしとして扱う。
+				if (event.kind === 'crashed' || event.kind === 'gaveUp') TrailPanel.setDaemonUrl(undefined);
+			});
 			trailDaemonHost.start();
 
 			// IPC イベント: ログ・進捗・インポートフェーズ
@@ -698,6 +706,7 @@ export async function activate(context: vscode.ExtensionContext) {
 			httpClient.onHttpReady(({ url }) => {
 				TrailLogger.info(`[TrailDaemonHttpClient] httpReady: ${url}`);
 				TrailPanel.setDaemonUrl(url);
+				for (const drain of spoolDrains) drain.drainNow();
 				wireDaemonLogSink(url, context, lepConfig.logs.minLevel);
 			});
 
@@ -1030,8 +1039,7 @@ export async function activate(context: vscode.ExtensionContext) {
 	// Emergency Protocol commands (Phase 5 S1): Kill Switch / safe points / rollback
 	registerEmergencyCommands(context, {
 		getWorkspacePath: getEffectiveWorkspacePath,
-		getPort: () =>
-			vscode.workspace.getConfiguration('anytimeTrail.viewer').get<number>('port', 19841),
+		getServerUrl: TrailPanel.getDaemonUrl,
 	});
 
 	// Emergency spool drain (Phase 5 S2): フック検知イベント（ループ検知・自動 Kill Switch）を
@@ -1044,23 +1052,22 @@ export async function activate(context: vscode.ExtensionContext) {
 		...(vscode.workspace.workspaceFolders ?? []).map((f) => f.uri.fsPath),
 		...lepConfig.sources.gitRoots,
 	];
-	context.subscriptions.push(
+	spoolDrains.push(
 		startEmergencySpoolDrain({
 			getWorkspacePaths: getSpoolDrainRoots,
-			getPort: () =>
-				vscode.workspace.getConfiguration('anytimeTrail.viewer').get<number>('port', 19841),
+			getServerUrl: TrailPanel.getDaemonUrl,
 		}),
 	);
 
 	// Stop フック記録 spool drain: flight-review / safe-point の Stop フック記録を
 	// spool から既存 API へ定期取込する（旧 curl 直接 POST はデーモン停止中の記録を全損した）
-	context.subscriptions.push(
+	spoolDrains.push(
 		startStopHookSpoolDrain({
 			getWorkspacePaths: getSpoolDrainRoots,
-			getPort: () =>
-				vscode.workspace.getConfiguration('anytimeTrail.viewer').get<number>('port', 19841),
+			getServerUrl: TrailPanel.getDaemonUrl,
 		}),
 	);
+	context.subscriptions.push(...spoolDrains);
 
 	// KB Persistence commands (Phase 5 S3): snapshot restore
 	registerKbSnapshotCommands(context, {
@@ -1071,6 +1078,7 @@ export async function activate(context: vscode.ExtensionContext) {
 			if (trailDaemonHost) {
 				await trailDaemonHost.dispose();
 				trailDaemonHost = null;
+				TrailPanel.setDaemonUrl(undefined);
 			}
 		},
 	});

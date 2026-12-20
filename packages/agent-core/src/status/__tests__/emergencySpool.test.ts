@@ -3,6 +3,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -12,7 +13,7 @@ import { join } from 'node:path';
 import {
   EMERGENCY_SPOOL_MAX,
   appendEmergencySpool,
-  drainEmergencySpool,
+  claimEmergencySpool,
   emergencySpoolPath,
 } from '../emergencySpool';
 import type { EmergencySpoolEvent } from '../emergencySpool';
@@ -26,6 +27,13 @@ function event(reason: string): EmergencySpoolEvent {
     sessionId: 'session-1',
     detailJson: '{"kind":"loop_detected"}',
   };
+}
+
+/** 引き取って、全件を送信済みとして確定する。 */
+function drainEmergencySpool(dir: string, onError?: (m: string) => void): readonly EmergencySpoolEvent[] {
+  const claim = claimEmergencySpool(dir, onError);
+  claim.settle([]);
+  return claim.events;
 }
 
 describe('emergency spool', () => {
@@ -42,11 +50,11 @@ describe('emergency spool', () => {
   it('round-trips append and drain', () => {
     appendEmergencySpool(dir, event('first'));
     appendEmergencySpool(dir, event('second'));
-    const drained = drainEmergencySpool(emergencySpoolPath(dir));
+    const drained = drainEmergencySpool(dir);
     expect(drained.map((e) => e.reason)).toEqual(['first', 'second']);
     // drain 後は空（ファイル消滅）
     expect(existsSync(emergencySpoolPath(dir))).toBe(false);
-    expect(drainEmergencySpool(emergencySpoolPath(dir))).toEqual([]);
+    expect(drainEmergencySpool(dir)).toEqual([]);
   });
 
   it('skips corrupted lines but keeps healthy ones, reporting via onError', () => {
@@ -54,7 +62,7 @@ describe('emergency spool', () => {
     appendFileSync(emergencySpoolPath(dir), '{broken json\n', 'utf8');
     appendEmergencySpool(dir, event('ok-2'));
     const errors: string[] = [];
-    const drained = drainEmergencySpool(emergencySpoolPath(dir), (m) => errors.push(m));
+    const drained = drainEmergencySpool(dir, (m) => errors.push(m));
     expect(drained.map((e) => e.reason)).toEqual(['ok-1', 'ok-2']);
     expect(errors.length).toBe(1);
   });
@@ -67,7 +75,7 @@ describe('emergency spool', () => {
     const errors: string[] = [];
     appendEmergencySpool(dir, event('overflow'), (m) => errors.push(m));
     expect(errors.length).toBe(1);
-    const drained = drainEmergencySpool(emergencySpoolPath(dir));
+    const drained = drainEmergencySpool(dir);
     expect(drained.length).toBe(EMERGENCY_SPOOL_MAX);
     expect(drained.at(-1)?.reason).toBe(`e-${EMERGENCY_SPOOL_MAX - 1}`);
   });
@@ -80,21 +88,21 @@ describe('emergency spool', () => {
     );
     appendEmergencySpool(dir, event('valid'));
     const errors: string[] = [];
-    const drained = drainEmergencySpool(emergencySpoolPath(dir), (m) => errors.push(m));
+    const drained = drainEmergencySpool(dir, (m) => errors.push(m));
     expect(drained.map((e) => e.reason)).toEqual(['valid']);
     expect(errors.length).toBe(1);
   });
 
   it('accepts kill_switch_on events', () => {
     appendEmergencySpool(dir, { ...event('kill'), event: 'kill_switch_on' });
-    const drained = drainEmergencySpool(emergencySpoolPath(dir));
+    const drained = drainEmergencySpool(dir);
     expect(drained[0]?.event).toBe('kill_switch_on');
   });
 
   it('accepts section_lock events (Phase 5 S4)', () => {
     appendEmergencySpool(dir, { ...event('deny'), event: 'section_lock_denied' });
     appendEmergencySpool(dir, { ...event('tamper'), event: 'section_lock_tamper' });
-    const drained = drainEmergencySpool(emergencySpoolPath(dir));
+    const drained = drainEmergencySpool(dir);
     expect(drained.map((e) => e.event)).toEqual(['section_lock_denied', 'section_lock_tamper']);
   });
 
@@ -102,7 +110,7 @@ describe('emergency spool', () => {
     const spool = emergencySpoolPath(dir);
     writeFileSync(`${spool}.draining-orphan1`, `${JSON.stringify(event('orphan'))}\n`, 'utf8');
     appendEmergencySpool(dir, event('current'));
-    const drained = drainEmergencySpool(spool);
+    const drained = drainEmergencySpool(dir);
     expect(drained.map((e) => e.reason).sort()).toEqual(['current', 'orphan']);
     expect(existsSync(`${spool}.draining-orphan1`)).toBe(false);
   });
@@ -114,9 +122,10 @@ describe('emergency spool', () => {
     mkdirSync(unreadable, { recursive: true });
     appendEmergencySpool(dir, event('alive'));
     const errors: string[] = [];
-    const drained = drainEmergencySpool(spool, (m) => errors.push(m));
+    const drained = drainEmergencySpool(dir, (m) => errors.push(m));
     expect(drained.map((e) => e.reason)).toEqual(['alive']); // 読める分は取り込む
-    expect(existsSync(unreadable)).toBe(true); // 読めないファイルは残置（削除しない）
+    // 読めないファイルは残置する（名前は引き取り時に変わる）
+    expect(readdirSync(dir).filter((f) => f.includes('.draining-'))).toHaveLength(1);
     expect(errors.some((m) => m.includes('残置'))).toBe(true);
   });
 

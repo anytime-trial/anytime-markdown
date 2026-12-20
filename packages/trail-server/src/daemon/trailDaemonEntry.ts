@@ -19,6 +19,7 @@ import {
   createPipelineRunLedgerFactory,
 } from '@anytime-markdown/trail-caravan-book/pipeline';
 import { makeChildAnalyzeFn } from '../analyze/childAnalyzeFn';
+import { removeServerEndpoint, writeServerEndpoint } from '@anytime-markdown/trail-activity/serverEndpoint';
 import { resolveBundledNativeBinding, TrailDatabase } from '@anytime-markdown/trail-db';
 
 import { AnalyzeAllRunner } from '../runner/AnalyzeAllRunner';
@@ -141,6 +142,8 @@ let httpCodeGraphService: CodeGraphService | null = null;
 let httpTrailDb: TrailDatabase | null = null;
 /** startHttpServer() が確立したポート番号。 */
 let httpPort: number | null = null;
+/** 接続先ファイルを公開済みの DB パス。終了時に消す。 */
+let publishedTrailDbPath: string | null = null;
 
 /** meta が存在する場合、JSON 化して msg に追記する。循環参照はキャッチして無視する。 */
 function formatWithMeta(msg: string, meta?: Record<string, unknown>): string {
@@ -434,7 +437,19 @@ async function startHttpServer(opts: SerializableHttpServerOptions): Promise<voi
     }
   }
 
-  sendEvent('httpReady', { port: startedPort, url: `http://localhost:${startedPort}` });
+  const url = `http://localhost:${startedPort}`;
+  publishServerEndpoint(opts.trailDbPath, url);
+  sendEvent('httpReady', { port: startedPort, url });
+}
+
+/** MCP など別プロセスのクライアントへ接続先を公開する。失敗してもサーバー自体は使えるため続行する。 */
+function publishServerEndpoint(trailDbPath: string, url: string): void {
+  try {
+    writeServerEndpoint(trailDbPath, url);
+    publishedTrailDbPath = trailDbPath;
+  } catch (err) {
+    daemonLogger.error(`[daemon] failed to publish server endpoint for ${trailDbPath}: ${formatError(err)}`);
+  }
 }
 
 /**
@@ -735,6 +750,11 @@ async function disposeAll(): Promise<void> {
     await disposeQuietly('knowledge graph layout scheduler stop', () => layout.scheduler.stop());
     layout.job.dispose();
     httpKnowledgeGraphLayout = null;
+  }
+  if (publishedTrailDbPath !== null) {
+    const trailDbPath = publishedTrailDbPath;
+    disposeQuietlySync('server endpoint removal', () => removeServerEndpoint(trailDbPath));
+    publishedTrailDbPath = null;
   }
   if (httpServer) {
     const server = httpServer;

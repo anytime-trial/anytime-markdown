@@ -8,11 +8,11 @@
 // /api/trail/safe-points）へ POST する。
 //
 // 書き手は bash（フック内 `printf '%s\n' >> spool`）で、本モジュールの append は
-// drain 失敗時の書き戻し専用。行の形式は両者で同一（1 行 1 JSON オブジェクト）。
+// 同じ行を TypeScript から書くためのもの。行の形式は両者で同一（1 行 1 JSON オブジェクト）。
 import { join } from 'node:path';
 
-import { appendJsonlSpool, drainJsonlSpool } from './jsonlSpool';
-import type { SpoolErrorReporter } from './jsonlSpool';
+import { appendJsonlSpool, claimJsonlSpool } from './jsonlSpool';
+import type { JsonlSpoolClaim, SpoolErrorReporter } from './jsonlSpool';
 
 const SPOOL_FILENAME = 'stop-hook-spool.jsonl';
 
@@ -87,7 +87,7 @@ export function isStopHookSpoolEvent(value: unknown): value is StopHookSpoolEven
 }
 
 /**
- * 副作用: spool へ 1 行追記する（drain 失敗時の書き戻し用。通常の書き手は bash フック）。
+ * 副作用: spool へ 1 行追記する（通常の書き手は bash フック）。
  * 滞留が STOP_HOOK_SPOOL_MAX 以上なら追記を拒否して `onError` へ通知する。失敗は fail-open。
  */
 export function appendStopHookSpool(
@@ -98,14 +98,17 @@ export function appendStopHookSpool(
   appendJsonlSpool(stopHookSpoolPath(airspaceDir), ev, STOP_HOOK_SPOOL_MAX, onError);
 }
 
-/**
- * spool を読み出して削除する（rename 先行・孤児回収・不正行の報告は jsonlSpool の契約に従う）。
- */
-export function drainStopHookSpool(
-  path: string,
+/** spool を引き取る（送信確定までの保持・孤児回収・不正行の報告は jsonlSpool の契約に従う）。 */
+export function claimStopHookSpool(
+  airspaceDir: string,
   onError: SpoolErrorReporter = () => {},
-): StopHookSpoolEvent[] {
-  return drainJsonlSpool(path, isStopHookSpoolEvent, onError);
+): JsonlSpoolClaim<StopHookSpoolEvent> {
+  return claimJsonlSpool({
+    path: stopHookSpoolPath(airspaceDir),
+    max: STOP_HOOK_SPOOL_MAX,
+    isValid: isStopHookSpoolEvent,
+    onError,
+  });
 }
 
 /** sessionId ごとに endedAt 最大の flight_review payload を選ぶ。 */
@@ -133,7 +136,7 @@ function pickLatestFlightReviews(
  * 返却順は入力の初出順を保つ。
  */
 export function consolidateStopHookSpoolEvents(
-  events: StopHookSpoolEvent[],
+  events: readonly StopHookSpoolEvent[],
 ): StopHookSpoolEvent[] {
   const latestFlightReview = pickLatestFlightReviews(events);
 

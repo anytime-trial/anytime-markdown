@@ -83,15 +83,16 @@ export type { LoopState, LoopVerdict } from './status/loopDetector';
 export {
   EMERGENCY_SPOOL_MAX,
   appendEmergencySpool,
-  drainEmergencySpool,
+  claimEmergencySpool,
   emergencySpoolPath,
 } from './status/emergencySpool';
 export type { EmergencySpoolEvent } from './status/emergencySpool';
+export type { JsonlSpoolClaim } from './status/jsonlSpool';
 export {
   STOP_HOOK_SPOOL_MAX,
   appendStopHookSpool,
   consolidateStopHookSpoolEvents,
-  drainStopHookSpool,
+  claimStopHookSpool,
   isStopHookSpoolEvent,
   stopHookSpoolPath,
 } from './status/stopHookSpool';
