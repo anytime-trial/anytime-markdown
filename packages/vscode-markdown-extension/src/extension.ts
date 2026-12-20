@@ -230,7 +230,7 @@ export function activate(context: vscode.ExtensionContext) {
 			const p = MarkdownEditorProvider.getInstance();
 			if (!p) { return; }
 			const content = new TextDecoder().decode(await vscode.workspace.fs.readFile(fileUri));
-			p.compareFileUri = fileUri;
+			p.compareTarget.startWithFile(fileUri);
 			p.postMessageToActivePanel({
 				type: 'loadCompareFile',
 				content,
@@ -245,12 +245,12 @@ export function activate(context: vscode.ExtensionContext) {
 			const p = MarkdownEditorProvider.getInstance();
 			if (p) {
 				p.skipDiffDetection = true;
-				p.pendingCompareContent = originalContent;
+				// コミットの内容は保存先を持たない。前回のファイル比較の保存先を残すと、右側の保存がそれを上書きする
+				p.compareTarget.startWithContent(originalContent);
 			}
 			await vscode.commands.executeCommand('vscode.openWith', uri, MarkdownEditorProvider.viewType);
-			// 既に開いているタブの場合、pendingCompareContent が消費されていない → 直接送信
-			if (p && p.pendingCompareContent !== null) {
-				p.pendingCompareContent = null;
+			// 既に開いているタブの場合、初回の setContent で渡されていない → 直接送信
+			if (p?.compareTarget.takePendingContent() != null) {
 				await p.waitForReady(uri);
 				p.postMessageToPanel(uri, { type: 'loadCompareFile', content: originalContent });
 			}
