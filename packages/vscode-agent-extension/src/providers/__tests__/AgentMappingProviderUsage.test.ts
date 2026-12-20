@@ -4,7 +4,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { ClaudeUsageCoordinator } from '@anytime-markdown/vscode-common';
-import type { AgentInfo, ClaudeStatusWatcher, ClaudeUsageClient, ClaudeUsageResult, CodexSessionScanner } from '@anytime-markdown/vscode-common';
+import type { AgentInfo, ClaudeStatusWatcher, ClaudeUsageClient, ClaudeUsageRefreshResult, ClaudeUsageResult, CodexSessionScanner } from '@anytime-markdown/vscode-common';
 import { AgentMappingProvider } from '../AgentMappingProvider';
 import { SourceGroupItem, TodaySummaryItem, UsageGroupItem, UsageLimitItem, WorkspaceGroupItem } from '../AgentMappingItem';
 import { AgentLogger } from '../../utils/AgentLogger';
@@ -234,27 +234,46 @@ describe('AgentMappingProvider usage warnings', () => {
   });
 
   // 設定変更の張り直しとタイマーが重なっても、同じウィンドウから同時に 2 本叩かない（自らレート制限を悪化させない）。
-  it('does not run overlapping usage fetches', async () => {
-    let release: (() => void) | undefined;
-    const usageClient: UsageClientStub = {
-      fetchUsage: jest.fn<Promise<ClaudeUsageResult>, []>().mockImplementation(
-        () => new Promise(resolve => {
-          release = () => resolve({ kind: 'ok', rows: [USAGE_ROW], unknownKinds: [] });
-        }),
-      ),
-    };
-    const provider = createProvider(usageClient);
+  // 実物の Coordinator は本物のファイル読み込みを挟み、偽タイマーでは完了を待てない。ここは provider の制御だけを見るため差し替える。
+  it('shares the in-flight refresh instead of starting an overlapping one', async () => {
+    const releases: Array<() => void> = [];
+    const refresh = jest.fn<Promise<ClaudeUsageRefreshResult>, []>(
+      () => new Promise(resolve => {
+        releases.push(() => resolve({
+          kind: 'fresh',
+          rows: [USAGE_ROW],
+          fetchedAt: '2026-07-12T13:00:00.000Z',
+          backoffUntil: null,
+          failureCount: 0,
+          unknownKinds: [],
+        }));
+      }),
+    );
+    const provider = new AgentMappingProvider(stubWatcher(), '/repo', undefined, undefined, { refresh });
 
-    // 初回取得が未解決のまま設定変更で張り直す。
+    // 初回取得が未解決のまま設定変更で張り直し、さらにタイマーも発火させる。
     registeredConfigListener()({
       affectsConfiguration: (section: string) => section === 'anytimeAgent.usageRefreshSeconds',
     } as vscode.ConfigurationChangeEvent);
     await jest.advanceTimersByTimeAsync(REFRESH_MS);
+    expect(refresh).toHaveBeenCalledTimes(1);
 
-    expect(usageClient.fetchUsage).toHaveBeenCalledTimes(1);
+    // 重なった要求も、進行中の取得が反映されるまで完了しない。
+    let settled = false;
+    const settling = provider.whenUsageSettled().then(() => { settled = true; });
+    await jest.advanceTimersByTimeAsync(0);
+    expect(settled).toBe(false);
 
-    release?.();
+    releases[0]?.();
+    await settling;
+    expect(findClaudeUsageGroup(provider)?.description).toContain('Session 29%');
+
+    // 完了後は次の周期で取得を再開する。
+    await jest.advanceTimersByTimeAsync(REFRESH_MS);
+    expect(refresh).toHaveBeenCalledTimes(2);
+    releases[1]?.();
     await provider.whenUsageSettled();
+
     provider.dispose();
   });
 
