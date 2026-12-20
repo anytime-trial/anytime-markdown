@@ -150,8 +150,8 @@ Marketplace から導入すれば従来通り利用できます。\
 > `database.storagePath`（既定 `.anytime/trail/db`）で決まります。既定構成での実体は
 > `<ワークスペース>/.anytime/trail/db/activity.db` です。
 
-> **旧バジェット設定について**: `anytimeTrail.budget.*` が未設定の項目には、Anytime Agent 拡張の
-> `anytimeAgent.budget.*` の値を引き続き使います。
+> **旧バジェット設定について**: `anytimeTrail.budget.*` が未設定の項目には、設定ファイルに残っている
+> `anytimeAgent.budget.*`（旧 Anytime Agent 拡張の設定）の値を引き続き使います。
 
 
 ## 9. ライセンス

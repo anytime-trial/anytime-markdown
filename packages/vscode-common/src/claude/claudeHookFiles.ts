@@ -51,6 +51,21 @@ export function removeHooksByMarker(entries: HookEntry[], marker: string): HookE
 }
 
 /**
+ * 指定マーカーを含むエントリを entry 1 件へ置き換える。無ければ末尾へ足す（idempotent 登録用）。
+ * 元の位置を保つのは、Agent 拡張と Trail 拡張が同じイベントへ登録するため。外して末尾へ足すと、
+ * 起動のたびに両者の順序が入れ替わり settings.json が書き換わり続ける。
+ */
+export function upsertHookByMarker(entries: HookEntry[], marker: string, entry: HookEntry): HookEntry[] {
+  const isTarget = (e: HookEntry): boolean => !!e.hooks?.some((h) => h.command?.includes(marker));
+  const index = entries.findIndex(isTarget);
+  if (index === -1) return [...entries, entry];
+  return entries.flatMap((e, i) => {
+    if (i === index) return [entry];
+    return isTarget(e) ? [] : [e];
+  });
+}
+
+/**
  * settings.json を読む。ファイルが無ければ空の設定を返す。
  * 壊れている・読めない場合は undefined（既存の設定を失わないよう、呼び出し側は書き込みを中止する）。
  */

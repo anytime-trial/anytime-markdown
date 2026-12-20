@@ -342,13 +342,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const workspacePath = workspaceFolder?.uri.fsPath ?? process.cwd();
 
   // Claude Code hook を ~/.claude/settings.json に自動登録
-  // trail サーバ宛 POST (token-budget / message-commits) は trail 拡張側の port 設定を参照する。
-  // trail 拡張未インストール時は default port を使い、サーバ未起動なら silent fail する。
-  const trailPortForHooks = vscode.workspace
-    .getConfiguration('anytimeTrail.viewer')
-    .get<number>('port', 19841);
   if (workspaceFolder) {
-    const registered = setupClaudeHooks(workspacePath, trailPortForHooks);
+    const registered = setupClaudeHooks(workspacePath);
     AgentLogger.info(
       `Claude hooks setup: ${registered ? 'registered' : 'skipped (already registered or .claude not found)'}`,
     );

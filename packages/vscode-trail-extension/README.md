@@ -151,8 +151,8 @@ Run these from the command palette (`Ctrl+Shift+P`).
 > not by VS Code settings but by `database.storagePath` in `lep.json` (default `.anytime/trail/db`). In
 > the default configuration, this resolves to `<workspace>/.anytime/trail/db/activity.db`.
 
-> **About the former budget settings**: `anytimeAgent.budget.*` in the Anytime Agent extension still applies to any item
-> whose `anytimeTrail.budget.*` counterpart is not set.
+> **About the former budget settings**: values of `anytimeAgent.budget.*` (formerly in the Anytime Agent extension) left in your
+> settings still apply to any item whose `anytimeTrail.budget.*` counterpart is not set.
 
 
 ## 9. License

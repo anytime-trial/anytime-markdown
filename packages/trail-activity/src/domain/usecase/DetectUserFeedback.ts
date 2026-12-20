@@ -1,5 +1,5 @@
 // Phase 6 S2 (User Feedback Logging): 「前の出力を修正する指示」の判定の正本。
-// UserPromptSubmit フック（vscode-common claudeHookSetup の user-feedback.sh）は
+// UserPromptSubmit フック（vscode-common trailHookSetup の user-feedback.sh）は
 // 本パターンの軽量プレフィルタ複製を持つが、採否はサーバー経由で本関数が最終判定する。
 // 和文パターンは部分一致（日本語に単語境界は無い）、latin パターンのみ \b を使う。
 

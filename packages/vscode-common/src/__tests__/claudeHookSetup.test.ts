@@ -400,148 +400,6 @@ describe('setupClaudeHooks', () => {
     expect(commitHooks[0].hooks[0].command).not.toContain('AGENT_HOME=');
   });
 
-  test('Stop hook uses token-budget.sh and writes the script', () => {
-    const { setupClaudeHooks } = loadModule();
-    setupClaudeHooks(tmpWorkspace);
-
-    const settings = readSettings();
-    const stop = settings.hooks.Stop.find((e) => e.hooks?.[0]?.command?.includes('token-budget.sh'));
-    expect(stop).toBeDefined();
-    // 保護領域リテラルを避けるため path.join で組み立てる（実行値は home 配下の scripts/token-budget.sh）。
-    expect(stop?.hooks[0].command).toBe(path.join('~', '.claude', 'scripts', 'token-budget.sh'));
-    expect(fs.existsSync(path.join(tmpHome, '.claude', 'scripts', 'token-budget.sh'))).toBe(true);
-  });
-
-  test('Stop hook registers safe-point.sh and writes the script (Phase 5 S1)', () => {
-    const { setupClaudeHooks } = loadModule();
-    setupClaudeHooks(tmpWorkspace);
-
-    const settings = readSettings();
-    const stop = settings.hooks.Stop.find((e) => e.hooks?.[0]?.command?.includes('safe-point.sh'));
-    expect(stop).toBeDefined();
-    expect(stop?.hooks[0].command).toBe(bashCmd('safe-point.sh'));
-
-    const script = readScript('safe-point.sh');
-    expect(script).toContain('rev-parse HEAD');
-    // detached HEAD は記録しない（ロールバック起点として不安定）
-    expect(script).toContain('[ "$BRANCH" = "HEAD" ] && exit 0');
-    // 主経路はスプール追記（at-least-once）。curl 直接 POST はスプール先解決失敗時の縮退のみ
-    expect(script).toContain('stop-hook-spool.sh');
-    expect(script).toContain('spool_stop_hook_event');
-    expect(script).toContain("kind:'safe_point'");
-    expect(script).toContain('/api/trail/safe-points');
-    // 再実行で重複登録しない
-    setupClaudeHooks(tmpWorkspace);
-    const again = readSettings().hooks.Stop.filter((e) =>
-      e.hooks?.[0]?.command?.includes('safe-point.sh'),
-    );
-    expect(again).toHaveLength(1);
-  });
-
-  test('Stop hook registers flight-review.sh and writes the script (Phase 6 S1)', () => {
-    const { setupClaudeHooks } = loadModule();
-    setupClaudeHooks(tmpWorkspace);
-
-    const settings = readSettings();
-    const stop = settings.hooks.Stop.find((e) => e.hooks?.[0]?.command?.includes('flight-review.sh'));
-    expect(stop).toBeDefined();
-    expect(stop?.hooks[0].command).toBe(bashCmd('flight-review.sh'));
-
-    const script = readScript('flight-review.sh');
-    // transcript の集計はサーバー側。フックは transcript_path を渡すだけの薄い配線
-    expect(script).toContain('transcript_path');
-    // session_id が取れない場合は記録しない
-    expect(script).toContain('[ -z "$SESSION_ID" ] && exit 0');
-    // 主経路はスプール追記（at-least-once）。curl 直接 POST は git repo 外の縮退のみ
-    expect(script).toContain('stop-hook-spool.sh');
-    expect(script).toContain('spool_stop_hook_event');
-    expect(script).toContain("kind:'flight_review'");
-    expect(script).toContain('/api/trail/flight-reviews');
-    // サーバ未起動でもセッション終了を妨げない（fail-open）
-    expect(script).toContain('|| true');
-    expect(script.trimEnd().endsWith('exit 0')).toBe(true);
-    // 再実行で重複登録しない
-    setupClaudeHooks(tmpWorkspace);
-    const again = readSettings().hooks.Stop.filter((e) =>
-      e.hooks?.[0]?.command?.includes('flight-review.sh'),
-    );
-    expect(again).toHaveLength(1);
-  });
-
-  test('generated Stop hook scripts spool records without a running daemon (regression: silent data loss)', () => {
-    const { setupClaudeHooks } = loadModule();
-    setupClaudeHooks(tmpWorkspace);
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const { execSync } = require('node:child_process') as typeof import('node:child_process');
-
-    // デーモンが立っていない一時 git repo で実行し、スプールへ記録が残ることを実測する。
-    // 旧方式（curl || true 直接 POST）ではこの状況の記録が痕跡なく全損した。
-    const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-hook-repo-'));
-    try {
-      execSync('git init -q && git -c user.email=t@t -c user.name=t commit -q --allow-empty -m init', {
-        cwd: repo,
-        shell: '/bin/bash',
-      });
-      const stdinJson = JSON.stringify({
-        session_id: 'sess-hook',
-        transcript_path: path.join(repo, 't.jsonl'),
-        cwd: repo,
-      });
-      for (const name of ['safe-point.sh', 'flight-review.sh']) {
-        execSync(`bash ${path.join(tmpHome, '.claude', 'scripts', name)}`, {
-          input: stdinJson,
-          cwd: repo,
-          // ANYTIME_TRAIL_PORT=1 で縮退経路の curl が実デーモンへ届かないことも固定する
-          env: { ...process.env, HOME: tmpHome, ANYTIME_TRAIL_PORT: '1' },
-        });
-      }
-
-      const spool = path.join(repo, '.git', 'anytime', 'stop-hook-spool.jsonl');
-      const lines = fs
-        .readFileSync(spool, 'utf8')
-        .trim()
-        .split('\n')
-        .map((l) => JSON.parse(l) as { kind: string; payload: Record<string, unknown> });
-      expect(lines.map((e) => e.kind).sort()).toEqual(['flight_review', 'safe_point']);
-      const sp = lines.find((e) => e.kind === 'safe_point');
-      expect(sp?.payload['sessionId']).toBe('sess-hook');
-      expect(sp?.payload['source']).toBe('stop_hook');
-      expect(typeof sp?.payload['commitHash']).toBe('string');
-      const fr = lines.find((e) => e.kind === 'flight_review');
-      expect(fr?.payload['sessionId']).toBe('sess-hook');
-      expect(fr?.payload['endedAt']).toBeTruthy();
-    } finally {
-      fs.rmSync(repo, { recursive: true, force: true });
-    }
-  });
-
-  test('UserPromptSubmit hook registers user-feedback.sh and writes the script (Phase 6 S2)', () => {
-    const { setupClaudeHooks } = loadModule();
-    setupClaudeHooks(tmpWorkspace);
-
-    const settings = readSettings();
-    const entry = settings.hooks.UserPromptSubmit.find((e) =>
-      e.hooks?.[0]?.command?.includes('user-feedback.sh'),
-    );
-    expect(entry).toBeDefined();
-    expect(entry?.hooks[0].command).toBe(bashCmd('user-feedback.sh'));
-
-    const script = readScript('user-feedback.sh');
-    expect(script).toContain('/api/trail/user-feedback');
-    // プレフィルタ該当時のみ POST（非該当は PAYLOAD 空で exit 0）
-    expect(script).toContain('ではなく');
-    expect(script).toContain('[ -z "$PAYLOAD" ] && exit 0');
-    // サーバ不達でもプロンプト送信を妨げない（fail-open）
-    expect(script).toContain('|| true');
-    expect(script.trimEnd().endsWith('exit 0')).toBe(true);
-    // 再実行で重複登録しない
-    setupClaudeHooks(tmpWorkspace);
-    const again = readSettings().hooks.UserPromptSubmit.filter((e) =>
-      e.hooks?.[0]?.command?.includes('user-feedback.sh'),
-    );
-    expect(again).toHaveLength(1);
-  });
-
   test('agent-status-report.mjs gates edit/bash on the emergency kill switch before airspace (Phase 5 S1)', () => {
     const { setupClaudeHooks } = loadModule();
     setupClaudeHooks(tmpWorkspace);
@@ -635,31 +493,31 @@ describe('setupClaudeHooks', () => {
     expect(() => execFileSync(process.execPath, ['--check', scriptPath])).not.toThrow();
   });
 
-  test('migrates legacy trail-token-budget.sh: stale hook entry and orphan script removed', () => {
-    // 旧名のスクリプトと Stop フックを事前に用意（旧バージョンが登録した状態を再現）
-    const scriptsDir = path.join(tmpHome, '.claude', 'scripts');
-    fs.mkdirSync(scriptsDir, { recursive: true });
-    const legacyScript = path.join(scriptsDir, 'trail-token-budget.sh');
-    fs.writeFileSync(legacyScript, '#!/bin/bash\n');
-    fs.writeFileSync(
-      path.join(tmpHome, '.claude', 'settings.json'),
-      JSON.stringify({
-        hooks: {
-          Stop: [{ hooks: [{ type: 'command', command: path.join('~', '.claude', 'scripts', 'trail-token-budget.sh'), timeout: 10 }] }],
-        },
-      }),
-    );
-
+  test('Trail 専用の 4 本は登録も配置もせず、既にある登録とスクリプトには触れない', () => {
+    const trailScripts = ['token-budget.sh', 'safe-point.sh', 'flight-review.sh', 'user-feedback.sh'];
     const { setupClaudeHooks } = loadModule();
     setupClaudeHooks(tmpWorkspace);
+    const settingsFile = path.join(tmpHome, '.claude', 'settings.json');
+    const scriptsDir = path.join(tmpHome, '.claude', 'scripts');
+    const raw = fs.readFileSync(settingsFile, 'utf-8');
+    for (const name of [...trailScripts, 'lib/stop-hook-spool.sh']) {
+      expect(raw).not.toContain(name);
+      expect(fs.existsSync(path.join(scriptsDir, name))).toBe(false);
+    }
 
+    // Trail 拡張が登録済みの状態。Agent 拡張が消すと、次に Trail 拡張が起動するまで記録が途切れる。
     const settings = readSettings();
-    const stopCmds: string[] = settings.hooks.Stop.map((e) => e.hooks?.[0]?.command ?? '');
-    // 旧名を指す stale エントリは残らず、新名エントリが 1 つだけ存在する
-    expect(stopCmds.some((c) => c.includes('trail-token-budget.sh'))).toBe(false);
-    expect(stopCmds.filter((c) => c.endsWith('/token-budget.sh')).length).toBe(1);
-    // 旧スクリプトの孤児ファイルも削除される
-    expect(fs.existsSync(legacyScript)).toBe(false);
+    settings.hooks.Stop = trailScripts.slice(0, 3).map((n) => ({ hooks: [{ command: bashCmd(n) }] }));
+    settings.hooks.UserPromptSubmit.push({ hooks: [{ command: bashCmd('user-feedback.sh') }] });
+    fs.writeFileSync(settingsFile, JSON.stringify(settings, null, 2));
+    for (const name of trailScripts) fs.writeFileSync(path.join(scriptsDir, name), 'trail-owned');
+    const before = fs.readFileSync(settingsFile, 'utf-8');
+
+    setupClaudeHooks(tmpWorkspace);
+    expect(fs.readFileSync(settingsFile, 'utf-8')).toBe(before);
+    for (const name of trailScripts) {
+      expect(fs.readFileSync(path.join(scriptsDir, name), 'utf-8')).toBe('trail-owned');
+    }
   });
 
   test('retires session-guard.sh: hook entry and script removed, other hooks kept', () => {

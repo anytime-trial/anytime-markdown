@@ -27,7 +27,7 @@ Anytime Agent adds an Activity Bar panel that surfaces every Claude Code session
 
 Open the **Anytime Agent** icon in the Activity Bar. The panel hosts five views: **AI Note**, **Agent Mapping**, **Git Activity**, **Worktree Ownership**, and **Tickets**.
 
-On activation, the extension registers Claude Code hooks in `~/.claude/settings.json` and places scripts under `~/.claude/scripts/`. These hooks report session activity — edits, Bash execution, commits, and token consumption — to the extension's bundled agent-status worker, which each view reads. No other extension is required.
+On activation, the extension registers Claude Code hooks in `~/.claude/settings.json` and places scripts under `~/.claude/scripts/`. These hooks report session activity — edits, Bash execution, and commits — to the extension's bundled agent-status worker, which each view reads. No other extension is required.
 
 **Hooks registered automatically:**
 
@@ -39,10 +39,9 @@ On activation, the extension registers Claude Code hooks in `~/.claude/settings.
 | `PreToolUse` | all tools | Blocks tool execution while the Kill Switch is engaged |
 | `PostToolUse` | all tools | Detects loops (repeated identical operations) and warns |
 | `PostToolUse` | `Bash` | `commit-tracker.sh` detects and records git commits |
-| `UserPromptSubmit` | — | `handoff-inject.sh` (handoff injection), `user-feedback.sh` (records post-hoc correction instructions) |
-| `Stop` | — | `token-budget.sh` (token consumption tally), `safe-point.sh` (safe-point recording), `flight-review.sh` (debrief tally) |
+| `UserPromptSubmit` | — | `handoff-inject.sh` (handoff injection) |
 
-> `token-budget.sh`, `safe-point.sh`, `flight-review.sh` and `user-feedback.sh` are for the Anytime Trail extension, which registers them itself from 2.1.0. A later version of this extension will stop registering them.
+> The hooks that record token consumption, safe points, debriefs and post-hoc corrections are registered by the Anytime Trail extension (2.1.0 or later), together with the `anytimeTrail.budget.*` settings.
 
 > Registration is skipped when Claude Code is not installed (i.e. `~/.claude/` is absent).
 
@@ -141,17 +140,7 @@ The extension installs Claude Code skills into your workspace `.claude/skills/` 
 | `anytimeAgent.showUsage` | `true` | Show subscription usage in the Claude Code group |
 | `anytimeAgent.usageRefreshSeconds` | `600` | Refresh interval (seconds) for usage. Values below 300 seconds are clamped to 300. Uses a 10-minute shared cache to avoid rate limits |
 
-### 8.2 Token Budget
-
-Moved to `anytimeTrail.budget.*` in Anytime Trail 2.1.0 and later. The settings below still apply to items not set there.
-
-| Setting | Default | Description |
-| --- | --- | --- |
-| `anytimeAgent.budget.dailyLimitTokens` | `null` | Daily token limit. `null` disables it |
-| `anytimeAgent.budget.sessionLimitTokens` | `null` | Per-session token limit. `null` disables it |
-| `anytimeAgent.budget.alertThresholdPct` | `80` | Warning threshold (%) against the limit |
-
-### 8.3 Work Protection
+### 8.2 Work Protection
 
 | Setting | Default | Description |
 | --- | --- | --- |
@@ -159,7 +148,7 @@ Moved to `anytimeTrail.budget.*` in Anytime Trail 2.1.0 and later. The settings 
 | `anytimeAgent.workSnapshotIntervalMinutes` | `15` | Interval (minutes) for backing up uncommitted work to `refs/anytime/snapshots/`. `0` disables it. Values between 1 and 4 are treated as 5 |
 | `anytimeAgent.workSnapshotRetentionDays` | `7` | Number of days to keep snapshot refs |
 
-### 8.4 Skill / Ticket Integration
+### 8.3 Skill / Ticket Integration
 
 | Setting | Default | Description |
 | --- | --- | --- |
