@@ -74,6 +74,11 @@ export function removeObsoleteSkills(opts: RemoveObsoleteSkillsOptions): string[
   return removed;
 }
 
+/** AI ノートのスキルの配置先。配置する側と開く側で場所がずれないよう、ここで決める。 */
+export function aiNoteSkillPath(workspaceRoot: string): string {
+  return path.join(workspaceRoot, '.claude', 'skills', 'anytime-note', 'SKILL.md');
+}
+
 export interface InstallWorkspaceSkillsOptions {
   /** 配置先ワークスペースのルート（この直下の .claude/skills/ へ展開する）。 */
   readonly workspaceRoot: string;

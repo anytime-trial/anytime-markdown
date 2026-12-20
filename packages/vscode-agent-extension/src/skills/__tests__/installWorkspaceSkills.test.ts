@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { AGENT_SKILL_MARKER, BUNDLED_STATIC_SKILLS } from '../bundledSkills';
-import { installWorkspaceSkills } from '../installWorkspaceSkills';
+import { aiNoteSkillPath, installWorkspaceSkills } from '../installWorkspaceSkills';
 
 /** 拡張の展開先＝このパッケージのルート（skills/ が同梱物の実体）。 */
 const extensionPath = path.join(__dirname, '..', '..', '..');
@@ -36,7 +36,8 @@ describe('installWorkspaceSkills', () => {
     installWorkspaceSkills({ workspaceRoot, extensionPath, noteStorageDir });
 
     const content = fs.readFileSync(
-      path.join(workspaceRoot, '.claude', 'skills', 'anytime-note', 'SKILL.md'),
+      // スキルを開くボタンが見る場所。配置先とずれると開けない。
+      aiNoteSkillPath(workspaceRoot),
       'utf-8',
     );
     expect(content).toContain(noteStorageDir);
