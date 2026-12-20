@@ -31,6 +31,7 @@ describe('isPrivateAddress', () => {
     '::', '::1', '::127.0.0.1', 'fc00::1', 'fd12:3456::1', 'fe80::1', 'fe80::1%eth0', 'ff02::1',
     '::ffff:127.0.0.1', '::FFFF:10.0.0.1', '::ffff:7f00:1', '0:0:0:0:0:ffff:c0a8:0101',
     '64:ff9b::127.0.0.1', '64:ff9b::a9fe:a9fe',
+    '64:ff9b:1::7f00:1', '::ffff:0:127.0.0.1', '2002:a9fe:a9fe::', 'fec0::1',
   ])('%s を内部アドレスと判定する', (ip) => {
     expect(isPrivateAddress(ip)).toBe(true);
   });

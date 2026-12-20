@@ -32,8 +32,12 @@ const BLOCKED_V4: ReadonlyArray<readonly [string, number]> = [
 
 const BLOCKED_V6: ReadonlyArray<readonly [string, number]> = [
   ['::', 96], // 未指定・ループバック・IPv4 互換（廃止済み）
+  ['::ffff:0:0:0', 96], // IPv4 変換（SIIT）
+  ['64:ff9b:1::', 48], // ローカル用 NAT64
+  ['2002::', 16], // 6to4（廃止済み）
   ['fc00::', 7],
   ['fe80::', 10],
+  ['fec0::', 10], // サイトローカル（廃止済み）
   ['ff00::', 8],
 ];
 
