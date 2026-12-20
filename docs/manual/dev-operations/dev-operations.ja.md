@@ -243,7 +243,7 @@ develop へのローカルマージまでは AI が完結し、その先の受�
 
 ### 6. ふりかえり（週次定期 + インシデント）
 
-**利用スキル**（定期の点検一群: Trail 記録の分析 + 環境・設定の診断）: `anytime-dev-retro`（Trail 3DB 横断の健全性分析・ふりかえり。行動・品質に加え、旧 `anytime-token-budget` を統合したセッション粒度のコスト分析＝Opus 比率・cache_read 膨張・セッション衛生も担う。閾値超シグナルは提案書＋チケットを起票）・`anytime-dev-audit`（PC 環境・Claude Code 設定＝CLAUDE.md / rules / skills / hooks / settings / MCP の read-only 診断。開発活動でなく環境・設定側の点検。影響度×工数マトリクスと最適化プランを提示）・`anytime-proposal`（改善提案・再発防止策の提案書起草）・`anytime-session-exit`（セッション完了報告。Trail の運航後レビューへ自己評価として取込）。
+**利用スキル**（定期の点検一群: Trail 記録の分析 + 環境・設定の診断）: `anytime-dev-retro`（Trail の 2 つの DB を横断した健全性分析・ふりかえり。行動・品質に加え、旧 `anytime-token-budget` を統合したセッション粒度のコスト分析＝Opus 比率・cache_read 膨張・セッション衛生も担う。閾値超シグナルは提案書＋チケットを起票）・`anytime-dev-audit`（PC 環境・Claude Code 設定＝CLAUDE.md / rules / skills / hooks / settings / MCP の read-only 診断。開発活動でなく環境・設定側の点検。影響度×工数マトリクスと最適化プランを提示）・`anytime-proposal`（改善提案・再発防止策の提案書起草）・`anytime-session-exit`（セッション完了報告。Trail の運航後レビューへ自己評価として取込）。
 
 **行動・コスト・品質の確認は、Trail Viewer の随時目視ではなく定期・自動の分析で行う。** `anytime-dev-retro` が Trail の記録を横断分析し、閾値を超えたシグナルだけを改善へつなぐ。事故から出た再発防止策も、週次分析から出た改善も、要件書・設計書の改訂としてループ A へ戻る。
 

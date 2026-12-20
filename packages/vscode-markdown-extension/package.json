@@ -89,7 +89,8 @@
       },
       {
         "command": "anytime-markdown.regenerateDocIndexes",
-        "title": "%command.regenerateDocIndexes%"
+        "title": "%command.regenerateDocIndexes%",
+        "category": "Anytime Markdown"
       },
       {
         "command": "anytime-markdown.reinstallSkills",
