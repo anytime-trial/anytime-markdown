@@ -27,3 +27,5 @@ export type {
 } from './types';
 export { tokenFactor, tokenMissingRate, applyTokenFactor } from './tokenAdjustment';
 export type { TokenTurnCounts } from './tokenAdjustment';
+export { findDuplicateUsageRows, tokensPerToolCall } from './responseUsage';
+export type { ResponseUsageRow } from './responseUsage';

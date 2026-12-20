@@ -613,8 +613,10 @@ LANGUAGE sql
 STABLE
 AS $$
 WITH
+-- 1 回の応答は複数行に分かれ、各行が同じ usage を持つ。request_id ごとに 1 行だけを数える
+-- (代表の選び方は trail-activity の findDuplicateUsageRows と同じ)。
 assistants AS (
-    SELECT
+    SELECT DISTINCT ON (COALESCE(NULLIF(request_id, ''), uuid))
         session_id,
         timestamp,
         input_tokens,
@@ -626,6 +628,8 @@ assistants AS (
     WHERE type = 'assistant'
       AND session_id = ANY(session_ids)
       AND timestamp BETWEEN time_from AND time_to
+    ORDER BY COALESCE(NULLIF(request_id, ''), uuid), output_tokens DESC,
+             (input_tokens + cache_read_tokens + cache_creation_tokens) DESC, timestamp DESC
 ),
 user_msgs AS (
     SELECT uuid, session_id, timestamp
@@ -682,7 +686,18 @@ $$;
 -- REFRESH は trail-db の import 完了 hook で行う。
 
 CREATE MATERIALIZED VIEW IF NOT EXISTS trail_user_message_costs AS
-WITH matched AS (
+WITH responses AS (
+    -- 1 回の応答は複数行に分かれ、各行が同じ usage を持つ。request_id ごとに 1 行だけを数える
+    -- (代表の選び方は trail-activity の findDuplicateUsageRows と同じ)。
+    SELECT DISTINCT ON (COALESCE(NULLIF(request_id, ''), uuid))
+        session_id, timestamp, model,
+        input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens
+    FROM trail_messages
+    WHERE type = 'assistant'
+    ORDER BY COALESCE(NULLIF(request_id, ''), uuid), output_tokens DESC,
+             (input_tokens + cache_read_tokens + cache_creation_tokens) DESC, timestamp DESC
+),
+matched AS (
     SELECT DISTINCT ON (a.session_id, a.timestamp)
         u.uuid AS user_uuid,
         a.session_id,
@@ -692,12 +707,11 @@ WITH matched AS (
         a.output_tokens,
         a.cache_read_tokens,
         a.cache_creation_tokens
-    FROM trail_messages a
+    FROM responses a
     JOIN trail_messages u
       ON a.session_id = u.session_id
      AND u.type = 'user'
      AND u.timestamp <= a.timestamp
-    WHERE a.type = 'assistant'
     ORDER BY a.session_id, a.timestamp, u.timestamp DESC
 )
 SELECT

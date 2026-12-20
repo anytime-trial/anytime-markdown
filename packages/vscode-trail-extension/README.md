@@ -143,11 +143,11 @@ Run these from the command palette (`Ctrl+Shift+P`).
 | --- | --- | --- |
 | `anytimeTrail.workspace.path` | `""` | Absolute path of the workspace to analyze. Used by both Code Graph and C4 Model analysis. When empty, the workspace currently open in VS Code is used |
 | `anytimeTrail.viewer.port` | `19841` | Port number for the Trail Viewer server |
-| `anytimeTrail.budget.dailyLimitTokens` | `null` | Daily token limit. `null` disables it |
+| `anytimeTrail.budget.dailyLimitTokens` | `null` | Daily token limit. Counts input and output tokens of the day (JST), excluding cache. `null` disables it |
 | `anytimeTrail.budget.sessionLimitTokens` | `null` | Per-session token limit. `null` disables it |
 | `anytimeTrail.budget.alertThresholdPct` | `80` | Warning threshold (%) against the limits |
 | `anytimeTrail.daemon.useExternalDaemon` | `false` | Use an externally-running trail-server daemon. Requires `npx anytime-trail-server start` to be running first |
-| `anytimeTrail.analyzeAll.enabled` | `false` | Enable the AnalyzeAll pipeline (importAll + trail-caravan-book runOnce). When off, the Pipelines tree view is hidden and no automatic or manual runs are performed |
+| `anytimeTrail.analyzeAll.enabled` | `false` | Enable the AnalyzeAll pipeline (importAll + trail-caravan-book runOnce). When off, the Pipelines tree view is hidden and no automatic or manual runs are performed. When on, `stage` in `lep.json` selects what runs (`primary+memory` if it is `disabled`). An external daemon ignores this setting and follows `stage`. Reload Window to apply |
 | `anytimeTrail.lep.configPath` | `""` | Alternate path to `lep.json`. When set, only this file is read (the standard `.anytime/trail/lep.json` search is skipped). Reload Window to apply |
 
 > **About the DB storage location**: The storage location for `activity.db` and the other DBs is determined

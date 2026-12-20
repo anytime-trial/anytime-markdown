@@ -79,6 +79,7 @@ import { AlignmentApiHandler } from './AlignmentApiHandler';
 import { EmergencyApiHandler } from './EmergencyApiHandler';
 import { C4ManualApiHandler } from './C4ManualApiHandler';
 import { CodeGraphApiHandler } from './CodeGraphApiHandler';
+import { sumDailyTokensFromJsonl } from './dailyTokensFromJsonl';
 import { DocsApiHandler } from './DocsApiHandler';
 import { sendServerError } from './errorResponse';
 import { handlePostLogs } from './logsApi';
@@ -2714,44 +2715,19 @@ export class TrailDataServer {
     return { contextTokens: 0, turnCount: 0, messageCount: 0 };
   }
 
-  // 'sv-SE' ロケールは ISO 8601 互換の YYYY-MM-DD 形式を返す
-  private static readonly jstDateFormatter = new Intl.DateTimeFormat('sv-SE', {
-    timeZone: 'Asia/Tokyo',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  });
-
-  private static formatJstDate(ms: number): string {
-    return TrailDataServer.jstDateFormatter.format(ms);
-  }
-
   private getDailyTokensFromJsonl(): number {
     const DAILY_TOKENS_TTL_MS = 30_000;
     const now = Date.now();
     if (this.dailyTokensCache && now < this.dailyTokensCache.expiresAt) {
       return this.dailyTokensCache.value;
     }
-
-    const projectsDir = path.join(os.homedir(), '.claude', 'projects');
-    const todayJst = TrailDataServer.formatJstDate(now);
-    let total = 0;
-    try {
-      for (const dir of fs.readdirSync(projectsDir, { withFileTypes: true }).filter(d => d.isDirectory()).map(d => d.name)) {
-        const dirPath = path.join(projectsDir, dir);
-        for (const file of fs.readdirSync(dirPath).filter(f => f.endsWith('.jsonl'))) {
-          const filePath = path.join(dirPath, file);
-          const mtimeJst = TrailDataServer.formatJstDate(fs.statSync(filePath).mtimeMs);
-          if (mtimeJst === todayJst) {
-            total += TrailDataServer.parseJsonlSession(filePath).contextTokens;
-          }
-        }
-      }
-    } catch (err) {
-      this.logger.warn(`[getDailyTokensFromJsonl] scan failed: ${err instanceof Error ? err.message : String(err)}`);
-    }
-    this.dailyTokensCache = { value: total, expiresAt: now + DAILY_TOKENS_TTL_MS };
-    return total;
+    const value = sumDailyTokensFromJsonl({
+      projectsDir: path.join(os.homedir(), '.claude', 'projects'),
+      nowMs: now,
+      logger: this.logger,
+    });
+    this.dailyTokensCache = { value, expiresAt: now + DAILY_TOKENS_TTL_MS };
+    return value;
   }
 
   private handleTokenBudget(req: http.IncomingMessage, res: http.ServerResponse): void {

@@ -18,6 +18,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Fixed
 
+- The daily token limit is now measured the same way whether or not the day's sessions have been imported. Before an import, it used to add up the context size of each session, including cache, instead of the input and output tokens of the day, so warnings could appear at the wrong time. Codex sessions still count only after they are imported.
+- The `anytimeTrail.analyzeAll.enabled` setting now takes effect whenever the window is reloaded, not only on first start. Previously it was used only when `lep.json` was first created, so turning it off later did not stop imports, and turning it on later did nothing. If you left the setting off and relied on `stage` in `lep.json`, imports now stop until you turn the setting on; a notification offers to do so. An external daemon still follows `stage` only.
 - The Trail daemon no longer stops when the viewer port is already in use. It moves on to the next port, so a second VS Code window works.
 - A malformed URL, a broken JSON body or an invalid WebSocket frame no longer stops the Trail daemon. The server answers with an error instead.
 - If the Trail daemon stops unexpectedly, it is now restarted automatically, up to three times in a row. If it keeps stopping, a notification offers to reload the window.

@@ -5,6 +5,7 @@
  * 取りこぼしは「メッセージが数件少ない」「セッションの model が空」という静かな形でしか
  * 現れないため、単体で固定できるようにここへ分けている。
  */
+import type { ResponseUsageRow } from '@anytime-markdown/trail-activity';
 import { extractSkillName } from '@anytime-markdown/trail-activity/domain/engine';
 import fs from 'node:fs';
 
@@ -195,6 +196,19 @@ function resolveSystemCommand(subtype: string | undefined): string | null {
   return null;
 }
 
+export function toResponseUsageRow(raw: RawLine): ResponseUsageRow {
+  const usage = raw.message?.usage;
+  return {
+    uuid: raw.uuid ?? '',
+    requestId: raw.requestId ?? null,
+    inputTokens: usage?.input_tokens ?? 0,
+    outputTokens: usage?.output_tokens ?? 0,
+    cacheReadTokens: usage?.cache_read_input_tokens ?? 0,
+    cacheCreationTokens: usage?.cache_creation_input_tokens ?? 0,
+    hasSkill: extractSkillName(extractToolCalls(raw.message?.content)) != null,
+  };
+}
+
 /** `messages` の INSERT へ渡すパラメータ列（列順は INSERT_MESSAGE と 1 対 1）。 */
 export function buildMessageInsertParams(
   raw: RawLine,
@@ -203,6 +217,8 @@ export function buildMessageInsertParams(
     isSubagent: boolean;
     fileSubagentType: string | null;
     fileSourceToolUseId?: string | null;
+    /** 同じ応答の別の行で usage を数える行の uuid */
+    usageDuplicates?: ReadonlySet<string>;
   },
 ): unknown[] {
   const textContent = raw.type === 'assistant'
@@ -230,5 +246,6 @@ export function buildMessageInsertParams(
     raw.permissionMode ?? null, extractSkillName(toolCalls), raw.agentId ?? null,
     raw.sourceToolAssistantUUID ?? null, raw.sourceToolUseID ?? session.fileSourceToolUseId ?? null,
     resolveSystemCommand(raw.subtype), subagentType,
+    session.usageDuplicates?.has(raw.uuid ?? '') ? 1 : 0,
   ];
 }

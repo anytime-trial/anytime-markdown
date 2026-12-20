@@ -4,7 +4,7 @@
   "capabilities.untrustedWorkspaces.description": "Anytime Trail はワークスペースの設定に従ってファイルの書き込み・Git の実行・サーバーの起動を行うため、信頼済みのワークスペースでのみ動作します。",
   "viewsContainer.title": "Anytime Trail",
   "config.daemon.useExternalDaemon": "外部で起動済みの trail-server デーモンを利用する。先に `npx anytime-trail-server start` を起動しておく必要がある。",
-  "config.analyzeAll.enabled": "AnalyzeAll パイプライン (importAll + trail-caravan-book runOnce) を有効化する。OFF (既定) のとき Pipelines ツリービューは非表示になり、自動実行・手動実行ともに行われない。",
+  "config.analyzeAll.enabled": "AnalyzeAll パイプライン (importAll + trail-caravan-book runOnce) を有効化する。OFF (既定) のとき Pipelines ツリービューは非表示になり、自動実行・手動実行ともに行われない。ON のときの実行範囲は `lep.json` の `stage` で決まる（`disabled` なら `primary+memory`）。外部デーモンはこの設定を参照せず、`stage` だけに従う。反映には Reload Window が必要。",
   "config.lep.configPath": "`lep.json` の代替パス。指定時はこのファイルのみを読み込む (標準の `.anytime/trail/lep.json` 探索はスキップ)。反映には Reload Window が必要。",
   "command.caravanBook.rebuildIndex": "CaravanBook インデックスを再構築",
   "command.analyzeAll.status": "AnalyzeAll の状態を表示",
@@ -27,7 +27,7 @@
   "command.recordSafePoint": "セーフポイントを記録",
   "command.rollbackToSafePoint": "セーフポイントへロールバック（recover ブランチ作成）",
   "command.restoreKnowledgeBaseSnapshot": "知識ベーススナップショットを復元（activity.db 全体）",
-  "config.budget.dailyLimitTokens": "日次トークン上限。`null` で無効。",
+  "config.budget.dailyLimitTokens": "日次トークン上限。当日（JST）の入力と出力の合計で判定し、キャッシュは含めない。`null` で無効。",
   "config.budget.sessionLimitTokens": "セッションあたりのトークン上限。`null` で無効。",
   "config.budget.alertThresholdPct": "上限に対する警告閾値（%）。"
 }

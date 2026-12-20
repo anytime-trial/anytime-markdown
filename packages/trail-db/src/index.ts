@@ -63,6 +63,7 @@ export {
 } from './sessionMeta';
 export type { CodexCwdResult } from './sessionMeta';
 export { toUTC } from './dateUtils';
+export { type ClaudeSessionFiles, listClaudeSessionFiles } from './sessionDirs';
 export { MetricsThresholdsLoader } from './MetricsThresholdsLoader';
 export type { DbLogger } from './DbLogger';
 export { noopDbLogger } from './DbLogger';
