@@ -21,6 +21,7 @@ describe('runMemoryHook', () => {
   let docs: string;
   let transcript: string;
   let warn: jest.Mock;
+  let entrypoint: string | undefined;
 
   const usageLine = (tokens: number, extra: object = {}): string =>
     JSON.stringify({
@@ -39,6 +40,7 @@ describe('runMemoryHook', () => {
       flushThreshold: THRESHOLD,
       input: { session_id: 'sess-1', cwd: workspace, transcript_path: transcript, ...extra },
       warn,
+      entrypoint,
     });
   const dumpDir = (): string => join(workspace, '.anytime', 'agent', 'precompact');
   const dumpFile = (): string => join(dumpDir(), 'sess-1.md');
@@ -52,6 +54,7 @@ describe('runMemoryHook', () => {
     mkdirSync(docs);
     writeFileSync(join(workspace, 'CLAUDE.md'), `# x\n\n- docsRoot: ${docs}\n`);
     warn = jest.fn();
+    entrypoint = 'cli';
   });
   afterEach(() => rmSync(root, { recursive: true, force: true }));
 
@@ -63,6 +66,16 @@ describe('runMemoryHook', () => {
         reason: expect.stringContaining(join(docs, 'records', 'tasks')),
       });
     });
+
+    test.each(['sdk-cli', 'sdk-ts', 'sdk-py'])(
+      '非対話の実行（%s）では促さない（最終報告が促しへの返答に置き換わるため）',
+      (value) => {
+        entrypoint = value;
+        writeTranscript(usageLine(THRESHOLD));
+        expect(run('stop')).toBeNull();
+        expect(existsSync(dumpDir())).toBe(false);
+      },
+    );
 
     test('閾値の手前では何もしない', () => {
       writeTranscript(usageLine(THRESHOLD - 1));
@@ -98,7 +111,7 @@ describe('runMemoryHook', () => {
     test('閾値 0 は無効', () => {
       writeTranscript(usageLine(THRESHOLD));
       const input = { session_id: 'sess-1', cwd: workspace, transcript_path: transcript };
-      expect(runMemoryHook({ mode: 'stop', flushThreshold: 0, input, warn })).toBeNull();
+      expect(runMemoryHook({ mode: 'stop', flushThreshold: 0, input, warn, entrypoint })).toBeNull();
     });
   });
 

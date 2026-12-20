@@ -28,6 +28,8 @@ export interface MemoryHookRequest {
   readonly flushThreshold: number;
   readonly input: unknown;
   readonly warn: (message: string) => void;
+  /** Claude Code の起動元（環境変数 `CLAUDE_CODE_ENTRYPOINT`）。`claude -p` では `sdk-cli`。 */
+  readonly entrypoint: string | undefined;
 }
 
 interface HookInput {
@@ -62,6 +64,12 @@ function onPreToolUse({ raw, cwd }: HookInput): object | null {
     },
   };
 }
+
+/**
+ * 非対話の実行では最後の応答が呼び出し元への報告になる。ここで促すと、その報告が
+ * 「記録なし」のような促しへの返答に置き換わる。
+ */
+const isHeadless = (entrypoint: string | undefined): boolean => entrypoint?.startsWith('sdk-') === true;
 
 function onStop({ raw, cwd, transcriptPath, flush }: HookInput, threshold: number): object | null {
   // stop_hook_active は、フックに促されて続けた応答の終わり。ここで再び促すと終わらなくなる。
@@ -130,13 +138,19 @@ function onSessionStart(
 }
 
 /** フックの標準出力へ書く JSON を返す。何も伝えないときは null。 */
-export function runMemoryHook({ mode, flushThreshold, input, warn }: MemoryHookRequest): object | null {
+export function runMemoryHook({
+  mode,
+  flushThreshold,
+  input,
+  warn,
+  entrypoint,
+}: MemoryHookRequest): object | null {
   const parsed = readInput(input);
   switch (mode) {
     case 'pre-tool':
       return onPreToolUse(parsed);
     case 'stop':
-      return onStop(parsed, flushThreshold);
+      return isHeadless(entrypoint) ? null : onStop(parsed, flushThreshold);
     case 'pre-compact':
       return onPreCompact(parsed, warn);
     case 'session-start':

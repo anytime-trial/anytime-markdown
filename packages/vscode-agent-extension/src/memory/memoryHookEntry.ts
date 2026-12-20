@@ -18,7 +18,13 @@ const warn = (message: string): void => {
 try {
   const [mode = '', threshold = '0'] = process.argv.slice(2);
   const input: unknown = JSON.parse(readFileSync(STDIN_FD, 'utf8'));
-  const output = runMemoryHook({ mode, flushThreshold: Number(threshold) || 0, input, warn });
+  const output = runMemoryHook({
+    mode,
+    flushThreshold: Number(threshold) || 0,
+    input,
+    warn,
+    entrypoint: process.env.CLAUDE_CODE_ENTRYPOINT,
+  });
   if (output !== null) process.stdout.write(JSON.stringify(output));
 } catch (err) {
   warn(err instanceof Error ? (err.stack ?? err.message) : String(err));
