@@ -20,23 +20,24 @@ export function parseFrontmatter(md: string): {
   frontmatter: string | null;
   body: string;
 } {
-  if (!md.startsWith(FENCE + "\n")) {
-    return { frontmatter: null, body: md };
-  }
+  // 改行コードは開きフェンスの直後で決める。Windows で保存された文書は CRLF になる。
+  let eol: string;
+  if (md.startsWith(FENCE + "\r\n")) eol = "\r\n";
+  else if (md.startsWith(FENCE + "\n")) eol = "\n";
+  else return { frontmatter: null, body: md };
 
-  const contentStart = FENCE.length + 1; // "---\n" の直後
-  const closingIdx = md.indexOf("\n" + FENCE, contentStart);
+  const contentStart = FENCE.length + eol.length;
+  const closingIdx = md.indexOf(eol + FENCE, contentStart);
   if (closingIdx === -1) {
     return { frontmatter: null, body: md };
   }
 
-  const frontmatter = md.slice(contentStart, closingIdx);
-  const afterFence = closingIdx + 1 + FENCE.length; // "\n---" の直後
+  // YAML は LF にそろえて保持する。prependFrontmatter が LF で組み直すため、CR を残すと混在する。
+  const frontmatter = md.slice(contentStart, closingIdx).replaceAll("\r\n", "\n");
 
-  // フェンス直後の改行をスキップ（最大2つ: \n\n）
-  let bodyStart = afterFence;
-  if (bodyStart < md.length && md[bodyStart] === "\n") bodyStart++;
-  if (bodyStart < md.length && md[bodyStart] === "\n") bodyStart++;
+  // フェンス直後の改行をスキップ（最大2つ: 空行 1 行まで）
+  let bodyStart = closingIdx + eol.length + FENCE.length;
+  for (let i = 0; i < 2 && md.startsWith(eol, bodyStart); i++) bodyStart += eol.length;
 
   const body = md.slice(bodyStart);
   return { frontmatter, body };
