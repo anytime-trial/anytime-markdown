@@ -141,7 +141,7 @@ import { type DbLogger, noopDbLogger } from './DbLogger';
 import { ExecFileGitService } from './ExecFileGitService';
 import { JsonlSessionReader } from './JsonlSessionReader';
 import type { RawLine } from './rawLine';
-import { collectClaudeCodeSessionDirs, type ImportAllSessionDir } from './sessionDirs';
+import { CLAUDE_SESSION_ID_PATTERN, collectClaudeCodeSessionDirs, type ImportAllSessionDir } from './sessionDirs';
 import { buildMessageInsertParams, extractAgentInfo, extractSessionMetaFromLines, parseJsonlLines, readSubagentMeta, type SessionRowMeta } from './sessionImport';
 export type { ReleaseCoverageRow, ReleaseFileRow, ReleaseRow } from '@anytime-markdown/trail-activity';
 
@@ -6665,11 +6665,10 @@ export class TrailDatabase {
 
     // Pre-load imported file paths + sizes for fast skip
     const importedFiles = this.getImportedFileMap();
-    const UUID_RE = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/;
 
     // Collect files per session directory (main + subagents grouped)
     const sessionDirs = [
-      ...collectClaudeCodeSessionDirs(projectDirs, projectsDir, UUID_RE),
+      ...collectClaudeCodeSessionDirs(projectDirs, projectsDir, CLAUDE_SESSION_ID_PATTERN),
       ...(skipImportSessions ? [] : this.collectCodexSessionDirs(codexSessionsDir)),
     ];
 

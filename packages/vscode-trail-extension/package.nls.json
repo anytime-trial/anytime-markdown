@@ -27,7 +27,7 @@
   "command.recordSafePoint": "Record Safe Point",
   "command.rollbackToSafePoint": "Rollback to Safe Point (Create Recovery Branch)",
   "command.restoreKnowledgeBaseSnapshot": "Restore Knowledge Base Snapshot (Whole activity.db)",
-  "config.budget.dailyLimitTokens": "Daily token limit. `null` disables it.",
+  "config.budget.dailyLimitTokens": "Daily token limit. Counts input and output tokens of the day (JST), excluding cache. `null` disables it.",
   "config.budget.sessionLimitTokens": "Per-session token limit. `null` disables it.",
   "config.budget.alertThresholdPct": "Warning threshold (%) against the limits."
 }

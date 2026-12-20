@@ -142,7 +142,7 @@ Marketplace から導入すれば従来通り利用できます。\
 | --- | --- | --- |
 | `anytimeTrail.workspace.path` | `""` | 解析対象ワークスペースの絶対パス。Code Graph と C4 Model 両方の解析で使用される。空欄の場合は現在 VS Code で開いているワークスペースを使用する |
 | `anytimeTrail.viewer.port` | `19841` | Trail Viewer サーバーのポート番号 |
-| `anytimeTrail.budget.dailyLimitTokens` | `null` | 日次トークン上限。`null` で無効 |
+| `anytimeTrail.budget.dailyLimitTokens` | `null` | 日次トークン上限。当日（JST）の入力と出力の合計で判定し、キャッシュは含めない。`null` で無効 |
 | `anytimeTrail.budget.sessionLimitTokens` | `null` | セッションあたりのトークン上限。`null` で無効 |
 | `anytimeTrail.budget.alertThresholdPct` | `80` | 上限に対する警告閾値（%） |
 | `anytimeTrail.daemon.useExternalDaemon` | `false` | 外部で起動済みの trail-server デーモンを利用する。先に `npx anytime-trail-server start` を起動しておく必要がある |
