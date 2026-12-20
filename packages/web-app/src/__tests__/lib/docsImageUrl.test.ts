@@ -89,3 +89,35 @@ describe('transformMarkdownImageUrls', () => {
     expect(result).toBe(input);
   });
 });
+
+describe('transformMarkdownImageUrls: 画像構文の取りこぼし（レビュー指摘 #12）', () => {
+  it('title 付きの画像で title を key に含めない', () => {
+    expect(transformMarkdownImageUrls('![a](a.png "caption")', 'docs/guide/', '')).toBe(
+      `![a](/api/docs/image?key=${encodeURIComponent('docs/guide/a.png')} "caption")`,
+    );
+  });
+
+  it('山括弧で囲んだ宛先を解決する', () => {
+    expect(transformMarkdownImageUrls('![a](<my img.png>)', 'docs/guide/', 'https://cdn.example.com')).toBe(
+      '![a](<https://cdn.example.com/docs/guide/my img.png>)',
+    );
+  });
+
+  it('../ を正規化し、/api/docs/image が拒否する .. を残さない', () => {
+    expect(resolveImageUrl('../img/a.png', 'docs/guide/', '')).toBe(
+      `/api/docs/image?key=${encodeURIComponent('docs/img/a.png')}`,
+    );
+  });
+
+  it('ルート相対パスはサイトのパスとしてそのまま残す', () => {
+    expect(resolveImageUrl('/a.png', 'docs/guide/', '')).toBe('/a.png');
+  });
+
+  it('プロトコル相対 URL はそのまま残す', () => {
+    expect(resolveImageUrl('//cdn.example.com/a.png', 'docs/', '')).toBe('//cdn.example.com/a.png');
+  });
+
+  it('文書の置き場より上へ出るパスは変換しない', () => {
+    expect(resolveImageUrl('../../a.png', 'docs/', '')).toBe('../../a.png');
+  });
+});
