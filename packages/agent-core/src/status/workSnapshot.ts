@@ -41,6 +41,8 @@ function git(repoRoot: string, args: readonly string[], env?: NodeJS.ProcessEnv)
   return execFileSync(resolveGitExecutable(), ['--no-optional-locks', ...args], {
     cwd: repoRoot,
     encoding: 'utf8',
+    // 既定の上限（1MB）では、未追跡ファイルが多いリポジトリの status で失敗する。
+    maxBuffer: Number.POSITIVE_INFINITY,
     env: env ? { ...process.env, ...env } : process.env,
   }).trim();
 }
@@ -48,12 +50,12 @@ function git(repoRoot: string, args: readonly string[], env?: NodeJS.ProcessEnv)
 /**
  * ref は worktree 間で共有される（refs/ は common dir にある）ため、worktree ごとに名前空間を分ける。
  * パスをそのまま使うとスラッシュが ref 階層に化けるので、basename + パスの短縮ハッシュで一意にする。
+ * 先頭の `.` と連続する `.` は git が ref 名として受け付けないため置き換える。
  */
 export function worktreeSlug(repoRoot: string): string {
-  const base = (repoRoot.split('/').filter((s) => s !== '').at(-1) ?? 'repo').replace(
-    /[^\w.-]/g,
-    '_',
-  );
+  const base = (repoRoot.split('/').filter((s) => s !== '').at(-1) ?? 'repo')
+    .replaceAll(/[^\w.-]/g, '_')
+    .replaceAll(/^\.+|\.{2,}/g, '_');
   const hash = createHash('sha1').update(repoRoot).digest('hex').slice(0, 6);
   return `${base}-${hash}`;
 }
