@@ -782,21 +782,18 @@ module.exports = {
   describe('ワーカーへ送る内容', () => {
     let server: http.Server;
     let posted: Array<Record<string, unknown>>;
-    let lastHead: string;
+    let rejecting: boolean;
 
     beforeEach(async () => {
       posted = [];
-      lastHead = '';
+      rejecting = false;
       server = http.createServer((req, res) => {
         let raw = '';
         req.on('data', (chunk) => (raw += chunk));
         req.on('end', () => {
-          if (req.method === 'POST') {
-            const body = JSON.parse(raw);
-            posted.push(body);
-            if (typeof body.lastHead === 'string') lastHead = body.lastHead;
-          }
-          res.end(JSON.stringify({ data: { lastHead } }));
+          if (rejecting) res.statusCode = 503;
+          else if (req.method === 'POST') posted.push(JSON.parse(raw));
+          res.end('{}');
         });
       });
       await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -902,6 +899,40 @@ module.exports = {
         repo = worktree;
         const head = commit('in worktree');
         expect(await track(worktree)).toMatchObject({ count: 1, commitHash: head });
+      });
+
+      test('worktree を行き来しても、同じコミットを数え直さない', async () => {
+        const main = repo;
+        const worktree = path.join(tmpWorkspace, 'wt');
+        git('worktree', 'add', '-q', '-b', 'wt', worktree);
+        repo = worktree;
+        commit('in worktree');
+        expect(await track(worktree)).toMatchObject({ count: 1 });
+        for (const cwd of [main, worktree, main, worktree]) {
+          expect(await track(cwd)).toMatchObject({ count: 0 });
+        }
+        commit('again');
+        expect(await track(worktree)).toMatchObject({ count: 1 });
+      });
+
+      test('前からある worktree へ入っても、以前のコミットは数えない', async () => {
+        const worktree = path.join(tmpWorkspace, 'wt');
+        git('worktree', 'add', '-q', '-b', 'wt', worktree);
+        repo = worktree;
+        execFileSync(
+          'git',
+          ['-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '--allow-empty', '-m', 'old'],
+          { cwd: worktree, env: { ...process.env, GIT_COMMITTER_DATE: '2026-01-01T00:00:00Z' } },
+        );
+        expect(await track(worktree)).toMatchObject({ count: 0 });
+      });
+
+      test('ワーカーへ届かなかったコミットは、次の実行で送る', async () => {
+        const head = commit('while down');
+        rejecting = true;
+        await track();
+        rejecting = false;
+        expect(await track()).toMatchObject({ count: 1, commitHash: head });
       });
     });
 
