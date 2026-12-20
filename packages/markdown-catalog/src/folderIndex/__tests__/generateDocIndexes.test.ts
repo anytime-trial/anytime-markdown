@@ -9,7 +9,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { generateDocIndexes, isSameIgnoringDate } from '../generateDocIndexes';
+import { generateDocIndexes, isGeneratedIndex, isSameIgnoringDate } from '../generateDocIndexes';
 
 function makeDoc(dir: string, name: string, frontmatter: Record<string, string>): void {
   const fm = Object.entries(frontmatter)
@@ -97,6 +97,43 @@ describe('generateDocIndexes', () => {
     expect(() => generateDocIndexes({ docDir: path.join(root, 'missing') })).toThrow(
       /dir not found/,
     );
+  });
+
+  it('手書き索引を保持して警告し、サブフォルダの索引を生成する', () => {
+    const target = path.join(root, 'index.ja.md');
+    const handwritten = '---\ntitle: "手書き索引"\n---\n\n独自の本文\n';
+    fs.writeFileSync(target, handwritten, 'utf8');
+    const warnings: string[] = [];
+
+    const result = generateDocIndexes({ docDir: root, date: '2026-07-20', onWarn: (message) => warnings.push(message) });
+
+    expect(fs.readFileSync(target, 'utf8')).toBe(handwritten);
+    expect(result).toEqual({ written: 1, unchanged: 0, skipped: 1, folders: 2 });
+    expect(warnings).toEqual([`[doc-index] skipped hand-written index: ${target}`]);
+    expect(fs.existsSync(path.join(root, 'sub', 'index.ja.md'))).toBe(true);
+  });
+
+  it('自動生成済み索引は内容が変わると更新する', () => {
+    generateDocIndexes({ docDir: root, date: '2026-07-19' });
+    makeDoc(root, 'gamma.ja.md', { title: 'ガンマ' });
+
+    const result = generateDocIndexes({ docDir: root, date: '2026-07-20' });
+
+    expect(result).toEqual({ written: 1, unchanged: 1, skipped: 0, folders: 2 });
+    expect(fs.readFileSync(path.join(root, 'index.ja.md'), 'utf8')).toContain('ガンマ');
+  });
+});
+
+describe('isGeneratedIndex', () => {
+  it('LF と CRLF の frontmatter にある自動生成 title を認識する', () => {
+    const content = '---\ntitle: "設計書/記事 索引（自動生成）"\n---\n\n本文\n';
+    expect(isGeneratedIndex(content)).toBe(true);
+    expect(isGeneratedIndex(content.replace(/\n/g, '\r\n'))).toBe(true);
+  });
+
+  it('frontmatter がない場合や title が本文にしかない場合は認識しない', () => {
+    expect(isGeneratedIndex('title: "記事 索引（自動生成）"\n')).toBe(false);
+    expect(isGeneratedIndex('---\ntitle: "手書き索引"\n---\ntitle: "記事 索引（自動生成）"\n')).toBe(false);
   });
 });
 

@@ -42,12 +42,14 @@ export function generateDocsRootIndexes(
   }
   let written = 0;
   let unchanged = 0;
+  let skipped = 0;
   for (const scope of DOC_INDEX_SCOPES) {
     const dir = path.join(docsRoot, scope.dir);
     if (!fs.existsSync(dir)) continue;
     const r = generateDocIndexes({ docDir: dir, scopeLabel: scope.label, lang, onWarn });
     written += r.written;
     unchanged += r.unchanged;
+    skipped += r.skipped;
   }
-  return { written, unchanged, folders: written + unchanged };
+  return { written, unchanged, skipped, folders: written + unchanged + skipped };
 }
