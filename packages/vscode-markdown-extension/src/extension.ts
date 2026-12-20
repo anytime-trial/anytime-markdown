@@ -83,7 +83,7 @@ export function activate(context: vscode.ExtensionContext) {
 				return;
 			}
 			vscode.window.showInformationMessage(
-				`Anytime Markdown: フォルダ索引を再生成しました（更新 ${result.docIndexes.written} 件 / 変更なし ${result.docIndexes.unchanged} 件）。`,
+				`Anytime Markdown: フォルダ索引を再生成しました（更新 ${result.docIndexes.written} 件 / 変更なし ${result.docIndexes.unchanged} 件 / 手書きのため据え置き ${result.docIndexes.skipped} 件）。`,
 			);
 		}),
 	);

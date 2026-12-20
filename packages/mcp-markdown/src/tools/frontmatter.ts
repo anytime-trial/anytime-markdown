@@ -103,7 +103,9 @@ export async function updateFrontmatter(
         JSON.parse(JSON.stringify(data)),
       );
     } catch (error) {
-      console.error(`[mcp-markdown] frontmatter line edit could not be verified, falling back to full serialization: ${input.path}`, error);
+      // 行編集が YAML として読めない形を作ることは想定内（複数行フロー等）。全体再生成へ戻るので理由だけを残す
+      const reason = error instanceof Error ? error.message.split('\n')[0] : String(error);
+      console.error(`[mcp-markdown] frontmatter line edit could not be verified, falling back to full serialization: ${input.path}: ${reason}`);
     }
   }
   const next = preservedFormatting && edited !== null ? edited : stringifyMatter(parsed.content, data);

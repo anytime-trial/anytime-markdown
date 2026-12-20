@@ -40,6 +40,8 @@ export function updateSectionInText(
   newContent: string,
   occurrence?: number,
 ): string {
+  // 差し込む節を文書の改行コードにそろえる。CRLF 文書へ LF の節を入れると改行コードが混在する
+  const section = markdown.includes('\r\n') ? newContent.replace(/\r?\n/g, '\r\n') : newContent;
   const headingMatch = /^(#{1,6})\s+(\S.*)?$/.exec(heading);
   if (!headingMatch) {
     throw new Error(`Invalid heading format: ${heading}`);
@@ -71,13 +73,13 @@ export function updateSectionInText(
   const after = lines.slice(endLineIdx).join('\n');
 
   if (before && after) {
-    return before + '\n' + newContent + after;
+    return before + '\n' + section + after;
   } else if (before) {
-    return before + '\n' + newContent;
+    return before + '\n' + section;
   } else if (after) {
-    return newContent + after;
+    return section + after;
   }
-  return newContent;
+  return section;
 }
 
 /** content の先頭行を点検し、見出し欠落・見出し変更（リネーム）を警告として返す。 */

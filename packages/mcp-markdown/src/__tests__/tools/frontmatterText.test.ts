@@ -46,4 +46,23 @@ describe('applyFrontmatterEdits', () => {
   it.each(['status: one\nstatus: two', 'status: one\n"status": two', '"a:b": value'])('returns null for ambiguous keys: %s', (yaml) => {
     expect(applyFrontmatterEdits(`---\n${yaml}\n---\n`, { set: { status: 'done' }, removeKeys: [] })).toBeNull();
   });
+
+  // レビュー指摘: 行範囲の境界（ブロックスカラー・複数行フロー）を固定する
+  it.each(['|', '>', '|+'])('keeps a %s block scalar intact while editing the next key', (indicator) => {
+    const content = `---\nnote: ${indicator}\n  line one\n  line two\nstatus: draft\n---\nBody\n`;
+    expect(applyFrontmatterEdits(content, { set: { status: 'done' }, removeKeys: [] }))
+      .toBe(`---\nnote: ${indicator}\n  line one\n  line two\nstatus: done\n---\nBody\n`);
+  });
+
+  it('replaces a block scalar value as a whole', () => {
+    const content = '---\nnote: |\n  old\n  text\nstatus: draft\n---\n';
+    expect(applyFrontmatterEdits(content, { set: { note: 'new' }, removeKeys: [] }))
+      .toBe('---\nnote: new\nstatus: draft\n---\n');
+  });
+
+  it('keeps an indented multi-line flow sequence intact while editing another key', () => {
+    const content = '---\ntags: [a,\n  b]\nstatus: draft\n---\n';
+    expect(applyFrontmatterEdits(content, { set: { status: 'done' }, removeKeys: [] }))
+      .toBe('---\ntags: [a,\n  b]\nstatus: done\n---\n');
+  });
 });
