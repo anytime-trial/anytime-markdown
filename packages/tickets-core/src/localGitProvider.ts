@@ -241,6 +241,32 @@ export class LocalGitProvider implements TicketProvider {
   }
 
   /**
+   * 未コミットの内容があれば、消す・動かす前に commit しておく。
+   *
+   * 未追跡のまま消すと git の履歴に何も残らず、続く `git add` も pathspec エラーになる
+   * （ファイルは消えたのに失敗と表示される）。ここで失敗した場合はファイルに触れずに終わる。
+   * `--ignored` と `--untracked-files=all` は、除外されたチケットや、利用者の設定
+   * （`status.showUntrackedFiles=no`）で隠れた未追跡を「変更なし」と誤認して消さないために付ける。
+   */
+  private async commitPending(relativePath: string): Promise<void> {
+    const isClean = async (): Promise<boolean> => {
+      const args = ['status', '--porcelain', '--untracked-files=all', '--ignored', '--', relativePath];
+      return (await this.io.git(args)).trim() === '';
+    };
+    try {
+      if (await isClean()) return;
+      await this.io.git(['add', '--', relativePath]);
+      // インデックスだけに差分があった場合は、add で HEAD と一致して commit するものが無くなる。
+      if (await isClean()) return;
+      await this.io.git(['commit', '-m', `ticket: save ${relativePath}`, '--', relativePath]);
+    } catch (error) {
+      throw new Error(
+        `${relativePath} の未コミットの内容を保存できないため、操作を中止しました（ファイルは変更していません）: ${describeError(error)}`,
+      );
+    }
+  }
+
+  /**
    * commit 済みの変更を push する。
    *
    * push の失敗を一律で競合にしない。非 fast-forward だけが「他者が先に進めた」＝競合であり、
@@ -326,6 +352,7 @@ export class LocalGitProvider implements TicketProvider {
 
   async remove(input: DeleteTicketRecordInput): Promise<void> {
     await this.assertUnchanged(input.path, input.version);
+    await this.commitPending(input.path);
     await this.io.deleteFile(this.abs(input.path));
     await this.commitAndPush([input.path], input.message ?? `ticket: delete ${input.path}`);
   }
@@ -335,6 +362,7 @@ export class LocalGitProvider implements TicketProvider {
     const name = input.path.slice(input.path.lastIndexOf('/') + 1);
     const newPath = joinPath(ARCHIVE_DIR, name);
     assertTicketPath(newPath);
+    await this.commitPending(input.path);
     await this.io.rename(this.abs(input.path), this.abs(newPath));
     await this.commitAndPush([input.path, newPath], input.message ?? `ticket: archive ${name}`);
     return { newPath };

@@ -671,6 +671,19 @@ describe('parseBashWriteTargets — Bash 経由の書き込み対象を推定す
     expect(parseBashWriteTargets('cd "$DIR" && echo x > a.ts', cwd)).toEqual([]);
   });
 
+  it('&> の & とサブシェル内の cd を正しく扱う', () => {
+    expect(parseBashWriteTargets('cd sub && echo a &> x.log && echo b > y', cwd)).toEqual([
+      '/repo/sub/x.log',
+      '/repo/sub/y',
+    ]);
+    expect(parseBashWriteTargets('echo x | (cd sub && tee b.txt)', cwd)).toEqual(['/repo/sub/b.txt']);
+    expect(parseBashWriteTargets('cat <<\\EOF > note.md\necho > z.md\nEOF', cwd)).toEqual(['/repo/note.md']);
+  });
+
+  it('パイプラインを挟んでも、その前の cd は後段へ効き続ける', () => {
+    expect(parseBashWriteTargets('cd /other && ls | cat; echo x > a.ts', cwd)).toEqual(['/other/a.ts']);
+  });
+
   it('複数の書き込み先を重複なく返す', () => {
     expect(parseBashWriteTargets('echo x > a.ts; echo y > b.ts; echo z >> a.ts', cwd)).toEqual([
       '/repo/a.ts',
@@ -695,5 +708,136 @@ describe('evaluateWriteConflict — claim.files と突合する', () => {
   it('evaluateEditGate は claim.files 側の書き込みとも突合する', () => {
     const other = claim({ sessionId: 'abcdef123456', files: ['/repo/src/a.ts'] });
     expect(evaluateEditGate('/repo/src/a.ts', [other]).kind).toBe('warn');
+  });
+});
+
+describe('レビュー回帰: 複合コマンドの破壊的 git を見落とさない', () => {
+  const MY = '/repo';
+  const live = [claim({ sessionId: 'other-1', worktree: MY })];
+  const gate = (command: string, cwd = MY) => evaluateBashGate(command, live, MY, cwd).kind;
+
+  it.each([
+    'cd /repo && git reset --hard',
+    'git status && git reset --hard',
+    'git fetch; git clean -fd',
+    'git fetch\ngit reset --hard',
+    'git log | head && git reset --hard',
+    '(cd /repo && git reset --hard)',
+    'if true; then git reset --hard; fi',
+    'git reset \\\n  --hard',
+    'npm test 2>&1 && git reset --hard',
+    "# don't worry\ngit reset --hard",
+    "cat > a.txt <<'EOS'\nbody\nEOS\ngit reset --hard",
+    "echo '<<END'\ngit reset --hard\nEND",
+    '# <<END\ngit reset --hard\nEND',
+    'cat <<< END\ngit reset --hard\nEND',
+    'pushd /elsewhere && popd && git reset --hard',
+    'cd "$X"; cd /repo && git reset --hard',
+    'cd "$X" && git worktree remove --force /repo',
+  ])('deny: %s', (command) => {
+    expect(gate(command)).toBe('deny');
+  });
+
+  it('最も厳しい判定を返す', () => {
+    expect(gate('git switch develop && git reset --hard')).toBe('deny');
+    expect(gate('git switch develop && git status')).toBe('warn');
+  });
+
+  it.each([
+    'cd /elsewhere && git reset --hard',
+    'echo "git status && git reset --hard"',
+    "cat > a.md <<'EOS'\ngit reset --hard\nEOS",
+    'cat > a.md <<\\EOS\ngit reset --hard\nEOS',
+    "cat > a.md <<'END DOC'\ngit reset --hard\nEND DOC",
+    'cat > a.md <<-EOS\n\tgit reset --hard\n\tEOS',
+    "git commit -m \"$(cat <<'EOS'\nsay \"x\n; git reset --hard\nEOS\n)\"",
+    'cd /elsewhere && npm run build &> build.log && git reset --hard',
+    'cd /elsewhere || exit 1; git reset --hard',
+    'mkdir -p /elsewhere && cd /elsewhere && git reset --hard',
+    'pushd /elsewhere && git reset --hard && popd',
+    'tar c . | (cd /elsewhere && git clean -fd)',
+    'git status # ; git reset --hard',
+    'git commit -m "say \\"x\\"; git reset --hard"',
+  ])('pass: %s', (command) => {
+    expect(gate(command)).toBe('pass');
+  });
+
+  it('サブシェル・パイプ・バックグラウンドの cd は後段へ効かない', () => {
+    expect(gate('(cd /elsewhere && ls); git reset --hard')).toBe('deny');
+    expect(gate('cd /elsewhere | cat; git reset --hard')).toBe('deny');
+    expect(gate('cd /elsewhere & git reset --hard')).toBe('deny');
+    expect(gate('cd /usr && ls | cat; git reset --hard')).toBe('pass');
+    expect(gate('{ cd /usr; echo ok; } | cat; git reset --hard')).toBe('deny');
+    expect(gate('echo x | { cd /usr; cat; }; git reset --hard')).toBe('deny');
+    expect(gate('{ cd /usr; echo ok; }; git reset --hard')).toBe('pass');
+  });
+
+  it('cd 先を解決できないときは自分の作業ツリーとみなし、警告に留める', () => {
+    expect(gate('cd "$DIR" && git reset --hard')).toBe('warn');
+    // -C が絶対パスなら cd 先に関係なく対象が決まる
+    expect(gate('cd "$DIR" && git -C /repo reset --hard')).toBe('deny');
+  });
+
+  it.each([
+    'git -C "$WT" reset --hard',
+    'git -C ~/other reset --hard',
+    'for d in /a /b; do git -C "$d" reset --hard; done',
+  ])('-C の値を展開できないときは警告に留める: %s', (command) => {
+    expect(gate(command)).toBe('warn');
+  });
+
+  it.each([
+    'false && cd /elsewhere; git reset --hard',
+    'cd /elsewhere || git reset --hard',
+    'cd /elsewhere; git reset --hard',
+    'if test -d x; then cd /elsewhere; fi; git reset --hard',
+  ])('条件付きの cd が実行されない場合も考えて警告する: %s', (command) => {
+    expect(gate(command)).toBe('warn');
+  });
+
+  it('cd のオプションを行き先と取り違えない', () => {
+    expect(gate('cd -- /repo && git reset --hard', '/elsewhere')).toBe('deny');
+    expect(gate('cd -P /repo && git reset --hard', '/elsewhere')).toBe('deny');
+    expect(gate('cd - && git reset --hard')).toBe('warn');
+  });
+
+  it('脱出口は付けたコマンドにだけ効く。先頭に付ければ全体へ効く', () => {
+    expect(gate('ANYTIME_AIRSPACE=off cd /repo && git reset --hard')).toBe('pass');
+    expect(gate('cd /repo && ANYTIME_AIRSPACE=off git reset --hard')).toBe('pass');
+    expect(gate('true; ANYTIME_AIRSPACE=off true; git reset --hard')).toBe('deny');
+  });
+});
+
+describe('レビュー回帰: サブフォルダからの操作を worktree ルートへ正規化する', () => {
+  let root: string;
+  let live: AirspaceClaim[];
+
+  beforeEach(() => {
+    root = tempDir();
+    mkdirSync(join(root, '.git'));
+    mkdirSync(join(root, 'packages/foo/src'), { recursive: true });
+    writeFileSync(join(root, 'packages/foo/src/a.ts'), '');
+    live = [claim({ sessionId: 'other-1', worktree: root })];
+  });
+  afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+  it('git checkout <ファイル> は実行ディレクトリ基準で実在を調べる', () => {
+    const sub = join(root, 'packages/foo');
+    expect(evaluateBashGate('git checkout src/a.ts', live, root, sub).kind).toBe('deny');
+    expect(evaluateBashGate('cd packages/foo && git checkout src/a.ts', live, root, root).kind).toBe('deny');
+    expect(evaluateBashGate('git checkout develop', live, root, sub).kind).toBe('warn');
+  });
+
+  it('git -C <サブフォルダ> は worktree ルートのセッションと突合する', () => {
+    const sub = join(root, 'packages/foo');
+    expect(evaluateBashGate(`git -C ${sub} reset --hard`, live, '/repo', '/repo').kind).toBe('deny');
+    expect(evaluateBashGate('git -C packages -C foo reset --hard', live, root, root).kind).toBe('deny');
+  });
+
+  it('入れ子の worktree は外側のセッションと突合しない', () => {
+    const inner = join(root, '.worktrees/x');
+    mkdirSync(inner, { recursive: true });
+    writeFileSync(join(inner, '.git'), 'gitdir: /elsewhere\n');
+    expect(evaluateBashGate(`cd ${inner} && git reset --hard`, live, root, root)).toEqual({ kind: 'pass' });
   });
 });

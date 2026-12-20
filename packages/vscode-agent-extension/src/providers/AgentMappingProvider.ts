@@ -1,4 +1,5 @@
-import * as cp from 'node:child_process';
+import { execFileSync } from 'node:child_process';
+import { resolveGitExecutable } from '@anytime-markdown/trail-activity/gitExecutable';
 import * as vscode from 'vscode';
 import { ClaudeStatusWatcher, jstDateString } from '@anytime-markdown/vscode-common';
 import type { AgentInfo, ClaudeUsageCoordinator, ClaudeUsageRefreshResult, CodexRateLimitSnapshot, CodexSessionScanner, UsageLimitRow } from '@anytime-markdown/vscode-common';
@@ -438,8 +439,9 @@ export class AgentMappingProvider
   private _fetchTodayCommitCount(): number {
     try {
       const after = `${jstDateString()}T00:00:00+09:00`;
-      const output = cp.execSync(
-        `git log --after="${after}" --format="%H"`,
+      const output = execFileSync(
+        resolveGitExecutable(),
+        ['log', `--after=${after}`, '--format=%H'],
         { cwd: this.gitRoot, encoding: 'utf-8', timeout: 5000 },
       );
       return output.trim().split('\n').filter(Boolean).length;
@@ -461,7 +463,7 @@ export class AgentMappingProvider
 
   private _fetchWorktrees(): readonly WorktreeEntry[] {
     try {
-      const output = cp.execSync('git worktree list --porcelain', {
+      const output = execFileSync(resolveGitExecutable(), ['worktree', 'list', '--porcelain'], {
         cwd: this.gitRoot,
         encoding: 'utf-8',
         timeout: 5000,

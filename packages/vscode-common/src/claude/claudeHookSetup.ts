@@ -153,7 +153,7 @@ function agentStatusReportContent(): string {
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { execSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 
 const PLAN_DIR_PREFIX = '/Shared/anytime-markdown-docs/plan/';
 const CHANGE_TARGET_HEADING = '## 変更対象ファイル';
@@ -206,9 +206,39 @@ function resolveWorker(startDir) {
   return null;
 }
 
+let gitExecutable;
+
+// git を絶対パスへ解決する。コマンド名だけで起動すると、Windows はカレントディレクトリを
+// PATH より先に探すため、リポジトリ直下に置かれた git.exe を実行してしまう。
+// trail-activity の resolveGitExecutable と同じ規則（このスクリプトは単体で動くため import できない）。
+function resolveGit() {
+  if (gitExecutable !== undefined) return gitExecutable;
+  const override = process.env.ANYTIME_GIT_PATH;
+  if (override) {
+    if (!path.isAbsolute(override)) throw new Error('ANYTIME_GIT_PATH must be an absolute path');
+    return (gitExecutable = override);
+  }
+  const names = process.platform === 'win32' ? ['git.com', 'git.exe'] : ['git'];
+  for (const entry of (process.env.PATH || '').split(path.delimiter)) {
+    const dir = entry.trim().replace(/^"(.*)"$/, '$1');
+    // 空要素・相対要素は cwd を指すため候補にしない。
+    if (!path.isAbsolute(dir)) continue;
+    for (const name of names) {
+      const candidate = path.join(dir, name);
+      try {
+        fs.accessSync(candidate, fs.constants.X_OK);
+        if (fs.statSync(candidate).isFile()) return (gitExecutable = candidate);
+      } catch {
+        // この候補には無い。次を探す（正常系）。
+      }
+    }
+  }
+  throw new Error('git executable not found in PATH (absolute entries only)');
+}
+
 function gitOut(args, cwd) {
   try {
-    return execSync(\`git \${args}\`, {
+    return execFileSync(resolveGit(), args, {
       cwd,
       timeout: 3000,
       stdio: ['ignore', 'pipe', 'ignore'],
@@ -217,19 +247,19 @@ function gitOut(args, cwd) {
       .trim();
   } catch (err) {
     // 非 Git ディレクトリ・detached HEAD 等。ゲートを無効化する（fail-open）。
-    warn(\`git \${args} failed in \${cwd}: \${err.message}\`);
+    warn(\`git \${args.join(' ')} failed in \${cwd}: \${err.message}\`);
     return '';
   }
 }
 
 function safeBranch(cwd) {
-  return gitOut('branch --show-current', cwd);
+  return gitOut(['branch', '--show-current'], cwd);
 }
 
 // 判定ロジックは git の common dir 配下に置く。common dir は全 worktree から共有され、
 // git の管理対象外なので、worktree ごとに分裂せず、コミットもされない。
 function loadAirspace(cwd) {
-  const common = gitOut('rev-parse --git-common-dir', cwd);
+  const common = gitOut(['rev-parse', '--git-common-dir'], cwd);
   if (!common) return null;
   const abs = path.isAbsolute(common) ? common : path.resolve(cwd, common);
   const dir = path.join(abs, 'anytime');
@@ -255,10 +285,11 @@ function toPreToolUse(verdict) {
     };
   }
   if (verdict.kind === 'warn') {
+    // permissionDecision は付けない。'allow' を返すと通常の許可確認まで省略され、警告しただけの
+    // ツール呼び出しが自動承認される。許可判定は Claude Code の既定に任せる。
     return {
       hookSpecificOutput: {
         hookEventName: 'PreToolUse',
-        permissionDecision: 'allow',
         additionalContext: verdict.reason,
       },
     };
@@ -298,7 +329,7 @@ function airspaceVerdict(mode, input, cwd) {
   const starttime = api.readProcessStartTime(claudePid);
   if (starttime === null) return null;
 
-  const worktree = gitOut('rev-parse --show-toplevel', cwd);
+  const worktree = gitOut(['rev-parse', '--show-toplevel'], cwd);
   if (!worktree) return null;
 
   const sessionId = input.session_id || '';
@@ -608,9 +639,8 @@ async function main() {
             JSON.stringify(toPreToolUse({ kind: 'deny', reason: verdict.reason })),
           );
         } else if (verdict && verdict.kind === 'warn') {
-          // warn（tamper）を toPreToolUse で返すと permissionDecision:'allow' が
-          // ツールを自動承認してしまう（cross-review 合意 #7）。stderr 通知 + spool 記録に留め、
-          // 権限判定は Claude Code の既定に委ねる。
+          // tamper は stderr 通知 + spool 記録に留め、権限判定は Claude Code の既定に委ねる
+          // （cross-review 合意 #7）。
           warn(verdict.reason || 'section lock tamper detected');
         }
       }
