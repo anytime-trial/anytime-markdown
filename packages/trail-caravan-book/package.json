@@ -15,9 +15,9 @@
   },
   "dependencies": {
     "@anytime-markdown/database-core": "*",
+    "@anytime-markdown/markdown-catalog": "*",
     "@anytime-markdown/trail-activity": "*",
     "better-sqlite3": "12.4.1",
-    "gray-matter": "4.0.3",
     "zod": "4.6.7"
   },
   "devDependencies": {

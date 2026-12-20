@@ -182,4 +182,12 @@ describe('addRelatedEntry', () => {
     const doc = extractNoteDoc('spec/a.md', '---\ntitle: A\nrelated: spec/b.md\n---\n\n# Body\n', noopWarn);
     expect(doc?.related).toEqual([{ to: 'spec/b.md', type: 'references' }]);
   });
+
+  it('---js の frontmatter を実行しない', () => {
+    const content = '---js\n{ title: (globalThis.__executed = true, "x") }\n---\n本文\n';
+    expect(extractNoteDoc('spec/a.md', content, noopWarn)).toBeNull();
+    addRelatedEntry(content, 'spec/b.md', noopWarn);
+    addRelatedEntry('---js\nrelated: (globalThis.__executed = true)\n---\n', 'spec/b.md', noopWarn);
+    expect(globalThis).not.toHaveProperty('__executed');
+  });
 });

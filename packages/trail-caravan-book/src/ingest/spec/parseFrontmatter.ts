@@ -1,4 +1,4 @@
-import matter from 'gray-matter';
+import { parseMatter } from '@anytime-markdown/markdown-catalog';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 
@@ -92,9 +92,9 @@ export function parseFrontmatter(input: {
 }): ParseFrontmatterOutcome {
   const { rel_path, content } = input;
 
-  let parsed: matter.GrayMatterFile<string>;
+  let parsed: ReturnType<typeof parseMatter>;
   try {
-    parsed = matter(content);
+    parsed = parseMatter(content);
   } catch (err) {
     const detail = err instanceof Error ? err.message : String(err);
     // gray-matter parse error: treat as invalid since we can't tell if a block was present

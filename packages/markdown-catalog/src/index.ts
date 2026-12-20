@@ -1,5 +1,7 @@
 // @anytime-markdown/markdown-catalog — フォルダ索引生成
 
+export { parseMatter, stringifyMatter } from './parseMatter';
+
 export { RELATION_TYPES, DEFAULT_RELATION_TYPE, isRelationType, coerceRelationType } from './relations';
 
 // folderIndex（index.<lang>.md の冪等生成）

@@ -86,6 +86,32 @@ describe('frontmatter tools', () => {
     await expect(getFrontmatter({ path: '../escape.md' }, tmpDir)).rejects.toThrow();
     await expect(getFrontmatter({ path: 'a.txt' }, tmpDir)).rejects.toThrow('File type not allowed');
   });
+
+  it('---js の frontmatter を実行せず、ファイルも書き換えない', async () => {
+    const content = '---js\n{ title: (globalThis.__executed = true, "x") }\n---\n本文\n';
+    await fs.writeFile(path.join(tmpDir, 'a.md'), content);
+    await expect(getFrontmatter({ path: 'a.md' }, tmpDir)).rejects.toThrow('JavaScript frontmatter is not allowed');
+    await expect(updateFrontmatter({ path: 'a.md', set: { x: 1 } }, tmpDir)).rejects.toThrow();
+    expect(await fs.readFile(path.join(tmpDir, 'a.md'), 'utf-8')).toBe(content);
+    expect(globalThis).not.toHaveProperty('__executed');
+  });
+
+  it('本文が ---js で始まっていても実行せず、本文を保つ', async () => {
+    const body = '---js\n{ title: (globalThis.__executed = true, "x") }\n---\n本文\n';
+    await fs.writeFile(path.join(tmpDir, 'a.md'), '---\ntitle: A\n---\n' + body);
+    await updateFrontmatter({ path: 'a.md', set: { x: 1 } }, tmpDir);
+    expect(await fs.readFile(path.join(tmpDir, 'a.md'), 'utf-8')).toBe('---\ntitle: A\nx: 1\n---\n' + body);
+    expect(globalThis).not.toHaveProperty('__executed');
+  });
+
+  it('壊れた YAML への再試行も失敗し、frontmatter を二重にしない', async () => {
+    const content = '---\na: [\n---\n本文\n';
+    await fs.writeFile(path.join(tmpDir, 'a.md'), content);
+    for (let i = 0; i < 2; i++) {
+      await expect(updateFrontmatter({ path: 'a.md', set: { x: 1 } }, tmpDir)).rejects.toThrow();
+    }
+    expect(await fs.readFile(path.join(tmpDir, 'a.md'), 'utf-8')).toBe(content);
+  });
 });
 
 import { parseAgentEditLedger, resolveAgentEditLedgerPath } from '../../utils/agentEditLedger';

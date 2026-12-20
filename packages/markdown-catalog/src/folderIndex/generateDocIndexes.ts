@@ -11,7 +11,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import matter from 'gray-matter';
+import { parseMatter } from '../parseMatter';
 import { coerceRelationType, type RelationType } from '../relations';
 import {
   buildFolderIndexMarkdown,
@@ -103,7 +103,7 @@ function toEntry(
 ): FolderIndexEntry | null {
   let data: Record<string, unknown>;
   try {
-    data = (matter(fs.readFileSync(absPath, 'utf8')).data ?? {}) as Record<string, unknown>;
+    data = (parseMatter(fs.readFileSync(absPath, 'utf8')).data ?? {}) as Record<string, unknown>;
   } catch (err) {
     onWarn(`[doc-index] parse skip: ${absPath} ${String(err)}`);
     return null;
