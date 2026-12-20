@@ -12,6 +12,9 @@ This document introduces the **currently available features** by functional area
 [**Try the Online Viewer**](https://www.anytime-trial.com/trail)
 
 
+> This extension runs only in workspaces you have trusted in VS Code. In Restricted Mode it does not start: the Trail Viewer is unavailable, and no skills, hooks or servers are set up. Hooks registered earlier still run. In a Git repository, the safe points, debriefs and corrections they record are kept (up to 2,000) and imported after you trust the workspace.
+
+
 ## 1. Behavior Visibility (Trail Viewer)
 
 **Vision:** Maintain a complete record of every agent's actions, decisions, costs, and quality outcomes — so you can review and audit at any time.
@@ -71,8 +74,6 @@ skill are reused as-is.
 
 
 ## 5. Claude Code Integration (Skills & Hooks)
-
-> This extension runs only in workspaces you have trusted in VS Code. In Restricted Mode it does not start, and it does not place skills, register hooks, or start its server.
 
 When the extension activates, it places Trail's Claude Code skills into the workspace's `.claude/skills/`.
 
