@@ -292,14 +292,70 @@ describe('setupClaudeHooks', () => {
     setupClaudeHooks(tmpWorkspace);
 
     const script = readScript('handoff-inject.sh');
-    // walk-up で AGENT_HOME を解決し、additionalContext として JSON 出力、rename で消費
-    expect(script).toContain('lib/agent-home.sh');
+    // HANDOFF_PATH のファイルを additionalContext として JSON 出力、rename で消費
+    expect(script).toContain('HANDOFF_PATH');
     expect(script).toContain('additionalContext');
     expect(script).toContain('UserPromptSubmit');
     expect(script).toContain('.consumed');
 
     const gi = fs.readFileSync(path.join(tmpWorkspace, '.gitignore'), 'utf-8');
     expect(gi).toContain('.anytime/');
+  });
+
+  describe('handoff-inject.sh の実行', () => {
+    const runInject = (env: NodeJS.ProcessEnv): string =>
+      execFileSync('bash', [path.join(tmpHome, '.claude', 'scripts', 'handoff-inject.sh')], {
+        cwd: tmpWorkspace,
+        env: { PATH: process.env.PATH, HOME: tmpHome, ...env },
+        input: JSON.stringify({ session_id: 'new-session', cwd: tmpWorkspace }),
+        encoding: 'utf8',
+      });
+    const contextOf = (output: string): string =>
+      JSON.parse(output).hookSpecificOutput.additionalContext;
+    let handoffDir: string;
+    const writeHandoff = (name: string, content: string): string => {
+      const file = path.join(handoffDir, name);
+      fs.writeFileSync(file, content);
+      return file;
+    };
+
+    beforeEach(() => {
+      loadModule().setupClaudeHooks(tmpWorkspace);
+      handoffDir = path.join(tmpWorkspace, '.anytime', 'agent', 'handoff');
+      fs.mkdirSync(handoffDir, { recursive: true });
+      fs.writeFileSync(path.join(tmpWorkspace, '.anytime', 'agent', 'agent-worker.json'), '{}');
+    });
+
+    test('引き継ぎ先でないセッションには渡さず、ファイルも消費しない', () => {
+      const file = writeHandoff('source.md', '引き継ぎ');
+      expect(runInject({})).toBe('');
+      expect(fs.existsSync(file)).toBe(true);
+    });
+
+    test('HANDOFF_PATH のファイルだけを 1 度だけ渡す', () => {
+      const target = writeHandoff('target.md', '渡す "内容"');
+      const newer = writeHandoff('newer.md', '別の引き継ぎ');
+      fs.utimesSync(target, new Date(0), new Date(Date.now() - 60_000));
+
+      expect(contextOf(runInject({ HANDOFF_PATH: target }))).toBe('渡す "内容"');
+      expect(runInject({ HANDOFF_PATH: target })).toBe('');
+      expect(fs.existsSync(newer)).toBe(true);
+    });
+
+    test('14 日を過ぎた引き継ぎを消す', () => {
+      const old = writeHandoff('old.md.consumed', 'x');
+      const expired = new Date(Date.now() - 16 * 24 * 60 * 60 * 1000);
+      fs.utimesSync(old, expired, expired);
+      runInject({ HANDOFF_PATH: writeHandoff('target.md', 'x') });
+      expect(fs.existsSync(old)).toBe(false);
+    });
+
+    test('引き継ぎフォルダの外を指す値には触れない', () => {
+      const outside = path.join(tmpWorkspace, 'README.md');
+      fs.writeFileSync(outside, 'x');
+      expect(runInject({ HANDOFF_PATH: outside })).toBe('');
+      expect(fs.existsSync(outside)).toBe(true);
+    });
   });
 
   test('settings.json は workspace 非依存（異なる workspaceRoot でも内容が同一・churn ゼロ）', () => {

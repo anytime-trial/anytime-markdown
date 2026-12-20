@@ -68,43 +68,28 @@ exit 0
 `;
 }
 
-// handoff-inject.sh — UserPromptSubmit フック。新セッションの先頭で pending handoff を
-// 一度だけ additionalContext として注入し、アトミック rename で消費する。
-// - 注入対象は AGENT_HOME/handoff/ の最新 *.md（source==現セッションは除外＝自分へ戻さない）
+// handoff-inject.sh — UserPromptSubmit フック。「新セッションへ引き継ぎ」で起動したセッションの
+// 先頭で、引き継ぎを一度だけ additionalContext として注入する。
+// - 注入対象は環境変数 HANDOFF_PATH のファイルだけ。最新のファイルを探して渡すと、無関係な
+//   セッションが先に受け取り、本来の相手には届かない
 // - rename に成功した 1 プロセスだけが注入（二重注入防止）
 // - GC: 14 日より古い handoff を削除
 function handoffInjectScriptContent(): string {
   return `#!/usr/bin/env bash
-# handoff-inject.sh — inject pending session handoff once on first prompt, then consume
+# handoff-inject.sh — inject the handoff named by HANDOFF_PATH once on first prompt, then consume
 set -eu
 
-read -r -d '' STDIN_DATA || true
-CWD=$(echo "\$STDIN_DATA" | node -e "let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>{try{process.stdout.write(JSON.parse(d).cwd||process.cwd())}catch{process.stdout.write(process.cwd())}})" 2>/dev/null)
-[ -z "\$CWD" ] && CWD="\$PWD"
-SID=$(echo "\$STDIN_DATA" | node -e "let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>{try{process.stdout.write(JSON.parse(d).session_id||'')}catch{}})" 2>/dev/null)
+# Windows のパス区切りを揃える
+FILE="\${HANDOFF_PATH:-}"
+FILE="\${FILE//\\\\//}"
+# GC と rename を引き継ぎフォルダの中に限る
+case "\$FILE" in
+  */.anytime/agent/handoff/*.md) ;;
+  *) exit 0 ;;
+esac
+[ -f "\$FILE" ] || exit 0
 
-# AGENT_HOME を cwd 相対 walk-up で解決（未起動/非 Trail なら exit 0）
-. ~/.claude/scripts/lib/agent-home.sh
-AGENT_HOME="\${AGENT_HOME:-}"
-if [ -z "\$AGENT_HOME" ]; then AGENT_HOME="$(resolve_agent_home "\$CWD" || true)"; fi
-[ -z "\$AGENT_HOME" ] && exit 0
-HANDOFF_DIR="\${AGENT_HOME}/handoff"
-[ -d "\$HANDOFF_DIR" ] || exit 0
-
-# GC: 14 日より古い handoff（*.md / *.consumed）を削除
-find "\$HANDOFF_DIR" -maxdepth 1 -name "*.md*" -mtime +14 -delete 2>/dev/null || true
-
-# 最新の未消費 *.md を選ぶ（source==現セッションは除外）
-FILES=$(ls -t "\$HANDOFF_DIR"/*.md 2>/dev/null) || exit 0
-[ -z "\$FILES" ] && exit 0
-FILE=""
-while IFS= read -r f; do
-  [ -f "\$f" ] || continue
-  base=$(basename "\$f" .md)
-  [ "\$base" = "\$SID" ] && continue
-  FILE="\$f"; break
-done <<< "\$FILES"
-[ -z "\$FILE" ] && exit 0
+find "$(dirname "\$FILE")" -maxdepth 1 -name "*.md*" -mtime +14 -delete 2>/dev/null || true
 
 # アトミックに消費してから注入（rename 成功者のみ注入＝二重注入防止）
 CONSUMED="\${FILE}.consumed"
@@ -115,10 +100,10 @@ exit 0
 `;
 }
 
-// lib/agent-home.sh — bash 用の walk-up リゾルバ。commit-tracker / handoff-inject が source する。
+// lib/agent-home.sh — bash 用の walk-up リゾルバ。commit-tracker が source する。
 // resolve_agent_home <start_dir>: 最寄りの .anytime/agent を stdout に。見つからなければ非0（何も出力しない）。
 const AGENT_HOME_LIB = `# agent-home.sh — resolve nearest .anytime/agent by walking up from a start dir.
-# sourced by commit-tracker.sh / handoff-inject.sh
+# sourced by commit-tracker.sh
 # resolve_agent_home <start_dir> : prints "<dir>/.anytime/agent" to stdout, or returns non-zero.
 resolve_agent_home() {
   local dir="\$1"
