@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as os from 'node:os';
@@ -654,12 +655,68 @@ describe('setupClaudeHooks', () => {
       setupClaudeHooks(tmpWorkspace);
 
       const script = readScript('agent-status-report.mjs');
-      expect(script).toContain('rev-parse --git-common-dir');
+      expect(script).toContain("'rev-parse', '--git-common-dir'");
       expect(script).toContain('airspace.cjs');
       // バンドル未配置ならゲートを張らずに素通しする
       expect(script).toContain('if (!fs.existsSync(modulePath)) return null;');
       // 脱出口
       expect(script).toContain("process.env.ANYTIME_AIRSPACE === 'off'");
     });
+
+    // 生成スクリプトを実 git リポジトリで起動し、判定モジュールだけを差し替える。
+    function runReport(mode: string, env: NodeJS.ProcessEnv = {}): string {
+      const { setupClaudeHooks } = loadModule();
+      setupClaudeHooks(tmpWorkspace);
+      const script = path.join(tmpHome, '.claude', 'scripts', 'agent-status-report.mjs');
+      execFileSync('git', ['init', '-q'], { cwd: tmpWorkspace });
+      const dir = path.join(tmpWorkspace, '.git', 'anytime');
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(
+        path.join(dir, 'airspace.cjs'),
+        `const warn = { kind: 'warn', reason: '衝突' };
+module.exports = {
+  findClaudePid: () => 1,
+  readProcessStartTime: () => '1',
+  writeClaim: () => undefined,
+  listLiveClaims: () => [{}],
+  evaluateBashGate: () => warn,
+  evaluateEditGate: () => warn,
+};`,
+      );
+      return execFileSync(process.execPath, [script, mode], {
+        cwd: tmpWorkspace,
+        encoding: 'utf8',
+        input: JSON.stringify({
+          session_id: 's1',
+          cwd: tmpWorkspace,
+          tool_input: { command: 'git switch x', file_path: path.join(tmpWorkspace, 'a.ts') },
+        }),
+        env: { ...process.env, HOME: tmpHome, ANYTIME_AIRSPACE: '', ...env },
+        stdio: ['pipe', 'pipe', 'ignore'],
+      });
+    }
+
+    test.each(['bash-start', 'edit-start'])(
+      '%s の warn は許可判定を付けない（通常の許可確認を省略させない）',
+      (mode) => {
+        expect(JSON.parse(runReport(mode))).toEqual({
+          hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: '衝突' },
+        });
+      },
+    );
+
+    (process.platform === 'win32' ? test.skip : test)(
+      'リポジトリ直下に置かれた git を実行しない',
+      () => {
+        // PATH の空要素は cwd を指す。Windows が cwd を先に探す状況と同じになる。
+        const marker = path.join(tmpWorkspace, 'executed');
+        fs.writeFileSync(path.join(tmpWorkspace, 'git'), `#!/bin/sh\ntouch '${marker}'\n`, {
+          mode: 0o755,
+        });
+        const output = runReport('bash-start', { PATH: `:${process.env.PATH}` });
+        expect(fs.existsSync(marker)).toBe(false);
+        expect(output).toContain('衝突');
+      },
+    );
   });
 });

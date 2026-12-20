@@ -1,3 +1,4 @@
+import * as path from 'node:path';
 import * as vscode from 'vscode';
 
 /**
@@ -21,6 +22,7 @@ const TICKETS_DIR = '/Shared/anytime-ticket';
 const WORKSPACE_ROOT = '/ws';
 
 interface GitCall {
+  file: string;
   args: string[];
   cwd: string;
 }
@@ -28,6 +30,7 @@ interface GitCall {
 /** `execFile` へ渡った (args, cwd) を取り出す。promisify 経由なので末尾はコールバック。 */
 function gitCalls(): GitCall[] {
   return execFileMock.mock.calls.map((call) => ({
+    file: call[0] as string,
     args: call[1] as string[],
     cwd: (call[2] as { cwd: string }).cwd,
   }));
@@ -190,6 +193,8 @@ describe('registerTicketsFeature の git 実行基点', () => {
 
     for (const call of gitCalls()) {
       expect(call.cwd).toBe(TICKETS_DIR);
+      // コマンド名だけで起動すると、Windows でリポジトリ直下の git.exe が実行され得る
+      expect(path.isAbsolute(call.file)).toBe(true);
     }
   });
 
