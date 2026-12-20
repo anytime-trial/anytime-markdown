@@ -11,7 +11,7 @@ import {
 	TrailDatabase,
 	WorkspaceC4ElementProvider,
 } from '@anytime-markdown/trail-db';
-import type { AnalyzeAllPipelineResult, AnalyzeAllRunnerOptions, LepConfig, LepLogLevel } from '@anytime-markdown/trail-server';
+import type { AnalyzeAllPipelineResult, AnalyzeAllRunnerOptions, LepConfig } from '@anytime-markdown/trail-server';
 import { findTsconfigCandidates, hasPythonFiles } from '@anytime-markdown/trail-server/analyze-utils';
 import {
 	DEFAULT_LEP_CONFIG,
