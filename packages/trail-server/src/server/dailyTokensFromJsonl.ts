@@ -10,6 +10,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
+import { findDuplicateUsageRows, type ResponseUsageRow } from '@anytime-markdown/trail-activity';
 import { listClaudeSessionFiles } from '@anytime-markdown/trail-db';
 
 const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
@@ -23,6 +24,7 @@ function startOfJstDay(nowMs: number): number {
 interface AssistantLine {
   readonly type?: string;
   readonly uuid?: string;
+  readonly requestId?: string;
   readonly isMeta?: boolean;
   readonly timestamp?: string;
   readonly message?: {
@@ -40,12 +42,6 @@ export interface DailyTokensFromJsonlOptions {
   readonly projectsDir: string;
   readonly nowMs: number;
   readonly logger: { warn(message: string): void };
-}
-
-interface Tally {
-  tokens: number;
-  turns: number;
-  missingTurns: number;
 }
 
 /** 取込と同じ関数で列挙し、数えるファイルの範囲を DB とそろえる。 */
@@ -71,7 +67,9 @@ function parseAssistantLine(line: string): AssistantLine | null {
   }
 }
 
-function addFile(filePath: string, dayStart: number, seen: Set<string>, tally: Tally): void {
+/** ファイル内の当日の応答行を返す。既に別のファイルで見た行は除く。 */
+function readDayRows(filePath: string, dayStart: number, seen: Set<string>): ResponseUsageRow[] {
+  const rows: ResponseUsageRow[] = [];
   for (const line of fs.readFileSync(filePath, 'utf-8').split('\n')) {
     const entry = parseAssistantLine(line);
     if (!entry) continue;
@@ -83,24 +81,30 @@ function addFile(filePath: string, dayStart: number, seen: Set<string>, tally: T
     if (seen.has(uuid)) continue;
     seen.add(uuid);
     const u = entry.message?.usage;
-    const tokens = (u?.input_tokens ?? 0) + (u?.output_tokens ?? 0);
-    const cached = (u?.cache_read_input_tokens ?? 0) + (u?.cache_creation_input_tokens ?? 0);
-    tally.tokens += tokens;
-    tally.turns++;
-    if (tokens + cached === 0) tally.missingTurns++;
+    rows.push({
+      uuid,
+      requestId: entry.requestId ?? null,
+      inputTokens: u?.input_tokens ?? 0,
+      outputTokens: u?.output_tokens ?? 0,
+      cacheReadTokens: u?.cache_read_input_tokens ?? 0,
+      cacheCreationTokens: u?.cache_creation_input_tokens ?? 0,
+      // skill は同じ値の行から代表を選ぶためだけに使われ、合計には影響しない
+      hasSkill: false,
+    });
   }
+  return rows;
 }
 
 export function sumDailyTokensFromJsonl(opts: DailyTokensFromJsonlOptions): number {
   const dayStart = startOfJstDay(opts.nowMs);
   const seen = new Set<string>();
-  const tally: Tally = { tokens: 0, turns: 0, missingTurns: 0 };
+  const rows: ResponseUsageRow[] = [];
   try {
     for (const filePath of listSessionFiles(opts.projectsDir)) {
       try {
         // 当日より前に更新が止まったファイルに、当日の応答は無い
         if (fs.statSync(filePath).mtimeMs < dayStart) continue;
-        addFile(filePath, dayStart, seen, tally);
+        for (const row of readDayRows(filePath, dayStart, seen)) rows.push(row);
       } catch (err) {
         opts.logger.warn(
           `[dailyTokensFromJsonl] skipped ${filePath}: ${err instanceof Error ? err.message : String(err)}`,
@@ -110,6 +114,12 @@ export function sumDailyTokensFromJsonl(opts: DailyTokensFromJsonlOptions): numb
   } catch (err) {
     opts.logger.warn(`[dailyTokensFromJsonl] scan failed: ${err instanceof Error ? err.message : String(err)}`);
   }
-  const observed = tally.turns - tally.missingTurns;
-  return Math.round(tally.tokens * (observed > 0 ? tally.turns / observed : 1));
+  // 1 回の応答は複数行に分かれ、各行が同じ usage を持つ。DB と同じ関数で 1 行に絞る
+  const duplicates = findDuplicateUsageRows(rows);
+  const responses = rows.filter((r) => !duplicates.has(r.uuid));
+  const tokens = responses.reduce((sum, r) => sum + r.inputTokens + r.outputTokens, 0);
+  const observed = responses.filter(
+    (r) => r.inputTokens + r.outputTokens + r.cacheReadTokens + r.cacheCreationTokens > 0,
+  ).length;
+  return Math.round(tokens * (observed > 0 ? responses.length / observed : 1));
 }

@@ -16,7 +16,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import {
-  AI_FIRST_TRY_FIX_WINDOW_MS, buildReleaseFromGitData, calculateCost, computeConfidenceCoupling, computeSessionConfidenceCoupling, computeSessionCoupling, computeSubagentTypeConfidenceCoupling, computeSubagentTypeCoupling, computeTemporalCoupling, CREATE_C4_MANUAL_ELEMENTS, CREATE_C4_MANUAL_GROUPS, CREATE_C4_MANUAL_INDEXES, CREATE_ACCEPTANCE_INDEXES, CREATE_ACCEPTANCE_RECORDS, boundaryDriftTargetKey, type BoundaryDriftBreakdownEntry, type BoundaryDriftKind, type BoundaryDriftWarning, CREATE_BOUNDARY_DRIFT_INDEXES, CREATE_BOUNDARY_DRIFT_RUNS, CREATE_BOUNDARY_DRIFT_WARNINGS, CREATE_DOCTRINE_JUDGMENTS, CREATE_DOCTRINE_JUDGMENT_INDEXES, CREATE_C4_MANUAL_RELATIONSHIPS, CREATE_CODE_DECISION_COMMENTS, CREATE_COMMIT_FILES, CREATE_CROSS_SOURCE_CORRELATIONS, CREATE_CROSS_SOURCE_CORRELATIONS_INDEXES, CREATE_CURRENT_CODE_GRAPH_COMMUNITIES, CREATE_CURRENT_CODE_GRAPHS, CREATE_CURRENT_COVERAGE, CREATE_CURRENT_COVERAGE_INDEXES, CREATE_CURRENT_FILE_ANALYSIS, CREATE_CURRENT_FUNCTION_ANALYSIS, CREATE_CURRENT_GRAPHS, CREATE_DAILY_COUNTS, CREATE_DORA_METRICS, CREATE_EMERGENCY_INDEXES, CREATE_EMERGENCY_LOG, CREATE_FILE_ANALYSIS_INDEXES, CREATE_INDEXES, CREATE_VERIFICATION_RUN_INDEXES, CREATE_VERIFICATION_RUNS, CREATE_USER_FEEDBACK_ENTRIES, CREATE_USER_FEEDBACK_INDEXES, CREATE_MESSAGE_COMMITS, CREATE_MESSAGE_TOOL_CALLS, CREATE_MESSAGE_TOOL_CALLS_INDEXES, CREATE_MESSAGES, CREATE_PR_REVIEW_COMMENTS, CREATE_PR_REVIEW_FINDINGS, CREATE_PR_REVIEW_FINDINGS_INDEXES, CREATE_PR_REVIEW_INDEXES, CREATE_PR_REVIEWS, CREATE_RELEASE_CODE_GRAPH_COMMUNITIES, CREATE_COMMIT_CODE_GRAPHS, CREATE_RELEASE_CODE_GRAPHS, CREATE_RELEASE_COVERAGE, CREATE_RELEASE_FILES, CREATE_RELEASE_GRAPHS, CREATE_RELEASE_INDEXES, CREATE_RELEASES, CREATE_REPOS, CREATE_SAFE_POINTS, CREATE_SESSION_COMMIT_RESOLUTIONS, CREATE_SESSION_COMMITS, CREATE_SESSION_COSTS, CREATE_SESSIONS, CREATE_SKILL_MODELS as CREATE_SKILL_MODELS_TABLE, CREATE_SKILL_MODELS_RESOLVED_VIEW, DEFAULT_SKILL_MODELS, ACTIVITY_TABLE_RENAMES, planTableRenames, extractSkillName, isAiFirstTryFailureCommit, isCodeFile, isCountableModel, isKnownPricingModel, resolvePricingModelName, trailToC4, } from '@anytime-markdown/trail-activity';
+  AI_FIRST_TRY_FIX_WINDOW_MS, buildReleaseFromGitData, calculateCost, computeConfidenceCoupling, computeSessionConfidenceCoupling, computeSessionCoupling, computeSubagentTypeConfidenceCoupling, computeSubagentTypeCoupling, computeTemporalCoupling, CREATE_C4_MANUAL_ELEMENTS, CREATE_C4_MANUAL_GROUPS, CREATE_C4_MANUAL_INDEXES, CREATE_ACCEPTANCE_INDEXES, CREATE_ACCEPTANCE_RECORDS, boundaryDriftTargetKey, type BoundaryDriftBreakdownEntry, type BoundaryDriftKind, type BoundaryDriftWarning, CREATE_BOUNDARY_DRIFT_INDEXES, CREATE_BOUNDARY_DRIFT_RUNS, CREATE_BOUNDARY_DRIFT_WARNINGS, CREATE_DOCTRINE_JUDGMENTS, CREATE_DOCTRINE_JUDGMENT_INDEXES, CREATE_C4_MANUAL_RELATIONSHIPS, CREATE_CODE_DECISION_COMMENTS, CREATE_COMMIT_FILES, CREATE_CROSS_SOURCE_CORRELATIONS, CREATE_CROSS_SOURCE_CORRELATIONS_INDEXES, CREATE_CURRENT_CODE_GRAPH_COMMUNITIES, CREATE_CURRENT_CODE_GRAPHS, CREATE_CURRENT_COVERAGE, CREATE_CURRENT_COVERAGE_INDEXES, CREATE_CURRENT_FILE_ANALYSIS, CREATE_CURRENT_FUNCTION_ANALYSIS, CREATE_CURRENT_GRAPHS, CREATE_DAILY_COUNTS, CREATE_DORA_METRICS, CREATE_EMERGENCY_INDEXES, CREATE_EMERGENCY_LOG, CREATE_FILE_ANALYSIS_INDEXES, CREATE_INDEXES, CREATE_VERIFICATION_RUN_INDEXES, CREATE_VERIFICATION_RUNS, CREATE_USER_FEEDBACK_ENTRIES, CREATE_USER_FEEDBACK_INDEXES, CREATE_MESSAGE_COMMITS, CREATE_MESSAGE_TOOL_CALLS, CREATE_MESSAGE_TOOL_CALLS_INDEXES, CREATE_MESSAGES, CREATE_PR_REVIEW_COMMENTS, CREATE_PR_REVIEW_FINDINGS, CREATE_PR_REVIEW_FINDINGS_INDEXES, CREATE_PR_REVIEW_INDEXES, CREATE_PR_REVIEWS, CREATE_RELEASE_CODE_GRAPH_COMMUNITIES, CREATE_COMMIT_CODE_GRAPHS, CREATE_RELEASE_CODE_GRAPHS, CREATE_RELEASE_COVERAGE, CREATE_RELEASE_FILES, CREATE_RELEASE_GRAPHS, CREATE_RELEASE_INDEXES, CREATE_RELEASES, CREATE_REPOS, CREATE_SAFE_POINTS, CREATE_SESSION_COMMIT_RESOLUTIONS, CREATE_SESSION_COMMITS, CREATE_SESSION_COSTS, CREATE_SESSIONS, CREATE_SKILL_MODELS as CREATE_SKILL_MODELS_TABLE, CREATE_SKILL_MODELS_RESOLVED_VIEW, DEFAULT_SKILL_MODELS, ACTIVITY_TABLE_RENAMES, planTableRenames, extractSkillName, findDuplicateUsageRows, tokensPerToolCall, isAiFirstTryFailureCommit, isCodeFile, isCountableModel, isKnownPricingModel, resolvePricingModelName, trailToC4, } from '@anytime-markdown/trail-activity';
 import { type AcceptanceMissRate, type AcceptanceRecord, type AcceptanceRecordFilter, type AcceptanceRecordInput, type AcceptanceRoute, type C4ModelEntry, type C4ModelResult, type CommitFileRow, type CommitRiskRow, computeDefectRisk, type ConfidenceCouplingEdge, type CurrentCoverageRow, type DefectRiskEntry, type EmergencyEvent, type EmergencyEventInput, type FileAuthorCommitRow, type IC4ModelStore, type UserFeedbackEntry, type UserFeedbackFilter, type UserFeedbackInput, type IKnowledgeBaseSnapshotter, type KbShrinkAlert, type KnowledgeBaseSnapshotEntry, type KnowledgeBaseWriteTrigger, type ManualElement, type ManualGroup, type ManualRelationship, matchCommitsToMessages, type MessageCommitInput, type PricingSource, type ReleaseCoverageRow, type ReleaseFileRow, type ReleaseRow, type SafePoint, type SafePointInput, type SessionFileRow, type SubagentTypeFileRow, type TemporalCouplingEdge, type TrailGraph, type TrailMessageCommit } from '@anytime-markdown/trail-activity';
 import type { AnalyzeOptions } from '@anytime-markdown/trail-activity/analyze';
 import ignore from 'ignore';
@@ -142,7 +142,7 @@ import { ExecFileGitService } from './ExecFileGitService';
 import { JsonlSessionReader } from './JsonlSessionReader';
 import type { RawLine } from './rawLine';
 import { CLAUDE_SESSION_ID_PATTERN, collectClaudeCodeSessionDirs, type ImportAllSessionDir } from './sessionDirs';
-import { buildMessageInsertParams, extractAgentInfo, extractSessionMetaFromLines, parseJsonlLines, readSubagentMeta, type SessionRowMeta } from './sessionImport';
+import { buildMessageInsertParams, extractAgentInfo, extractSessionMetaFromLines, parseJsonlLines, readSubagentMeta, type SessionRowMeta, toResponseUsageRow } from './sessionImport';
 export type { ReleaseCoverageRow, ReleaseFileRow, ReleaseRow } from '@anytime-markdown/trail-activity';
 
 declare const __non_webpack_require__: (id: string) => unknown;
@@ -746,8 +746,9 @@ export const INSERT_MESSAGE = `INSERT OR REPLACE INTO activity_messages
    cache_creation_tokens, service_tier, speed, timestamp,
    is_sidechain, is_meta, cwd, git_branch,
    duration_ms, tool_result_size, agent_description, agent_model,
-   permission_mode, skill, agent_id, source_tool_assistant_uuid, source_tool_use_id, system_command, subagent_type)
-  VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`;
+   permission_mode, skill, agent_id, source_tool_assistant_uuid, source_tool_use_id, system_command, subagent_type,
+   usage_duplicate)
+  VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`;
 
 
 // ---------------------------------------------------------------------------
@@ -1174,7 +1175,7 @@ export class TrailDatabase {
    *
    * Phase A-3: 旧 SQL (CTE + LEFT JOIN + window + GROUP BY) を範囲スキャン 2 本 +
    * TS 集計に置き換える。activity_message_tool_calls 全件 + 出現 message_uuid に対する
-   * messages バッチ取得で msg_tokens を解決し、tools_in_msg / tools_in_turn は
+   * messages バッチ取得で msg_tokens を解決し、tools_in_response / tools_in_turn は
    * Map で算出。LEFT JOIN の semantics（messages 行が無い場合 msg_tokens=0）と
    * SQL の SUM(ROUND(1.0 * x / y)) の按分順序を完全保持する。
    */
@@ -1213,34 +1214,16 @@ export class TrailDatabase {
         });
 
         // Phase 2: 出現する message_uuid 集合
-        const messageUuids = new Set<string>();
-        for (const row of tcRows) messageUuids.add(row[1] as string);
-
         // Phase 3: messages を uuid IN (?) でバッチ取得し msg_tokens Map 構築
         // LEFT JOIN semantics 保持: 該当行が無い uuid は Map に入らず後段で 0 扱い
-        const msgTokensByUuid = new Map<string, number>();
-        const uuidList = [...messageUuids];
-        this.fetchInBatches(uuidList, SQLITE_VAR_LIMIT, (batch) => {
-          const placeholders = batch.map(() => '?').join(',');
-          const msgResult = db.exec(
-            `SELECT uuid, COALESCE(input_tokens, 0) + COALESCE(output_tokens, 0) AS msg_tokens
-             FROM activity_messages WHERE uuid IN (${placeholders})`,
-            batch,
-          );
-          for (const r of msgResult[0]?.values ?? []) {
-            msgTokensByUuid.set(r[0] as string, r[1] as number);
-          }
-          return [];
-        });
+        const tokensByToolMessage = this.loadTokensPerToolCall(tcRows.map((r) => r[1] as string));
 
-        // Phase 4: tools_in_msg / tools_in_turn を算出
+        // Phase 4: tools_in_response / tools_in_turn を算出
         const TURN_KEY_SEP = '\x1f';
-        const toolsInMsg = new Map<string, number>();
         const toolsInTurn = new Map<string, number>();
         for (const row of tcRows) {
           const messageUuid = row[1] as string;
           const turnKey = `${row[0]}${TURN_KEY_SEP}${row[2]}`;
-          toolsInMsg.set(messageUuid, (toolsInMsg.get(messageUuid) ?? 0) + 1);
           toolsInTurn.set(turnKey, (toolsInTurn.get(turnKey) ?? 0) + 1);
         }
 
@@ -1260,9 +1243,7 @@ export class TrailDatabase {
           // session start_time 基準の日付（未取得の場合は tool call timestamp にフォールバック）
           const date = sessionDateMap.get(sessionId) ?? this.computeDateInSqliteTz(timestamp, tzOffset);
 
-          const msgTokens = msgTokensByUuid.get(messageUuid) ?? 0;
-          const tInMsg = toolsInMsg.get(messageUuid) ?? 1;
-          const tokensContrib = Math.round(msgTokens / tInMsg);
+          const tokensContrib = tokensByToolMessage.get(messageUuid) ?? 0;
 
           const turnKey = `${sessionId}${TURN_KEY_SEP}${turnIndex}`;
           const tInTurn = toolsInTurn.get(turnKey) ?? 1;
@@ -1292,11 +1273,28 @@ export class TrailDatabase {
     );
   }
 
+  /** ツール呼び出しを記録した行（呼び出し 1 回につき 1 要素）から、1 回あたりの input + output を求める。 */
+  private loadTokensPerToolCall(toolCallUuids: readonly string[]): Map<string, number> {
+    const db = this.ensureDb();
+    const SQLITE_VAR_LIMIT = 999;
+    const messages = this.fetchInBatches([...new Set(toolCallUuids)], SQLITE_VAR_LIMIT, (batch) => {
+      const result = db.exec(
+        `SELECT uuid, request_id, COALESCE(input_tokens, 0) + COALESCE(output_tokens, 0)
+         FROM activity_messages WHERE uuid IN (${batch.map(() => '?').join(',')})`,
+        batch,
+      );
+      return (result[0]?.values ?? []).map((r) => ({
+        uuid: asText(r[0]), requestId: r[1] as string | null, tokens: Number(r[2]),
+      }));
+    });
+    return tokensPerToolCall(toolCallUuids, messages);
+  }
+
   /**
    * 系統 2 共通実装: セッション内の tool/skill 別利用集計。
    * 内部は range scan + uuid IN バッチ + TS 集計。LEFT JOIN semantics と
    * SUM(ROUND(1.0 * x / y)) の按分順序を完全保持する。
-   * tools_in_msg / tools_in_turn は CTE フィルタ後の対象集合に対して計算する
+   * tools_in_response / tools_in_turn は CTE フィルタ後の対象集合に対して計算する
    * （旧 SQL の `WHERE ... [AND skill_name IS NOT NULL]` を CTE 内に持たせていた挙動と一致）。
    */
   private aggregateBySessionInternal(
@@ -1321,34 +1319,16 @@ export class TrailDatabase {
     if (tcRows.length === 0) return [];
 
     // Phase 2: 出現する message_uuid 集合
-    const messageUuids = new Set<string>();
-    for (const row of tcRows) messageUuids.add(row[0] as string);
-
     // Phase 3: messages を uuid IN (?) でバッチ取得して msg_tokens Map 構築
     const SQLITE_VAR_LIMIT = 999;
-    const msgTokensByUuid = new Map<string, number>();
-    const uuidList = [...messageUuids];
-    this.fetchInBatches(uuidList, SQLITE_VAR_LIMIT, (batch) => {
-      const placeholders = batch.map(() => '?').join(',');
-      const msgResult = db.exec(
-        `SELECT uuid, COALESCE(input_tokens, 0) + COALESCE(output_tokens, 0) AS msg_tokens
-         FROM activity_messages WHERE uuid IN (${placeholders})`,
-        batch,
-      );
-      for (const r of msgResult[0]?.values ?? []) {
-        msgTokensByUuid.set(r[0] as string, r[1] as number);
-      }
-      return [];
-    });
+    const tokensByToolMessage = this.loadTokensPerToolCall(tcRows.map((r) => r[0] as string));
 
-    // Phase 4: tools_in_msg / tools_in_turn を CTE 後集合に対して算出
+    // Phase 4: tools_in_response / tools_in_turn を CTE 後集合に対して算出
     // session_id 部分は単一 session なので turnKey は turn_index のみで十分
-    const toolsInMsg = new Map<string, number>();
     const toolsInTurn = new Map<number | string, number>();
     for (const row of tcRows) {
       const messageUuid = row[0] as string;
       const turnIndex = row[1] as number | string;
-      toolsInMsg.set(messageUuid, (toolsInMsg.get(messageUuid) ?? 0) + 1);
       toolsInTurn.set(turnIndex, (toolsInTurn.get(turnIndex) ?? 0) + 1);
     }
 
@@ -1364,9 +1344,7 @@ export class TrailDatabase {
       // tool 列のみ MCP alias を適用、skill 列はそのまま
       const key = groupKeyColumn === 'tool_name' ? this.applyToolMcpAlias(rawKey) : rawKey;
 
-      const msgTokens = msgTokensByUuid.get(messageUuid) ?? 0;
-      const tInMsg = toolsInMsg.get(messageUuid) ?? 1;
-      const tokensContrib = Math.round(msgTokens / tInMsg);
+      const tokensContrib = tokensByToolMessage.get(messageUuid) ?? 0;
 
       const tInTurn = toolsInTurn.get(turnIndex) ?? 1;
       const durationContrib = Math.round(turnExecMs / tInTurn);
@@ -1413,31 +1391,14 @@ export class TrailDatabase {
     const tcRows = tcResult[0]?.values ?? [];
     if (tcRows.length === 0) return [];
 
-    const messageUuids = new Set<string>();
-    for (const row of tcRows) messageUuids.add(row[0] as string);
-
     const SQLITE_VAR_LIMIT = 999;
-    const msgTokensByUuid = new Map<string, number>();
-    this.fetchInBatches([...messageUuids], SQLITE_VAR_LIMIT, (batch) => {
-      const placeholders = batch.map(() => '?').join(',');
-      const msgResult = db.exec(
-        `SELECT uuid, COALESCE(input_tokens, 0) + COALESCE(output_tokens, 0) AS msg_tokens
-         FROM activity_messages WHERE uuid IN (${placeholders})`,
-        batch,
-      );
-      for (const r of msgResult[0]?.values ?? []) {
-        msgTokensByUuid.set(r[0] as string, r[1] as number);
-      }
-      return [];
-    });
+    const tokensByToolMessage = this.loadTokensPerToolCall(tcRows.map((r) => r[0] as string));
 
     const TURN_KEY_SEP = '\x1f';
-    const toolsInMsg = new Map<string, number>();
     const toolsInTurn = new Map<string, number>();
     for (const row of tcRows) {
       const messageUuid = row[0] as string;
       const turnKey = `${row[2]}${TURN_KEY_SEP}${row[1]}`;
-      toolsInMsg.set(messageUuid, (toolsInMsg.get(messageUuid) ?? 0) + 1);
       toolsInTurn.set(turnKey, (toolsInTurn.get(turnKey) ?? 0) + 1);
     }
 
@@ -1452,9 +1413,7 @@ export class TrailDatabase {
       if (rawKey === null) continue;
       const key = groupKeyColumn === 'tool_name' ? this.applyToolMcpAlias(rawKey) : rawKey;
 
-      const msgTokens = msgTokensByUuid.get(messageUuid) ?? 0;
-      const tInMsg = toolsInMsg.get(messageUuid) ?? 1;
-      const tokensContrib = Math.round(msgTokens / tInMsg);
+      const tokensContrib = tokensByToolMessage.get(messageUuid) ?? 0;
 
       const turnKey = `${sessionId}${TURN_KEY_SEP}${turnIndex}`;
       const tInTurn = toolsInTurn.get(turnKey) ?? 1;
@@ -1509,7 +1468,7 @@ export class TrailDatabase {
     tzOffset: string,
     cutoffDate: string,
     ctx: {
-      toolsInMsg: Map<string, number>;
+      tokensByToolMessage: ReadonlyMap<string, number>;
       toolsInTurn: Map<string, number>;
       msgInfoMap: Map<string, {
         type: string; timestamp: string; sessionId: string;
@@ -1521,7 +1480,7 @@ export class TrailDatabase {
     sep: string,
     aggMap: Map<string, { count: number; tokens: number; duration: number; tokenTotalTurns: number; tokenMissingTurns: number }>,
   ): void {
-    const { toolsInMsg, toolsInTurn, msgInfoMap, sessionSourceMap, sessionStartTsMap } = ctx;
+    const { tokensByToolMessage, toolsInTurn, msgInfoMap, sessionSourceMap, sessionStartTsMap } = ctx;
     for (const row of tcRows) {
       const sessionIdTc = row[0] as string;
       const messageUuid = row[1] as string;
@@ -1540,9 +1499,8 @@ export class TrailDatabase {
 
       const periodKey = period === 'day' ? sessionDate : this.computeWeekInSqliteTz(sessionTs, tzOffset);
       const tool = this.applyToolMcpAlias(toolName);
-      const tInMsg = toolsInMsg.get(messageUuid) ?? 1;
       const tInTurn = toolsInTurn.get(`${sessionIdTc}${sep}${turnIndex}`) ?? 1;
-      const tokensContrib = Math.round((m.inputTokens + m.outputTokens) / tInMsg);
+      const tokensContrib = tokensByToolMessage.get(messageUuid) ?? 0;
       const durationContrib = Math.round(turnExecMs / tInTurn);
       const isAssistant = m.type === 'assistant';
       const allZero = m.inputTokens + m.outputTokens + m.cacheReadTokens + m.cacheCreationTokens === 0;
@@ -1572,7 +1530,7 @@ export class TrailDatabase {
    * factor 計算は呼び出し側 (getCombinedData) が行う。
    *
    * 保持する semantics:
-   * - tools_in_msg / tools_in_turn は filter 前の全 activity_message_tool_calls 集合に対して計算
+   * - tools_in_response / tools_in_turn は filter 前の全 activity_message_tool_calls 集合に対して計算
    * - INNER JOIN activity_messages: 該当 m が無い tc は除外
    * - INNER JOIN activity_sessions: m.session_id に該当 s が無い行は除外
    * - token_total_turns / token_missing_turns は per-tc 行カウント（per-message ではない）
@@ -1601,20 +1559,18 @@ export class TrailDatabase {
            FROM activity_message_tool_calls`,
         );
         // workspace 絞り込み（getCombinedData の許可 session 集合）。message / turn は単一
-        // session に属するため、ここで絞っても tools_in_msg / tools_in_turn の按分母は不変。
+        // session に属するため、ここで絞っても tools_in_response / tools_in_turn の按分母は不変。
         const tcRows = (tcResult[0]?.values ?? []).filter(
           (row) => allowedSessionIds === undefined || allowedSessionIds.has(asText(row[0] ?? '')),
         );
         if (tcRows.length === 0) return [];
 
-        // Step 3: filter 前の全集合に対して tools_in_msg / tools_in_turn を算出
+        // Step 3: filter 前の全集合に対して tools_in_response / tools_in_turn を算出
         const TURN_KEY_SEP = '\x1f';
-        const toolsInMsg = new Map<string, number>();
         const toolsInTurn = new Map<string, number>();
         for (const row of tcRows) {
           const messageUuid = row[1] as string;
           const turnKey = `${row[0]}${TURN_KEY_SEP}${row[2]}`;
-          toolsInMsg.set(messageUuid, (toolsInMsg.get(messageUuid) ?? 0) + 1);
           toolsInTurn.set(turnKey, (toolsInTurn.get(turnKey) ?? 0) + 1);
         }
 
@@ -1625,6 +1581,7 @@ export class TrailDatabase {
           type: string;
           timestamp: string;
           sessionId: string;
+          requestId: string | null;
           inputTokens: number;
           outputTokens: number;
           cacheReadTokens: number;
@@ -1634,7 +1591,7 @@ export class TrailDatabase {
         this.fetchInBatches(uuidList, SQLITE_VAR_LIMIT, (batch) => {
           const placeholders = batch.map(() => '?').join(',');
           const msgResult = db.exec(
-            `SELECT uuid, type, timestamp, session_id,
+            `SELECT uuid, type, timestamp, session_id, request_id,
                     COALESCE(input_tokens, 0), COALESCE(output_tokens, 0),
                     COALESCE(cache_read_tokens, 0), COALESCE(cache_creation_tokens, 0)
              FROM activity_messages WHERE uuid IN (${placeholders})`,
@@ -1645,14 +1602,20 @@ export class TrailDatabase {
               type: r[1] as string,
               timestamp: r[2] as string,
               sessionId: r[3] as string,
-              inputTokens: Number(r[4] ?? 0),
-              outputTokens: Number(r[5] ?? 0),
-              cacheReadTokens: Number(r[6] ?? 0),
-              cacheCreationTokens: Number(r[7] ?? 0),
+              requestId: r[4] as string | null,
+              inputTokens: Number(r[5] ?? 0),
+              outputTokens: Number(r[6] ?? 0),
+              cacheReadTokens: Number(r[7] ?? 0),
+              cacheCreationTokens: Number(r[8] ?? 0),
             });
           }
           return [];
         });
+
+        const tokensByToolMessage = tokensPerToolCall(
+          tcRows.map((r) => r[1] as string),
+          [...msgInfoMap].map(([uuid, m]) => ({ uuid, requestId: m.requestId, tokens: m.inputTokens + m.outputTokens })),
+        );
 
         // Step 5: messages から派生した session_id 集合に対する sessions を id IN バッチ取得
         const sessionIds = [...new Set([...msgInfoMap.values()].map((m) => m.sessionId))];
@@ -1683,7 +1646,7 @@ export class TrailDatabase {
         const aggMap = new Map<string, Agg>();
         this.aggregateToolUsageTcRows(
           tcRows, period, tzOffset, cutoffDate,
-          { toolsInMsg, toolsInTurn, msgInfoMap, sessionSourceMap, sessionStartTsMap },
+          { tokensByToolMessage, toolsInTurn, msgInfoMap, sessionSourceMap, sessionStartTsMap },
           TURN_KEY_SEP, aggMap,
         );
 
@@ -3932,6 +3895,7 @@ export class TrailDatabase {
       'ALTER TABLE activity_messages ADD COLUMN source_tool_use_id TEXT',
       'ALTER TABLE activity_messages ADD COLUMN system_command TEXT',
       'ALTER TABLE activity_messages ADD COLUMN subagent_type TEXT',
+      'ALTER TABLE activity_messages ADD COLUMN usage_duplicate INTEGER NOT NULL DEFAULT 0 CHECK (usage_duplicate IN (0, 1))',
     ]);
 
     // AST メトリクス列追加（既存 DB 向け）
@@ -3970,6 +3934,7 @@ export class TrailDatabase {
     this.runNonFatalBackfill('backfillSessionsRepoNameFromCwd_v1', () => this.backfillSessionsRepoNameFromCwd_v1());
     this.runNonFatalBackfill('backfillSessionsRepoNameFromGitRoot_v2', () => this.backfillSessionsRepoNameFromGitRoot_v2());
     this.runNonFatalBackfill('backfillCodexRepoNameFromCwd_v3', () => this.backfillCodexRepoNameFromCwd_v3());
+    this.runNonFatalBackfill('backfillUsageDuplicate_v1', () => this.backfillUsageDuplicate_v1());
     // ALTER TABLE / backfill 等のスキーマ変更をディスクに永続化する。
     // save() を呼ばないと _migrations フラグが保存されず、次回起動で再実行される。
     this.save();
@@ -4198,6 +4163,48 @@ export class TrailDatabase {
       `[Migration] codex_repo_name_from_cwd_v3: updated=${updated}, unchanged=${unchanged}, missing=${missing}, unreadable=${unreadable} (${Date.now() - startedAt}ms)`,
     );
     db.run("INSERT OR IGNORE INTO _migrations (key) VALUES ('codex_repo_name_from_cwd_v3')");
+  }
+
+  /**
+   * 既存行へ usage_duplicate を付ける。付けるまでの行は既定値 0 で、応答の行数だけ重ねて数えられる。
+   * activity_session_costs / activity_daily_counts は次の取込で作り直されるため、ここでは触らない。
+   */
+  private backfillUsageDuplicate_v1(): void {
+    const db = this.ensureDb();
+    db.run('CREATE TABLE IF NOT EXISTS _migrations (key TEXT PRIMARY KEY)');
+    const done = db.exec("SELECT 1 FROM _migrations WHERE key = 'usage_duplicate_backfill_v1'");
+    if (done[0]?.values?.length) return;
+
+    const startedAt = Date.now();
+    const result = db.exec(
+      `SELECT uuid, request_id, input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens, skill IS NOT NULL
+       FROM activity_messages
+       WHERE type = 'assistant' AND request_id IS NOT NULL AND request_id != ''
+       ORDER BY timestamp, rowid`,
+    );
+    const duplicates = findDuplicateUsageRows((result[0]?.values ?? []).map((r) => ({
+      uuid: asText(r[0]),
+      requestId: asText(r[1]),
+      inputTokens: Number(r[2]),
+      outputTokens: Number(r[3]),
+      cacheReadTokens: Number(r[4]),
+      cacheCreationTokens: Number(r[5]),
+      hasSkill: Number(r[6]) === 1,
+    })));
+    db.run('BEGIN TRANSACTION');
+    try {
+      const stmt = db.prepare('UPDATE activity_messages SET usage_duplicate = 1 WHERE uuid = ?');
+      for (const uuid of duplicates) stmt.run([uuid]);
+      stmt.free();
+      db.run("INSERT OR IGNORE INTO _migrations (key) VALUES ('usage_duplicate_backfill_v1')");
+      db.run('COMMIT');
+    } catch (e) {
+      db.run('ROLLBACK');
+      throw e;
+    }
+    this.logger.info(
+      `[Migration] usage_duplicate_backfill_v1: marked ${duplicates.size} rows (${Date.now() - startedAt}ms)`,
+    );
   }
 
   private backfillDerivedCounts_v1(): void {
@@ -5339,7 +5346,7 @@ export class TrailDatabase {
         SUM(cache_read_tokens), SUM(cache_creation_tokens)
        FROM activity_messages m
        INNER JOIN activity_sessions s ON s.id = m.session_id
-       WHERE m.type = 'assistant'
+       WHERE m.type = 'assistant' AND m.usage_duplicate = 0
        GROUP BY m.session_id, m.model, s.source`,
     );
     const stmt = db.prepare(INSERT_SESSION_COST);
@@ -5492,7 +5499,7 @@ export class TrailDatabase {
         SUM(cache_read_tokens), SUM(cache_creation_tokens)
        FROM activity_messages m
        INNER JOIN activity_sessions s ON s.id = m.session_id
-       WHERE m.type = 'assistant' AND ${SESSION_DATE_FILTER}
+       WHERE m.type = 'assistant' AND m.usage_duplicate = 0 AND ${SESSION_DATE_FILTER}
        GROUP BY DATE(s.start_time, '${tzOffset}'), m.model, s.source`,
     );
     for (const row of actual[0]?.values ?? []) {
@@ -5522,7 +5529,7 @@ export class TrailDatabase {
        FROM activity_messages a
        JOIN activity_sessions s ON s.id = a.session_id
        LEFT JOIN activity_skill_models_resolved sm ON a.skill = sm.skill
-       WHERE a.type = 'assistant' AND ${SESSION_DATE_FILTER}
+       WHERE a.type = 'assistant' AND a.usage_duplicate = 0 AND ${SESSION_DATE_FILTER}
        GROUP BY DATE(s.start_time, '${tzOffset}'),
          COALESCE(sm.recommended_model, 'sonnet')`,
     );
@@ -5576,7 +5583,7 @@ export class TrailDatabase {
               s.source,
               COALESCE(m.model, '') AS model,
               COUNT(*) AS count,
-              CAST(SUM(COALESCE(m.input_tokens, 0) + COALESCE(m.output_tokens, 0)) AS INTEGER) AS tokens
+              CAST(SUM(CASE WHEN m.usage_duplicate = 0 THEN COALESCE(m.input_tokens, 0) + COALESCE(m.output_tokens, 0) ELSE 0 END) AS INTEGER) AS tokens
        FROM activity_messages m
        INNER JOIN activity_sessions s ON s.id = m.session_id
        WHERE m.type = 'assistant' AND ${SESSION_DATE_FILTER}
@@ -5611,7 +5618,7 @@ export class TrailDatabase {
                  THEN 1 ELSE 0 END) AS missing_turns
        FROM activity_messages m
        JOIN activity_sessions s ON s.id = m.session_id
-       WHERE m.type = 'assistant'
+       WHERE m.type = 'assistant' AND m.usage_duplicate = 0
          AND DATE(m.timestamp, '${tzOffset}') = DATE('now', '${tzOffset}')
        GROUP BY s.source`,
     );
@@ -5638,7 +5645,7 @@ export class TrailDatabase {
                       +COALESCE(m.cache_read_tokens,0)+COALESCE(m.cache_creation_tokens,0)=0
                  THEN 1 ELSE 0 END) AS missing_turns
        FROM activity_messages m
-       WHERE m.type = 'assistant' AND m.session_id = ?`,
+       WHERE m.type = 'assistant' AND m.usage_duplicate = 0 AND m.session_id = ?`,
       [sessionId],
     );
     const row = result[0]?.values[0];
@@ -6123,8 +6130,9 @@ export class TrailDatabase {
     ctx: Parameters<typeof buildMessageInsertParams>[1],
   ): void {
     const msgStmt = this.ensureDb().prepare(INSERT_MESSAGE);
+    const usageDuplicates = findDuplicateUsageRows(messages.filter((m) => m.type === 'assistant').map(toResponseUsageRow));
     for (const raw of messages) {
-      msgStmt.run(buildMessageInsertParams(raw, ctx));
+      msgStmt.run(buildMessageInsertParams(raw, { ...ctx, usageDuplicates }));
     }
     msgStmt.free();
   }
@@ -9751,7 +9759,7 @@ export class TrailDatabase {
     const mdResult = db.exec(
       `SELECT model,
               COUNT(*) AS count,
-              CAST(SUM(COALESCE(input_tokens, 0) + COALESCE(output_tokens, 0)) AS INTEGER) AS tokens
+              CAST(SUM(CASE WHEN usage_duplicate = 0 THEN COALESCE(input_tokens, 0) + COALESCE(output_tokens, 0) ELSE 0 END) AS INTEGER) AS tokens
        FROM activity_messages
        WHERE session_id = ? AND type = 'assistant' AND model IS NOT NULL
        GROUP BY model ORDER BY count DESC`,
@@ -9993,7 +10001,7 @@ export class TrailDatabase {
       const modelResult = db.exec(
         `SELECT COALESCE(m.model, '') AS model, s.source,
                 COUNT(*) AS count,
-                CAST(SUM(COALESCE(m.input_tokens, 0) + COALESCE(m.output_tokens, 0)) AS INTEGER) AS tokens
+                CAST(SUM(CASE WHEN m.usage_duplicate = 0 THEN COALESCE(m.input_tokens, 0) + COALESCE(m.output_tokens, 0) ELSE 0 END) AS INTEGER) AS tokens
          FROM activity_messages m
          JOIN activity_sessions s ON s.id = m.session_id
          WHERE DATE(s.start_time, '+540 minutes') = ? AND m.type = 'assistant'
@@ -10080,7 +10088,7 @@ export class TrailDatabase {
                  THEN 1 ELSE 0 END) AS missing_turns
        FROM activity_messages m
        JOIN activity_sessions s ON s.id = m.session_id
-       WHERE m.type = 'assistant'
+       WHERE m.type = 'assistant' AND m.usage_duplicate = 0
          AND DATE(s.start_time, '${tzOffset}') >= DATE('now', '${tzOffset}', '-180 days')${sessionRepoFilter}
        GROUP BY date, s.source
        ORDER BY date`,
@@ -10181,7 +10189,7 @@ export class TrailDatabase {
                  THEN 1 ELSE 0 END) AS missing_turns
        FROM activity_messages m
        JOIN activity_sessions s ON s.id = m.session_id
-       WHERE m.type = 'assistant'
+       WHERE m.type = 'assistant' AND m.usage_duplicate = 0
        GROUP BY s.source`,
     );
     const factorBySource = new Map<string, number>();
@@ -10325,14 +10333,15 @@ export class TrailDatabase {
       const model = resolvePricingModelName(asText(r['model'] ?? ''), source);
       const count = Number(r['count'] ?? 0);
       const rawTokens = Number(r['tokens'] ?? 0);
+      const totalTurns = Number(r['token_total_turns'] ?? 0);
       const missingTurns = Number(r['token_missing_turns'] ?? 0);
-      const observedTurns = count - missingTurns;
-      const factor = observedTurns > 0 ? count / observedTurns : 1;
+      const observedTurns = totalTurns - missingTurns;
+      const factor = observedTurns > 0 ? totalTurns / observedTurns : 1;
       const key = `${period}::${model}`;
       const cur = modelAggMap.get(key) ?? { count: 0, tokens: 0, totalTurns: 0, missingTurns: 0 };
       cur.count += count;
       cur.tokens += Math.round(rawTokens * factor);
-      cur.totalTurns += count;
+      cur.totalTurns += totalTurns;
       cur.missingTurns += missingTurns;
       modelAggMap.set(key, cur);
     }
@@ -10551,8 +10560,10 @@ export class TrailDatabase {
               COALESCE(m.model, '') AS model,
               s.source,
               COUNT(*) AS count,
-              CAST(SUM(COALESCE(m.input_tokens,0) + COALESCE(m.output_tokens,0)) AS INTEGER) AS tokens,
-              SUM(CASE WHEN COALESCE(m.input_tokens,0) + COALESCE(m.output_tokens,0)
+              CAST(SUM(CASE WHEN m.usage_duplicate = 0 THEN COALESCE(m.input_tokens,0) + COALESCE(m.output_tokens,0) ELSE 0 END) AS INTEGER) AS tokens,
+              SUM(CASE WHEN m.usage_duplicate = 0 THEN 1 ELSE 0 END) AS token_total_turns,
+              SUM(CASE WHEN m.usage_duplicate = 0
+                              AND COALESCE(m.input_tokens,0) + COALESCE(m.output_tokens,0)
                               + COALESCE(m.cache_read_tokens,0) + COALESCE(m.cache_creation_tokens,0) = 0
                        THEN 1 ELSE 0 END) AS token_missing_turns
        FROM activity_messages m
@@ -10574,7 +10585,7 @@ export class TrailDatabase {
                   END) AS token_missing_turns
        FROM activity_messages m
        JOIN activity_sessions s ON s.id = m.session_id
-       WHERE DATE(s.start_time, '${tzOffset}') >= ${cutoff}${sessionRepoFilter}
+       WHERE m.usage_duplicate = 0 AND DATE(s.start_time, '${tzOffset}') >= ${cutoff}${sessionRepoFilter}
        GROUP BY period, agent`,
     );
     const agentCostResult = db.exec(
@@ -10743,7 +10754,7 @@ export class TrailDatabase {
                          THEN 1 ELSE 0 END) AS missing_turns
          FROM activity_messages m
          JOIN activity_sessions s ON s.id = m.session_id
-         WHERE m.type = 'assistant'${sessionRepoFilter}
+         WHERE m.type = 'assistant' AND m.usage_duplicate = 0${sessionRepoFilter}
          GROUP BY s.source`,
       );
       const factorBySource = new Map<string, number>();

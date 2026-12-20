@@ -11,4 +11,6 @@ export {
 } from './metrics/aiFirstTrySuccessRate';
 export { tokenFactor, tokenMissingRate, applyTokenFactor } from './metrics/tokenAdjustment';
 export type { TokenTurnCounts } from './metrics/tokenAdjustment';
+export { findDuplicateUsageRows, tokensPerToolCall } from './metrics/responseUsage';
+export type { ResponseUsageRow } from './metrics/responseUsage';
 export { normalizeWorkspaceName } from './workspaceName';

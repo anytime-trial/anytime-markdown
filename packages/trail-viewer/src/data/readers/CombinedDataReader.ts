@@ -5,6 +5,7 @@ import type {
   CombinedRangeDays,
   ToolMetrics,
 } from '../../domain/parser/types';
+import { findDuplicateUsageRows, tokensPerToolCall } from '@anytime-markdown/trail-activity/domain/metrics';
 import { extractCommitPrefix } from '@anytime-markdown/trail-activity/domain/model/commitPrefix';
 import type { CommitBaselineSummary, CommitPrefixBaseline } from '../../domain/parser/types';
 
@@ -94,23 +95,21 @@ export class CombinedDataReader {
 
     // メッセージのトークン数を取得
     const msgUuids = [...new Set(tcRows.map(r => r.message_uuid))];
-    const msgTokenMap = new Map<string, number>();
-    const msgToolCount = new Map<string, number>();
-    for (const r of tcRows) {
-      msgToolCount.set(r.message_uuid, (msgToolCount.get(r.message_uuid) ?? 0) + 1);
-    }
+    const toolMessages: { uuid: string; requestId: string | null; tokens: number }[] = [];
     for (let i = 0; i < msgUuids.length; i += 1000) {
       const batch = msgUuids.slice(i, i + 1000);
       const { data: msgData } = await this.client
         .from('trail_messages')
-        .select('uuid, input_tokens, output_tokens')
+        .select('uuid, request_id, input_tokens, output_tokens')
         .in('uuid', batch);
       if (msgData) {
-        for (const m of msgData as { uuid: string; input_tokens: number; output_tokens: number }[]) {
-          msgTokenMap.set(m.uuid, (m.input_tokens ?? 0) + (m.output_tokens ?? 0));
+        for (const m of msgData as { uuid: string; request_id: string | null; input_tokens: number; output_tokens: number }[]) {
+          toolMessages.push({ uuid: m.uuid, requestId: m.request_id, tokens: (m.input_tokens ?? 0) + (m.output_tokens ?? 0) });
         }
       }
     }
+    const toolTokens = tokensPerToolCall(tcRows.map((r) => r.message_uuid), toolMessages);
+    const skillTokens = tokensPerToolCall(tcRows.filter((r) => r.skill_name).map((r) => r.message_uuid), toolMessages);
     // ターン内ツール数
     const turnToolCount = new Map<string, number>();
     for (const r of tcRows) {
@@ -122,9 +121,7 @@ export class CombinedDataReader {
       const tool = normalizeTool(r.tool_name);
       const e = toolAgg.get(tool) ?? { count: 0, tokens: 0, durationMs: 0 };
       e.count++;
-      const mTokens = msgTokenMap.get(r.message_uuid) ?? 0;
-      const mTools = msgToolCount.get(r.message_uuid) ?? 1;
-      e.tokens += Math.round(mTokens / mTools);
+      e.tokens += toolTokens.get(r.message_uuid) ?? 0;
       const tk = `${sessionId}:${r.turn_index}`;
       const tTools = turnToolCount.get(tk) ?? 1;
       e.durationMs += Math.round((r.turn_exec_ms ?? 0) / tTools);
@@ -141,9 +138,7 @@ export class CombinedDataReader {
       const skill = r.skill_name;
       const e = skillAgg.get(skill) ?? { count: 0, tokens: 0, durationMs: 0 };
       e.count++;
-      const mTokens = msgTokenMap.get(r.message_uuid) ?? 0;
-      const mTools = msgToolCount.get(r.message_uuid) ?? 1;
-      e.tokens += Math.round(mTokens / mTools);
+      e.tokens += skillTokens.get(r.message_uuid) ?? 0;
       const tk = `${sessionId}:${r.turn_index}`;
       const tTools = turnToolCount.get(tk) ?? 1;
       e.durationMs += Math.round((r.turn_exec_ms ?? 0) / tTools);
@@ -167,16 +162,29 @@ export class CombinedDataReader {
     // モデル別利用統計: count/tokens は assistant メッセージから、durationMs は turn_exec_ms をターン単位で集計
     const { data: modelMsgData } = await this.client
       .from('trail_messages')
-      .select('uuid, model, input_tokens, output_tokens')
+      .select('uuid, request_id, model, input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens')
       .eq('session_id', sessionId)
       .eq('type', 'assistant')
       .not('model', 'is', null);
     const modelAgg = new Map<string, { count: number; tokens: number; durationMs: number }>();
-    for (const m of (modelMsgData ?? []) as { uuid: string; model: string | null; input_tokens: number | null; output_tokens: number | null }[]) {
+    const modelMessages = (modelMsgData ?? []) as {
+      uuid: string; request_id: string | null; model: string | null; input_tokens: number | null; output_tokens: number | null;
+      cache_read_tokens: number | null; cache_creation_tokens: number | null;
+    }[];
+    const usageDuplicates = findDuplicateUsageRows(modelMessages.map((m) => ({
+      uuid: m.uuid,
+      requestId: m.request_id,
+      inputTokens: m.input_tokens ?? 0,
+      outputTokens: m.output_tokens ?? 0,
+      cacheReadTokens: m.cache_read_tokens ?? 0,
+      cacheCreationTokens: m.cache_creation_tokens ?? 0,
+      hasSkill: false,
+    })));
+    for (const m of modelMessages) {
       if (!m.model) continue;
       const e = modelAgg.get(m.model) ?? { count: 0, tokens: 0, durationMs: 0 };
       e.count++;
-      e.tokens += (m.input_tokens ?? 0) + (m.output_tokens ?? 0);
+      if (!usageDuplicates.has(m.uuid)) e.tokens += (m.input_tokens ?? 0) + (m.output_tokens ?? 0);
       modelAgg.set(m.model, e);
     }
     // turn_exec_ms はターン内全行で同一値。turn_index 単位で一度だけ加算する。

@@ -231,6 +231,7 @@ describe("buildMessageInsertParams", () => {
       null, null, null,
       null, null,
       null, null,
+      0,
     ]);
   });
 
