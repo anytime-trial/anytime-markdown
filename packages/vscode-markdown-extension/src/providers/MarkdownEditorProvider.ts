@@ -23,6 +23,7 @@ import {
 import { MarkdownLogger } from '../utils/MarkdownLogger';
 import { CompareTarget } from './compareTarget';
 import { EditorSyncState } from './editorSyncState';
+import { writeNewImageFile } from './imageFileWriter';
 import { handleRenderPlantUmlMessage, notifyIfPlantUmlLocalSuppressed, plantUmlWebviewSettings } from '../plantuml/plantUmlHost';
 
 /** Claude editing=false 観測からロック解除を確定するまでの遅延 (ms)。 */
@@ -642,9 +643,9 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
           vscode.window.showErrorMessage('Path traversal detected');
           return;
         }
-        fs.writeFileSync(filePath, buffer);
-        const relativePath = `images/${imgFileName}`;
-        const webviewUri = ctx.webviewPanel.webview.asWebviewUri(vscode.Uri.file(filePath)).toString();
+        const savedName = writeNewImageFile(imagesDir, imgFileName, buffer);
+        const relativePath = `images/${savedName}`;
+        const webviewUri = ctx.webviewPanel.webview.asWebviewUri(vscode.Uri.file(path.join(imagesDir, savedName))).toString();
         ctx.webviewPanel.webview.postMessage({ type: 'imageSaved', path: relativePath, webviewUri, requestId });
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
@@ -677,10 +678,9 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
             String(now.getSeconds()).padStart(2, '0'),
           ].join('');
           const fileName = `dl-${ts}.${ext}`;
-          const filePath = path.join(imagesDir, fileName);
-          fs.writeFileSync(filePath, buffer);
+          const savedName = writeNewImageFile(imagesDir, fileName, buffer);
           ctx.webviewPanel.webview.postMessage({
-            type: 'imageDownloaded', originalUrl: url, localPath: `images/${fileName}`,
+            type: 'imageDownloaded', originalUrl: url, localPath: `images/${savedName}`,
           });
         } catch (err) {
           MarkdownLogger.error(`handleDownloadImage: failed to save data URL image for ${ctx.document.uri.fsPath}`, err);
@@ -718,9 +718,9 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
         if (!path.resolve(filePath).startsWith(path.resolve(imagesDir))) return;
 
         fs.mkdirSync(imagesDir, { recursive: true });
-        fs.writeFileSync(filePath, image.data);
+        const savedName = writeNewImageFile(imagesDir, fileName, image.data);
 
-        const relativePath = `images/${fileName}`;
+        const relativePath = `images/${savedName}`;
         ctx.webviewPanel.webview.postMessage({
           type: 'imageDownloaded',
           originalUrl: url,
