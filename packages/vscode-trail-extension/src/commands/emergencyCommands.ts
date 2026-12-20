@@ -3,7 +3,8 @@
 // - Kill Switch は状態台帳 `<git-common-dir>/anytime/emergency.json`（agent-core が正本）。
 //   発動中は Claude Code の Edit/Write/Bash が PreToolUse フックで遮断される。
 // - ロールバックは非破壊（`git switch -c recover-<sha>`）。stash → reset --hard は
-//   要件定義で却下済み（緊急時ほど誤操作被害が大きい）。
+//   要件定義で却下済み（緊急時ほど誤操作被害が大きい）。未コミットの変更と既存ブランチは残るが、
+//   チェックアウト中のブランチとファイルは切り替わる。確認文でそのことを明示する。
 // - 記録（activity_safe_points / activity_emergency_log）は daemon の HTTP API へ POST する。
 //   daemon 未起動時は主効果（台帳・ブランチ操作）を優先し、記録失敗は警告のみ。
 import { execFile } from 'node:child_process';
@@ -24,11 +25,12 @@ const execFileAsync = promisify(execFile);
 
 const ACTIVATE_LABEL = 'Activate';
 const RELEASE_LABEL = 'Release';
-const CREATE_LABEL = 'Create';
+const SWITCH_LABEL = 'Create and Switch';
 
 interface EmergencyCommandDeps {
   getWorkspacePath: () => string | undefined;
-  getPort: () => number;
+  /** このウィンドウが使っている daemon の URL。未接続なら undefined。 */
+  getServerUrl: () => string | undefined;
 }
 
 interface SafePointDto {
@@ -47,7 +49,13 @@ async function git(args: string[], cwd: string): Promise<string> {
   return stdout.trim();
 }
 
-async function postJson(url: string, body: unknown): Promise<boolean> {
+async function postJson(serverUrl: string | undefined, path: string, body: unknown): Promise<boolean> {
+  if (serverUrl === undefined) {
+    // 設定ポートへは送らない。別ウィンドウの daemon が使用中だと、記録がその DB に混ざる。
+    TrailLogger.warn(`postJson skipped: ${path} (trail daemon is not connected)`);
+    return false;
+  }
+  const url = `${serverUrl}${path}`;
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 3000);
@@ -86,12 +94,12 @@ function notifyCancelled(operation: string): void {
 }
 
 async function recordEmergencyEvent(
-  port: number,
+  serverUrl: string | undefined,
   event: 'kill_switch_on' | 'kill_switch_off' | 'rollback_executed',
   reason: string,
   detail: Record<string, unknown> = {},
 ): Promise<void> {
-  const ok = await postJson(`http://127.0.0.1:${port}/api/trail/emergency-log`, {
+  const ok = await postJson(serverUrl, '/api/trail/emergency-log', {
     occurredAt: new Date().toISOString(),
     event,
     reason,
@@ -160,7 +168,7 @@ async function killSwitchCommand(deps: EmergencyCommandDeps): Promise<void> {
     return;
   }
   TrailLogger.info(`[emergency] kill switch ON: ${reason}`);
-  await recordEmergencyEvent(deps.getPort(), 'kill_switch_on', reason);
+  await recordEmergencyEvent(deps.getServerUrl(), 'kill_switch_on', reason);
   void vscode.window.showInformationMessage(
     'Kill Switch activated. Claude tool execution is now blocked.',
   );
@@ -195,7 +203,7 @@ async function releaseKillSwitchCommand(deps: EmergencyCommandDeps): Promise<voi
     return;
   }
   TrailLogger.info('[emergency] kill switch OFF');
-  await recordEmergencyEvent(deps.getPort(), 'kill_switch_off', state.reason);
+  await recordEmergencyEvent(deps.getServerUrl(), 'kill_switch_off', state.reason);
   void vscode.window.showInformationMessage('Kill Switch released.');
 }
 
@@ -224,7 +232,7 @@ async function recordSafePointCommand(deps: EmergencyCommandDeps): Promise<void>
     void vscode.window.showErrorMessage(`Not a git repository: ${wsRoot}`);
     return;
   }
-  const ok = await postJson(`http://127.0.0.1:${deps.getPort()}/api/trail/safe-points`, {
+  const ok = await postJson(deps.getServerUrl(), '/api/trail/safe-points', {
     createdAt: new Date().toISOString(),
     commitHash,
     branch: branch === 'HEAD' ? '' : branch,
@@ -253,7 +261,9 @@ async function rollbackToSafePointCommand(deps: EmergencyCommandDeps): Promise<v
 
   let safePoints: SafePointDto[];
   try {
-    const res = await fetch(`http://127.0.0.1:${deps.getPort()}/api/trail/safe-points?limit=50`);
+    const serverUrl = deps.getServerUrl();
+    if (serverUrl === undefined) throw new Error('trail daemon is not connected');
+    const res = await fetch(`${serverUrl}/api/trail/safe-points?limit=50`);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     safePoints = ((await res.json()) as { safePoints: SafePointDto[] }).safePoints;
   } catch (err) {
@@ -285,11 +295,17 @@ async function rollbackToSafePointCommand(deps: EmergencyCommandDeps): Promise<v
   const shortSha = picked.point.commitHash.slice(0, 8);
   const recoverBranch = `recover-${shortSha}`;
   const confirm = await vscode.window.showWarningMessage(
-    `Create recovery branch ${recoverBranch} from ${shortSha}? Your current working tree is NOT modified.`,
-    { modal: true },
-    CREATE_LABEL,
+    `Create recovery branch ${recoverBranch} and switch to it?`,
+    {
+      modal: true,
+      detail:
+        `Files in ${wsRoot} will change to their state at ${shortSha}, for every session that uses this folder. ` +
+        'Uncommitted changes are kept; if they conflict, Git refuses to switch and nothing changes. ' +
+        'Existing branches and commits are not modified.',
+    },
+    SWITCH_LABEL,
   );
-  if (confirm !== CREATE_LABEL) {
+  if (confirm !== SWITCH_LABEL) {
     notifyCancelled('Rollback');
     return;
   }
@@ -314,7 +330,7 @@ async function rollbackToSafePointCommand(deps: EmergencyCommandDeps): Promise<v
     return;
   }
   TrailLogger.info(`[emergency] rollback: created ${recoverBranch} from ${picked.point.commitHash}`);
-  await recordEmergencyEvent(deps.getPort(), 'rollback_executed', picked.point.label, {
+  await recordEmergencyEvent(deps.getServerUrl(), 'rollback_executed', picked.point.label, {
     commitHash: picked.point.commitHash,
     recoverBranch,
   });

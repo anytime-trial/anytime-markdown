@@ -7,8 +7,8 @@
 // パスのみを持つ。
 import { join } from 'node:path';
 
-import { appendJsonlSpool, drainJsonlSpool } from './jsonlSpool';
-import type { SpoolErrorReporter } from './jsonlSpool';
+import { appendJsonlSpool, claimJsonlSpool } from './jsonlSpool';
+import type { JsonlSpoolClaim, SpoolErrorReporter } from './jsonlSpool';
 
 const SPOOL_FILENAME = 'emergency-spool.jsonl';
 
@@ -62,12 +62,15 @@ export function appendEmergencySpool(
   appendJsonlSpool(emergencySpoolPath(airspaceDir), ev, EMERGENCY_SPOOL_MAX, onError);
 }
 
-/**
- * spool を読み出して削除する（rename 先行・孤児回収・不正行の報告は jsonlSpool の契約に従う）。
- */
-export function drainEmergencySpool(
-  path: string,
+/** spool を引き取る（送信確定までの保持・孤児回収・不正行の報告は jsonlSpool の契約に従う）。 */
+export function claimEmergencySpool(
+  airspaceDir: string,
   onError: SpoolErrorReporter = () => {},
-): EmergencySpoolEvent[] {
-  return drainJsonlSpool(path, isSpoolEvent, onError);
+): JsonlSpoolClaim<EmergencySpoolEvent> {
+  return claimJsonlSpool({
+    path: emergencySpoolPath(airspaceDir),
+    max: EMERGENCY_SPOOL_MAX,
+    isValid: isSpoolEvent,
+    onError,
+  });
 }

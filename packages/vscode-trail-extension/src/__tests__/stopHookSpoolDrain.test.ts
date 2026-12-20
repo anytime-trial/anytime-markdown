@@ -4,11 +4,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   appendStopHookSpool,
-  drainStopHookSpool,
+  claimStopHookSpool,
   stopHookSpoolPath,
 } from '@anytime-markdown/agent-core';
 import type { StopHookSpoolEvent } from '@anytime-markdown/agent-core';
 import { drainStopHookSpoolOnce } from '../emergency/stopHookSpoolDrain';
+
+const SERVER_URL = 'http://localhost:19842';
 
 function flightReview(sessionId: string, endedAt = '2026-08-02T10:00:00.000Z'): StopHookSpoolEvent {
   return {
@@ -58,14 +60,14 @@ describe('stopHookSpoolDrain', () => {
 
     const ingested = await drainStopHookSpoolOnce({
       getWorkspacePaths: () => [repo],
-      getPort: () => 19841,
+      getServerUrl: () => SERVER_URL,
     });
 
     expect(ingested).toBe(2);
     const urls = fetchMock.mock.calls.map((c) => c[0] as string);
     expect(urls).toEqual([
-      'http://127.0.0.1:19841/api/trail/flight-reviews',
-      'http://127.0.0.1:19841/api/trail/safe-points',
+      `${SERVER_URL}/api/trail/flight-reviews`,
+      `${SERVER_URL}/api/trail/safe-points`,
     ]);
     // body は payload そのもの（既存 API の期待形。kind の封筒は剥がす）
     const [, frInit] = fetchMock.mock.calls[0] as [string, RequestInit];
@@ -89,7 +91,7 @@ describe('stopHookSpoolDrain', () => {
 
     const ingested = await drainStopHookSpoolOnce({
       getWorkspacePaths: () => [repo],
-      getPort: () => 19841,
+      getServerUrl: () => SERVER_URL,
     });
 
     expect(ingested).toBe(2);
@@ -107,11 +109,11 @@ describe('stopHookSpoolDrain', () => {
 
     const ingested = await drainStopHookSpoolOnce({
       getWorkspacePaths: () => [repo],
-      getPort: () => 19841,
+      getServerUrl: () => SERVER_URL,
     });
 
     expect(ingested).toBe(1);
-    const remaining = drainStopHookSpool(stopHookSpoolPath(airspaceDir));
+    const remaining = claimStopHookSpool(airspaceDir).events;
     expect(remaining).toHaveLength(1);
     expect(remaining[0]?.kind).toBe('safe_point');
   });
@@ -122,11 +124,11 @@ describe('stopHookSpoolDrain', () => {
 
     const ingested = await drainStopHookSpoolOnce({
       getWorkspacePaths: () => [repo],
-      getPort: () => 19841,
+      getServerUrl: () => SERVER_URL,
     });
 
     expect(ingested).toBe(0);
-    const remaining = drainStopHookSpool(stopHookSpoolPath(airspaceDir));
+    const remaining = claimStopHookSpool(airspaceDir).events;
     expect(remaining.map((e) => e.kind)).toEqual(['flight_review']);
   });
 
@@ -135,7 +137,7 @@ describe('stopHookSpoolDrain', () => {
     try {
       const ingested = await drainStopHookSpoolOnce({
         getWorkspacePaths: () => [plain],
-        getPort: () => 19841,
+        getServerUrl: () => SERVER_URL,
       });
       expect(ingested).toBe(0);
       expect(fetchMock).not.toHaveBeenCalled();
@@ -147,7 +149,7 @@ describe('stopHookSpoolDrain', () => {
   it('is a no-op when the spool is empty (no fetch)', async () => {
     const ingested = await drainStopHookSpoolOnce({
       getWorkspacePaths: () => [repo],
-      getPort: () => 19841,
+      getServerUrl: () => SERVER_URL,
     });
     expect(ingested).toBe(0);
     expect(fetchMock).not.toHaveBeenCalled();
@@ -162,7 +164,7 @@ describe('stopHookSpoolDrain', () => {
 
     const ingested = await drainStopHookSpoolOnce({
       getWorkspacePaths: () => ['/nonexistent/anytime-trade-tmp', repo],
-      getPort: () => 19841,
+      getServerUrl: () => SERVER_URL,
       warn: (m) => warnings.push(m),
     });
 
@@ -180,7 +182,7 @@ describe('stopHookSpoolDrain', () => {
 
     const ingested = await drainStopHookSpoolOnce({
       getWorkspacePaths: () => [repo, wt],
-      getPort: () => 19841,
+      getServerUrl: () => SERVER_URL,
     });
 
     expect(ingested).toBe(1);

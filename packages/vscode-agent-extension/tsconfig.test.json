@@ -23,6 +23,7 @@
       "@anytime-markdown/ui-core/*": ["../ui-core/src/*"],
       // trail-activity も exports の subpath でのみ公開する。同上の理由で paths が要る。
       "@anytime-markdown/trail-activity/gitExecutable": ["../trail-activity/src/gitExecutable.ts"],
+      "@anytime-markdown/trail-activity/processIdentity": ["../trail-activity/src/processIdentity.ts"],
       "@anytime-markdown/vscode-common/webview": ["../vscode-common/src/webview/index.ts"],
       // next-intl は ESM 専用。webpack の alias / jest の moduleNameMapper と同じ shim を指す。
       "next-intl": ["./src/webview/shims/next-intl.ts"],

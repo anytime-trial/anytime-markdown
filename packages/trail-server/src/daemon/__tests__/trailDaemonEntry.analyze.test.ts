@@ -71,6 +71,8 @@ jest.mock('../../analyze/CodeGraphService', () => ({
 }));
 
 import { mkdtempSync, rmSync } from 'node:fs';
+
+import { readLiveServerUrl } from '@anytime-markdown/trail-activity/serverEndpoint';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -78,9 +80,14 @@ import { _getAnalyzeAllRunnerForTest, _resetForTest, dispatch } from '../trailDa
 import { runAnalyzeCurrentCodePipeline, runAnalyzeReleaseCodePipeline } from '../../analyze/AnalyzePipeline';
 import { TrailDataServer } from '../../server/TrailDataServer';
 
+// daemon は DB の隣へ接続先を書くため、実ディレクトリを使い捨てにする。
+const DB_DIR = mkdtempSync(join(tmpdir(), 'trail-daemon-entry-'));
+const TRAIL_DB_PATH = join(DB_DIR, 'activity.db');
+afterAll(() => rmSync(DB_DIR, { recursive: true, force: true }));
+
 /** configure() を成功させるための最小設定。 */
 const MINIMAL_CFG = {
-  trailDbPath: '/tmp/activity.db',
+  trailDbPath: TRAIL_DB_PATH,
   gitRoot: '/tmp/repo',
   statePath: '/tmp/state',
   stage: 'disabled' as const,
@@ -98,7 +105,7 @@ const BETTER_SQLITE3_BINDING = require.resolve('better-sqlite3/build/Release/bet
 /** startHttpServer() を成功させるための最小オプション。 */
 const MINIMAL_HTTP_OPTS = {
   distPath: '/tmp/dist',
-  trailDbPath: '/tmp/activity.db',
+  trailDbPath: TRAIL_DB_PATH,
   gitRoot: '/tmp/repo',
   preferredPort: 19841,
 };
@@ -173,6 +180,18 @@ describe('trailDaemonEntry.dispatch — analyzeCurrentCode', () => {
       kind: 'child',
       analyzeChildPath: expect.stringMatching(/analyze-child\.js$/),
     });
+  });
+});
+
+describe('trailDaemonEntry.dispatch — 接続先の公開', () => {
+  beforeEach(() => _resetForTest());
+
+  it('起動すると実際の URL を DB の隣へ公開し、dispose で取り下げる', async () => {
+    await dispatch('startHttpServer', MINIMAL_HTTP_OPTS);
+    expect(readLiveServerUrl(TRAIL_DB_PATH)).toBe('http://localhost:19841');
+
+    await dispatch('dispose', undefined);
+    expect(readLiveServerUrl(TRAIL_DB_PATH)).toBeUndefined();
   });
 });
 

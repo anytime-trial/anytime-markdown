@@ -2,6 +2,7 @@
 import { Command } from 'commander';
 import { join, basename } from 'node:path';
 import { existsSync, statSync } from 'node:fs';
+import { removeServerEndpoint, writeServerEndpoint } from '@anytime-markdown/trail-activity/serverEndpoint';
 import { TrailDatabase } from '@anytime-markdown/trail-db';
 import { CaravanBookService, PipelineRunLedger, createPipelineRunLedgerFactory } from '@anytime-markdown/trail-caravan-book/pipeline';
 import {
@@ -241,6 +242,8 @@ program
       viewerDistPath: distPath,
       pidStartTime: Date.now(),
     });
+    const trailDbPath = join(dbStorageDir, 'activity.db');
+    try { writeServerEndpoint(trailDbPath, url); } catch (err) { logger.error('server endpoint publish failed', err); }
 
     const shutdownDeps: DaemonShutdownDeps = {
       logger,
@@ -250,6 +253,7 @@ program
       rebuildSchedulerDisposable,
       server,
       trailDb,
+      trailDbPath,
       systemRunLedger,
       ledgerCoreDb,
     };
@@ -771,6 +775,7 @@ interface DaemonShutdownDeps {
   readonly rebuildSchedulerDisposable: { dispose(): void };
   readonly server: TrailDataServer;
   readonly trailDb: TrailDatabase;
+  readonly trailDbPath: string;
   readonly systemRunLedger: PipelineRunLedger;
   readonly ledgerCoreDb: { close(): void };
 }
@@ -787,6 +792,7 @@ async function shutdownDaemon(signal: string, deps: DaemonShutdownDeps): Promise
   try { deps.rebuildSchedulerDisposable.dispose(); } catch (err) { logger.error('rebuild scheduler dispose failed', err); }
   try { await deps.server.stop(); } catch (err) { logger.error('server stop failed', err); }
   lc.removeDaemonJson();
+  try { removeServerEndpoint(deps.trailDbPath); } catch (err) { logger.error('server endpoint removal failed', err); }
   try {
     const closeFn = (trailDb as unknown as { close?: () => Promise<void> | void }).close;
     if (typeof closeFn === 'function') await closeFn.call(trailDb);

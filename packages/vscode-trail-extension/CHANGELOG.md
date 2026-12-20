@@ -20,6 +20,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - A malformed URL, a broken JSON body or an invalid WebSocket frame no longer stops the Trail daemon. The server answers with an error instead.
 - If the Trail daemon stops unexpectedly, it is now restarted automatically, up to three times in a row. If it keeps stopping, a notification offers to reload the window.
 - Updating `~/.claude/settings.json` on activation no longer deletes hooks you added yourself. This affected hooks in the same entry as one of this extension's hooks, commands that chain your own steps onto one of its scripts, and hooks with a similar name such as `my-safe-point.sh`. A chained command is kept and this extension's own hook is registered as well, so the script can run twice.
+- Rollback to Safe Point said that the working tree would not be modified, but it switched the branch and files. The behavior is unchanged; the confirmation now states what switches and that uncommitted changes are kept.
+- With several windows open, Kill Switch, safe-point and debrief records could be written to another window's database. The MCP server now also connects to the server that has the target workspace open.
+- Closing a window while records were being sent no longer loses unsent safe points, debriefs and detection events.
 
 ## [2.1.0] - 2026-12-19
 

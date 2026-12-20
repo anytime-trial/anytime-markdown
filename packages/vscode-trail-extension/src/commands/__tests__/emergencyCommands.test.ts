@@ -27,6 +27,8 @@ const mockedWindow = vscode.window as unknown as {
 };
 const mockedCommands = vscode.commands as unknown as { registerCommand: jest.Mock };
 
+let serverUrl: string | undefined;
+
 function collectCommands(workspacePath: string): Map<string, CommandHandler> {
   const registry = new Map<string, CommandHandler>();
   mockedCommands.registerCommand.mockImplementation((id: string, handler: CommandHandler) => {
@@ -36,7 +38,7 @@ function collectCommands(workspacePath: string): Map<string, CommandHandler> {
   const context = { subscriptions: [] } as unknown as vscode.ExtensionContext;
   registerEmergencyCommands(context, {
     getWorkspacePath: () => workspacePath,
-    getPort: () => 19841,
+    getServerUrl: () => serverUrl,
   });
   return registry;
 }
@@ -49,6 +51,7 @@ describe('emergencyCommands', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    serverUrl = 'http://localhost:19842';
     repoRoot = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'emergency-cmd-')));
     execFileSync('git', ['init'], { cwd: repoRoot, stdio: 'pipe' });
     airspaceDir = resolveAirspaceDir(repoRoot) as string;
@@ -148,6 +151,63 @@ describe('emergencyCommands', () => {
       );
       // トーストは消える。恒久記録が無いと後から追えない
       expect(errorSpy.mock.calls.length + warnSpy.mock.calls.length).toBeGreaterThan(0);
+    });
+  });
+
+  describe('daemon の接続先', () => {
+    it('未接続なら設定ポートで代用せず、送信しないで記録失敗を知らせる', async () => {
+      serverUrl = undefined;
+      const fetchSpy = jest.fn();
+      globalThis.fetch = fetchSpy as unknown as typeof fetch;
+      mockedWindow.showWarningMessage.mockResolvedValue('Activate');
+      mockedWindow.showInputBox.mockResolvedValue('runaway');
+
+      await commands.get('anytime-trail.killSwitch')?.();
+
+      expect(readEmergencyState(airspaceDir)?.active).toBe(true);
+      expect(fetchSpy).not.toHaveBeenCalled();
+      expect(mockedWindow.showWarningMessage).toHaveBeenCalledWith(expect.stringMatching(/could not be recorded/i));
+    });
+  });
+
+  describe('ロールバックの確認文', () => {
+    const git = (...args: string[]) =>
+      execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', ...args], { cwd: repoRoot, encoding: 'utf8' }).trim();
+
+    beforeEach(() => {
+      fs.writeFileSync(path.join(repoRoot, 'f.txt'), 'old');
+      git('add', 'f.txt');
+      git('commit', '-q', '-m', 'old');
+      const commitHash = git('rev-parse', 'HEAD');
+      fs.writeFileSync(path.join(repoRoot, 'f.txt'), 'new');
+      git('commit', '-q', '-a', '-m', 'new');
+      const safePoints = [{ id: 1, createdAt: '2026-12-20T00:00:00.000Z', commitHash, branch: 'b', worktree: '', label: '', source: 'manual', sessionId: null }];
+      globalThis.fetch = (() =>
+        Promise.resolve({ ok: true, json: () => Promise.resolve({ safePoints }) } as Response)) as typeof fetch;
+      mockedWindow.showQuickPick.mockImplementation(async (items: unknown[]) => items[0]);
+    });
+
+    it('切り替わる対象フォルダを示し、変更されないとは書かない', async () => {
+      mockedWindow.showWarningMessage.mockResolvedValue(undefined);
+
+      await commands.get('anytime-trail.rollbackToSafePoint')?.();
+
+      const [message, options] = mockedWindow.showWarningMessage.mock.calls[0] as [string, { detail: string }];
+      expect(message).toMatch(/switch to it/);
+      expect(message).not.toMatch(/NOT modified/);
+      expect(options.detail).toContain(repoRoot);
+      expect(fs.readFileSync(path.join(repoRoot, 'f.txt'), 'utf8')).toBe('new');
+    });
+
+    it('承認すると確認文のとおりファイルが切り替わり、未コミットの変更は残る', async () => {
+      fs.writeFileSync(path.join(repoRoot, 'wip.txt'), 'wip');
+      mockedWindow.showWarningMessage.mockResolvedValue('Create and Switch');
+
+      await commands.get('anytime-trail.rollbackToSafePoint')?.();
+
+      expect(git('rev-parse', '--abbrev-ref', 'HEAD')).toMatch(/^recover-/);
+      expect(fs.readFileSync(path.join(repoRoot, 'f.txt'), 'utf8')).toBe('old');
+      expect(fs.readFileSync(path.join(repoRoot, 'wip.txt'), 'utf8')).toBe('wip');
     });
   });
 });

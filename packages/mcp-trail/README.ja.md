@@ -35,7 +35,7 @@ C4 モデルの参照と、コード解析パイプラインの起動を MCP ツ
 
 | 変数 | 用途 |
 | --- | --- |
-| `TRAIL_SERVER_URL` | `serverUrl` の既定値（例: `http://localhost:19842`） |
+| `TRAIL_SERVER_URL` | 稼働中のサーバーを特定できないときの `serverUrl`（例: `http://localhost:19842`） |
 | `TRAIL_REPO_NAME` | `repoName` の既定値（例: `anytime-markdown`） |
 | `TRAIL_HOME` | Trail 関連ファイル一式の格納ルート（既定: `<workspace>/.anytime/trail`） |
 | `TRAIL_WORKSPACE_PATH` | ワークスペースの絶対パス。`TRAIL_HOME` 未設定時の解決基点（`workspacePath` 引数の次に優先）と `repoName` 既定値（basename）に使用 |
@@ -58,7 +58,7 @@ DB パスの解決先:
 
 | パラメータ | 型 | 既定値 | 説明 |
 | --- | --- | --- | --- |
-| `serverUrl` | string | `http://localhost:19841` | TrailDataServer の URL |
+| `serverUrl` | string | 対象ワークスペースの `activity.db` を開いているサーバー → `TRAIL_SERVER_URL` → `http://localhost:19841` | TrailDataServer の URL。稼働中のサーバーは `activity.db` の隣の `trail-server.json` で特定する |
 | `repoName` | string | カレントディレクトリの basename | 対象リポジトリ名（C4 モデル参照キー） |
 
 
