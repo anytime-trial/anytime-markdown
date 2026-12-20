@@ -5,7 +5,7 @@ import { collectUnknownLimitKinds, parseClaudeUsage, type UsageLimitRow } from '
 
 export type ClaudeUsageFetch = (
   input: string,
-  init?: { readonly headers?: Readonly<Record<string, string>> },
+  init?: { readonly headers?: Readonly<Record<string, string>>; readonly signal?: AbortSignal },
 ) => Promise<Response>;
 
 export type ClaudeUsageResult =
@@ -24,6 +24,8 @@ export interface ClaudeUsageClientOptions {
   readonly credentialsPath?: string;
   readonly fetch?: ClaudeUsageFetch;
   readonly now?: () => number;
+  /** 応答の開始から本文の受信完了までを含む制限時間。 */
+  readonly timeoutMs?: number;
 }
 
 interface Credentials {
@@ -33,6 +35,8 @@ interface Credentials {
 
 const USAGE_ENDPOINT = 'https://api.anthropic.com/api/oauth/usage';
 const OAUTH_BETA_HEADER = 'oauth-2025-04-20';
+/** 制限が無いと、応答が止まった接続を待つ間ずっと次の取得も始まらない（同時取得は 1 本に絞っているため）。 */
+const DEFAULT_TIMEOUT_MS = 15_000;
 const DEFAULT_ERROR_MESSAGE = 'Claude usage request failed';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -50,6 +54,9 @@ function sanitizeCredentialsError(err: unknown): string {
 }
 
 function sanitizeErrorMessage(err: unknown): string {
+  if (isRecord(err) && err.name === 'TimeoutError') {
+    return 'Claude usage request timed out';
+  }
   if (err instanceof Error) {
     return err.name ? `${err.name}: ${DEFAULT_ERROR_MESSAGE}` : DEFAULT_ERROR_MESSAGE;
   }
@@ -76,12 +83,14 @@ export class ClaudeUsageClient {
   private readonly credentialsPath: string;
   private readonly fetchImpl: ClaudeUsageFetch;
   private readonly now: () => number;
+  private readonly timeoutMs: number;
 
   constructor(options: ClaudeUsageClientOptions = {}) {
     this.credentialsPath = options.credentialsPath
       ?? path.join(os.homedir(), '.claude', '.credentials.json');
     this.fetchImpl = options.fetch ?? globalThis.fetch.bind(globalThis);
     this.now = options.now ?? Date.now;
+    this.timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   }
 
   async fetchUsage(): Promise<ClaudeUsageResult> {
@@ -109,6 +118,7 @@ export class ClaudeUsageClient {
           Authorization: `Bearer ${credentials.accessToken}`,
           'anthropic-beta': OAUTH_BETA_HEADER,
         },
+        signal: AbortSignal.timeout(this.timeoutMs),
       });
       return await this.handleResponse(res);
     } catch (err) {
