@@ -11,7 +11,7 @@
 //   5. SIGINT/SIGTERM/exit で agent-worker.json を消し DB を閉じる
 
 import { randomBytes } from 'node:crypto';
-import { realpathSync, statSync } from 'node:fs';
+import { existsSync, realpathSync, statSync } from 'node:fs';
 import { isAbsolute, normalize, sep } from 'node:path';
 import { AgentStatusStore } from './AgentStatusStore';
 import { AgentStatusWorker } from './AgentStatusWorker';
@@ -211,6 +211,10 @@ export async function runWorker(workspaceRoot: string): Promise<void> {
     if (shuttingDown) return;
     if (replaced) {
       console.error('[agent-status] another worker took over; exiting');
+      shutdown();
+    } else if (!existsSync(validatedRoot)) {
+      // 書き直すと、削除済みの worktree のフォルダを作り直してしまう。
+      console.error('[agent-status] workspace was removed; exiting');
       shutdown();
     } else {
       writeWorkerInfo(jsonPath, info);
