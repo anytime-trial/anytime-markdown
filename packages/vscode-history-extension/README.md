@@ -9,6 +9,9 @@ Manage repositories, stage changes, view the commit graph, and browse file histo
 **[See the project site](https://www.anytime-trial.com)**
 
 
+> This extension runs only in workspaces you have trusted in VS Code. It does not start in Restricted Mode.
+
+
 ## Repository
 
 Open folders or clone repositories, then navigate your project with a drag-and-drop file tree.

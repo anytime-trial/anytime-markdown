@@ -1,6 +1,7 @@
 {
   "displayName": "Anytime History",
   "description": "VS Code 用 Git リポジトリ管理、ステージング、グラフ、タイムライン",
+  "capabilities.untrustedWorkspaces.description": "Anytime History は開いたフォルダーで Git を実行します。リポジトリの Git 設定はコマンドを実行できるため、信頼済みのワークスペースでのみ動作します。",
   "viewsContainer.title": "Anytime History",
   "view.specDocs": "リポジトリ",
   "view.changes": "変更",

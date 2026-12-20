@@ -1,6 +1,7 @@
 {
   "displayName": "Anytime History",
   "description": "Git repository management, staging, graph, and timeline for VS Code",
+  "capabilities.untrustedWorkspaces.description": "Anytime History runs Git in the opened folders, and a repository's Git configuration can run commands, so it runs only in trusted workspaces.",
   "viewsContainer.title": "Anytime History",
   "view.specDocs": "Repository",
   "view.changes": "Changes",
