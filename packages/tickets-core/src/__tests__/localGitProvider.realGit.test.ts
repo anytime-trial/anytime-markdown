@@ -1,7 +1,8 @@
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { promisify } from 'node:util';
 
 import { LocalGitProvider, type LocalGitIo } from '../localGitProvider';
 
@@ -9,7 +10,7 @@ import { LocalGitProvider, type LocalGitIo } from '../localGitProvider';
  * 疑似 I/O の git は常に成功するため、未追跡パスの `git add` が pathspec エラーになる事実を
  * 再現できない。未コミットのチケットの扱いだけは実 git で確かめる。
  */
-describe('未コミットのチケットを削除・アーカイブする（実 git）', () => {
+describe('LocalGitProvider（実 git）', () => {
   const REL = '.tickets/T-1-test.md';
   const ARCHIVED = '.tickets/archive/T-1-test.md';
   const TEXT = '本文\n';
@@ -50,6 +51,34 @@ describe('未コミットのチケットを削除・アーカイブする（実 
     fs.writeFileSync(path.join(root, REL), TEXT);
   });
   afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  it('同時に保存しても、1 件ずつ commit して番号も重ねない', async () => {
+    // git の実行を重ねるため、非同期の実行に差し替える。プロバイダは保存のたびに作り直される。
+    const run = promisify(execFile);
+    const concurrent = (): LocalGitProvider =>
+      provider({
+        git: async (args) => {
+          if (args[0] === 'push') return '';
+          const identity = ['-c', 'user.email=t@example.com', '-c', 'user.name=t'];
+          return (await run('git', [...identity, ...args], { cwd: root })).stdout;
+        },
+      });
+    const create = (title: string): Promise<{ path: string }> =>
+      concurrent().create({ title, status: 'backlog', priority: 'medium', now: '2026-12-20T00:00:00.000Z' });
+
+    const created = await Promise.all(['a', 'b', 'c', 'd', 'e', 'f'].map(create));
+
+    expect(new Set(created.map((t) => /T-\d+/.exec(t.path)?.[0])).size).toBe(6);
+    expect(git('log', '--format=%s').trim().split('\n')).toHaveLength(7);
+  });
+
+  it('前の保存が失敗しても、次の保存は実行する', async () => {
+    const failing = provider({ writeFile: async () => Promise.reject(new Error('disk full')) });
+    const input = { title: 'a', status: 'backlog', priority: 'medium', now: '2026-12-20T00:00:00.000Z' } as const;
+    const noPush = provider({ git: async (args) => (args[0] === 'push' ? '' : git(...args)) });
+    const [first, second] = await Promise.allSettled([failing.create(input), noPush.create(input)]);
+    expect([first.status, second.status]).toEqual(['rejected', 'fulfilled']);
+  });
 
   it.each([
     ['未追跡', (): void => undefined],

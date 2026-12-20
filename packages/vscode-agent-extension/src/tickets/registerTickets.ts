@@ -122,6 +122,17 @@ export function registerTicketsFeature(
     return currentUserPromise;
   };
 
+  // push 先が無い運用もあるため、保存のたびには出さない。詳細は毎回ログに残す。
+  const notPushedNotified = new Set<string>();
+  const warnNotPushed = (repoRoot: string, message: string): void => {
+    logger.warn(message);
+    if (notPushedNotified.has(repoRoot)) return;
+    notPushedNotified.add(repoRoot);
+    void vscode.window.showWarningMessage(
+      `チケットの push 先が設定されていないため、変更はこの PC の commit だけに保存されています（${repoRoot}）。`,
+    );
+  };
+
   const resolveContext = async (interactive = false): Promise<PanelContext> => {
     // resolveLocale(override, envLanguage)。ロケール上書き設定は持たないため override は undefined。
     const locale = resolveLocale(undefined, vscode.env.language);
@@ -139,7 +150,9 @@ export function registerTicketsFeature(
       const currentUser = await resolveCurrentUser();
       return {
         source,
-        provider: createLocalGitProvider(source, createLocalGitIo(source.repoRoot)),
+        provider: createLocalGitProvider(source, createLocalGitIo(source.repoRoot), (message) =>
+          warnNotPushed(source.repoRoot, message),
+        ),
         currentUser,
         locale,
       };

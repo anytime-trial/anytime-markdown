@@ -7,6 +7,8 @@ import type { LocalGitIo } from '@anytime-markdown/tickets-core';
 import { resolveGitExecutable } from '@anytime-markdown/trail-activity/gitExecutable';
 
 const run = promisify(execFile);
+/** 書き込みは 1 件ずつ進むため、応答しない push が後続をすべて止めないように打ち切る。 */
+const GIT_TIMEOUT_MS = 60_000;
 
 function describe(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -23,7 +25,10 @@ export function createLocalGitIo(repoRoot: string): LocalGitIo {
   const git = async (args: string[]): Promise<string> => {
     try {
       // execFile は引数を配列で渡すためシェルを経由しない（パスに空白等があっても安全）。
-      const { stdout } = await run(resolveGitExecutable(), args, { cwd: repoRoot });
+      const { stdout } = await run(resolveGitExecutable(), args, {
+        cwd: repoRoot,
+        timeout: GIT_TIMEOUT_MS,
+      });
       return stdout;
     } catch (error) {
       // 呼び出し側は失敗の種類（非 fast-forward か push 先が無いか等）を stderr の文言で
