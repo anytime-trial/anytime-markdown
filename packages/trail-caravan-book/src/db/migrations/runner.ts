@@ -6,6 +6,7 @@ import { applyFtsIdentifierTokens } from './030_fts_identifier_tokens';
 import { applyReviewTrust } from './037_review_trust';
 import { applyCommunitySummaryGeneratedBy } from './038_community_summary_generated_by';
 import { applyDriftResolutionKind } from './039_drift_resolution_kind';
+import { applyDropRetiredSources } from './040_drop_retired_sources';
 
 interface MigrationDef {
   readonly version: number;
@@ -57,7 +58,7 @@ const MIGRATIONS: MigrationDef[] = [
   { version: 37, apply: applyReviewTrust },
   { version: 38, apply: applyCommunitySummaryGeneratedBy },
   { version: 39, apply: applyDriftResolutionKind },
-  { version: 40, file: '040_drop_retired_sources.sql' },
+  { version: 40, apply: applyDropRetiredSources },
 ]
 
 /**

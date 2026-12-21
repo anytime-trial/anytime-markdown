@@ -52,7 +52,7 @@ export interface DanglingReferenceCounts {
    * `PRAGMA foreign_key_check` の総件数。
    *
    * 本モジュールが直せるのは上の 2 種類だけで、`ON DELETE` 指定を持たない FK は他にもある
-   * （`caravan_bug_fixes.bug_entity_id` / `caravan_spec_doc_entities.entity_id` /
+   * （`caravan_bug_fixes.bug_entity_id` /
    * `caravan_drift_events.subject_entity_id` / `caravan_review_runs.review_id`）。
    * 総件数を併記しないと、**数えていない種別が「0 件」として表示される**（最も危険な形）。
    */

@@ -42,10 +42,8 @@ const CODE_GRAPH: MetaSource = { kind: 'code_graph' };
  */
 export const META_SOURCES = {
   // R2 取得
-  search_caravan_book: ingest(
-    'code_incremental', ...BUG_SCOPES, ...REVIEW_SCOPES, 'spec_incremental',
-  ),
-  get_plan_context: ingest(...REVIEW_SCOPES, ...BUG_SCOPES, 'spec_incremental'),
+  search_caravan_book: ingest('code_incremental', ...BUG_SCOPES, ...REVIEW_SCOPES),
+  get_plan_context: ingest(...REVIEW_SCOPES, ...BUG_SCOPES),
   get_bug_history: ingest(...BUG_SCOPES),
   list_recurring_bugs: ingest(...BUG_SCOPES),
   get_bug_causality: ingest(...BUG_SCOPES, ...REVIEW_SCOPES),

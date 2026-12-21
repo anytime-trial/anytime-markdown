@@ -143,11 +143,11 @@ describe('explainDrift', () => {
     insertFinding('rf1', 'packages/web-app/src/a.ts');
     db.run(`UPDATE caravan_review_findings SET finding_entity_id = 'subject' WHERE id = 'rf1'`);
 
-    const result = explainDrift({ db: failingOn(db, /caravan_spec_documents/), event_id: 'd1', logger });
+    const result = explainDrift({ db: failingOn(db, /caravan_code_facts/), event_id: 'd1', logger });
 
     expect(result?.sources.map((s) => s.source)).toContain('review');
     expect(result?.incomplete).toEqual([
-      expect.objectContaining({ kind: 'section_failed', sections: ['spec'] }),
+      expect.objectContaining({ kind: 'section_failed', sections: ['code'] }),
     ]);
   });
 

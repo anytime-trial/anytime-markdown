@@ -155,7 +155,7 @@ describe('AnalyzeAllRunner (LEP integration)', () => {
     });
 
     await runner.runOnce('manual');
-    expect(fake.calls.length).toBe(5); // 7 scope すべて実行
+    expect(fake.calls.length).toBe(4); // 4 scope すべて実行
   });
 
   it('getLastImportResult aggregates analyzer counters (empty mock → all zero)', async () => {
@@ -191,7 +191,7 @@ describe('AnalyzeAllRunner (LEP integration)', () => {
     });
 
     await runner.runOnce('manual');
-    expect(fake.calls.length).toBe(5);
+    expect(fake.calls.length).toBe(4);
   });
 
   it('activity.db missing → session unavailable → memory scopes skipped (no crash)', async () => {
@@ -260,7 +260,7 @@ describe('AnalyzeAllRunner (LEP integration)', () => {
     expect(save).not.toHaveBeenCalled();
     expect(runner.getLastImportResult()).toBeNull();
     // memory は走る
-    expect(fake.calls.length).toBe(5);
+    expect(fake.calls.length).toBe(4);
   });
 
   it('stage=primary skips Wave 3 (memory not run)', async () => {
@@ -315,7 +315,7 @@ describe('AnalyzeAllRunner (LEP integration)', () => {
     // memory wave を含む stage では runner は skipped を書かない (Wave 3 側 writer に委ねる)。
     // fake session は status を書かないため、ファイルは作られない。
     expect(existsSync(statusPath)).toBe(false);
-    expect(fake.calls.length).toBe(5); // memory は走る
+    expect(fake.calls.length).toBe(4); // memory は走る
   });
 
   it('stage=disabled also marks memory scopes skipped when status path given', async () => {
@@ -347,7 +347,7 @@ describe('AnalyzeAllRunner (LEP integration)', () => {
       stage: 'memory',
     });
     await runner.runOnce('manual');
-    expect(fake.calls.length).toBe(5); // memory は走る
+    expect(fake.calls.length).toBe(4); // memory は走る
     expect(save).not.toHaveBeenCalled(); // Wave 2 (PersistAnalyzer) は走らない
   });
 

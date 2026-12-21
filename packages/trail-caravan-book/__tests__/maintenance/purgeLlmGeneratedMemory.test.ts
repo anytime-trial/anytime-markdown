@@ -11,12 +11,10 @@ const AT = '2026-01-01T00:00:00.000Z';
 const EXPECTED = {
   episodes: 1,
   conversationEdges: 3,
-  specClaimEdges: 1,
   entities: 4,
   extractedFindings: 0,
-  specSummaries: 1,
   findingCategories: 2,
-  embeddings: 2,
+  embeddings: 1,
   detachedBugFixLinks: 1,
   pipelineRows: 3,
 };
@@ -57,7 +55,7 @@ describe('purgeLlmGeneratedMemory', () => {
     // 会話だけが作った実体
     entity('conv-person', 'Person');
     entity('conv-task', 'Task');
-    // 仕様の主張だけが作った実体
+    // 仕様の主張だけが作った実体（辺は 040 が消したので孤立している）
     entity('claim-a', 'Concept', { source: 'spec_claim', spec_doc_id: 'sd' });
     entity('claim-b', 'Concept', { source: 'spec_claim', spec_doc_id: 'sd' });
     // 会話からも参照されるが、ほかの取り込みが持つ実体
@@ -65,8 +63,6 @@ describe('purgeLlmGeneratedMemory', () => {
     entity('code-fn', 'Function');
     entity('bug', 'Bug');
     entity('drifted', 'File');
-    entity('spec-doc', 'Concept', { kind: 'spec_doc' });
-    entity('c4-el', 'Package', { c4_id: 'c4-el' });
 
     db.run(
       `INSERT INTO caravan_episodes (id, session_id, message_uuid_start, message_uuid_end, agent_runtime, model, valid_from, raw_excerpt, recorded_at)
@@ -79,15 +75,8 @@ describe('purgeLlmGeneratedMemory', () => {
     edge('e-conv1', 'conv-person', 'conv-task', 'conversation', 'ep');
     edge('e-conv2', 'code-fn', 'conv-task', 'conversation', 'ep');
     edge('e-conv3', 'conv-person', 'code-file', 'conversation', 'ep');
-    edge('e-claim', 'claim-a', 'claim-b', 'spec', 'spec_doc#sd');
-    edge('e-scope', 'spec-doc', 'c4-el', 'spec', 'sd');
     edge('e-code', 'code-file', 'code-fn', 'code', 'ast_node:x');
 
-    db.run(
-      `INSERT INTO caravan_spec_documents (id, rel_path, type, title, c4_scope_json, updated_at, source_hash, summary, embedding, recorded_at)
-       VALUES ('sd', 'a.md', 'spec', 't', '[]', ?, 'h', '要約', x'00', ?)`,
-      [AT, AT],
-    );
     db.run(`UPDATE caravan_entities SET embedding = x'00' WHERE id = 'code-fn'`);
     db.run(
       `INSERT INTO caravan_bug_fixes (id, commit_sha, bug_entity_id, package, category, subject_summary, affected_file_paths_json, committed_at, recorded_at, root_cause_episode_id)
@@ -109,10 +98,9 @@ describe('purgeLlmGeneratedMemory', () => {
     finding('ff', 'logic', 'llm');
     finding('fff', 'other', 'pending_llm');
 
-    db.run(`INSERT INTO caravan_pipeline_state (scope, status) VALUES ('conversation_incremental', 'error'), ('spec_incremental', 'idle')`);
+    db.run(`INSERT INTO caravan_pipeline_state (scope, status) VALUES ('conversation_incremental', 'error'), ('spec_incremental', 'idle'), ('code_incremental', 'idle')`);
     for (const [scope, key, reason] of [
-      ['spec', 'a', 'llm_error'],
-      ['spec', 'b', 'parse_error'],
+      ['code_incremental', 'b', 'parse_error'],
       ['conversation', 'c', 'x'],
     ]) {
       db.run(
@@ -133,13 +121,13 @@ describe('purgeLlmGeneratedMemory', () => {
   test('生成物だけを消し、ほかの取り込みが参照する実体と行を残す', () => {
     expect(unsafePurgeLlmGeneratedMemory(db)).toEqual(EXPECTED);
 
-    expect(ids('SELECT id FROM caravan_edges ORDER BY id')).toEqual(['e-code', 'e-scope']);
+    expect(ids('SELECT id FROM caravan_edges ORDER BY id')).toEqual(['e-code']);
     expect(ids(`SELECT id FROM caravan_entities WHERE type NOT IN ('Review', 'ReviewFinding') ORDER BY id`)).toEqual(
-      ['bug', 'c4-el', 'code-file', 'code-fn', 'drifted', 'spec-doc'],
+      ['bug', 'code-file', 'code-fn', 'drifted'],
     );
     expect(ids('SELECT COALESCE(root_cause_episode_id, \'null\') FROM caravan_bug_fixes')).toEqual(['null']);
     expect(ids('SELECT category FROM caravan_review_findings ORDER BY id')).toEqual(['security', 'other', 'other']);
-    expect(ids('SELECT scope FROM caravan_pipeline_state')).toEqual(['spec_incremental']);
+    expect(ids('SELECT scope FROM caravan_pipeline_state')).toEqual(['code_incremental']);
     expect(ids('SELECT item_key FROM caravan_failed_items')).toEqual(['b']);
     expect(db.exec('PRAGMA foreign_key_check')[0]?.values ?? []).toEqual([]);
 
@@ -178,7 +166,7 @@ describe('purgeLlmGeneratedMemory', () => {
 
   test('途中で失敗したら全体を巻き戻す', () => {
     db.run(
-      `CREATE TRIGGER fail_purge BEFORE UPDATE OF summary ON caravan_spec_documents
+      `CREATE TRIGGER fail_purge BEFORE UPDATE OF category ON caravan_review_findings
        BEGIN SELECT RAISE(ABORT, 'boom'); END`,
     );
     expect(() => unsafePurgeLlmGeneratedMemory(db)).toThrow(/boom/);

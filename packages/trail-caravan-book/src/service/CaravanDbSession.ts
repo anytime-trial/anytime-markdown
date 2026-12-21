@@ -11,8 +11,6 @@ import { runCodeReconciliation } from '../pipeline/runCodeReconciliation';
 import { runBugHistoryIncremental } from '../pipeline/runBugHistoryIncremental';
 import { runReviewIncremental } from '../pipeline/runReviewIncremental';
 import { runReviewBackfill } from '../pipeline/runReviewBackfill';
-import { runSpecIncremental } from '../pipeline/runSpecIncremental';
-import { runSpecReconciliation } from '../pipeline/runSpecReconciliation';
 import { runDriftDetection } from '../pipeline/runDriftDetection';
 import { PipelineRunLedger } from '../pipeline/PipelineRunLedger';
 import type { PipelineStatusWriter } from '../status/PipelineStatusWriter';
@@ -31,19 +29,17 @@ export interface ScopeResult {
 }
 
 /**
- * trail-caravan-book の 6 pipeline scope を 5 ドメインメソッドにグルーピングした実行 API。
+ * trail-caravan-book の 5 pipeline scope を 4 ドメインメソッドにグルーピングした実行 API。
  *
  * - `runCode`:         code incremental + reconciliation (current_entity_ids を内部受け渡し)
  * - `runBugHistory`:   bug history incremental
  * - `runReview`:       review incremental
- * - `runSpec`:         spec incremental
  * - `runDrift`:        多源 drift detection
  */
 export interface CaravanBookScopeRunner {
   runCode(): Promise<ScopeResult>;
   runBugHistory(): Promise<ScopeResult>;
   runReview(): Promise<ScopeResult>;
-  runSpec(): Promise<ScopeResult>;
   runDrift(): Promise<ScopeResult>;
 }
 
@@ -56,7 +52,7 @@ export interface CaravanDbSessionDeps {
   /** Git working tree ルート (code / bug history / tsconfig 解決に使用)。 */
   gitRoot: string;
   /**
-   * 設計書リポジトリのルート (lep.json `sources.docs.root`)。review / spec の取込元を
+   * 設計書リポジトリのルート (lep.json `sources.docs.root`)。review の取込元を
    * ここから解決する。空・未指定なら `<gitRoot>/docs` へ落とす。
    *
    * 特定ワークスペースの絶対パスを内蔵既定にしない。既定が他リポジトリを指していると、
@@ -226,7 +222,7 @@ export class CaravanDbSession implements CaravanBookScopeRunner {
   private runReviewBackfillOnce(): void {
     const { memDb } = this.deps;
     // **本スコープに限り** last_processed_at は前進カーソルではなく一回限りの完了印。
-    // 他スコープ（conversation_* / spec_incremental / rag_fts_rebuild 等）では
+    // 他スコープ（code_incremental / rag_fts_rebuild 等）では
     // 「一度でも走った時刻」で、毎回更新される。同じ列に逆の意味を載せているため、
     // last_processed_at を一括操作する処理（例: 本ファイルの backfill window 拡張検知）へ
     // 本スコープを含めてはならない（含めると是正が黙って再実行される）。
@@ -310,52 +306,6 @@ export class CaravanDbSession implements CaravanBookScopeRunner {
       const msg = err instanceof Error ? err.message : String(err);
       this.status?.finish('review_incremental', 'error', 0, 0, msg);
       return { scope: 'review_incremental', status: 'error', itemsProcessed: 0, itemsFailed: 0, error: msg };
-    }
-  }
-
-  // ── spec ──────────────────────────────────────────────────────────────────
-  async runSpec(): Promise<ScopeResult> {
-    const { memDb } = this.deps;
-    const logger = this.logger;
-    const specRoot = this.resolveDocsSubdir('MEMORY_CORE_SPEC_DIR', 'spec');
-    this.status?.start('spec_incremental');
-    try {
-      const specResult = await runSpecIncremental({ db: memDb.db, specRoot, logger });
-      // 取込（追加・更新）の後に削除側を突き合わせる。discoverChangedSpecs は今ある
-      // ファイルしか見ないため、これが無いと消えた設計書の行が永久に残る。
-      const reconResult = runSpecReconciliation({
-        db: memDb.db,
-        specRoot,
-        recordedAt: new Date().toISOString(),
-        logger,
-      });
-      // 掃除の失敗を握り潰さない。ログ 1 行に留めると、specRoot が読めない状態が
-      // 何か月続いてもパイプラインは success を報告し続け、観測面に現れない。
-      const scopeStatus = reconResult.status === 'error' ? 'error' : specResult.status;
-      if (reconResult.status === 'error') {
-        logger.error(
-          `[${new Date().toISOString()}] [ERROR] [anytime-memory] runSpec: reconciliation failed — ${reconResult.error_detail}`,
-        );
-      }
-      this.status?.finish(
-        'spec_incremental',
-        scopeStatus,
-        specResult.items_processed,
-        0,
-        reconResult.status === 'error' ? reconResult.error_detail : undefined,
-      );
-      this.save();
-      return {
-        scope: 'spec_incremental',
-        status: scopeStatus,
-        itemsProcessed: specResult.items_processed,
-        itemsFailed: 0,
-        ...(reconResult.status === 'error' ? { error: reconResult.error_detail } : {}),
-      };
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      this.status?.finish('spec_incremental', 'error', 0, 0, msg);
-      return { scope: 'spec_incremental', status: 'error', itemsProcessed: 0, itemsFailed: 0, error: msg };
     }
   }
 

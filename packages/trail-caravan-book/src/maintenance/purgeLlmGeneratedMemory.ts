@@ -1,9 +1,13 @@
 /**
  * ローカル LLM が過去に生成した記憶を数える／削除する保守処理。
  *
- * 会話の事実抽出・仕様書の主張抽出と要約・指摘カテゴリの推論・埋め込みは取り込みごと
+ * 会話の事実抽出・仕様書の主張抽出・指摘カテゴリの推論・埋め込みは取り込みごと
  * 廃止したが、生成済みの行は DB に残る。DB を開いただけで消えるとバックアップと承認を
  * 挟めないため、マイグレーションではなく明示コマンドから呼ぶ。
+ *
+ * 仕様書の取り込みは機能ごと削除し、仕様書由来の辺と登録表はマイグレーション 040 が消す
+ * （人の承認済み）。仕様書について本処理に残るのは、主張抽出が作った実体
+ * （attributes の source='spec_claim'。040 の後は孤立している）だけ。
  */
 
 import type { CaravanDbConnection } from '../db/connection/types';
@@ -15,17 +19,13 @@ export interface LlmGeneratedMemoryCounts {
   episodes: number;
   /** 会話から抽出した辺。 */
   conversationEdges: number;
-  /** 仕様書から抽出した主張の辺。`c4Scope` 由来の辺は含まない。 */
-  specClaimEdges: number;
   /** 上の削除でどこからも参照されなくなる実体。 */
   entities: number;
   /** LLM がレビュー本文から再抽出した指摘（辺と実体も消える）。 */
   extractedFindings: number;
-  /** 仕様書の要約（行は残し、空文字へ戻す）。 */
-  specSummaries: number;
   /** LLM が決めた、または推論待ちの指摘カテゴリ（行は残し、推論分を 'other' へ戻す）。 */
   findingCategories: number;
-  /** 埋め込み（実体と仕様書。行は残し、NULL へ戻す）。 */
+  /** 実体の埋め込み（行は残し、NULL へ戻す）。 */
   embeddings: number;
   /** エピソードを指すバグ修正のリンク（行は残し、NULL へ戻す）。 */
   detachedBugFixLinks: number;
@@ -33,23 +33,20 @@ export interface LlmGeneratedMemoryCounts {
   pipelineRows: number;
 }
 
-/** `linkByC4Scope` は同じ source_type='spec' に接頭辞なしの id を書くため、接頭辞で区別する。 */
-const SPEC_CLAIM_EDGE = `source_type = 'spec' AND source_ref LIKE 'spec\\_doc#%' ESCAPE '\\'`;
 const CONVERSATION_EDGE = `source_type = 'conversation'`;
 const EXTRACTED_FINDING = `extracted_by LIKE 'llm:%'`;
 const EXTRACTED_FINDING_ENTITIES = `(SELECT finding_entity_id FROM caravan_review_findings WHERE ${EXTRACTED_FINDING})`;
 /** object_entity_id の NULL は IN の結果も NULL にし、NOT で保護側から漏れるため空文字へ寄せる。 */
 const EXTRACTED_FINDING_EDGE = `(subject_entity_id IN ${EXTRACTED_FINDING_ENTITIES}
   OR COALESCE(object_entity_id, '') IN ${EXTRACTED_FINDING_ENTITIES})`;
-const GENERATED_EDGE = `(${CONVERSATION_EDGE} OR (${SPEC_CLAIM_EDGE}) OR ${EXTRACTED_FINDING_EDGE})`;
+const GENERATED_EDGE = `(${CONVERSATION_EDGE} OR ${EXTRACTED_FINDING_EDGE})`;
 /**
  * 会話の取り込みだけが作った種別。エピソードと辺が先に消えた実体は、これで拾う。
  * Bug・File・Commit・Package・Concept 等はほかの取り込みも作るため、孤立していても消さない。
  */
 const CONVERSATION_ONLY_TYPES = `('Person', 'Project', 'Task', 'Tool', 'Skill', 'Rule', 'Question')`;
 const RETIRED_SCOPE_LIST = RETIRED_PIPELINE_SCOPES.map((s) => `'${s}'`).join(', ');
-const RETIRED_FAILED_ITEM = `(scope IN (${RETIRED_SCOPE_LIST}, 'conversation')
-  OR (scope = 'spec' AND reason IN ('llm_error', 'llm_connection_error')))`;
+const RETIRED_FAILED_ITEM = `scope IN (${RETIRED_SCOPE_LIST}, 'conversation')`;
 
 /**
  * 生成物からだけ参照されている実体を一時表へ集める。
@@ -69,7 +66,6 @@ function collectPurgeableEntities(db: CaravanDbConnection): void {
       UNION SELECT bug_entity_id FROM caravan_bug_fixes
       UNION SELECT review_entity_id FROM caravan_reviews
       UNION SELECT finding_entity_id FROM caravan_review_findings WHERE NOT ${EXTRACTED_FINDING}
-      UNION SELECT entity_id FROM caravan_spec_doc_entities
       UNION SELECT subject_entity_id FROM caravan_drift_events;
     CREATE TEMP TABLE llm_purge_entities (id TEXT PRIMARY KEY);
     INSERT OR IGNORE INTO llm_purge_entities
@@ -119,14 +115,10 @@ export function countLlmGeneratedMemory(db: CaravanDbConnection): LlmGeneratedMe
   const counts: LlmGeneratedMemoryCounts = {
     episodes: count(db, 'caravan_episodes'),
     conversationEdges: count(db, `caravan_edges WHERE ${CONVERSATION_EDGE}`),
-    specClaimEdges: count(db, `caravan_edges WHERE ${SPEC_CLAIM_EDGE}`),
     entities: count(db, 'temp.llm_purge_entities'),
     extractedFindings: count(db, `caravan_review_findings WHERE ${EXTRACTED_FINDING}`),
-    specSummaries: count(db, `caravan_spec_documents WHERE summary <> ''`),
     findingCategories: count(db, `caravan_review_findings WHERE category_inferred_by <> ''`),
-    embeddings:
-      count(db, 'caravan_entities WHERE embedding IS NOT NULL') +
-      count(db, 'caravan_spec_documents WHERE embedding IS NOT NULL'),
+    embeddings: count(db, 'caravan_entities WHERE embedding IS NOT NULL'),
     detachedBugFixLinks: count(db, 'caravan_bug_fixes WHERE root_cause_episode_id IS NOT NULL'),
     pipelineRows:
       count(db, `caravan_pipeline_state WHERE scope IN (${RETIRED_SCOPE_LIST})`) +
@@ -166,8 +158,6 @@ export function unsafePurgeLlmGeneratedMemory(
       DELETE FROM caravan_episodes;
       DELETE FROM caravan_entities WHERE id IN (SELECT id FROM temp.llm_purge_entities);
       UPDATE caravan_entities SET embedding = NULL WHERE embedding IS NOT NULL;
-      UPDATE caravan_spec_documents SET summary = '', embedding = NULL
-       WHERE summary <> '' OR embedding IS NOT NULL;
       UPDATE caravan_review_findings SET category = 'other' WHERE category_inferred_by = 'llm';
       UPDATE caravan_review_findings SET category_inferred_by = '' WHERE category_inferred_by <> '';
       DELETE FROM caravan_pipeline_state WHERE scope IN (${RETIRED_SCOPE_LIST});
