@@ -1,10 +1,11 @@
 import { createCmsConfig } from '@anytime-markdown/cms-core';
-import { GetObjectCommand, ListObjectsV2Command } from '@aws-sdk/client-s3';
+import { GetObjectCommand } from '@aws-sdk/client-s3';
 
 import type { ReportMeta } from '../types/report';
 import { reportFrontmatterSchema } from '../types/report';
 import { parseFrontmatter, sortByDateDesc } from './reportUtils';
 import { DOCS_BUCKET, s3Client } from './s3Client';
+import { listAllObjects } from './s3List';
 
 const cmsConfig = createCmsConfig();
 export const REPORTS_PREFIX = cmsConfig.reportsPrefix;
@@ -13,12 +14,7 @@ export const REPORTS_PREFIX = cmsConfig.reportsPrefix;
 export async function listReports(): Promise<ReportMeta[]> {
   if (!DOCS_BUCKET) return [];
 
-  const command = new ListObjectsV2Command({
-    Bucket: DOCS_BUCKET,
-    Prefix: REPORTS_PREFIX,
-  });
-  const response = await s3Client.send(command);
-  const objects = response.Contents ?? [];
+  const objects = await listAllObjects(s3Client, DOCS_BUCKET, REPORTS_PREFIX);
 
   // .md ファイルのみ対象（_index.json や画像ファイルを除外）
   const mdKeys = objects

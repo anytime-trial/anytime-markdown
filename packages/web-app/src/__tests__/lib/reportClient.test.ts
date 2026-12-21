@@ -179,3 +179,21 @@ describe('getReportBySlug', () => {
     expect(result?.content).toBe('body content');
   });
 });
+
+describe('listReports のページング（レビュー指摘 #15）', () => {
+  it('IsTruncated の間は ContinuationToken で続きを取り、2 ページ目のレポートも返す', async () => {
+    mockSend.mockImplementation(async (cmd: { _cmd: string; input: { Key?: string; ContinuationToken?: string } }) => {
+      if (cmd._cmd === 'list') {
+        return cmd.input.ContinuationToken === 'page-2'
+          ? { Contents: [{ Key: 'reports/b.md' }], IsTruncated: false }
+          : { Contents: [{ Key: 'reports/a.md' }], IsTruncated: true, NextContinuationToken: 'page-2' };
+      }
+      return { Body: makeS3Body('---\ntitle: x\n---\n') };
+    });
+    mockParseFrontmatter.mockReturnValue(VALID_FRONTMATTER_RESULT);
+
+    const result = await listReports();
+
+    expect(result.map((r) => r.slug).sort()).toEqual(['a', 'b']);
+  });
+});
