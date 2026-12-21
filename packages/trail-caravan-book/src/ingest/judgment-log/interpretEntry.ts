@@ -32,7 +32,7 @@ export interface InterpretedEntry {
 export const CHILD_KEYS_BY_LABEL: Readonly<Record<JudgmentLogRawEntry['label'], readonly string[]>> = {
   目的: [],
   完了: [],
-  承認: ['エージェント判断', 'ゲート', '重大度', '操作', '対象', '論点', '引用', '規範版'],
+  承認: ['エージェント判断', 'ゲート', '重大度', '操作', '対象', '論点', '引用', '規範版', 'モデル'],
   決定: [],
   却下: [],
   訂正: [],
@@ -135,6 +135,7 @@ interface ApprovalChildren {
   readonly points: UnderspecifiedPoint[];
   readonly citations: ApprovalCitation[];
   readonly doctrineVersions: DoctrineVersion[];
+  modelId: string | null;
 }
 
 function interpretApproval(entry: JudgmentLogRawEntry): InterpretedEntry {
@@ -169,6 +170,7 @@ function interpretApproval(entry: JudgmentLogRawEntry): InterpretedEntry {
       points: children.points,
       citations: children.citations,
       doctrineVersions: children.doctrineVersions,
+      modelId: children.modelId,
     },
     warnings,
   );
@@ -216,6 +218,7 @@ function readApprovalChildren(children: readonly JudgmentLogChild[], warnings: J
     points: [],
     citations: [],
     doctrineVersions: [],
+    modelId: null,
   };
   for (const child of children) {
     const message = applyApprovalChild(acc, child);
@@ -258,6 +261,13 @@ function applyApprovalChild(acc: ApprovalChildren, child: JudgmentLogChild): Chi
       return applyCitation(acc, child);
     case '規範版':
       return applyDoctrineVersion(acc, child);
+    case 'モデル': {
+      const dup = duplicate(child, acc.modelId);
+      if (dup) return dup;
+      if (child.value === '') return badValue(child, 'モデル ID（例: claude-opus-5-5）');
+      acc.modelId = child.value;
+      return null;
+    }
     default:
       return { kind: 'unknown_child_key', text: `承認は子項目「${child.key}」を取りません` };
   }

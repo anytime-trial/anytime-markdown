@@ -171,6 +171,8 @@ export interface ApprovalDetail {
   readonly points: readonly UnderspecifiedPoint[];
   readonly citations: readonly ApprovalCitation[];
   readonly doctrineVersions: readonly DoctrineVersion[];
+  /** 判断したモデルの ID（`モデル` 子項目）。判断の再現に使う。省略時は null */
+  readonly modelId: string | null;
 }
 
 export interface DriftResolutionDetail {

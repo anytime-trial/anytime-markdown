@@ -202,6 +202,13 @@ describe('handleEvaluateDoctrineGate', () => {
     expect(result.howToRecord).toContain('（人: <承認 | 修正して承認 | 差し戻し>）');
   });
 
+  it('howToRecord は model_id を渡したときだけモデルの子項目を示す', async () => {
+    writeLog(block('10:00', '- 目的: x'));
+
+    expect((await handleEvaluateDoctrineGate({ ...input(), model_id: 'claude-opus-5-5' })).howToRecord).toContain('  - モデル: claude-opus-5-5');
+    expect((await handleEvaluateDoctrineGate(input())).howToRecord).not.toContain('モデル');
+  });
+
   it('howToRecord は代行時に承認（代行: 承認）と引用・規範版の雛形を示す', async () => {
     writeLog(block('10:00', '- 目的: x'));
 
