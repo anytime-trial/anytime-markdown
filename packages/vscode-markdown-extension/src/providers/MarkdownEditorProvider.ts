@@ -7,6 +7,7 @@ import { resolveRepositoryRoot, scanRepository, resolveDocPath } from '../noteGr
 import { addRelatedEntry, isSafeRelPath } from '../noteGraph/frontmatter';
 import { coerceRelationType, type RelationType } from '../noteGraph/relations';
 import { buildLinkCandidates } from '../utils/linkCandidates';
+import { parseLinkHref } from '../utils/linkHref';
 import { planLinkOpen } from '../utils/linkOpenTarget';
 import {
   resolveLinkedMdCandidates,
@@ -766,14 +767,19 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
       }
     };
 
-    const tryOpenCandidate = async (candidate: string, lineMatch: RegExpMatchArray | null): Promise<boolean> => {
+    const tryOpenCandidate = async (candidate: string, line: number | null, anchor: string | null): Promise<boolean> => {
       const uri = vscode.Uri.file(candidate);
-      const line = lineMatch ? Math.max(0, Number.parseInt(lineMatch[1], 10) - 1) : null;
       const plan = planLinkOpen(candidate, line);
       try {
         if (plan.kind === 'customEditor') {
           // md は Anytime Markdown カスタムエディタ（WYSIWYG）で開く。
           await vscode.commands.executeCommand('vscode.openWith', uri, plan.viewType);
+          if (anchor) {
+            // 開いた後の準備完了を待ってから見出しへ送る。リンクを開く処理そのものは準備完了を待たない
+            void this.waitForReady(uri).then(() => {
+              this.postMessageToPanel(uri, { type: 'scrollToAnchor', slug: anchor });
+            });
+          }
         } else if (plan.kind === 'textEditorAtLine') {
           const doc = await vscode.workspace.openTextDocument(uri);
           await vscode.window.showTextDocument(doc, { selection: new vscode.Range(plan.line, 0, plan.line, 0) });
@@ -789,9 +795,7 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
     const handleOpenLink = async (message: Record<string, unknown>) => {
       const rawHref = (message as { type: string; href?: string }).href;
       if (typeof rawHref !== 'string') return;
-      const href = decodeURIComponent(rawHref);
-      const lineMatch = /#L(\d+)$/.exec(href);
-      const filePath = lineMatch ? href.replace(/#L\d+$/, '') : href;
+      const { path: filePath, line, anchor } = parseLinkHref(rawHref);
       const docDir = path.dirname(ctx.document.uri.fsPath);
       const workspaceRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
       const candidates = buildLinkCandidates(filePath, docDir, workspaceRoot);
@@ -801,11 +805,11 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
       }
       let opened = false;
       for (const candidate of candidates) {
-        opened = await tryOpenCandidate(candidate, lineMatch);
+        opened = await tryOpenCandidate(candidate, line, anchor);
         if (opened) break;
       }
       if (!opened) {
-        vscode.window.showWarningMessage(`Cannot open file: ${href}`);
+        vscode.window.showWarningMessage(`Cannot open file: ${rawHref}`);
       }
     };
 

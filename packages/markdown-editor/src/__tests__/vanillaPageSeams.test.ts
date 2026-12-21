@@ -32,6 +32,7 @@ import { Editor } from "@anytime-markdown/markdown-core";
 import {
   createAutoReloadController,
   installHeadingsNotifier,
+  installVSCodeEditorEvents,
   installVSCodeModeEvents,
 } from "../host/vanillaPageSeams";
 import { mountVanillaMarkdownEditor } from "../host/vanillaMarkdownEditor";
@@ -55,6 +56,36 @@ beforeAll(() => {
 function makeEditor(content = "<p>hello</p>"): Editor {
   return new Editor({ extensions: [StarterKit], content });
 }
+
+describe("installVSCodeEditorEvents: アンカー", () => {
+  it.each([true, false])("見出しの重複 slug へスクロールする（editable=%s）", (editable) => {
+    const editor = makeEditor("<h1>見出し</h1><h2>見出し</h2><h2>見出し</h2>");
+    editor.setEditable(editable);
+    const targets = Array.from(editor.view.dom.querySelectorAll("h1, h2"));
+    const scrolls = targets.map((node) => {
+      const scroll = jest.fn();
+      node.scrollIntoView = scroll;
+      return scroll;
+    });
+    const dispose = installVSCodeEditorEvents(editor);
+    try {
+      for (const [index, slug] of ["見出し", "見出し-1", "見出し-2"].entries()) {
+        globalThis.dispatchEvent(new CustomEvent("vscode-scroll-to-anchor", { detail: slug }));
+        expect(scrolls[index]).toHaveBeenCalledWith({ behavior: "smooth", block: "center" });
+        expect(editor.state.selection.from).toBe(editable ? index * 5 + 1 : 1);
+      }
+      for (const detail of ["missing", "", 12, null]) {
+        globalThis.dispatchEvent(new CustomEvent("vscode-scroll-to-anchor", { detail }));
+      }
+      dispose();
+      globalThis.dispatchEvent(new CustomEvent("vscode-scroll-to-anchor", { detail: "見出し" }));
+      for (const scroll of scrolls) expect(scroll).toHaveBeenCalledTimes(1);
+    } finally {
+      dispose();
+      editor.destroy();
+    }
+  });
+});
 
 describe("installHeadingsNotifier", () => {
   it("初回即時 + update デバウンスで headings を通知する", () => {
