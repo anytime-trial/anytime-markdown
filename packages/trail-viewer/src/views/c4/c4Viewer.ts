@@ -31,7 +31,6 @@ import type {
   FeatureMatrix,
   HotspotMap,
   ImportanceMatrix,
-  ManualGroup,
   MetricOverlay,
 } from '@anytime-markdown/trail-activity/c4';
 import {
@@ -80,7 +79,6 @@ import {
   formatPct,
   getActivityTrendChartWidth,
   matchesDocScope,
-  canShowManualContextActions,
 } from '../../c4/utils/c4ViewerHelpers';
 import { kindBadge } from '../../c4/components/kindBadge';
 import { fileAnalysisEntriesForElement } from '../../c4/components/fileAnalysisEntriesForElement';
@@ -133,12 +131,6 @@ import type { SelectedElementInfo } from './panels/selectedElementInfo';
 import { appendSelectedElementDetailSections } from './panels/selectedElementDetailsPanel';
 import { mountCallHierarchyPanel } from './panels/callHierarchyPanel';
 import type { CallHierarchyPanelVanillaProps } from './panels/callHierarchyPanel';
-import { mountAddElementDialog } from './dialogs/addElementDialog';
-import type { AddElementDialogVanillaProps } from './dialogs/addElementDialog';
-import { mountAddRelationshipDialog } from './dialogs/addRelationshipDialog';
-import type { AddRelationshipDialogVanillaProps } from './dialogs/addRelationshipDialog';
-import { mountGroupLabelDialog } from './dialogs/groupLabelDialog';
-import type { GroupLabelDialogVanillaProps } from './dialogs/groupLabelDialog';
 import { mountResizablePopup } from './widgets/resizablePopup';
 import type { ResizablePopupVanillaProps } from './widgets/resizablePopup';
 import { mountTourMode } from './tourMode';
@@ -159,7 +151,6 @@ import type { C4ViewerCoreProps } from '../../c4/components/types';
 import type { FileAnalysisApiEntry } from '../../c4/hooks/fetchFileAnalysisApi';
 import type { FunctionAnalysisApiEntry } from '../../c4/hooks/fetchFunctionAnalysisApi';
 import type { ClaudeActivityState, MultiAgentActivityState } from '../../c4/hooks/c4WsMessages';
-import type { ElementFormData, RelationshipFormData } from '../../c4/components/dialogs/C4EditDialogs';
 
 // fetch APIs (used by inline hook ports)
 import { fetchHotspotApi } from '../../c4/hooks/fetchHotspotApi';
@@ -588,15 +579,6 @@ export function mountC4Viewer(
   const fnGraphState: FunctionGraphState = { data: null, loading: false, error: null, controller: null };
   const codeGraphState: CodeGraphState = { graph: null, loading: false, ws: null, controller: null };
 
-  // ── Dialog state ──
-  let addElementDialogOpen = false;
-  let addElementDialogType: 'person' | 'system' | 'container' | 'component' = 'system';
-  // 非 null のとき AddElementDialog は編集モード（onUpdateElement を呼ぶ）。add 時は null。
-  let editElementId: string | null = null;
-  let addRelationshipDialogOpen = false;
-  let addRelationshipDialogFrom = '';
-  let groupLabelDialogOpen = false;
-
   // ── Defect risk UI state ──
   let defectRiskValue: DefectRiskControlsValue = { enabled: false, windowDays: 90, halfLifeDays: 90 };
 
@@ -836,10 +818,6 @@ export function mountC4Viewer(
   const popupHost = el('div', 'position:absolute;inset:0;pointer-events:none;z-index:20;');
   graphCanvasArea.appendChild(popupHost);
 
-  // Dialogs area host
-  const dialogsHost = el('div');
-  root.appendChild(dialogsHost);
-
   // ── Child mounts ──
   let graphCanvasHandle: GraphCanvasHandle | null = null;
   let minimapHandle: MinimapCanvasHandle | null = null;
@@ -871,9 +849,6 @@ export function mountC4Viewer(
   let trendPanelHandle: ReturnType<typeof mountActivityTrendPanel> | null = null;
   let deadCodeHandle: ReturnType<typeof mountDeadCodeDetailPanel> | null = null;
   let callHierarchyHandle: ReturnType<typeof mountCallHierarchyPanel> | null = null;
-  let addElementDialogHandle: ReturnType<typeof mountAddElementDialog> | null = null;
-  let addRelationshipDialogHandle: ReturnType<typeof mountAddRelationshipDialog> | null = null;
-  let groupLabelDialogHandle: ReturnType<typeof mountGroupLabelDialog> | null = null;
 
   // Minimap host
   const minimapHost = el('div', 'width:220px;');
@@ -909,7 +884,7 @@ export function mountC4Viewer(
 
   // ── Document building ──
   function rebuildDocument(): void {
-    const { c4Model, boundaries: boundaryInfos, manualGroups } = props;
+    const { c4Model, boundaries: boundaryInfos } = props;
     if (!c4Model) return;
 
     const currentDrillRoot = drillStack.at(-1)?.element ?? null;
@@ -942,7 +917,7 @@ export function mountC4Viewer(
       };
     }
 
-    const doc = c4ToGraphDocument(filteredModel, boundaryInfos, manualGroups);
+    const doc = c4ToGraphDocument(filteredModel, boundaryInfos);
     layoutWithSubgroups(doc, 'TB', 180, 60);
     fullDoc = doc;
 
@@ -2015,18 +1990,6 @@ export function mountC4Viewer(
           else { selectedElementId = null; selectedElementIds = ids; }
           scheduleRender();
         },
-        onNodeDoubleClick: (nodeId: string) => {
-          if (!props.c4Model) return;
-          const elem = props.c4Model.elements.find(e => e.id === nodeId);
-          const editableTypes: readonly string[] = ['person', 'system', 'container', 'component'];
-          if (elem?.manual && editableTypes.includes(elem.type)) {
-            // 旧 C4ViewerCore の onNodeDoubleClick と同じく manual 要素を編集モードで開く。
-            editElementId = elem.id;
-            addElementDialogType = elem.type as 'person' | 'system' | 'container' | 'component';
-            addElementDialogOpen = true;
-            scheduleRender();
-          }
-        },
         onNodeContextMenu: (c4Id: string, x: number, y: number) => { contextMenu = { x, y, c4Id }; scheduleRender(); },
         isDark,
       };
@@ -2098,20 +2061,11 @@ export function mountC4Viewer(
       releaseOptions: props.releases ?? [],
       selectedRelease: props.selectedRelease,
       onReleaseChange: props.onReleaseSelect,
-      currentLevel,
-      selectedSystemId: selectedElementId,
-      onAddElement: (type: 'person' | 'system' | 'container' | 'component') => {
-        editElementId = null;
-        addElementDialogType = type;
-        addElementDialogOpen = true;
-        scheduleRender();
-      },
       onCheckedChange: (ids: ReadonlySet<string>) => {
         checkedPackageIds = ids;
         scheduleRender();
         rebuildDocument();
       },
-      onRemoveElement: props.onRemoveElement,
       onPurgeDeleted: props.onPurgeDeleted,
       isDark,
       checkReset: checkResetState,
@@ -2590,87 +2544,6 @@ export function mountC4Viewer(
       // 検索・選択の一時状態は島（React）が mount 単位で持つため、ここでの後始末は要らない。
     }
 
-    // ── Add Element Dialog ──
-    {
-      const parentCandidates = (() => {
-        if (!props.c4Model) return [];
-        return props.c4Model.elements
-          .filter(e => e.type === 'system' || e.type === 'container' || e.type === 'component')
-          .map(e => ({ id: e.id, name: e.name }));
-      })();
-      // 編集モード（editElementId 非 null）は対象要素の値を initial に流し込み、onUpdateElement へ配線する。
-      const editingElem = editElementId
-        ? props.c4Model?.elements.find(e => e.id === editElementId)
-        : null;
-      const aedInitial = editingElem
-        ? {
-            name: editingElem.name,
-            description: editingElem.description ?? '',
-            external: editingElem.external ?? false,
-          }
-        : null;
-      const aedProps: AddElementDialogVanillaProps = {
-        open: addElementDialogOpen,
-        elementType: addElementDialogType,
-        initial: aedInitial,
-        onSubmit: (data) => {
-          if (editElementId) props.onUpdateElement?.(editElementId, data);
-          else props.onAddElement?.(data);
-          editElementId = null;
-          addElementDialogOpen = false;
-          scheduleRender();
-        },
-        onClose: () => { editElementId = null; addElementDialogOpen = false; scheduleRender(); },
-        parentCandidates,
-      };
-      if (!addElementDialogHandle) {
-        addElementDialogHandle = mountAddElementDialog(dialogsHost, aedProps);
-      } else {
-        addElementDialogHandle.update(aedProps);
-      }
-    }
-
-    // ── Add Relationship Dialog ──
-    {
-      const relFrom = selectedElementId ?? '';
-      const relFromName = props.c4Model?.elements.find(e => e.id === relFrom)?.name ?? relFrom;
-      const relCandidates = (() => {
-        if (!props.c4Model) return [];
-        // 旧 AddRelationshipDialog は候補を person/system/container に限定していた（component は除外）。
-        const relatableTypes: readonly string[] = ['person', 'system', 'container'];
-        return props.c4Model.elements
-          .filter(e => e.id !== relFrom && relatableTypes.includes(e.type))
-          .map(e => ({ id: e.id, name: e.name }));
-      })();
-      const ardProps: AddRelationshipDialogVanillaProps = {
-        open: addRelationshipDialogOpen,
-        from: relFrom,
-        fromName: relFromName,
-        candidates: relCandidates,
-        onSubmit: (data) => { props.onAddRelationship?.(data); addRelationshipDialogOpen = false; scheduleRender(); },
-        onClose: () => { addRelationshipDialogOpen = false; scheduleRender(); },
-      };
-      if (!addRelationshipDialogHandle) {
-        addRelationshipDialogHandle = mountAddRelationshipDialog(dialogsHost, ardProps);
-      } else {
-        addRelationshipDialogHandle.update(ardProps);
-      }
-    }
-
-    // ── Group Label Dialog ──
-    {
-      const gldProps: GroupLabelDialogVanillaProps = {
-        open: groupLabelDialogOpen,
-        onClose: () => { groupLabelDialogOpen = false; scheduleRender(); },
-        onSave: () => { groupLabelDialogOpen = false; scheduleRender(); },
-      };
-      if (!groupLabelDialogHandle) {
-        groupLabelDialogHandle = mountGroupLabelDialog(dialogsHost, gldProps);
-      } else {
-        groupLabelDialogHandle.update(gldProps);
-      }
-    }
-
     // Activity trend panel visibility
     trendPanel.style.display = showActivityTrend ? 'block' : 'none';
     trendPanel.style.borderColor = colors.border;
@@ -2753,7 +2626,6 @@ export function mountC4Viewer(
       drillStack,
       hasShowSequenceHandler: props.onShowSequence !== undefined,
       hasExportToNoteHandler: props.onExportToNote !== undefined,
-      canShowManualContextActions,
       levelTargetType: getLevelTargetType() as import('@anytime-markdown/trail-activity/c4').C4ElementType,
     });
 
@@ -2809,24 +2681,6 @@ export function mountC4Viewer(
       props.onExportToNote?.({ title: elem.name, contextMarkdown, imageDataUrl });
       contextMenu = null; scheduleRender();
     });
-    if (caps.canShowManualActions) {
-      const relBtn = el('button', `display:flex;align-items:center;gap:8px;width:100%;padding:6px 16px;text-align:left;background:none;border:none;cursor:pointer;font-size:14px;color:${colors.contextMenuText};`, { type: 'button' });
-      relBtn.appendChild(svgIcon(ICONS.link, 16));
-      relBtn.appendChild(document.createTextNode('Rel'));
-      relBtn.addEventListener('click', () => { selectedElementId = c4Id; addRelationshipDialogOpen = true; contextMenu = null; scheduleRender(); });
-      ctxMenuEl.appendChild(relBtn);
-
-      const delBtn = el('button', `display:flex;align-items:center;gap:8px;width:100%;padding:6px 16px;text-align:left;background:none;border:none;cursor:pointer;font-size:14px;color:${colors.cycleBorder};`, { type: 'button' });
-      delBtn.appendChild(svgIcon(ICONS.delete, 16));
-      delBtn.appendChild(document.createTextNode('Del'));
-      delBtn.addEventListener('click', () => {
-        if (!props.c4Model) return;
-        const elem = props.c4Model.elements.find(e => e.id === c4Id);
-        if (elem?.manual) { props.onRemoveElement?.(c4Id); if (selectedElementId === c4Id) selectedElementId = null; }
-        contextMenu = null; scheduleRender();
-      });
-      ctxMenuEl.appendChild(delBtn);
-    }
   }
 
   function updateElementInfoPanels(colors: C4ThemeColors, t: (k: string) => string, detail: SelectedElementInfo | null): void {
@@ -3132,9 +2986,6 @@ export function mountC4Viewer(
     trendPanelHandle?.destroy();
     deadCodeHandle?.destroy();
     callHierarchyHandle?.destroy();
-    addElementDialogHandle?.destroy();
-    addRelationshipDialogHandle?.destroy();
-    groupLabelDialogHandle?.destroy();
 
     // Abort trend fetches
     for (const c of trendDataState.controllers) c.abort();

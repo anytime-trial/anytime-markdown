@@ -6,16 +6,12 @@
  *   lines 86–87 — upsertReleaseFiles called when releases exist with files
  *   line 96    — upsertCurrentGraph called when listCurrentGraphs is non-empty
  *   lines 107–110 — release_id null skip + graph null skip in release TrailGraph sync
- *   line 119   — syncManualElements invoked for each repo in listCurrentGraphs
  *   lines 196–197 — syncStep catch: logger.error called + returns 1
  *   line 231   — synced++ after successful session upsert
- *   lines 261–262 — pushToRemote(l) when local newer (local wins LWW)
- *   lines 272–273 — pullToLocal(r) when remote newer (remote wins LWW, same-ts branch)
  */
 
 import { SyncService } from '../SyncService';
 import type { IRemoteTrailStore } from '../IRemoteTrailStore';
-import type { ManualElement, ManualRelationship, ManualGroup } from '@anytime-markdown/trail-activity';
 import type { DbLogger } from '../DbLogger';
 import { createTestTrailDatabase } from './support/createTestDb';
 
@@ -25,9 +21,6 @@ import { createTestTrailDatabase } from './support/createTestDb';
 class FakeRemoteStore implements IRemoteTrailStore {
   connected = false;
   closed = false;
-  elements: ManualElement[] = [];
-  relationships: ManualRelationship[] = [];
-  groups: ManualGroup[] = [];
   upsertedCurrentGraphs: Array<{ repoId: number; graphJson: string; commitId: string }> = [];
   upsertedReleaseGraphs: Array<{ releaseId: number; graphJson: string }> = [];
   upsertedReleaseFiles: unknown[] = [];
@@ -79,33 +72,6 @@ class FakeRemoteStore implements IRemoteTrailStore {
   async unsafeClearReleaseCodeGraphs(): Promise<void> {}
   async upsertReleaseCodeGraphs(): Promise<void> {}
   async upsertReleaseCodeGraphCommunities(): Promise<void> {}
-  async listManualElements(repoId: number): Promise<readonly ManualElement[]> {
-    return this.elements.filter(e => (e as ManualElement & { _repo: number })._repo === repoId);
-  }
-  async upsertManualElement(repoId: number, e: ManualElement): Promise<void> {
-    const idx = this.elements.findIndex(x => x.id === e.id && (x as ManualElement & { _repo: number })._repo === repoId);
-    const entry = { ...e, _repo: repoId } as ManualElement & { _repo: number };
-    if (idx >= 0) this.elements[idx] = entry; else this.elements.push(entry);
-  }
-  async deleteManualElement(): Promise<void> {}
-  async listManualRelationships(repoId: number): Promise<readonly ManualRelationship[]> {
-    return this.relationships.filter(r => (r as ManualRelationship & { _repo: number })._repo === repoId);
-  }
-  async upsertManualRelationship(repoId: number, r: ManualRelationship): Promise<void> {
-    const idx = this.relationships.findIndex(x => x.id === r.id && (x as ManualRelationship & { _repo: number })._repo === repoId);
-    const entry = { ...r, _repo: repoId } as ManualRelationship & { _repo: number };
-    if (idx >= 0) this.relationships[idx] = entry; else this.relationships.push(entry);
-  }
-  async deleteManualRelationship(): Promise<void> {}
-  async listManualGroups(repoId: number): Promise<readonly ManualGroup[]> {
-    return this.groups.filter(g => (g as ManualGroup & { _repo: number })._repo === repoId);
-  }
-  async upsertManualGroup(repoId: number, g: ManualGroup): Promise<void> {
-    const idx = this.groups.findIndex(x => x.id === g.id && (x as ManualGroup & { _repo: number })._repo === repoId);
-    const entry = { ...g, _repo: repoId } as ManualGroup & { _repo: number };
-    if (idx >= 0) this.groups[idx] = entry; else this.groups.push(entry);
-  }
-  async deleteManualGroup(): Promise<void> {}
   async refreshMaterializedViews(): Promise<void> {}
 }
 
@@ -226,97 +192,6 @@ describe('SyncService.syncSessions — synced++ (line 231)', () => {
     // 2 sessions were successfully upserted → synced = 2
     expect(result.synced).toBe(2);
     expect(result.errors).toBe(0);
-    localDb.close();
-  });
-});
-
-describe('SyncService.mergeManualItems — LWW conflict branches (lines 261–262, 272–273)', () => {
-  it('pushes local item to remote when local is newer (line 261–262)', async () => {
-    const localDb = await createTestTrailDatabase();
-    const store = new FakeRemoteStore();
-    const repoId = (localDb as unknown as { repoIdForName(n: string): number }).repoIdForName('repo-b');
-
-    const elementId = 'person_conflict_1';
-    // Save local element (gets a recent updatedAt)
-    localDb.saveManualElement('repo-b', { type: 'person', name: 'Local Version', external: false, parentId: null });
-    const localElements = localDb.getManualElements('repo-b');
-    const localEl = localElements[0];
-
-    // Put older version on remote
-    await store.upsertManualElement(repoId, {
-      id: localEl.id,
-      type: 'person',
-      name: 'Remote Version (older)',
-      external: false,
-      parentId: null,
-      updatedAt: '2020-01-01T00:00:00.000Z', // older than local
-    });
-
-    const sync = new SyncService(localDb, store);
-    await sync.syncManualElements(repoId, 'repo-b');
-
-    // Local is newer → pushToRemote(l) executed (line 261–262)
-    const remoteEl = (await store.listManualElements(repoId)).find(e => e.id === localEl.id);
-    expect(remoteEl).toBeDefined();
-    expect(remoteEl!.name).toBe('Local Version');
-    localDb.close();
-  });
-
-  it('pulls remote item to local when remote is newer (line 272–273)', async () => {
-    const localDb = await createTestTrailDatabase();
-    const store = new FakeRemoteStore();
-    const repoId = (localDb as unknown as { repoIdForName(n: string): number }).repoIdForName('repo-c');
-
-    // Save local element with an old timestamp by inserting directly
-    localDb.saveManualElement('repo-c', { type: 'person', name: 'Local Old', external: false, parentId: null });
-    const localEl = localDb.getManualElements('repo-c')[0];
-
-    // Remote has a much newer updatedAt
-    await store.upsertManualElement(repoId, {
-      id: localEl.id,
-      type: 'person',
-      name: 'Remote Newer',
-      external: false,
-      parentId: null,
-      updatedAt: '2099-12-31T23:59:59.000Z',
-    });
-
-    const sync = new SyncService(localDb, store);
-    await sync.syncManualElements(repoId, 'repo-c');
-
-    // Remote is newer → pullToLocal(r) executed (line 272–273)
-    const localAfterSync = localDb.getManualElements('repo-c').find(e => e.id === localEl.id);
-    expect(localAfterSync).toBeDefined();
-    expect(localAfterSync!.name).toBe('Remote Newer');
-    localDb.close();
-  });
-
-  it('does not call push or pull when local and remote have same updatedAt', async () => {
-    const localDb = await createTestTrailDatabase();
-    const store = new FakeRemoteStore();
-    const repoId = (localDb as unknown as { repoIdForName(n: string): number }).repoIdForName('repo-d');
-
-    localDb.saveManualElement('repo-d', { type: 'person', name: 'Same', external: false, parentId: null });
-    const localEl = localDb.getManualElements('repo-d')[0];
-
-    // Same updatedAt on both sides → no push, no pull
-    await store.upsertManualElement(repoId, {
-      id: localEl.id,
-      type: 'person',
-      name: 'Same',
-      external: false,
-      parentId: null,
-      updatedAt: localEl.updatedAt,
-    });
-
-    const pushSpy = jest.fn();
-    store.upsertManualElement = pushSpy;
-
-    const sync = new SyncService(localDb, store);
-    await sync.syncManualElements(repoId, 'repo-d');
-
-    // Same timestamp → neither pushToRemote nor pullToLocal should be called
-    expect(pushSpy).not.toHaveBeenCalled();
     localDb.close();
   });
 });

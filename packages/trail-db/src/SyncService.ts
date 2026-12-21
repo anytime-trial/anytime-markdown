@@ -122,18 +122,6 @@ export class SyncService {
       await this.syncReleaseGraphs(onProgress);
     }, 'Failed to sync release TrailGraphs');
 
-    errors += await this.syncStep(null, onProgress, async () => {
-      // manual C4 は store 側 repo_id・local 側 repo_name で扱うため両方を渡す。
-      const repos = new Map<number, string>();
-      for (const r of this.trailDb.listCurrentGraphs()) repos.set(r.repoId, r.repoName);
-      await this.forEachIsolated(
-        'manual C4 elements',
-        [...repos],
-        ([repoId]) => `repo ${repoId}`,
-        ([repoId, repoName]) => this.syncManualElements(repoId, repoName),
-      );
-    }, 'Failed to sync manual C4 elements');
-
     errors += await this.syncStep('Syncing current coverage...', onProgress, async () => {
       const rows = this.trailDb.getAllCurrentCoverage();
       await this.store.unsafeClearCurrentCoverage();
@@ -349,66 +337,5 @@ export class SyncService {
       }
     }
     return { synced, errors, syncedSessionIds, syncedMessageUuids };
-  }
-
-  // store 側は repo_id キー (正規化済 Supabase)、local 側は repo_name キー (内部で repo_id 解決) で扱う。
-  async syncManualElements(repoId: number, repoName: string): Promise<void> {
-    const [localElements, remoteElements] = await Promise.all([
-      Promise.resolve(this.trailDb.getManualElements(repoName)),
-      this.store.listManualElements(repoId),
-    ]);
-    await this.mergeManualItems(
-      localElements,
-      remoteElements,
-      (item) => this.store.upsertManualElement(repoId, item),
-      (item) => this.trailDb.insertManualElementRaw(repoName, item),
-    );
-
-    const [localRels, remoteRels] = await Promise.all([
-      Promise.resolve(this.trailDb.getManualRelationships(repoName)),
-      this.store.listManualRelationships(repoId),
-    ]);
-    await this.mergeManualItems(
-      localRels,
-      remoteRels,
-      (item) => this.store.upsertManualRelationship(repoId, item),
-      (item) => this.trailDb.insertManualRelationshipRaw(repoName, item),
-    );
-
-    const [localGroups, remoteGroups] = await Promise.all([
-      Promise.resolve(this.trailDb.getManualGroups(repoName)),
-      this.store.listManualGroups(repoId),
-    ]);
-    await this.mergeManualItems(
-      localGroups,
-      remoteGroups,
-      (item) => this.store.upsertManualGroup(repoId, item),
-      (item) => this.trailDb.insertManualGroupRaw(repoName, item),
-    );
-  }
-
-  /** Two-way last-write-wins merge for any manual item type that has an `id` and `updatedAt`. */
-  private async mergeManualItems<T extends { id: string; updatedAt: string }>(
-    localItems: readonly T[],
-    remoteItems: readonly T[],
-    pushToRemote: (item: T) => Promise<void>,
-    pullToLocal: (item: T) => void,
-  ): Promise<void> {
-    const localMap = new Map(localItems.map(x => [x.id, x]));
-    const remoteMap = new Map(remoteItems.map(x => [x.id, x]));
-    const allIds = new Set([...localMap.keys(), ...remoteMap.keys()]);
-
-    for (const id of allIds) {
-      const l = localMap.get(id);
-      const r = remoteMap.get(id);
-      if (l && !r) {
-        await pushToRemote(l);
-      } else if (!l && r) {
-        pullToLocal(r);
-      } else if (l && r && l.updatedAt !== r.updatedAt) {
-        if (l.updatedAt > r.updatedAt) await pushToRemote(l);
-        else pullToLocal(r);
-      }
-    }
   }
 }

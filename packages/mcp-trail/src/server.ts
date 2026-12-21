@@ -143,32 +143,20 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
 
   server.registerTool(
     'list_elements',
-    { description: 'List all C4 elements with their IDs, types, and names. Useful for finding element IDs before adding relationships.' + META_NOTE, inputSchema: { ...commonParams } },
+    { description: 'List all C4 elements with their IDs, types, and names. Useful for finding element IDs (e.g. for community mappings).' + META_NOTE, inputSchema: { ...commonParams } },
     async ({ repoName, serverUrl }) => {
       const opts = buildRouteOpts({ repoName, serverUrl }, options);
       const meta = await readResponseMeta('list_elements', { repoName: opts.repoName, workspacePath: opts.workspacePath });
       const payload = await route('get_c4_model', { repoName }, opts) as { model?: { elements?: unknown[] } };
       const elements = payload?.model?.elements ?? [];
-      const summary = (elements as Array<{ id: string; type: string; name: string; external?: boolean; manual?: boolean }>)
+      const summary = (elements as Array<{ id: string; type: string; name: string; external?: boolean }>)
         .map(e => ({
           id: e.id,
           type: e.type,
           name: e.name,
           ...(e.external ? { external: true } : {}),
-          ...(e.manual ? { manual: true } : {}),
         }));
       return metaContent(summary, meta);
-    },
-  );
-
-  server.registerTool(
-    'list_groups',
-    { description: 'List all manual C4 groups with their IDs and member element IDs.' + META_NOTE, inputSchema: { ...commonParams } },
-    async ({ repoName, serverUrl }) => {
-      const opts = buildRouteOpts({ repoName, serverUrl }, options);
-      const meta = await readResponseMeta('list_groups', { repoName: opts.repoName, workspacePath: opts.workspacePath });
-      const result = await route('list_groups', { repoName }, opts);
-      return metaContent(result, meta);
     },
   );
 

@@ -59,7 +59,6 @@ export const META_SOURCES = {
   find_code_path: CODE_GRAPH,
   get_c4_model: CODE_GRAPH,
   list_elements: CODE_GRAPH,
-  list_groups: CODE_GRAPH,
   list_communities: CODE_GRAPH,
   list_community_nodes: CODE_GRAPH,
   /** 共変更は解析結果でなく、コミット履歴（activity_session_commits）から呼び出し時に計算される */

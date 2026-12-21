@@ -52,14 +52,12 @@ describe('READ tools: SQLite direct (no probe)', () => {
   const READ_CASES: Array<[string, jest.SpyInstance | null, unknown]> = [
     ['get_c4_model', null, { model: { elements: [], relationships: [] } }],
     ['list_elements', null, []],
-    ['list_groups', null, []],
     ['list_communities', null, { communities: [] }],
   ];
 
   test.each([
     ['get_c4_model', 'getC4ModelDirect', { model: {} }],
     ['list_elements', 'listElementsDirect', []],
-    ['list_groups', 'listGroupsDirect', []],
     ['list_communities', 'listCommunitiesDirect', { communities: [] }],
     ['list_community_nodes', 'listCommunityNodesDirect', { communities: [] }],
   ] as const)('%s → direct read, probe NOT called', async (toolName, fnName, mockReturn) => {
@@ -250,7 +248,7 @@ describe('ANALYZE tools: probe dead → throw', () => {
 
 // FR-02（K8）: 未起動のときは代わりに使える経路を示し、forceDirect のときは未起動と言わない
 describe('HTTP-only tool unavailable message', () => {
-  const DIRECT_TOOLS = ['get_c4_model', 'list_elements', 'list_groups', 'list_communities', 'list_community_nodes'];
+  const DIRECT_TOOLS = ['get_c4_model', 'list_elements', 'list_communities', 'list_community_nodes'];
 
   test('未起動のときは、DB を直接読むツールの名前を挙げる', async () => {
     jest.spyOn(probe, 'probeServerAlive').mockResolvedValue(false);

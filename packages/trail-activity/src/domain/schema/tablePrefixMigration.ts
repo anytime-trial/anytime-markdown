@@ -28,9 +28,6 @@ function withPrefix(prefix: string, names: readonly string[]): readonly TableRen
 export const ACTIVITY_TABLE_RENAMES: readonly TableRename[] = withPrefix('activity_', [
   'boundary_drift_runs',
   'boundary_drift_warnings',
-  'c4_manual_elements',
-  'c4_manual_groups',
-  'c4_manual_relationships',
   'code_decision_comments',
   'commit_code_graphs',
   'commit_files',

@@ -1,11 +1,9 @@
 /**
  * Tests for vanilla DOM views:
  * - mountDefectRiskControls
- * - mountGroupLabelDialog
  * - mountTourMode
  */
 import { mountDefectRiskControls } from '../../views/c4/overlays/defectRiskControls';
-import { mountGroupLabelDialog } from '../../views/c4/dialogs/groupLabelDialog';
 import { mountTourMode } from '../../views/c4/tourMode';
 import type { TourStep } from '../../c4/canvas/tourTargets';
 
@@ -108,110 +106,6 @@ describe('mountDefectRiskControls', () => {
     handle.destroy();
     const group = container.querySelector('[role="group"]');
     expect(group).toBeNull();
-    cleanup(container);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// GroupLabelDialog
-// ---------------------------------------------------------------------------
-
-describe('mountGroupLabelDialog', () => {
-  it('does not show dialog when open=false', () => {
-    const container = makeContainer();
-    const handle = mountGroupLabelDialog(container, {
-      open: false,
-      initialLabel: 'test',
-      onClose: jest.fn(),
-      onSave: jest.fn(),
-    });
-
-    // No dialog in body
-    const dialog = document.querySelector('[role="dialog"]');
-    expect(dialog).toBeNull();
-
-    handle.destroy();
-    cleanup(container);
-  });
-
-  it('shows dialog when open=true', () => {
-    const container = makeContainer();
-    const onClose = jest.fn();
-    const onSave = jest.fn();
-
-    const handle = mountGroupLabelDialog(container, {
-      open: true,
-      initialLabel: 'My Label',
-      onClose,
-      onSave,
-    });
-
-    const dialog = document.querySelector('[role="dialog"]');
-    expect(dialog).toBeTruthy();
-
-    // Text field with initial value
-    const input = dialog?.querySelector('input');
-    expect((input as HTMLInputElement)?.value).toBe('My Label');
-
-    handle.destroy();
-    cleanup(container);
-  });
-
-  it('fires onSave when save button clicked', () => {
-    const container = makeContainer();
-    const onClose = jest.fn();
-    const onSave = jest.fn();
-
-    const handle = mountGroupLabelDialog(container, {
-      open: true,
-      initialLabel: 'My Label',
-      onClose,
-      onSave,
-    });
-
-    // Click 保存 button
-    const buttons = Array.from(document.querySelectorAll('button'));
-    const saveBtn = buttons.find((b) => b.textContent?.includes('保存'));
-    expect(saveBtn).toBeTruthy();
-    saveBtn!.click();
-
-    expect(onSave).toHaveBeenCalledWith('My Label');
-    expect(onClose).toHaveBeenCalled();
-
-    handle.destroy();
-    cleanup(container);
-  });
-
-  it('update opens dialog', () => {
-    const container = makeContainer();
-    const onClose = jest.fn();
-    const onSave = jest.fn();
-
-    const handle = mountGroupLabelDialog(container, {
-      open: false,
-      onClose,
-      onSave,
-    });
-
-    expect(document.querySelector('[role="dialog"]')).toBeNull();
-
-    handle.update({ open: true, onClose, onSave, initialLabel: 'updated' });
-    expect(document.querySelector('[role="dialog"]')).toBeTruthy();
-
-    handle.destroy();
-    cleanup(container);
-  });
-
-  it('destroy cleans up properly', () => {
-    const container = makeContainer();
-    const handle = mountGroupLabelDialog(container, {
-      open: true,
-      onClose: jest.fn(),
-      onSave: jest.fn(),
-    });
-
-    handle.destroy();
-    expect(document.querySelector('[role="dialog"]')).toBeNull();
     cleanup(container);
   });
 });

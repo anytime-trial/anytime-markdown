@@ -76,8 +76,6 @@ export type { ImportanceMatrix } from '../importance/types';
 export type { CentralityMatrix } from '../centrality/types';
 export type { RoleMatrix, FunctionRole, ElementRoleEntry } from '../centrality/types';
 
-export { mergeManualIntoC4Model } from './mergeManual';
-
 export { computeCommunityOverlay } from './computeCommunityOverlay';
 export type { CommunityOverlayEntry } from './computeCommunityOverlay';
 export { resolveSelectedElementCommunity } from './resolveSelectedElementCommunity';
@@ -113,13 +111,6 @@ export type {
   ComputeTrendInput,
   HeatmapIntermediate,
 } from '../hotspot';
-
-export type {
-  ManualElement,
-  ManualRelationship,
-  ManualGroup,
-  IManualElementProvider,
-} from './manualTypes';
 
 export type { ServiceEntry } from './services/catalog';
 // SERVICE_CATALOG / findService / filterServices は serviceIcons.generated.ts

@@ -43,7 +43,6 @@ export const TOOL_ANNOTATIONS: Readonly<Record<string, ToolAnnotations>> = {
   list_communities: READ_ONLY,
   list_community_nodes: READ_ONLY,
   list_elements: READ_ONLY,
-  list_groups: READ_ONLY,
   list_instruction_judgments: READ_ONLY,
   list_open_instructions: READ_ONLY,
   list_recurring_bugs: READ_ONLY,

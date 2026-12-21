@@ -6,7 +6,6 @@ const mockCreateC4ModelStore = jest.fn();
 const mockResolveSupabaseEnv = jest.fn();
 const mockFetchC4Model = jest.fn();
 const mockBuildFeatureMatrixFromCommunities = jest.fn();
-const mockMergeManualIntoC4Model = jest.fn();
 const mockCreateClient = jest.fn();
 
 jest.mock('../lib/api-helpers', () => ({
@@ -22,7 +21,6 @@ jest.mock('../lib/supabase-env', () => ({
 jest.mock('@anytime-markdown/trail-activity/c4', () => ({
   fetchC4Model: mockFetchC4Model,
   buildFeatureMatrixFromCommunities: mockBuildFeatureMatrixFromCommunities,
-  mergeManualIntoC4Model: mockMergeManualIntoC4Model,
 }));
 
 jest.mock('@supabase/supabase-js', () => ({
@@ -57,27 +55,14 @@ function makeRequest(params: Record<string, string> = {}): import('next/server')
   return { nextUrl: { searchParams: sp } } as unknown as import('next/server').NextRequest;
 }
 
-function makeSupabaseMock(data: { elements: unknown[]; rels: unknown[]; communities: unknown[] }) {
-  const fromMock = jest.fn().mockReturnValue({
-    select: jest.fn().mockReturnValue({
-      eq: jest.fn().mockResolvedValue({ data: data.elements }),
-    }),
-  });
-  const supabaseMock = {
-    from: fromMock,
-  };
-  // Needs to handle 3 parallel calls, each with different table
-  let callCount = 0;
-  supabaseMock.from = jest.fn().mockImplementation((table: string) => {
-    const idx = callCount++;
-    const tableData = [data.elements, data.rels, data.communities][idx] ?? [];
-    return {
+function makeSupabaseMock(communities: unknown[]) {
+  return {
+    from: jest.fn().mockImplementation(() => ({
       select: jest.fn().mockReturnValue({
-        eq: jest.fn().mockResolvedValue({ data: tableData }),
+        eq: jest.fn().mockResolvedValue({ data: communities }),
       }),
-    };
-  });
-  return supabaseMock;
+    })),
+  };
 }
 
 beforeEach(() => {
@@ -122,26 +107,23 @@ describe('GET /api/c4/model', () => {
     expect(result._body).toBe(payload);
   });
 
-  it('returns merged payload when repo+release=current+env configured', async () => {
+  it('returns the derived model unchanged and reads only the communities table', async () => {
     const store = {};
     mockCreateC4ModelStore.mockReturnValue(store);
     mockResolveSupabaseEnv.mockReturnValue({ url: 'https://x.co', anonKey: 'k' });
 
-    const originalModel = { elements: [], relationships: [] };
-    const mergedModel = { elements: [{ id: 'manual_1' }], relationships: [] };
-    const payload = { model: originalModel };
-    mockFetchC4Model.mockResolvedValue(payload);
-    mockMergeManualIntoC4Model.mockReturnValue(mergedModel);
+    const model = { elements: [{ id: 'pkg_core' }], relationships: [] };
+    mockFetchC4Model.mockResolvedValue({ model });
     mockBuildFeatureMatrixFromCommunities.mockReturnValue(null);
 
-    const supabaseMock = makeSupabaseMock({ elements: [], rels: [], communities: [] });
+    const supabaseMock = makeSupabaseMock([]);
     mockCreateClient.mockReturnValue(supabaseMock);
 
     const req = makeRequest({ release: 'current', repo: 'my-repo' });
     const result = (await GET(req)) as unknown as MockResp;
     expect(result._status).toBe(200);
-    const body = result._body as Record<string, unknown>;
-    expect(body.model).toBe(mergedModel);
+    expect((result._body as Record<string, unknown>).model).toBe(model);
+    expect(supabaseMock.from.mock.calls.map((c: unknown[]) => c[0])).toEqual(['trail_current_code_graph_communities']);
   });
 
   it('includes featureMatrix in response when communities are present', async () => {
@@ -151,15 +133,10 @@ describe('GET /api/c4/model', () => {
 
     const payload = { model: { elements: [], relationships: [] } };
     mockFetchC4Model.mockResolvedValue(payload);
-    mockMergeManualIntoC4Model.mockReturnValue(payload.model);
     const featureMatrix = { features: [] };
     mockBuildFeatureMatrixFromCommunities.mockReturnValue(featureMatrix);
 
-    const supabaseMock = makeSupabaseMock({
-      elements: [],
-      rels: [],
-      communities: [{ community_id: 1, name: 'c1', label: 'C1', mappings_json: null }],
-    });
+    const supabaseMock = makeSupabaseMock([{ community_id: 1, name: 'c1', label: 'C1', mappings_json: null }]);
     mockCreateClient.mockReturnValue(supabaseMock);
 
     const req = makeRequest({ release: 'current', repo: 'my-repo' });

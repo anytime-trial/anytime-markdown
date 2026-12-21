@@ -21,7 +21,6 @@ import type {
   DsmMatrix,
   FeatureMatrix,
   ImportanceMatrix,
-  ManualGroup,
   RoleMatrix,
 } from '@anytime-markdown/trail-activity/c4';
 
@@ -53,8 +52,6 @@ import {
   type MultiAgentActivityState,
 } from '../c4WsMessages';
 
-import type { AddElementRequest, AddRelationshipRequest } from '../useC4Mutations';
-
 // ---------------------------------------------------------------------------
 // Re-exports (match the hook's public re-exports)
 // ---------------------------------------------------------------------------
@@ -66,7 +63,6 @@ export type {
   FileConflict,
   MultiAgentActivityState,
 } from '../c4WsMessages';
-export type { AddElementRequest, AddRelationshipRequest } from '../useC4Mutations';
 
 // ---------------------------------------------------------------------------
 // State shape (mirrors C4DataSourceResult in useC4DataSource.ts)
@@ -97,15 +93,6 @@ export interface C4DataSourceResult {
   setSelectedRelease: (release: string) => void;
   selectedRepo: string;
   setSelectedRepo: (repo: string) => void;
-  addElement: (data: AddElementRequest) => Promise<void>;
-  updateElement: (id: string, changes: { name?: string; description?: string; external?: boolean }) => Promise<void>;
-  removeElement: (id: string) => Promise<void>;
-  addRelationship: (data: AddRelationshipRequest) => Promise<void>;
-  removeRelationship: (id: string) => Promise<void>;
-  manualGroups: readonly ManualGroup[];
-  addGroup: (memberIds: readonly string[], label?: string) => Promise<void>;
-  updateGroup: (id: string, changes: { memberIds?: readonly string[]; label?: string | null }) => Promise<void>;
-  removeGroup: (id: string) => Promise<void>;
 }
 
 // ---------------------------------------------------------------------------
@@ -157,7 +144,6 @@ export function createC4DataStore(
   let releases: readonly C4ReleaseEntry[] = [];
   let selectedRelease = 'current';
   let selectedRepo = '';
-  let manualGroups: readonly ManualGroup[] = [];
   let analysisCompleteCounter = 0;
 
   // ----- Listeners -----
@@ -177,7 +163,7 @@ export function createC4DataStore(
   let functionAnalysisController = new AbortController();
 
   // ------------------------------------------------------------------
-  // Model refetch (used after mutations + WS model-updated notification)
+  // Model refetch (used by the WS model-updated notification)
   // ------------------------------------------------------------------
 
   async function refetchModel(): Promise<void> {
@@ -192,29 +178,6 @@ export function createC4DataStore(
         remoteModel = json.model;
         remoteBoundaries = json.boundaries;
         featureMatrix = json.featureMatrix ?? null;
-        notify();
-      }
-    } catch {
-      // ignore transient fetch errors
-    }
-  }
-
-  // ------------------------------------------------------------------
-  // Manual groups
-  // ------------------------------------------------------------------
-
-  async function refetchManualGroups(): Promise<void> {
-    if (disposed || !selectedRepo) {
-      manualGroups = [];
-      return;
-    }
-    try {
-      const url = `${serverUrl}/api/c4/manual-groups?repoName=${encodeURIComponent(selectedRepo)}`;
-      const res = await fetch(url).catch(() => null);
-      const json = await readJson(res);
-      if (disposed) return;
-      if (Array.isArray(json)) {
-        manualGroups = json as ManualGroup[];
         notify();
       }
     } catch {
@@ -421,9 +384,6 @@ export function createC4DataStore(
     }
 
     if (!disposed) notify();
-
-    // After initial fetch, load manual groups
-    await refetchManualGroups();
   }
 
   // ------------------------------------------------------------------
@@ -544,69 +504,6 @@ export function createC4DataStore(
   }
 
   // ------------------------------------------------------------------
-  // CRUD mutations
-  // ------------------------------------------------------------------
-
-  async function addElement(data: AddElementRequest): Promise<void> {
-    if (!selectedRepo || disposed) return;
-    const url = `${serverUrl}/api/c4/manual-elements?repoName=${encodeURIComponent(selectedRepo)}`;
-    await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
-    await refetchModel();
-  }
-
-  async function updateElement(id: string, changes: { name?: string; description?: string; external?: boolean }): Promise<void> {
-    if (!selectedRepo || disposed) return;
-    const url = `${serverUrl}/api/c4/manual-elements/${encodeURIComponent(id)}?repoName=${encodeURIComponent(selectedRepo)}`;
-    await fetch(url, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(changes) });
-    await refetchModel();
-  }
-
-  async function removeElement(id: string): Promise<void> {
-    if (!selectedRepo || disposed) return;
-    const url = `${serverUrl}/api/c4/manual-elements/${encodeURIComponent(id)}?repoName=${encodeURIComponent(selectedRepo)}`;
-    await fetch(url, { method: 'DELETE' });
-    await refetchModel();
-  }
-
-  async function addRelationship(data: AddRelationshipRequest): Promise<void> {
-    if (!selectedRepo || disposed) return;
-    const url = `${serverUrl}/api/c4/manual-relationships?repoName=${encodeURIComponent(selectedRepo)}`;
-    await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
-    await refetchModel();
-  }
-
-  async function removeRelationship(id: string): Promise<void> {
-    if (!selectedRepo || disposed) return;
-    const url = `${serverUrl}/api/c4/manual-relationships/${encodeURIComponent(id)}?repoName=${encodeURIComponent(selectedRepo)}`;
-    await fetch(url, { method: 'DELETE' });
-    await refetchModel();
-  }
-
-  async function addGroup(memberIds: readonly string[], label?: string): Promise<void> {
-    if (!selectedRepo || disposed) return;
-    const url = `${serverUrl}/api/c4/manual-groups?repoName=${encodeURIComponent(selectedRepo)}`;
-    await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ memberIds: [...memberIds], label }) });
-    await refetchManualGroups();
-  }
-
-  async function updateGroup(id: string, changes: { memberIds?: readonly string[]; label?: string | null }): Promise<void> {
-    if (!selectedRepo || disposed) return;
-    const url = `${serverUrl}/api/c4/manual-groups/${encodeURIComponent(id)}?repoName=${encodeURIComponent(selectedRepo)}`;
-    const body: Record<string, unknown> = {};
-    if (changes.memberIds !== undefined) body.memberIds = [...changes.memberIds];
-    if (changes.label !== undefined) body.label = changes.label;
-    await fetch(url, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-    await refetchManualGroups();
-  }
-
-  async function removeGroup(id: string): Promise<void> {
-    if (!selectedRepo || disposed) return;
-    const url = `${serverUrl}/api/c4/manual-groups/${encodeURIComponent(id)}?repoName=${encodeURIComponent(selectedRepo)}`;
-    await fetch(url, { method: 'DELETE' });
-    await refetchManualGroups();
-  }
-
-  // ------------------------------------------------------------------
   // Initial data load
   // ------------------------------------------------------------------
 
@@ -658,15 +555,6 @@ export function createC4DataStore(
       setSelectedRelease,
       selectedRepo,
       setSelectedRepo,
-      addElement,
-      updateElement,
-      removeElement,
-      addRelationship,
-      removeRelationship,
-      manualGroups,
-      addGroup,
-      updateGroup,
-      removeGroup,
     };
   }
 
