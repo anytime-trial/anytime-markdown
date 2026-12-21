@@ -6,6 +6,10 @@
 
 ## [Unreleased]
 
+### 追加
+
+- Kill Switch を手動で発動・解除するコマンド `Anytime Agent: Kill Switch` / `Kill Switch 解除` を追加しました。Anytime Trail 拡張から移したもので、遮断するフックと同じ拡張にそろえました。発動・解除の記録は、Trail 拡張が実行記録へ取り込みます。
+
 ## [2.1.0] - 2026-12-21
 
 ### 追加

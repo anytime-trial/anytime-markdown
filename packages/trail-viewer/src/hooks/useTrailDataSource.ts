@@ -23,12 +23,6 @@ import type {
 import { createTrailDataStore } from './stores/trailDataStore';
 
 // ---------------------------------------------------------------------------
-// Re-exports
-// ---------------------------------------------------------------------------
-
-export type { TokenBudgetStatus } from './useTokenBudgetsWs';
-
-// ---------------------------------------------------------------------------
 // Public result type
 // ---------------------------------------------------------------------------
 
@@ -56,7 +50,6 @@ export interface TrailDataSourceResult {
   readonly fetchQualityMetrics: (range: DateRange) => Promise<QualityMetrics | null>;
   readonly fetchDeploymentFrequency: (range: DateRange, bucket: 'day' | 'week') => Promise<ReadonlyArray<{ bucketStart: string; value: number }>>;
   readonly fetchReleaseQuality: (range: DateRange, bucket: 'day' | 'week') => Promise<ReadonlyArray<ReleaseQualityBucket>>;
-  readonly tokenBudgets: readonly import('./useTokenBudgetsWs').TokenBudgetStatus[];
 }
 
 // ---------------------------------------------------------------------------

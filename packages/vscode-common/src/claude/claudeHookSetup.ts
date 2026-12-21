@@ -504,7 +504,7 @@ function loopCheck(input, cwd) {
     );
     process.stderr.write(
       \`[Mayday] \${reason}。Kill Switch を自動発動しました。以後のツール実行は遮断されます。\` +
-        \`解除は VS Code コマンド「Anytime Trail: Kill Switch 解除」または台帳 \` +
+        \`解除は VS Code コマンド「Anytime Agent: Kill Switch 解除」または台帳 \` +
         \`\${path.join(dir, 'emergency.json')} の削除です。\\n\`,
     );
     return 2;
@@ -838,7 +838,7 @@ function removeStatusFileHooks(entries: HookEntry[]): HookEntry[] {
 }
 
 /**
- * Agent 拡張の起動時に呼ぶ入口。Trail 専用フック（token-budget 等 4 本）は Trail 拡張の setupTrailHooks が
+ * Agent 拡張の起動時に呼ぶ入口。Trail 専用フック（safe-point 等 3 本）は Trail 拡張の setupTrailHooks が
  * 所有するため、登録も削除もしない（削除すると、次に Trail 拡張が起動するまで記録が途切れる）。
  */
 export function setupClaudeHooks(workspaceRoot?: string): boolean {

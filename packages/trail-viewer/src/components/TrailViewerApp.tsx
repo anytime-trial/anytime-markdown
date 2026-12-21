@@ -33,8 +33,8 @@ export interface TrailViewerAppProps {
    */
   readonly disableWebSocket?: boolean;
   /**
-   * Phase 5 S5: フローティング Kill Switch（EmergencyPanel）を出すか。既定 false。
-   * ローカル機の緊急停止を操作するため、standalone（TrailDataServer 同居）でのみ true にする。
+   * Phase 5 S5: フローティング Kill Switch 表示（EmergencyPanel・表示専用）を出すか。既定 false。
+   * ローカル機の緊急停止の状態を読むため、standalone（TrailDataServer 同居）でのみ true にする。
    */
   readonly emergencyEnabled?: boolean;
 }

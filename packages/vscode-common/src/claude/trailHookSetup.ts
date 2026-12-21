@@ -160,18 +160,6 @@ post_to_trail() {
 }
 `;
 
-// token-budget.sh — 消費量の再計算を頼む即時通知。DB へ残す記録ではないため spool には載せない。
-const TOKEN_BUDGET_SCRIPT = `#!/bin/bash
-read -r -d '' STDIN_DATA || true
-SESSION_ID=$(echo "\$STDIN_DATA" | node -e "let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>{try{process.stdout.write(JSON.parse(d).session_id||'')}catch{}})" 2>/dev/null)
-[ -z "\$SESSION_ID" ] && exit 0
-CWD=$(echo "\$STDIN_DATA" | node -e "let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>{try{process.stdout.write(JSON.parse(d).cwd||'')}catch{}})" 2>/dev/null)
-[ -z "\$CWD" ] && CWD="\$PWD"
-. ~/.claude/scripts/lib/post-to-trail.sh
-post_to_trail "\$CWD" /api/trail/token-budget "{\\"sessionId\\":\\"\$SESSION_ID\\"}"
-exit 0
-`;
-
 // lib/stop-hook-spool.sh — フック記録（flight-review / safe-point / user-feedback）のスプール追記。
 // 旧方式（デーモンへ curl 直接 POST・失敗を || true で握りつぶし）はデーモン停止中の記録を
 // 痕跡なく全損した（2026-07-22〜24 / 07-31 実測）。emergency spool（Phase 5 S2）と同じ
@@ -284,15 +272,21 @@ function writeTrailHookScripts(): void {
   writeScript('lib/trail-server-url.cjs', TRAIL_SERVER_URL_LIB);
   writeScript('lib/post-to-trail.sh', POST_TO_TRAIL_LIB);
   writeScript('lib/stop-hook-spool.sh', STOP_HOOK_SPOOL_LIB); // safe-point / flight-review / user-feedback が source
-  writeScript('token-budget.sh', TOKEN_BUDGET_SCRIPT);
   writeScript('safe-point.sh', SAFE_POINT_SCRIPT);
   writeScript('flight-review.sh', FLIGHT_REVIEW_SCRIPT);
   writeScript('user-feedback.sh', USER_FEEDBACK_SCRIPT);
-  removeObsoleteScript('trail-token-budget.sh'); // 旧名（token-budget.sh へリネーム）の孤児を掃除
+  for (const script of RETIRED_STOP_SCRIPTS) removeObsoleteScript(script);
 }
 
+/**
+ * 廃止した Stop フック。旧版が配置したスクリプトと settings のエントリを、起動のたびに外す。
+ * - trail-token-budget.sh: token-budget.sh の旧名
+ * - token-budget.sh: トークン予算の通知を削除した（2026-12-21）。送り先の
+ *   POST /api/trail/token-budget は session-hygiene.sh が観測値の取得に使うため残っている
+ */
+const RETIRED_STOP_SCRIPTS: readonly string[] = ['trail-token-budget.sh', 'token-budget.sh'];
+
 const STOP_HOOKS: ReadonlyArray<{ script: string; command: string }> = [
-  { script: 'token-budget.sh', command: '~/.claude/scripts/token-budget.sh' },
   { script: 'safe-point.sh', command: 'bash ~/.claude/scripts/safe-point.sh' },
   { script: 'flight-review.sh', command: 'bash ~/.claude/scripts/flight-review.sh' },
 ];
@@ -303,9 +297,9 @@ const STOP_HOOKS: ReadonlyArray<{ script: string; command: string }> = [
  */
 function registerTrailHooks(settings: ClaudeSettings): void {
   settings.hooks ??= {};
-  // 旧名 trail-token-budget.sh のエントリも外す（旧スクリプトは削除されるため、
-  // 残すと存在しないパスを指す stale フックになる）。
-  let stop = removeHooksByScript(settings.hooks.Stop ?? [], 'trail-token-budget.sh');
+  // 廃止したフックのエントリも外す（スクリプトは削除されるため、残すと存在しないパスを指す stale フックになる）。
+  let stop = settings.hooks.Stop ?? [];
+  for (const script of RETIRED_STOP_SCRIPTS) stop = removeHooksByScript(stop, script);
   for (const { script, command } of STOP_HOOKS) {
     stop = upsertHookByScript(stop, script, { hooks: [{ type: 'command', command, timeout: 10 }] });
   }

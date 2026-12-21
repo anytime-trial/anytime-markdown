@@ -42,7 +42,7 @@ On activation, the extension registers Claude Code hooks in `~/.claude/settings.
 | `PostToolUse` | `Bash` | `commit-tracker.sh` detects and records git commits |
 | `UserPromptSubmit` | — | `handoff-inject.sh` (handoff injection) |
 
-> The hooks that record token consumption, safe points, debriefs and post-hoc corrections are registered by the Anytime Trail extension (2.1.0 or later), together with the `anytimeTrail.budget.*` settings.
+> The hooks that record safe points, debriefs and post-hoc corrections are registered by the Anytime Trail extension (2.1.0 or later).
 
 > Registration is skipped when Claude Code is not installed (i.e. `~/.claude/` is absent).
 
@@ -111,6 +111,14 @@ Protects Claude Code's long-term memory (`~/.claude/projects/*/memory/`) and tas
 - **Secret check** — rejects writes of API keys and similar values. If a secret is written through the shell, that memory is left out of the history and you get a warning. Only known formats are detected
 - **Compaction** — when the context passes the threshold, Claude is asked to write unrecorded decisions to `log.md`. Just before compaction, key points are saved to `.anytime/agent/precompact/` and deleted after 14 days. Claude is asked only in projects that have a `- docsRoot:` line in `CLAUDE.md` or a `docs/records/tasks/` folder
 
+
+### Kill Switch (Emergency Stop)
+
+Stops tool execution (Edit / Write / Bash and others) for every Claude Code session in the workspace when an agent runs away.
+
+- Engage it with `Anytime Agent: Kill Switch (Block Claude Tool Execution)` from the Command Palette, and release it with `Anytime Agent: Release Kill Switch`. Engaging it asks for a reason
+- The `PreToolUse` hook that this extension registers does the blocking. It also engages the Kill Switch automatically when it detects a loop of repeated tool calls
+- The Anytime Trail extension collects the engage and release records into its execution log. The emergency panel in Trail Viewer shows the status and the safe points (read-only)
 
 ## 6. AI Note
 

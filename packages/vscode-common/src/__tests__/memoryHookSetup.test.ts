@@ -98,6 +98,11 @@ describe('memoryHookSetup', () => {
     const first = count();
     startAll();
     expect(count()).toBe(first);
-    expect(commands('Stop')).toHaveLength(4);
+    // Trail の safe-point / flight-review と記憶フック。token-budget.sh は登録しない
+    expect(commands('Stop')).toEqual([
+      'bash ~/.claude/scripts/safe-point.sh',
+      'bash ~/.claude/scripts/flight-review.sh',
+      'node ~/.claude/scripts/memory-hook.cjs stop 240000',
+    ]);
   });
 });

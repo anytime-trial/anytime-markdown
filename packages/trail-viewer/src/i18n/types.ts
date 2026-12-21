@@ -51,7 +51,6 @@ export interface TrailI18n {
   'stats.cacheRead': string;
   'stats.duration': string;
   'stats.messages': string;
-  // tokenBudget
   // message
   'message.noMessages': string;
   'message.collapse': string;
@@ -630,28 +629,11 @@ export interface TrailI18n {
   'emergency.panel.close': string;
   'emergency.activeSince': string;
   'emergency.triggeredBy': string;
-  'emergency.reason.label': string;
-  'emergency.reason.placeholder': string;
-  'emergency.reason.required': string;
-  'emergency.action.activate': string;
-  'emergency.action.release': string;
-  'emergency.confirm.activateTitle': string;
-  'emergency.confirm.activateBody': string;
-  'emergency.confirm.releaseTitle': string;
-  'emergency.confirm.releaseBody': string;
-  'emergency.confirm.rollbackTitle': string;
-  'emergency.confirm.rollbackBody': string;
-  'emergency.confirm.ok': string;
-  'emergency.confirm.cancel': string;
-  'emergency.feedback.cancelled': string;
-  'emergency.feedback.activated': string;
-  'emergency.feedback.released': string;
-  'emergency.feedback.rolledBack': string;
-  'emergency.feedback.failed': string;
   'emergency.safePoints.title': string;
   'emergency.safePoints.empty': string;
   'emergency.safePoints.autoLabel': string;
   'emergency.unknown.notice': string;
+  'emergency.operateHint': string;
   // flightReview (Phase 6 S3: Flight Review UI)
   'viewer.tab.flightRecord': string;
   'viewer.tab.knowledgeGraph': string;

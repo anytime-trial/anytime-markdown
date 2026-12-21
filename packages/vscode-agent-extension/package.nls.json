@@ -44,6 +44,8 @@
   "command.tickets.open": "Open Ticket Board",
   "command.tickets.reload": "Reload Tickets",
   "command.tickets.signIn": "Sign in to GitHub (Tickets)",
+  "command.killSwitch": "Kill Switch (Block Claude Tool Execution)",
+  "command.releaseKillSwitch": "Release Kill Switch",
   "config.tickets.github.repo": "Target GitHub repository for the ticket board, in `owner/repo` form. Leave empty to infer from the workspace `origin` remote. Separate from `anytimeAgent.tickets.directory`, which points at a local clone used by the anytime-loop-start skill.",
   "config.tickets.github.branch": "Target branch for the ticket board. Leave empty to infer from the workspace current branch.",
   "config.tickets.provider": "Where tickets are read from and written to. `local-git` uses the local clone directly (write, commit, push) and needs no GitHub sign-in. `github-contents` / `github-issues` go through the GitHub API and require sign-in.",

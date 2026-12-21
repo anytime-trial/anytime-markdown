@@ -59,14 +59,12 @@ export interface MultiAgentActivityMessage {
   readonly conflicts: readonly FileConflict[];
 }
 
-export interface TokenBudgetUpdatedMessage {
-  readonly type: 'token-budget-updated';
+/** POST /api/trail/token-budget の応答。セッションの消費量の観測値で、WS では配信しない。 */
+export interface SessionUsageResponse {
+  readonly ok: true;
   readonly sessionId: string;
   readonly sessionTokens: number;
   readonly dailyTokens: number;
-  readonly dailyLimitTokens: number | null;
-  readonly sessionLimitTokens: number | null;
-  readonly alertThresholdPct: number;
   readonly turnCount: number;
   readonly messageCount: number;
 }
@@ -89,7 +87,6 @@ export type ServerMessage =
   | DocLinksUpdatedMessage
   | ClaudeActivityUpdatedMessage
   | MultiAgentActivityMessage
-  | TokenBudgetUpdatedMessage
   | ModelUpdatedMessage
   | CodeGraphUpdatedMessage
   | CodeGraphProgressMessage;

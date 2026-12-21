@@ -26,7 +26,5 @@ export type {
   SerializableLogServiceConfig,
   SerializableRebuildSchedulerConfig,
   SerializableKnowledgeGraphLayoutConfig,
-  SerializableTokenBudgetConfig,
   SerializableSetDocsPathRequest,
-  SerializableTokenBudgetExceededPayload,
 } from './trailDaemonProtocol';

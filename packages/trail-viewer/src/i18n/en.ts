@@ -623,31 +623,13 @@ export const en: TrailI18n = {
   'emergency.panel.close': 'Close',
   'emergency.activeSince': 'Activated at',
   'emergency.triggeredBy': 'Triggered by',
-  'emergency.reason.label': 'Reason',
-  'emergency.reason.placeholder': 'e.g. runaway loop, destructive operation in progress',
-  'emergency.reason.required': 'A reason is required',
-  'emergency.action.activate': 'Activate Kill Switch',
-  'emergency.action.release': 'Release Kill Switch',
-  'emergency.confirm.activateTitle': 'Activate Kill Switch?',
-  'emergency.confirm.activateBody':
-    'Tool execution will be blocked for ALL Claude Code sessions in this workspace.',
-  'emergency.confirm.releaseTitle': 'Release Kill Switch?',
-  'emergency.confirm.releaseBody': 'This lifts the block and allows tool execution to resume.',
-  'emergency.confirm.rollbackTitle': 'Create and switch to a recovery branch?',
-  'emergency.confirm.rollbackBody':
-    'Creates branch {{branch}} and switches to it. Files in the working folder change to their state at the safe point, for every session that uses the folder. Uncommitted changes and existing branches are kept; if the changes conflict, Git refuses to switch and nothing changes.',
-  'emergency.confirm.ok': 'Run',
-  'emergency.confirm.cancel': 'Cancel',
-  'emergency.feedback.cancelled': 'Cancelled. Nothing was executed.',
-  'emergency.feedback.activated': 'Kill Switch activated. Tool execution is now blocked.',
-  'emergency.feedback.released': 'Kill Switch released.',
-  'emergency.feedback.rolledBack': 'Created recovery branch {{branch}} and switched to it.',
-  'emergency.feedback.failed': 'Failed: {{error}}',
   'emergency.safePoints.title': 'Safe points',
   'emergency.safePoints.empty': 'No safe points recorded yet',
   'emergency.safePoints.autoLabel': '(auto: session end)',
   'emergency.unknown.notice':
-    'Cannot read the status (the Trail server may be stopped). You can also use the VS Code command "Anytime Trail: Kill Switch".',
+    'Cannot read the status (the Trail server may be stopped).',
+  'emergency.operateHint':
+    'This panel is read-only. Turn the Kill Switch on or off with the VS Code command "Anytime Agent: Kill Switch", and recover with "Anytime Trail: Rollback to Safe Point".',
   // flightReview (Phase 6 S3: Flight Review UI)
   'viewer.tab.flightRecord': 'CaravanBook',
   // knowledgeGraph (to the right of CaravanBook; trail-caravan-book knowledge graph as a cooccurrence network)

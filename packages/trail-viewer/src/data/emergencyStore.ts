@@ -1,5 +1,8 @@
 /**
- * emergencyStore — Phase 5 S5。Kill Switch の状態購読と操作 API（vanilla store）。
+ * emergencyStore — Phase 5 S5。Kill Switch の状態購読とセーフポイント一覧の取得（vanilla store）。
+ *
+ * 読み取り専用。viewer の緊急パネルは表示専用で、オン・オフは Agent 拡張、ロールバックは
+ * Trail 拡張の VS Code コマンドだけが行う。
  *
  * API surface:
  *   createEmergencyStore(serverUrl, options?) → EmergencyStore
@@ -33,12 +36,6 @@ export interface SafePointDto {
   readonly sessionId: string | null;
 }
 
-export interface EmergencyActionResult {
-  readonly ok: boolean;
-  readonly error?: string;
-  readonly recoverBranch?: string;
-}
-
 export interface EmergencyStoreOptions {
   /**
    * 状態ポーリングを行うか。既定 false。
@@ -53,22 +50,13 @@ export interface EmergencyStoreOptions {
 export interface EmergencyStore {
   getState(): EmergencyViewState;
   subscribe(listener: () => void): () => void;
-  /** 即時に状態を取り直す（操作直後の反映用）。 */
+  /** 即時に状態を取り直す。 */
   refresh(): Promise<void>;
-  activate(reason: string): Promise<EmergencyActionResult>;
-  release(reason: string): Promise<EmergencyActionResult>;
-  rollback(commitHash: string): Promise<EmergencyActionResult>;
   fetchSafePoints(): Promise<readonly SafePointDto[]>;
   dispose(): void;
 }
 
 const DEFAULT_POLL_INTERVAL_MS = 10_000;
-
-/** 変更系 POST に必須。単純リクエストでは付けられないため CSRF 型送信を弾く（サーバーと対） */
-const MUTATION_HEADERS = {
-  'Content-Type': 'application/json',
-  'X-Anytime-Emergency': '1',
-} as const;
 
 function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
@@ -105,11 +93,11 @@ export function createEmergencyStore(
   }
 
   /** in-flight fetch を dispose で中断できるようにする。 */
-  async function request(path: string, init?: RequestInit): Promise<Response> {
+  async function request(path: string): Promise<Response> {
     const ctrl = new AbortController();
     controllers.add(ctrl);
     try {
-      return await fetch(`${serverUrl}${path}`, { ...init, signal: ctrl.signal });
+      return await fetch(`${serverUrl}${path}`, { signal: ctrl.signal });
     } finally {
       controllers.delete(ctrl);
     }
@@ -157,27 +145,6 @@ export function createEmergencyStore(
     }
   }
 
-  async function mutate(path: string, body: unknown): Promise<EmergencyActionResult> {
-    try {
-      const res = await request(path, {
-        method: 'POST',
-        headers: { ...MUTATION_HEADERS },
-        body: JSON.stringify(body),
-      });
-      const json = (await res.json().catch(() => ({}))) as {
-        error?: string;
-        recoverBranch?: string;
-      };
-      if (!res.ok) {
-        // サーバーの理由をそのまま UI へ返す（「失敗しました」だけにしない）
-        return { ok: false, error: json.error ?? `HTTP ${res.status}` };
-      }
-      return { ok: true, recoverBranch: json.recoverBranch };
-    } catch (err) {
-      return { ok: false, error: errorMessage(err) };
-    }
-  }
-
   if (enabled) {
     void refresh();
     pollTimer = setInterval(() => void refresh(), pollIntervalMs);
@@ -190,9 +157,6 @@ export function createEmergencyStore(
       return () => listeners.delete(listener);
     },
     refresh,
-    activate: (reason) => mutate('/api/trail/emergency/kill-switch', { reason }),
-    release: (reason) => mutate('/api/trail/emergency/release', { reason }),
-    rollback: (commitHash) => mutate('/api/trail/emergency/rollback', { commitHash }),
     async fetchSafePoints() {
       try {
         const res = await request('/api/trail/safe-points?limit=50');

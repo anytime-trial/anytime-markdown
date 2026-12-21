@@ -5,8 +5,6 @@ import type {
   SerializableAnalyzeReleaseCodeRequest,
   SerializableHttpServerOptions,
   SerializableSetDocsPathRequest,
-  SerializableTokenBudgetConfig,
-  SerializableTokenBudgetExceededPayload,
 } from '../trailDaemonProtocol';
 
 describe('trailDaemonProtocol JSON round-trip', () => {
@@ -213,32 +211,6 @@ describe('trailDaemonProtocol JSON round-trip', () => {
     expect((roundTripped.params as Record<string, unknown>)).not.toHaveProperty('docsPath');
   });
 
-  it('setTokenBudgetConfig リクエストが JSON round-trip 可', () => {
-    const params: SerializableTokenBudgetConfig = {
-      dailyLimitTokens: 1_000_000,
-      sessionLimitTokens: null,
-      alertThresholdPct: 80,
-    };
-    const msg: HostMessage = {
-      type: 'request',
-      id: 'r-budget-1',
-      method: 'setTokenBudgetConfig',
-      params,
-    };
-    expect(JSON.parse(JSON.stringify(msg))).toEqual(msg);
-  });
-
-  it('setTokenBudgetConfig: dailyLimitTokens=null が保持される', () => {
-    const params: SerializableTokenBudgetConfig = {
-      dailyLimitTokens: null,
-      sessionLimitTokens: null,
-      alertThresholdPct: 75,
-    };
-    const roundTripped = JSON.parse(JSON.stringify(params)) as SerializableTokenBudgetConfig;
-    expect(roundTripped.dailyLimitTokens).toBeNull();
-    expect(roundTripped.sessionLimitTokens).toBeNull();
-  });
-
   // ---- M1 追加: 新 DaemonEvent の round-trip ----
 
   it('openDocLink イベントが JSON round-trip 可', () => {
@@ -257,41 +229,6 @@ describe('trailDaemonProtocol JSON round-trip', () => {
       payload: { filePath: 'src/main.ts' },
     };
     expect(JSON.parse(JSON.stringify(msg))).toEqual(msg);
-  });
-
-  it('tokenBudgetExceeded イベント (全フィールド) が JSON round-trip 可', () => {
-    const payload: SerializableTokenBudgetExceededPayload = {
-      sessionId: 'abc12345-6789-0000-0000-000000000000',
-      sessionTokens: 50_000,
-      dailyTokens: 800_000,
-      dailyLimitTokens: 1_000_000,
-      sessionLimitTokens: null,
-      alertThresholdPct: 80,
-      turnCount: 42,
-      messageCount: 120,
-    };
-    const msg: DaemonMessage = {
-      type: 'event',
-      channel: 'tokenBudgetExceeded',
-      payload,
-    };
-    expect(JSON.parse(JSON.stringify(msg))).toEqual(msg);
-  });
-
-  it('tokenBudgetExceeded: null フィールドが保持される', () => {
-    const payload: SerializableTokenBudgetExceededPayload = {
-      sessionId: 'sid',
-      sessionTokens: 0,
-      dailyTokens: 0,
-      dailyLimitTokens: null,
-      sessionLimitTokens: null,
-      alertThresholdPct: 80,
-      turnCount: 0,
-      messageCount: 0,
-    };
-    const rt = JSON.parse(JSON.stringify(payload)) as SerializableTokenBudgetExceededPayload;
-    expect(rt.dailyLimitTokens).toBeNull();
-    expect(rt.sessionLimitTokens).toBeNull();
   });
 
   it('startHttpServer: logService config が JSON round-trip 可', () => {
@@ -327,7 +264,7 @@ describe('trailDaemonProtocol JSON round-trip', () => {
     expect(JSON.parse(JSON.stringify(msg))).toEqual(msg);
   });
 
-  it('startHttpServer: tokenBudgetConfig + docsPath が JSON round-trip 可', () => {
+  it('startHttpServer: docsPath が JSON round-trip 可', () => {
     const msg: HostMessage = {
       type: 'request',
       id: 'r-http-full',
@@ -335,11 +272,6 @@ describe('trailDaemonProtocol JSON round-trip', () => {
       params: {
         distPath: '/ext/dist',
         trailDbPath: '/ext/dist/activity.db',
-        tokenBudgetConfig: {
-          dailyLimitTokens: 2_000_000,
-          sessionLimitTokens: 500_000,
-          alertThresholdPct: 75,
-        },
         docsPath: '/Shared/anytime-markdown-docs',
       } satisfies SerializableHttpServerOptions,
     };

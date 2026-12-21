@@ -232,7 +232,6 @@ This is the operation of Loop C, feeding improvements back from actual results a
 - [ ] What decisions carry a doctrine-grounding record (quoted clause + Rationale) or an escalation reason (from D1 onward)
 - [ ] Pre-merge review findings are kept as review documents
 - [ ] Acceptance testing (manual-only tests) and its verdict are recorded before release
-- [ ] Token consumption appears on the tab bar (when a budget is set)
 
 ## Troubleshooting
 

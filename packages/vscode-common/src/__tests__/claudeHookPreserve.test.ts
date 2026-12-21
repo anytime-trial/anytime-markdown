@@ -42,7 +42,7 @@ const LEGACY_ECHO =
   String.raw`echo '{"editing":true,"file":"'$CLAUDE_FILE_PATH'","timestamp":'$(date +%s000)'}' > /tmp/claude-code-status.json`;
 const LEGACY_JQ =
   String.raw`FP=$(jq -r '.tool_input.file_path // empty'); [ -n "$FP" ] && echo "{\"editing\":true,\"file\":\"$FP\",\"timestamp\":$(date +%s%3N)}" > /home/u/.vscode/claude-code-status.json`;
-const RETIRED = new Set(['session-guard.sh', 'trail-token-budget.sh']);
+const RETIRED = new Set(['session-guard.sh', 'trail-token-budget.sh', 'token-budget.sh']);
 
 describe('利用者が書いたフックを残す', () => {
   let home: string;

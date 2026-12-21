@@ -23,7 +23,6 @@
 
 - Claude Code の JSONL ログを SQLite に取り込み、セッション・プロンプト・ツール呼び出し・コミットを時系列で可視化
 - DORA 4 メトリクス（デプロイ頻度・リードタイム・プロンプト成功率・変更失敗率）でチームの開発プロセスを定量評価
-- トークンバジェットの消費状況をタブバーでリアルタイム監視（上限値は `anytimeTrail.budget.*` で設定）
 - セッション一覧・Analytics・Prompts の3タブ構成で多角的に分析
 - ローカル SQLite を Supabase / PostgreSQL に同期して複数開発者でデータ統合
 
@@ -85,8 +84,8 @@ Marketplace から導入すれば従来通り利用できます。\
 > 配置し直す場合はコマンドパレットで `Anytime Trail: スキル再インストール` を実行します。
 
 > [!IMPORTANT]
-> **本拡張は有効化時に、Claude Code フック 4 本を `~/.claude/settings.json` へ登録します。**\
-> `token-budget.sh`（トークン消費）・`safe-point.sh`（セーフポイント）・`flight-review.sh`（デブリーフ）・
+> **本拡張は有効化時に、Claude Code フック 3 本を `~/.claude/settings.json` へ登録します。**\
+> `safe-point.sh`（セーフポイント）・`flight-review.sh`（デブリーフ）・
 > `user-feedback.sh`（事後修正指示）を `~/.claude/scripts/` へ配置します。`~/.claude/` が無い場合と、フォルダーを開いていない場合は登録しません。
 > 編集状態とコミット履歴は [Anytime Agent](https://marketplace.visualstudio.com/items?itemName=anytime-trial.anytime-agent)
 > 拡張のフックが記録します。表示するには Anytime Agent を併せて導入してください。
@@ -129,7 +128,6 @@ Marketplace から導入すれば従来通り利用できます。\
 | `Anytime Trail: 設計書追随チェック (作業ツリー)` | 作業ツリーの変更に対し設計書が追随しているかを判定 |
 | `Anytime Trail: 全データ解析` | AnalyzeAll パイプラインを実行（`analyzeAll.enabled` が必要） |
 | `Anytime Trail: セーフポイントを記録` / `セーフポイントへロールバック` | HEAD をセーフポイントとして記録し、recover ブランチで復旧 |
-| `Anytime Trail: Kill Switch（Claude ツール実行を遮断）` / `Kill Switch 解除` | 暴走時に Claude のツール実行を緊急遮断・解除 |
 | `Anytime Trail: 知識ベーススナップショットを復元` | `activity.db` 全体をスナップショットから復元 |
 | `Anytime Trail: CaravanBook インデックスを再構築` | trail-caravan-book の索引を作り直す |
 | `Anytime Trail: MCP サーバーを登録` | `.mcp.json` に `mcp-trail` を書き出す |
@@ -141,9 +139,6 @@ Marketplace から導入すれば従来通り利用できます。\
 | --- | --- | --- |
 | `anytimeTrail.workspace.path` | `""` | 解析対象ワークスペースの絶対パス。Code Graph と C4 Model 両方の解析で使用される。空欄の場合は現在 VS Code で開いているワークスペースを使用する |
 | `anytimeTrail.viewer.port` | `19841` | Trail Viewer サーバーのポート番号 |
-| `anytimeTrail.budget.dailyLimitTokens` | `null` | 日次トークン上限。当日（JST）の入力と出力の合計で判定し、キャッシュは含めない。`null` で無効 |
-| `anytimeTrail.budget.sessionLimitTokens` | `null` | セッションあたりのトークン上限。`null` で無効 |
-| `anytimeTrail.budget.alertThresholdPct` | `80` | 上限に対する警告閾値（%） |
 | `anytimeTrail.daemon.useExternalDaemon` | `false` | 外部で起動済みの trail-server デーモンを利用する。先に `npx anytime-trail-server start` を起動しておく必要がある |
 | `anytimeTrail.analyzeAll.enabled` | `false` | AnalyzeAll パイプライン（importAll + trail-caravan-book runOnce）を有効化する。OFF のときパイプラインツリービューは非表示になり、自動実行・手動実行ともに行われない。ON のときの実行範囲は `lep.json` の `stage` で決まる（`disabled` なら `primary+memory`）。外部デーモンはこの設定を参照せず、`stage` だけに従う。反映には Reload Window が必要 |
 | `anytimeTrail.lep.configPath` | `""` | `lep.json` の代替パス。指定時はこのファイルのみを読み込む（標準の `.anytime/trail/lep.json` 探索はスキップ）。反映には Reload Window が必要 |
@@ -151,10 +146,6 @@ Marketplace から導入すれば従来通り利用できます。\
 > **DB の保存先について**: `activity.db` ほか各 DB の保存先は VS Code 設定ではなく `lep.json` の
 > `database.storagePath`（既定 `.anytime/trail/db`）で決まります。既定構成での実体は
 > `<ワークスペース>/.anytime/trail/db/activity.db` です。
-
-> **旧バジェット設定について**: `anytimeTrail.budget.*` が未設定の項目には、設定ファイルに残っている
-> `anytimeAgent.budget.*`（旧 Anytime Agent 拡張の設定）の値を引き続き使います。
-
 
 ## 9. ライセンス
 

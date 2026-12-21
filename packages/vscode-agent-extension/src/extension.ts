@@ -22,6 +22,7 @@ import * as vscode from 'vscode';
 
 import { installAirspaceBundle } from './airspace/installAirspaceBundle';
 import { registerHandoffSessionCommand } from './commands/handoffSession';
+import { registerKillSwitchCommands } from './commands/killSwitch';
 import { SessionTreeItem } from './providers/AgentMappingItem';
 import { AgentMappingProvider } from './providers/AgentMappingProvider';
 import { AiNoteItem, AiNoteProvider } from './providers/AiNoteProvider';
@@ -616,6 +617,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   void vscode.commands.executeCommand('setContext', 'anytimeAgent.mapping.filterActive', false);
 
   registerHandoffSessionCommand(context);
+  registerKillSwitchCommands(context, {
+    getWorkspacePath: () => vscode.workspace.workspaceFolders?.[0]?.uri.fsPath,
+  });
 
   context.subscriptions.push(
     vscode.commands.registerCommand('anytime-agent.mapping.refresh', () => {

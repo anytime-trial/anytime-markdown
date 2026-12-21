@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Removed
+
+- The Kill Switch commands (`Anytime Trail: Kill Switch` / `Release Kill Switch`) were removed. Use `Anytime Agent: Kill Switch` / `Release Kill Switch` in the Anytime Agent extension instead. The blocking hook comes from the Agent extension, so with only the Trail extension installed, engaging the Kill Switch did not block anything.
+- The emergency panel in Trail Viewer is now read-only. It can no longer engage or release the Kill Switch or roll back to a safe point. Rolling back is still available with `Anytime Trail: Rollback to Safe Point`.
+- The token budget notifications were removed, together with the `anytimeTrail.budget.*` settings. The former Anytime Agent settings `anytimeAgent.budget.*` are no longer read either. The Claude Code Stop hook `token-budget.sh` is removed from `~/.claude/settings.json` and `~/.claude/scripts/` on the next activation.
+
 ## [2.1.1] - 2026-12-21
 
 ### Changed

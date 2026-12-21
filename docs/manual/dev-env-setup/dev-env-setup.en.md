@@ -251,7 +251,7 @@ The `customizations.vscode.extensions` from step 6 auto-installs the three exten
 | Extension | ID | Role |
 | --- | --- | --- |
 | Anytime Agent | `anytime-trial.anytime-agent` | Session list (Agent Mapping), session handoff, AI Note, bundled development skills |
-| Anytime Trail | `anytime-trial.anytime-trail` | Session/commit records (Trail Viewer), C4 structure visibility, token budget monitoring |
+| Anytime Trail | `anytime-trial.anytime-trail` | Session/commit records (Trail Viewer), C4 structure visibility |
 | Anytime Markdown | `anytime-trial.anytime-markdown` | Markdown WYSIWYG editor, auto-lock while AI edits, change highlight |
 
 On activation, the extensions set up the following automatically.

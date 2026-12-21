@@ -6,6 +6,12 @@
 
 ## [Unreleased]
 
+### 削除
+
+- Kill Switch のコマンド（`Anytime Trail: Kill Switch` / `Kill Switch 解除`）を削除しました。Anytime Agent 拡張の `Anytime Agent: Kill Switch` / `Kill Switch 解除` を使ってください。遮断するフックを入れるのは Agent 拡張なので、Trail 拡張だけの環境では、発動しても遮断されませんでした。
+- Trail Viewer の緊急パネルを表示専用にしました。Kill Switch の発動・解除とセーフポイントへのロールバックはできなくなりました。ロールバックは、これまでどおり `Anytime Trail: セーフポイントへロールバック` で行えます。
+- トークン予算の通知を削除しました。設定 `anytimeTrail.budget.*` も削除しています。旧 Anytime Agent 拡張の設定 `anytimeAgent.budget.*` も読まなくなりました。Claude Code の Stop フック `token-budget.sh` は、次の起動時に `~/.claude/settings.json` と `~/.claude/scripts/` から外します。
+
 ## [2.1.1] - 2026-12-21
 
 ### 変更

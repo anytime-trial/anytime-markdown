@@ -60,7 +60,6 @@ import { handleDaemonLifecycle } from './trail/daemonLifecycle';
 import { TrailPanel } from './trail/TrailPanel';
 import { notifyStageIgnored, resolveEffectiveStage, suppressStageNotice } from './utils/analyzeAllStage';
 import { resolveWatchedRepos } from './utils/resolveWatchedRepos';
-import { BUDGET_SECTION, LEGACY_BUDGET_SECTION, resolveTokenBudgetConfig } from './utils/tokenBudgetConfig';
 import { TrailLogger } from './utils/TrailLogger';
 
 let httpClient: TrailDaemonHttpClient | undefined;
@@ -749,22 +748,6 @@ export async function activate(context: vscode.ExtensionContext) {
 				});
 			});
 
-			// IPC イベント: tokenBudgetExceeded → VS Code 警告通知
-			httpClient.onTokenBudgetExceeded((status) => {
-				const sessionLabel = status.sessionId.slice(0, 8);
-				const messages: string[] = [];
-				if (status.dailyLimitTokens !== null && status.dailyTokens >= status.dailyLimitTokens * status.alertThresholdPct / 100) {
-					messages.push(`[${sessionLabel}] 本日のトークン使用量が上限の ${status.alertThresholdPct}% を超えました（${status.dailyTokens.toLocaleString()} / ${status.dailyLimitTokens.toLocaleString()}）`);
-				}
-				if (status.sessionLimitTokens !== null && status.sessionTokens >= status.sessionLimitTokens * status.alertThresholdPct / 100) {
-					messages.push(`[${sessionLabel}] 現セッションのトークン使用量が上限の ${status.alertThresholdPct}% を超えました（${status.sessionTokens.toLocaleString()} / ${status.sessionLimitTokens.toLocaleString()}）`);
-				}
-				for (const msg of messages) {
-					void vscode.window.showWarningMessage(msg);
-					TrailLogger.warn(msg);
-				}
-			});
-
 			// グラフと取込の書き込みは daemon 側で起きるため、データ消失の警告も daemon から届く。
 			httpClient.onKbShrink(notifyKbShrink);
 			httpClient.onIntegrityAlert(({ alerts }) => logIntegrityAlerts(alerts));
@@ -801,7 +784,6 @@ export async function activate(context: vscode.ExtensionContext) {
 								caravanNativeBinding: caravanBookNativeBinding,
 							}
 						: undefined,
-					tokenBudgetConfig: resolveTokenBudgetConfig((section) => vscode.workspace.getConfiguration(section)),
 					docsPath: lepWorkspaceDocsPath || undefined,
 						// lep.json workspace.configPaths を絶対パス化して渡す (categories / metrics を gitRoot 非依存で読む)。
 						configPaths: {
@@ -970,15 +952,6 @@ export async function activate(context: vscode.ExtensionContext) {
 	context.subscriptions.push(
 		vscode.workspace.onDidChangeConfiguration((e) => {
 			// docsPath は lep.json (workspace.docsPath) へ移行。lep.json 変更は Reload Window で反映する。
-			const budgetChanged =
-				e.affectsConfiguration(BUDGET_SECTION) || e.affectsConfiguration(LEGACY_BUDGET_SECTION);
-			if (budgetChanged && httpClient) {
-				httpClient.setTokenBudgetConfig(
-					resolveTokenBudgetConfig((section) => vscode.workspace.getConfiguration(section)),
-				).catch((err) => {
-					TrailLogger.error('[config change] setTokenBudgetConfig failed', err);
-				});
-			}
 			if (e.affectsConfiguration('anytimeTrail.analyzeAll.enabled')) {
 				// view の when 条件は context key で即時切替。runner の構築/破棄は
 				// extension reload が必要 (toast で誘導)。

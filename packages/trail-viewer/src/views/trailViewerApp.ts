@@ -46,10 +46,10 @@ export interface TrailViewerAppViewProps {
   readonly initialC4Level?: number;
   readonly disableWebSocket?: boolean;
   /**
-   * Phase 5 S5: フローティング Kill Switch（EmergencyPanel）を出すか。既定 false。
+   * Phase 5 S5: フローティング Kill Switch 表示（EmergencyPanel・表示専用）を出すか。既定 false。
    *
-   * この viewer は web-app（公開デプロイ）にも埋め込まれる。Kill Switch はローカル機の
-   * `.git/anytime/emergency.json` と git を操作するため、standalone（TrailDataServer 同居）
+   * この viewer は web-app（公開デプロイ）にも埋め込まれる。表示はローカル機の
+   * `.git/anytime/emergency.json` を読む API に依存するため、standalone（TrailDataServer 同居）
    * でのみ有効にする。`disableWebSocket` を代理条件に使わない（WS の有無と緊急 UI の可否は別軸）。
    */
   readonly emergencyEnabled?: boolean;
@@ -373,18 +373,6 @@ export function mountTrailViewerApp(
       tokens: getTokens(isDark),
       t: createTrailI18n(props.locale),
       state: store.getState(),
-      // 操作後は即座に状態を取り直す（10 秒ポーリングを待たせない）
-      onActivate: async (reason: string) => {
-        const result = await store.activate(reason);
-        await store.refresh();
-        return result;
-      },
-      onRelease: async (reason: string) => {
-        const result = await store.release(reason);
-        await store.refresh();
-        return result;
-      },
-      onRollback: (commitHash: string) => store.rollback(commitHash),
       fetchSafePoints: () => store.fetchSafePoints(),
     };
   }

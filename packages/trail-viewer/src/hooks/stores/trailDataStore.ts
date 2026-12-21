@@ -30,7 +30,6 @@ import type {
 } from '@anytime-markdown/trail-activity/domain/metrics';
 
 import type { TrailDataSourceResult } from '../useTrailDataSource';
-import type { TokenBudgetStatus } from '../useTokenBudgetsWs';
 
 // ---------------------------------------------------------------------------
 // Options
@@ -59,7 +58,6 @@ export interface TrailDataStore {
 
 const RECONNECT_DELAY_MS = 3_000;
 const MAX_RETRIES = 5;
-const TOKEN_BUDGET_TTL_MS = 5 * 60 * 1000;
 
 function buildQueryString(filter: TrailFilter): string {
   const params = new URLSearchParams();
@@ -105,7 +103,6 @@ export function createTrailDataStore(
   let releases: readonly TrailRelease[] = [];
   let prompts: readonly TrailPromptEntry[] = [];
   let connected = false;
-  let tokenBudgetMap = new Map<string, TokenBudgetStatus>();
 
   // ----- Listeners -----
   const listeners = new Set<() => void>();
@@ -120,7 +117,6 @@ export function createTrailDataStore(
   let wsInstance: WebSocket | null = null;
   let retryTimer: ReturnType<typeof setTimeout> | null = null;
   let retryCount = 0;
-  const budgetTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
   // ------------------------------------------------------------------
   // Sessions
@@ -449,25 +445,6 @@ export function createTrailDataStore(
           void refetchAll();
           void refreshAnalytics();
         }
-        if (isWsMessage(parsed) && parsed.type === 'token-budget-updated') {
-          const status = parsed as unknown as TokenBudgetStatus;
-          tokenBudgetMap = new Map(tokenBudgetMap);
-          tokenBudgetMap.set(status.sessionId, status);
-
-          const existing = budgetTimers.get(status.sessionId);
-          if (existing) clearTimeout(existing);
-          const timer = setTimeout(() => {
-            if (disposed) return;
-            if (tokenBudgetMap.has(status.sessionId)) {
-              tokenBudgetMap = new Map(tokenBudgetMap);
-              tokenBudgetMap.delete(status.sessionId);
-              budgetTimers.delete(status.sessionId);
-              notify();
-            }
-          }, TOKEN_BUDGET_TTL_MS);
-          budgetTimers.set(status.sessionId, timer);
-          notify();
-        }
       } catch {
         // Malformed message — ignore
       }
@@ -533,7 +510,6 @@ export function createTrailDataStore(
       fetchReleaseQuality,
       prompts,
       connected,
-      tokenBudgets: Array.from(tokenBudgetMap.values()),
     };
   }
 
@@ -567,8 +543,6 @@ export function createTrailDataStore(
       wsInstance.close();
       wsInstance = null;
     }
-    for (const t of budgetTimers.values()) clearTimeout(t);
-    budgetTimers.clear();
     listeners.clear();
   }
 

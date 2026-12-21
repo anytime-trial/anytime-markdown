@@ -101,21 +101,20 @@ describe('Trail hooks routing', () => {
     execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', 'init'], { cwd: dir });
   };
 
-  it('token-budget は作業フォルダーの DB を開いている daemon へ送る（サブフォルダーからも）', async () => {
+  it('作業フォルダーの DB を開いている daemon へ送る（サブフォルダーからも）', async () => {
     openWorkspace(workspace, mine.url);
     const sub = join(workspace, 'packages', 'a');
     mkdirSync(sub, { recursive: true });
-    await runHook('token-budget.sh', sub);
-    expect(mine.received).toEqual([{ path: '/api/trail/token-budget', body: { sessionId: SESSION_ID } }]);
+    await runHook('flight-review.sh', sub);
+    expect(mine.received.map((r) => r.path)).toEqual(['/api/trail/flight-reviews']);
   });
 
-  it('リポジトリの外にある worktree からは、本体のフォルダーの daemon へ送る', async () => {
+  it('リポジトリの外にある worktree からは、本体のフォルダーの daemon を宛先にする', () => {
     gitInit(workspace);
     openWorkspace(workspace, mine.url);
     const worktree = join(home, 'wt');
     execFileSync('git', ['worktree', 'add', '-q', worktree, '-b', 'wt'], { cwd: workspace });
-    await runHook('token-budget.sh', worktree);
-    expect(mine.received).toHaveLength(1);
+    expect(resolveUrl(worktree)).toBe(mine.url);
   });
 
   it.each([
@@ -124,7 +123,7 @@ describe('Trail hooks routing', () => {
   ])('lep.json で DB の保存先を変えていても見つける: %s', async (_name, dbDir, setting) => {
     writeLep(workspace, setting(workspace));
     openWorkspace(workspace, mine.url, join(dbDir(workspace), 'activity.db'));
-    await runHook('token-budget.sh', workspace);
+    await runHook('flight-review.sh', workspace);
     expect(mine.received).toHaveLength(1);
   });
 
@@ -134,7 +133,7 @@ describe('Trail hooks routing', () => {
   ])('daemon が稼働していなければ送らない: %s', async (_name, identity) => {
     openWorkspace(workspace, mine.url);
     writeFileSync(serverEndpointPath(defaultDb(workspace)), JSON.stringify({ url: mine.url, ...identity }));
-    await runHook('token-budget.sh', workspace);
+    await runHook('flight-review.sh', workspace);
     expect(mine.received).toEqual([]);
   });
 
@@ -230,7 +229,7 @@ describe('Trail hooks routing', () => {
   });
 
   it('ANYTIME_TRAIL_PORT を明示した場合はそのポートへ送る', async () => {
-    await runHook('token-budget.sh', workspace, { ANYTIME_TRAIL_PORT: new URL(mine.url).port });
+    await runHook('flight-review.sh', workspace, { ANYTIME_TRAIL_PORT: new URL(mine.url).port });
     expect(mine.received).toHaveLength(1);
   });
 
