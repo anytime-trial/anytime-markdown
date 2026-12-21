@@ -756,6 +756,27 @@ const REPRODUCTION_COLUMNS: ReadonlyArray<{ readonly name: string; readonly defi
   },
 ];
 
+/**
+ * 承認の判断の材料と成果物版（spec 31.trail/24 §2.3。log.md の `根拠`・`却下案`・`想定失敗`・`成果物版`）。
+ * CREATE と ALTER の**両方**がこれを参照する（手書きで写すと新規 DB と移行 DB で CHECK が食い違う）。
+ *
+ * - materials_json: `{ rationale, rejected: [{ alternative, reason }], premortem }`。書かれなかった項目は null
+ *   （`却下案: なし` は rejected = []）。どれも書かれなければ列ごと NULL
+ * - artifact_versions_json: `[{ path, version }]`。version はコミット SHA か `sha256:<先頭 12 桁>`。無ければ NULL
+ *
+ * 既存 DB へは trail-caravan-book の migration 046 と mcp-trail の ensure が末尾へ足す（source_path の後）。
+ */
+const MATERIALS_COLUMNS: ReadonlyArray<{ readonly name: string; readonly definition: string }> = [
+  {
+    name: 'materials_json',
+    definition: `materials_json TEXT CHECK (materials_json IS NULL OR (json_valid(materials_json) AND json_type(materials_json) = 'object'))`,
+  },
+  {
+    name: 'artifact_versions_json',
+    definition: `artifact_versions_json TEXT CHECK (artifact_versions_json IS NULL OR (json_valid(artifact_versions_json) AND json_type(artifact_versions_json) = 'array'))`,
+  },
+];
+
 export const CREATE_DOCTRINE_JUDGMENTS = `CREATE TABLE IF NOT EXISTS caravan_doctrine_judgments (
   id INTEGER PRIMARY KEY,
   session_id TEXT NOT NULL,
@@ -791,6 +812,7 @@ export const CREATE_DOCTRINE_JUDGMENTS = `CREATE TABLE IF NOT EXISTS caravan_doc
   action_scope TEXT,
   ${REPRODUCTION_COLUMNS.map((c) => c.definition).join(',\n  ')},
   ${JUDGMENT_LOG_SOURCE_PATH_COLUMN},
+  ${MATERIALS_COLUMNS.map((c) => c.definition).join(',\n  ')},
   UNIQUE (session_id, subject)
 ) STRICT`;
 
@@ -802,6 +824,15 @@ export const ALTER_DOCTRINE_JUDGMENTS_ADD_REPRODUCTION_COLUMNS: ReadonlyArray<{
   readonly name: string;
   readonly ddl: string;
 }> = REPRODUCTION_COLUMNS.map((c) => ({
+  name: c.name,
+  ddl: `ALTER TABLE caravan_doctrine_judgments ADD COLUMN ${c.definition}`,
+}));
+
+/** 既存 DB へ承認の材料の 2 列を足す ALTER（純追加・NULL 許容。列定義は CREATE と共有）。 */
+export const ALTER_DOCTRINE_JUDGMENTS_ADD_MATERIALS_COLUMNS: ReadonlyArray<{
+  readonly name: string;
+  readonly ddl: string;
+}> = MATERIALS_COLUMNS.map((c) => ({
   name: c.name,
   ddl: `ALTER TABLE caravan_doctrine_judgments ADD COLUMN ${c.definition}`,
 }));

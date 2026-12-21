@@ -87,6 +87,11 @@ describe('handleGetDoctrineAgreement degradation visibility', () => {
     insert.run('judgment_log', '/docs/records/tasks/TASK-20261221-x/log.md#L3:invalid_line');
     insert.run('judgment_log', '/docs/records/tasks/TASK-20261221-x/log.md#L9:invalid_delegation');
     insert.run('review_incremental', 'other');
+    db.prepare(`INSERT INTO caravan_failed_items (scope, item_key, reason) VALUES (?, ?, ?)`).run(
+      'judgment_log',
+      '/docs/records/tasks/TASK-20261221-x/log.md#L12:missing_materials',
+      'missing_materials',
+    );
     db.close();
 
     const result = await handleGetDoctrineAgreement({ workspacePath: ws });
@@ -94,6 +99,8 @@ describe('handleGetDoctrineAgreement degradation visibility', () => {
     expect(result.total).toBe(1);
     expect(result.judgmentLogWarnings).toBe(2);
     expect(result.unreadableDeclarations).toBe(2);
+    // 材料の欠けた人の承認は読めない申告に数えず、別に数える（材料の規則より前の承認がすべて該当するため）
+    expect(result.missingMaterials).toBe(1);
     expect(result.sourceErrors).toEqual([]);
   });
 });

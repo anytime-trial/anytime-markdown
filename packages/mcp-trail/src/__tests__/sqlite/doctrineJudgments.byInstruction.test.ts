@@ -21,7 +21,7 @@ describe('listDoctrineJudgmentsByInstruction', () => {
   it('reads log-derived rows whose tool_name / action_scope / model_id are NULL', () => {
     insertJudgmentRow(db, { sessionId: 's', subject: 'from log', instructionId: 'TASK-20261221-x', judgment: 'approve', coverage: 'covered', citations: [] });
     expect(listDoctrineJudgmentsByInstruction(db, 'TASK-20261221-x')).toEqual([
-      expect.objectContaining({ subject: 'from log', toolName: null, actionScope: null, modelId: null }),
+      expect.objectContaining({ subject: 'from log', toolName: null, actionScope: null, modelId: null, materials: null, artifactVersions: null }),
     ]);
   });
   it('returns empty for a missing table', () => {

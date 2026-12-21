@@ -219,6 +219,13 @@ interface HowToRecordInput {
   readonly logPath: string | null;
 }
 
+/** 成果物版の雛形。対象を申告していれば対象ごとに 1 行、無ければ 1 行の雛形。 */
+function artifactVersionLines(targetPaths: readonly string[] | undefined): string[] {
+  const version = '<コミット SHA | sha256:<先頭 12 桁>>';
+  if (targetPaths === undefined || targetPaths.length === 0) return [`  - 成果物版: <絶対パス>@${version}`];
+  return targetPaths.map((p) => `  - 成果物版: ${p}@${version}`);
+}
+
 /** 判断ログ定義書 §4 の書式で、追記する `承認` 項目の雛形を組み立てる。 */
 function buildHowToRecord(h: HowToRecordInput): string {
   const { input, gate, canDelegate, points } = h;
@@ -238,6 +245,11 @@ function buildHowToRecord(h: HowToRecordInput): string {
     }),
     ...input.citations.map((c) => `  - 引用: ${c.doc_path} §${c.section} 「${c.quote}」`),
     ...(canDelegate ? ['  - 規範版: <文書>@<その文書を含むリポジトリの HEAD のコミット SHA>'] : []),
+    // 判断の材料と成果物版は人の承認か代行かを問わず必須（欠けた代行は不成立、人の承認は missing_materials）
+    '  - 根拠: <承認してよいとした根拠>',
+    '  - 却下案: <代替案>。理由: <却下理由>（案ごとに 1 行。無ければ「なし」）',
+    '  - 想定失敗: <起こり得る失敗と、その兆候>',
+    ...artifactVersionLines(input.target_paths),
     ...(input.model_id === undefined ? [] : [`  - モデル: ${input.model_id}`]),
   ];
   const where = h.logPath ?? '<docsRoot>/records/tasks/<task_id>/log.md';

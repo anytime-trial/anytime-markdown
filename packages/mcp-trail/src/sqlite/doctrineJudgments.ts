@@ -3,6 +3,7 @@ import {
   ALTER_DOCTRINE_JUDGMENTS_ADD_ACTION_SCOPE,
   ALTER_DOCTRINE_JUDGMENTS_ADD_DELEGATED_AT,
   ALTER_DOCTRINE_JUDGMENTS_ADD_INSTRUCTION_ID,
+  ALTER_DOCTRINE_JUDGMENTS_ADD_MATERIALS_COLUMNS,
   ALTER_DOCTRINE_JUDGMENTS_ADD_REPRODUCTION_COLUMNS,
   ALTER_DOCTRINE_JUDGMENTS_ADD_SOURCE_PATH,
   ALTER_DOCTRINE_JUDGMENTS_ADD_TOOL_NAME,
@@ -47,6 +48,22 @@ export interface StoredDoctrineVersion {
   readonly doc_path: string;
   readonly blob?: string | null;
   readonly commit_sha?: string;
+}
+
+/**
+ * 承認の判断の材料（materials_json。spec 31.trail/24 §2.3）。log.md に書かれなかった項目は null、
+ * `却下案: なし` は rejected = []。
+ */
+export interface StoredApprovalMaterials {
+  readonly rationale: string | null;
+  readonly rejected: ReadonlyArray<{ readonly alternative: string; readonly reason: string }> | null;
+  readonly premortem: string | null;
+}
+
+/** 承認した成果物の版（artifact_versions_json の 1 要素）。version はコミット SHA か `sha256:<先頭 12 桁>` */
+export interface StoredArtifactVersion {
+  readonly path: string;
+  readonly version: string;
 }
 
 export interface DoctrineAgreementMetrics {
@@ -147,6 +164,8 @@ const ADDED_COLUMNS: ReadonlyArray<{ readonly name: string; readonly ddl: string
   ...ALTER_DOCTRINE_JUDGMENTS_ADD_REPRODUCTION_COLUMNS,
   // 判断ログ（log.md）由来の行の出所（spec 31.trail/24 FR-JL-2）。純追加・NULL 許容
   { name: 'source_path', ddl: ALTER_DOCTRINE_JUDGMENTS_ADD_SOURCE_PATH },
+  // 承認の判断の材料と成果物版（spec 31.trail/24 §2.3）。純追加・NULL 許容。source_path の後に足す
+  ...ALTER_DOCTRINE_JUDGMENTS_ADD_MATERIALS_COLUMNS,
 ];
 
 export function ensureDoctrineJudgmentsTable(db: Database): void {
@@ -208,6 +227,10 @@ export interface DoctrineJudgmentView {
   /** K5: 人が示した理由と前提。示されなければ null */
   readonly humanReason: string | null;
   readonly humanPremises: readonly string[] | null;
+  /** 判断の材料（根拠・却下案・想定失敗）。log.md に 1 つも書かれていない・列の無い旧 DB は null */
+  readonly materials: StoredApprovalMaterials | null;
+  /** 承認した成果物の版。書かれていない・列の無い旧 DB は null */
+  readonly artifactVersions: ReadonlyArray<StoredArtifactVersion> | null;
   /** JSON 列のパース失敗理由。成功時は null */
   readonly parseError: string | null;
 }
@@ -278,6 +301,9 @@ const REPRODUCTION_COLUMN_NAMES = [
   'human_premises_json',
 ] as const;
 
+/** 承認の材料の列（spec 31.trail/24 §2.3）。旧 DB に無ければ NULL として読む */
+const MATERIALS_COLUMN_NAMES = ['materials_json', 'artifact_versions_json'] as const;
+
 function tableColumns(db: Database, table: string): Set<string> {
   const rows = db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>;
   return new Set(rows.map((row) => row.name));
@@ -310,7 +336,7 @@ function listDoctrineJudgments(
 ): DoctrineJudgmentView[] {
   const columns = tableColumns(db, 'caravan_doctrine_judgments');
   if (!columns.has(filterColumn)) return [];
-  const metadataExpr = ['instruction_id', 'tool_name', 'action_scope', ...REPRODUCTION_COLUMN_NAMES]
+  const metadataExpr = ['instruction_id', 'tool_name', 'action_scope', ...REPRODUCTION_COLUMN_NAMES, ...MATERIALS_COLUMN_NAMES]
     .map(column => columns.has(column) ? column : `NULL AS ${column}`)
     .join(', ');
   if (columns.size === 0) {
@@ -344,6 +370,8 @@ function listDoctrineJudgments(
     doctrine_versions_json: string | null;
     human_reason: string | null;
     human_premises_json: string | null;
+    materials_json: string | null;
+    artifact_versions_json: string | null;
     id: number;
     session_id: string;
     subject: string;
@@ -402,6 +430,18 @@ function listDoctrineJudgments(
       Array.isArray,
       'an array',
     );
+    const materials = parseNullableJsonColumn<StoredApprovalMaterials>(
+      'materials_json',
+      row.materials_json,
+      isPlainObject,
+      'an object',
+    );
+    const artifactVersions = parseNullableJsonColumn<StoredArtifactVersion[]>(
+      'artifact_versions_json',
+      row.artifact_versions_json,
+      Array.isArray,
+      'an array',
+    );
     const errors = [
       citations.error,
       reasons.error,
@@ -409,6 +449,8 @@ function listDoctrineJudgments(
       gateInputs.error,
       doctrineVersions.error,
       humanPremises.error,
+      materials.error,
+      artifactVersions.error,
     ].filter(
       (e): e is string => e !== null,
     );
@@ -435,6 +477,8 @@ function listDoctrineJudgments(
       doctrineVersions: doctrineVersions.value,
       humanReason: row.human_reason,
       humanPremises: humanPremises.value,
+      materials: materials.value,
+      artifactVersions: artifactVersions.value,
       parseError: errors.length === 0 ? null : errors.join('; '),
     };
   });
@@ -613,12 +657,33 @@ export function aggregateDoctrineAgreement(rows: readonly DoctrineAgreementRow[]
 }
 
 /**
- * 判断ログの取り込み警告（caravan_failed_items の指定 scope）の件数。**読み取り専用**。
- * テーブルが無い DB（取り込み前・旧 DB）は 0。
+ * 材料の欠けた人の承認の警告の reason（trail-caravan-book の JudgmentLogWarningKind 'missing_materials'）。
+ * 取り込みは caravan_failed_items.reason に警告の種類をそのまま入れる。
+ */
+export const MISSING_MATERIALS_REASON = 'missing_materials';
+
+/**
+ * 判断ログの取り込み警告（caravan_failed_items の指定 scope）のうち、読めない申告に数えるものの件数。
+ * **読み取り専用**。テーブルが無い DB（取り込み前・旧 DB）は 0。
+ *
+ * 材料の欠けた人の承認（missing_materials）は除く。承認自体は読めており、材料の規則より前の承認が
+ * すべて該当するため、数えると unreadableDeclarations が恒常的に 0 にならず一致率の解釈が永久に保留になる。
+ * その件数は {@link countJudgmentLogMissingMaterials} が別に返す。
  */
 export function countJudgmentLogIngestWarnings(db: Database, scope: string): number {
   if (tableColumns(db, 'caravan_failed_items').size === 0) return 0;
-  const row = db.prepare(`SELECT COUNT(*) AS n FROM caravan_failed_items WHERE scope = ?`).get(scope) as { n: number };
+  const row = db
+    .prepare(`SELECT COUNT(*) AS n FROM caravan_failed_items WHERE scope = ? AND reason IS NOT ?`)
+    .get(scope, MISSING_MATERIALS_REASON) as { n: number };
+  return row.n;
+}
+
+/** 判断の材料か成果物版の欠けた人の承認の件数（caravan_failed_items の指定 scope）。**読み取り専用**。 */
+export function countJudgmentLogMissingMaterials(db: Database, scope: string): number {
+  if (tableColumns(db, 'caravan_failed_items').size === 0) return 0;
+  const row = db
+    .prepare(`SELECT COUNT(*) AS n FROM caravan_failed_items WHERE scope = ? AND reason = ?`)
+    .get(scope, MISSING_MATERIALS_REASON) as { n: number };
   return row.n;
 }
 

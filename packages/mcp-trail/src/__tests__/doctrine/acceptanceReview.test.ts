@@ -40,6 +40,8 @@ function judgmentView(overrides: Partial<DoctrineJudgmentView> = {}): DoctrineJu
     doctrineVersions: null,
     humanReason: null,
     humanPremises: null,
+    materials: null,
+    artifactVersions: null,
     ...overrides,
   };
 }

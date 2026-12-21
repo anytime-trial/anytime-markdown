@@ -4,6 +4,7 @@ import * as path from 'node:path';
 
 import type { CaravanDbConnection } from '../db/connection/types';
 import { ensureJudgmentLogSourceColumns } from '../db/migrations/043_judgment_log_entries';
+import { ensureJudgmentMaterialsColumns } from '../db/migrations/046_judgment_materials';
 import { deriveJudgmentLog, parseTaskIndex } from '../ingest/judgment-log/deriveJudgmentLog';
 import { parseJudgmentLog } from '../ingest/judgment-log/parseJudgmentLog';
 import { isRecordableJudgmentLogWarning, type JudgmentLogWarning } from '../ingest/judgment-log/types';
@@ -16,6 +17,12 @@ import {
 import { ensureJudgmentLogTargetTables } from './judgmentLog/ensureJudgmentLogTargetTables';
 import { type DerivationIssue,insertJudgmentLogDerivedRows } from './judgmentLog/insertJudgmentLogDerivedRows';
 import { PipelineRunLedger } from './PipelineRunLedger';
+
+/**
+ * 解釈の規則の版。内容ハッシュに含め、規則（必須の子項目・代行の条件・警告の分類）を変えたら上げる。
+ * 上げないと、本文の変わらない取り込み済みの log.md は読み直されず、古い規則の解釈が DB に残る。
+ */
+export const JUDGMENT_LOG_INTERPRETER_VERSION = 'judgment-log-interpreter/2';
 
 /**
  * 判断ログ（`<docsRoot>/records/tasks/<タスク ID>/log.md`）の取り込み（spec 31.trail/24 FR-JL-1〜5）。
@@ -89,6 +96,8 @@ export async function runJudgmentLogIncremental(input: RunJudgmentLogIncremental
   try {
     ensureJudgmentLogTargetTables(db, logger);
     ensureJudgmentLogSourceColumns(db);
+    // source_path の後に足す（新規 DB の列順に揃える）
+    ensureJudgmentMaterialsColumns(db);
     if (fs.existsSync(tasksDir)) {
       const states = readSourceStates(db);
       const files = listLogFiles(tasksDir, logger);
@@ -207,7 +216,13 @@ function processFile(args: ProcessFileArgs): void {
     return;
   }
   const indexSummary = index.get(taskIdOf(file)) ?? null;
-  const hash = createHash('sha256').update(content).update('\0').update(indexSummary ?? '').digest('hex');
+  const hash = createHash('sha256')
+    .update(JUDGMENT_LOG_INTERPRETER_VERSION)
+    .update('\0')
+    .update(content)
+    .update('\0')
+    .update(indexSummary ?? '')
+    .digest('hex');
   const prev = states.get(file);
   if (prev !== undefined && prev.hash === hash && prev.pendingRefs === 0) {
     totals.skipped += 1;

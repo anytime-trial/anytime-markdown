@@ -209,6 +209,22 @@ describe('handleEvaluateDoctrineGate', () => {
     expect((await handleEvaluateDoctrineGate(input())).howToRecord).not.toContain('モデル');
   });
 
+  it.each([
+    ['代行', {}],
+    ['人へ聞く', { judgment: 'reject' as const }],
+  ])('howToRecord は%sの雛形にも根拠・却下案・想定失敗・成果物版を示す', async (_label, overrides) => {
+    writeLog(block('10:00', '- 目的: x'));
+
+    const result = await handleEvaluateDoctrineGate(input({ ...overrides, target_paths: ['/w/a.ts', '/w/b.ts'] }));
+
+    expect(result.howToRecord).toContain('  - 根拠: ');
+    expect(result.howToRecord).toContain('  - 却下案: ');
+    expect(result.howToRecord).toContain('  - 想定失敗: ');
+    // 成果物版は対象ごとに 1 行
+    expect(result.howToRecord).toContain('  - 成果物版: /w/a.ts@');
+    expect(result.howToRecord).toContain('  - 成果物版: /w/b.ts@');
+  });
+
   it('howToRecord は代行時に承認（代行: 承認）と引用・規範版の雛形を示す', async () => {
     writeLog(block('10:00', '- 目的: x'));
 
@@ -236,6 +252,10 @@ describe('handleEvaluateDoctrineGate', () => {
     const entry = result.howToRecord
       .slice(result.howToRecord.indexOf('\n') + 1)
       .replace(/ {2}- 規範版: .*/, '  - 規範版: norm.ja.md@abcdef1')
+      .replace(/ {2}- 根拠: .*/, '  - 根拠: 条項どおり')
+      .replace(/ {2}- 却下案: .*/, '  - 却下案: なし')
+      .replace(/ {2}- 想定失敗: .*/, '  - 想定失敗: 条項の読み違い')
+      .replace(/^( {2}- 成果物版: .*)@<.*>$/gm, '$1@abcdef1')
       .replace('<理由>', '条項どおり');
     const text = block('10:00', '- 目的: x') + block('10:05', entry);
     const derivation = deriveJudgmentLog(parseJudgmentLog(text, logPath), { indexSummary: null });
