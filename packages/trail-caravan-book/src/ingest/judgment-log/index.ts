@@ -4,3 +4,4 @@ export * from './types';
 export * from './deriveJudgmentLog';
 export * from './resolveJudgmentLogCitations';
 export * from './resolveTasksDir';
+export * from './mainWorktreeRoot';

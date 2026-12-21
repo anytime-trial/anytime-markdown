@@ -10,6 +10,7 @@ import {
   CARAVAN_FLIGHT_RECORD_RENAMES,
   planTableRenames,
 } from '@anytime-markdown/trail-activity';
+import { resolveMainWorktreeRoot } from '@anytime-markdown/trail-caravan-book';
 
 export interface OpenInstructionRow {
   readonly id: string;
@@ -81,6 +82,11 @@ export function findInstructionIdForSession(db: Database, sessionId: string): st
  * caravan-book.db で「attempt to write a readonly database」になる（2026-08-07 実測。
  * activity.db 時代はテーブル常在で IF NOT EXISTS が無書き込みのため露見しなかった）。
  * テーブル不在は「宣言ゼロ」として空配列に縮退する。
+ *
+ * ワークスペースは生のパスと main checkout のパスの両方で比べる。取り込みは main checkout のパスで
+ * 記録し（CaravanDbSession.runJudgmentLog）、エージェントは git worktree から呼ぶことがあるため。
+ * 生のパスも残すのは、worktree のパスで記録された旧行（MCP 宣言時代）を落とさないため。
+ * workspace_path の絞り込み自体は外さない: caravan-book.db は複数ワークスペースを集約し得る。
  */
 export function listOpenInstructionsDirect(
   db: Database,
@@ -117,10 +123,10 @@ export function listOpenInstructionsDirect(
       `SELECT i.id, i.summary, i.origin_prompt, i.started_at, i.workspace_name,
               (SELECT COUNT(*) FROM ${sessionsTable} s WHERE s.instruction_id = i.id) AS session_count
        FROM ${instructionsTable} i
-       WHERE i.closed_at IS NULL AND (? = '' OR i.workspace_path = ?)
+       WHERE i.closed_at IS NULL AND (? = '' OR i.workspace_path IN (?, ?))
        ORDER BY i.started_at DESC LIMIT ?`,
     )
-    .all(workspacePath, workspacePath, limit) as Array<{
+    .all(workspacePath, workspacePath, resolveMainWorktreeRoot(workspacePath), limit) as Array<{
       id: string;
       summary: string;
       origin_prompt: string;

@@ -504,7 +504,18 @@ describe('flightRecordPanel', () => {
       handle.destroy();
     });
 
-    it('訂正保存で当該セッションへ PATCH が送られる', async () => {
+    // 成否・タグ・メモの訂正は log.md の `振り返り訂正` だけが書き込み口（spec 31.trail/24 FR-JL-12）
+    it('詳細に成否の訂正フォームを出さず、log.md での訂正方法を案内する', async () => {
+      const handle = await openFirstRow();
+
+      expect(container.querySelector('[data-am-retro-save]')).toBeNull();
+      expect(container.querySelector('[data-am-retro-outcome-select]')).toBeNull();
+      expect(container.querySelector('[data-am-retro-correction] input, [data-am-retro-correction] textarea')).toBeNull();
+      expect(container.querySelector('[data-am-retro-correction-hint]')?.textContent).toContain('振り返り訂正');
+      handle.destroy();
+    });
+
+    it('Rationale 監査の保存は監査ステータスだけを当該セッションへ PATCH する', async () => {
       const { calls } = stubFetch((url, init) => {
         if (init?.method === 'PATCH') return jsonResponse({ ok: true });
         if (url.includes('/api/trail/instructions?')) return jsonResponse({ instructions: [record()] });
@@ -516,13 +527,14 @@ describe('flightRecordPanel', () => {
       container.querySelector<HTMLElement>('[data-am-flight-table] tbody tr')?.click();
       await settle();
 
-      chooseOption(container.querySelector('[data-am-retro-outcome-select]'), '達成');
-      container.querySelector<HTMLButtonElement>('[data-am-retro-save]')?.click();
+      chooseOption(container.querySelector('[data-am-audit-status]'), '妥当');
+      container.querySelector<HTMLButtonElement>('[data-am-audit-save]')?.click();
       await settle();
 
       const patchCall = calls.find((c) => c.init?.method === 'PATCH');
       expect(patchCall).toBeDefined();
       expect(patchCall?.url).toContain('/api/trail/flight-reviews/');
+      expect(JSON.parse(String(patchCall?.init?.body))).toEqual({ rationaleAuditStatus: 'valid' });
       handle.destroy();
     });
 

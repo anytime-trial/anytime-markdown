@@ -318,7 +318,7 @@ function readSignals(value: unknown): string[] {
   }
 }
 
-/** 振り返りの手動訂正（FlightRecordDatabase.updateFlightReviewManual と同じ列）。行は Stop フックが作る。 */
+/** 振り返りの手動訂正（outcome / tags / notes を outcome_source=manual で上書き）。書き口はここだけ。行は Stop フックが作る。 */
 function applyFlightCorrection(ctx: InsertContext, c: DerivedFlightCorrection, issues: DerivationIssue[]): void {
   ctx.db.run(
     `UPDATE caravan_flight_reviews

@@ -12,6 +12,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { makeMockLogger } from '../../__test-helpers__/mockLogger';
 import { CaravanApiHandler } from '../CaravanApiHandler';
+import { seedInstruction } from '../../__tests__/support/seedFlightRecord';
 
 const TS = '2026-05-09T10:00:00.000Z';
 const TS2 = '2026-05-10T10:00:00.000Z';
@@ -83,23 +84,14 @@ function seedCaravanDb(dbPath: string): void {
 }
 
 /**
- * caravan_instruction_sessions は caravan-book.db 側へ移設済み（2026-08-07）のため、activity.db では
- * なく caravanDbPath へ FlightRecordDatabase 経由でシードする（openInstruction がテーブルを
- * 冪等作成し、caravan_instruction_sessions へ起点セッションを紐付ける）。
+ * caravan_instruction_sessions は caravan-book.db 側にある。テーブルは FlightRecordDatabase.init() が作り、
+ * 行は判断ログ（log.md）の取り込みが書く（書き口の openInstruction は spec 31.trail/24 FR-JL-9 で削除）。
  */
 function seedInstructionSession(caravanDbPath: string): void {
   const flightDb = new FlightRecordDatabase(caravanDbPath);
   flightDb.init();
-  flightDb.openInstruction({
-    id: INSTRUCTION_ID,
-    sessionId: DECLARED_SESSION,
-    workspacePath: '/anytime-markdown',
-    workspaceName: 'anytime-markdown',
-    summary: 'seed instruction',
-    originPrompt: 'seed',
-    startedAt: TS,
-  });
   flightDb.close();
+  seedInstruction(caravanDbPath, { id: INSTRUCTION_ID, sessionId: DECLARED_SESSION, summary: 'seed instruction', startedAt: TS });
 }
 
 describe('CaravanApiHandler flight review findings', () => {

@@ -6,7 +6,8 @@
 // - ロールバックは非破壊（`git switch -c recover-<sha>`）。stash → reset --hard は
 //   要件定義で却下済み（緊急時ほど誤操作被害が大きい）。未コミットの変更と既存ブランチは残るが、
 //   チェックアウト中のブランチとファイルは切り替わる。確認文でそのことを明示する。
-// - 記録（activity_safe_points / activity_emergency_log）は daemon の HTTP API へ POST する。
+// - 記録（activity_safe_points / activity_emergency_log）は daemon の HTTP API へ POST する。ロールバックの
+//   理由は聞かない（理由は log.md の `緊急操作` が正本。spec 31.trail/24 FR-JL-11）。
 //   daemon 未起動時は主効果（台帳・ブランチ操作）を優先し、記録失敗は警告のみ。
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -86,16 +87,20 @@ function notifyCancelled(operation: string): void {
   void vscode.window.showInformationMessage(`${operation} cancelled. Nothing was changed.`);
 }
 
+/**
+ * イベントだけを記録する。理由は空にする: 理由の正本はタスクの log.md の `緊急操作` で、緊急パネルが
+ * 発生時刻で突き合わせる（spec 31.trail/24 FR-JL-11）。activity_emergency_log.reason は NOT NULL DEFAULT ''
+ * のため、'' を「理由未記入」として読む。セーフポイントのラベルは理由ではないので detail に置く。
+ */
 async function recordEmergencyEvent(
   serverUrl: string | undefined,
   event: 'rollback_executed',
-  reason: string,
   detail: Record<string, unknown> = {},
 ): Promise<void> {
   const ok = await postJson(serverUrl, '/api/trail/emergency-log', {
     occurredAt: new Date().toISOString(),
     event,
-    reason,
+    reason: '',
     actor: 'human',
     sessionId: null,
     detailJson: JSON.stringify(detail),
@@ -230,9 +235,10 @@ async function rollbackToSafePointCommand(deps: EmergencyCommandDeps): Promise<v
     return;
   }
   TrailLogger.info(`[emergency] rollback: created ${recoverBranch} from ${picked.point.commitHash}`);
-  await recordEmergencyEvent(deps.getServerUrl(), 'rollback_executed', picked.point.label, {
+  await recordEmergencyEvent(deps.getServerUrl(), 'rollback_executed', {
     commitHash: picked.point.commitHash,
     recoverBranch,
+    safePointLabel: picked.point.label,
   });
   void vscode.window.showInformationMessage(
     `Switched to recovery branch ${recoverBranch}.`,

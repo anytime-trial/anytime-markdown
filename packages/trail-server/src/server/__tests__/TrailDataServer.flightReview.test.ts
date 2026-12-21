@@ -9,6 +9,7 @@ import path from 'node:path';
 import { makeMockLogger } from '../../__test-helpers__/mockLogger';
 import { TrailDataServer } from '../TrailDataServer';
 import { createTestTrailDatabase } from '../../__tests__/support/createTestDb';
+import { seedManualCorrection } from '../../__tests__/support/seedFlightRecord';
 import { FlightRecordDatabase, type TrailDatabase } from '@anytime-markdown/trail-db';
 
 function transcriptLine(opts: {
@@ -315,17 +316,18 @@ describe('/api/trail/flight-reviews', () => {
   });
 });
 
-describe('/api/trail/flight-reviews/:sessionId PATCH (Phase 6 S3 manual)', () => {
+describe('/api/trail/flight-reviews/:sessionId PATCH（成否の訂正は log.md から。spec 31.trail/24 FR-JL-12）', () => {
   let server: TrailDataServer;
   let db: TrailDatabase;
   let port: number;
   let dbDir: string;
   let flightDb: FlightRecordDatabase;
+  let caravanDbPath: string;
 
   beforeEach(async () => {
     db = await createTestTrailDatabase();
     dbDir = fs.mkdtempSync(path.join(os.tmpdir(), 'flight-record-'));
-    const caravanDbPath = path.join(dbDir, 'caravan-book.db');
+    caravanDbPath = path.join(dbDir, 'caravan-book.db');
     server = new TrailDataServer('/tmp', db, makeMockLogger(), undefined, caravanDbPath);
     await server.start(0);
     port = server.port;
@@ -373,37 +375,17 @@ describe('/api/trail/flight-reviews/:sessionId PATCH (Phase 6 S3 manual)', () =>
     return ((await res.json()) as { flightReviews: Array<Record<string, unknown>> }).flightReviews;
   }
 
-  it('outcome / tags / notes を更新し outcome_source=manual になる（FR-13）', async () => {
+  // 成否・タグ・メモの訂正は log.md の `振り返り訂正` だけが書き込み口（spec 31.trail/24 FR-JL-12）
+  it('outcome / tags / notes の PATCH は 400 で拒否し、何も書かない', async () => {
     seed('sess-m1');
-    const res = await patchReview('sess-m1', {
-      outcome: 'achieved',
-      tags: ['release'],
-      notes: '確認済み',
-    });
-    expect(res.status).toBe(200);
-
+    for (const payload of [{ outcome: 'achieved' }, { tags: ['release'] }, { notes: '確認済み' }]) {
+      const res = await patchReview('sess-m1', payload);
+      expect(res.status).toBe(400);
+      expect(((await res.json()) as { error: string }).error).toContain('振り返り訂正');
+    }
     const reviews = await getReviews('?sessionId=sess-m1');
-    expect(reviews[0]?.['outcome']).toBe('achieved');
-    expect(reviews[0]?.['outcomeSource']).toBe('manual');
-    expect(reviews[0]?.['tags']).toBe('["release"]');
-    expect(reviews[0]?.['notes']).toBe('確認済み');
-  });
-
-  it('存在しない sessionId は 404（FR-14）', async () => {
-    const res = await patchReview('missing', { outcome: 'partial' });
-    expect(res.status).toBe(404);
-  });
-
-  it('enum 外 outcome / unknown への訂正 / 非配列 tags / 非文字列 tags 要素 / 上限超 notes は 400（FR-14）', async () => {
-    seed('sess-m2');
-    expect((await patchReview('sess-m2', { outcome: 'great' })).status).toBe(400);
-    expect((await patchReview('sess-m2', { outcome: 'unknown' })).status).toBe(400);
-    expect((await patchReview('sess-m2', { tags: 'release' })).status).toBe(400);
-    expect((await patchReview('sess-m2', { tags: [1, 2] })).status).toBe(400);
-    expect((await patchReview('sess-m2', { notes: 'x'.repeat(2001) })).status).toBe(400);
-    // 拒否された patch は永続化されない
-    const reviews = await getReviews('?sessionId=sess-m2');
     expect(reviews[0]?.['outcomeSource']).toBe('machine');
+    expect(reviews[0]?.['outcome']).toBe('unknown');
   });
 
   it('更新対象フィールドが 1 つも無い body は 400', async () => {
@@ -414,12 +396,12 @@ describe('/api/trail/flight-reviews/:sessionId PATCH (Phase 6 S3 manual)', () =>
 
   it('非 JSON Content-Type は 415 で拒否する（CSRF ガード）', async () => {
     seed('sess-m4');
-    expect((await patchReview('sess-m4', { outcome: 'partial' }, 'text/plain')).status).toBe(415);
+    expect((await patchReview('sess-m4', { rationaleAuditStatus: 'valid' }, 'text/plain')).status).toBe(415);
   });
 
-  it('PATCH 後の機械再送 POST が手動訂正を上書きしない（FR-13 回帰）', async () => {
+  it('log.md 由来の manual 訂正を機械再送 POST が上書きしない（FR-13 回帰）', async () => {
     seed('sess-m5');
-    expect((await patchReview('sess-m5', { outcome: 'achieved', tags: ['t'] })).status).toBe(200);
+    seedManualCorrection(caravanDbPath, 'sess-m5', { outcome: 'achieved', tags: ['t'] });
 
     const resend = await fetch(`http://127.0.0.1:${port}/api/trail/flight-reviews`, {
       method: 'POST',
@@ -437,7 +419,7 @@ describe('/api/trail/flight-reviews/:sessionId PATCH (Phase 6 S3 manual)', () =>
   it('GET は outcome / tag でフィルタできる（FR-15）', async () => {
     seed('sess-f1', '2026-07-17T09:00:00.000Z');
     seed('sess-f2', '2026-07-17T10:00:00.000Z');
-    expect((await patchReview('sess-f2', { outcome: 'achieved', tags: ['release'] })).status).toBe(200);
+    seedManualCorrection(caravanDbPath, 'sess-f2', { outcome: 'achieved', tags: ['release'] });
 
     const achieved = await getReviews('?outcome=achieved');
     expect(achieved).toHaveLength(1);
@@ -524,14 +506,13 @@ describe('/api/trail/flight-reviews/:sessionId PATCH rationaleAuditStatus (Phase
     expect(review?.['rationaleAuditStatus']).toBe('unaudited');
   });
 
-  it('outcome 系と併送すると両方適用される（FR-22）', async () => {
+  it('outcome 系と併送すると全体を 400 で拒否し、監査も適用しない（部分適用しない）', async () => {
     seed('sess-r3');
     const res = await patchReview('sess-r3', { outcome: 'achieved', rationaleAuditStatus: 'needs_fix' });
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(400);
 
     const review = await getReview('sess-r3');
-    expect(review?.['outcome']).toBe('achieved');
-    expect(review?.['outcomeSource']).toBe('manual');
-    expect(review?.['rationaleAuditStatus']).toBe('needs_fix');
+    expect(review?.['outcomeSource']).toBe('machine');
+    expect(review?.['rationaleAuditStatus']).toBe('unaudited');
   });
 });

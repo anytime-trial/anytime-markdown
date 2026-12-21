@@ -3,7 +3,8 @@
  *
  * フィルターツールバー・テーブル・DriftDetailDialog を縦に積む。
  * フィルター状態は presentational なローカル状態としてここで保持する。
- * データ取得（onResolve / onLoadDetail）は React シェルから props 経由で注入される。
+ * 詳細の取得（onLoadDetail）は所有者（driftSection）から props 経由で注入される。drift の解決は
+ * タスクの log.md の `drift 解決` から取り込むため、ここに解決の操作は置かない（spec 31.trail/24）。
  */
 import {
   createButton,
@@ -62,7 +63,6 @@ export interface DriftPanelProps {
   /** Phase 6 S5-C: 日次推移。未取得・0 件なら空配列（チャートは空状態表示へ縮退） */
   readonly historyPoints?: readonly DriftHistoryPoint[];
   readonly isDark?: boolean;
-  readonly onResolve: (id: string, note: string) => Promise<void>;
   readonly onLoadDetail: (id: string) => Promise<unknown>;
 }
 
@@ -388,7 +388,6 @@ export function mountDriftPanel(
         dialogHandle = null;
         detailId = null;
       },
-      onResolve: props.onResolve,
       onLoadDetail: props.onLoadDetail,
     });
   }
@@ -436,7 +435,6 @@ export function mountDriftPanel(
             dialogHandle = null;
             detailId = null;
           },
-          onResolve: props.onResolve,
           onLoadDetail: props.onLoadDetail,
         });
       }

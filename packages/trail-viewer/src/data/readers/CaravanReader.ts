@@ -77,23 +77,6 @@ export class CaravanReader {
     }
   }
 
-  async resolveDriftEvent(eventId: string, resolutionNote: string): Promise<{ ok: boolean }> {
-    try {
-      const res = await fetch(
-        `${this.serverUrl}/api/caravan/drift/events/${encodeURIComponent(eventId)}/resolve`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ resolutionNote }),
-        },
-      );
-      if (!res.ok) return { ok: false };
-      return await res.json() as { ok: boolean };
-    } catch {
-      return { ok: false };
-    }
-  }
-
   async listRecurringBugs(params: {
     pkg?: string;
     windowDays?: number;

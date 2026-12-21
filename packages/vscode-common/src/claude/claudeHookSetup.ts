@@ -184,6 +184,7 @@ function agentStatusReportContent(): string {
 //      **ワーカーにも DB にも VS Code にも依存しない**ため、VS Code 停止中でも動く。
 //   2) agent-status ワーカーへの編集/実行状況の POST（Agent マッピング UI 用。従来どおり）。
 // mode: edit-start | edit-end | bash-start | bash-end | planned | session-start | gate | loop-check
+//       | judgment-log-check
 //
 // **stdout は判定 JSON 専用**。ログは必ず stderr へ出す（stdout を汚すと Claude Code の
 // JSON パースが壊れ、フックが機能しなくなる）。
@@ -192,6 +193,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
+import os from 'node:os';
 
 // プランの置き場所は環境ごとに違うため、絶対パスでなくフォルダ名で見分ける。
 const PLAN_FILE = /[\\\\/]plans?[\\\\/](?:.*[\\\\/])?[^\\\\/]+\\.md$/i;
@@ -434,24 +436,125 @@ function airspaceVerdict(mode, input, cwd) {
   return null;
 }
 
-// Flight Record: セッション開始時に「どの指示に属すか」を宣言させる。
+// 判断ログ（log.md）: 指示（タスク）・判断・承認の入口（spec 31.trail/24 FR-JL-10）。
 //
-// Flight Record の行は指示単位で、指示 : セッションの対応はこの宣言だけが作る
-// （先頭プロンプトの文面から推測はしない）。未宣言のセッションは 1 セッション 1 指示の
-// 暗黙グループになるため、宣言忘れは記録の欠落ではなく行の分裂として現れる。
+// Trail はタスクの log.md（<docsRoot>/records/tasks/<TASK-ID>/log.md）を取り込んで指示・判断を作る。
+// MCP の指示宣言ツールは削除した。SessionStart でこのセッションの ID 付きで書き方を案内し、
+// Stop で書き忘れを警告する（§6.2 pre-mortem: 書き忘れは何も表示されないため）。
 //
-// 候補そのものはここでは引かない。activity.db を読むには sqlite のネイティブ束縛が要り、
-// セッション開始のたびに失敗し得る依存を入口へ持ち込むことになるため、DB 読取は
-// MCP ツール（list_open_instructions）へ委ね、ここは経路の提示だけを行う。
-function instructionPrompt() {
+// tasks ディレクトリの解決は trail-caravan-book の resolveJudgmentLogTasksDir と同じ優先順
+// （env MEMORY_CORE_JUDGMENT_LOG_DIR > <gitRoot>/CLAUDE.md の "- docsRoot:" 行 > <gitRoot>/docs）。
+// フックは拡張のバンドルを読めないため複製する。lep.json の docsRoot は読まない（daemon の設定で、
+// フックからは場所が分からない）。
+const JUDGMENT_LOG_DIR_ENV = 'MEMORY_CORE_JUDGMENT_LOG_DIR';
+const DOCS_ROOT_LINE = /^- docsRoot:[ \\t]*(\\S.*)$/m;
+// Stop で見る log.md の更新時刻の窓。tasks は docsRoot 全体で数十件なので、全件を読むより
+// 「このセッション中に書いたはずのもの」へ絞る方が安い。2 日を超える長いセッションは誤警告になり得る。
+const JUDGMENT_LOG_RECENT_MS = 2 * 24 * 60 * 60 * 1000;
+// session_id はマーカーのファイル名に使うため、区切り文字を含む値は扱わない。
+const SESSION_ID_PATTERN = /^[A-Za-z0-9_-]+$/;
+
+function findGitRoot(startDir) {
+  let dir = startDir;
+  for (;;) {
+    if (fs.existsSync(path.join(dir, '.git'))) return dir;
+    const parent = path.dirname(dir);
+    if (parent === dir) return null;
+    dir = parent;
+  }
+}
+
+/** { tasksDir, docsRoot } を返す。docsRoot は CLAUDE.md から読めたときだけ。git 外なら null。 */
+function resolveJudgmentLogTasksDir(cwd) {
+  const fromEnv = process.env[JUDGMENT_LOG_DIR_ENV];
+  if (fromEnv) return { tasksDir: fromEnv, docsRoot: null };
+  const gitRoot = findGitRoot(cwd);
+  if (gitRoot === null) return null;
+  let docsRoot = null;
+  const claudeMd = path.join(gitRoot, 'CLAUDE.md');
+  if (fs.existsSync(claudeMd)) {
+    try {
+      const m = DOCS_ROOT_LINE.exec(fs.readFileSync(claudeMd, 'utf8'));
+      const value = m && m[1].trim();
+      if (value) docsRoot = path.isAbsolute(value) ? value : path.resolve(gitRoot, value);
+    } catch (err) {
+      warn('read ' + claudeMd + ' failed: ' + err.message);
+    }
+  }
+  return { tasksDir: path.join(docsRoot ?? path.join(gitRoot, 'docs'), 'records', 'tasks'), docsRoot };
+}
+
+function judgmentLogPrompt(sessionId, cwd) {
+  let resolved = null;
+  try {
+    resolved = resolveJudgmentLogTasksDir(cwd);
+  } catch (err) {
+    warn('resolve tasks dir failed: ' + err.message);
+  }
+  // 場所が実在するときだけ具体的なパスを出す。<gitRoot>/docs への縮退先を断定的に示すと、
+  // docsRoot 未設定の環境で存在しない場所へ書かせることになる。
+  const tasksDir = resolved !== null && fs.existsSync(resolved.tasksDir) ? resolved.tasksDir : '<docsRoot>/records/tasks';
+  const formatDoc = resolved !== null && resolved.docsRoot !== null
+    ? path.join(resolved.docsRoot, 'guideline', 'agent-dev-process', 'document-definition', 'judgment-log.ja.md')
+    : '<docsRoot>/guideline/agent-dev-process/document-definition/judgment-log.ja.md';
   return [
-    'Flight Record: このセッションがどの指示に属するかを宣言してください。',
-    '1. mcp-trail の list_open_instructions で未完了の指示（継続候補）を取得する。',
-    '2. 続きの作業なら record_instruction({ mode: "continue", instruction_id, session_id })、',
-    '   新しい依頼なら record_instruction({ mode: "new", session_id, summary, origin_prompt })。',
-    '「進めて」「次を」など短い継続指示で始まった場合はほぼ確実に continue です。',
-    '宣言しないと同じ作業が Flight Record 上で別々の行に分かれます。',
+    'Trail の判断ログ: このセッションの指示・判断は、タスクの log.md に書いてください（Trail はそこから取り込みます）。',
+    '場所: ' + tasksDir + '/<TASK-ID>/log.md',
+    '作業を始めたら、次のブロックを log.md に追記します（時刻は UTC）:',
+    '',
+    '## YYYY-MM-DD HH:MM 判断ログ',
+    '',
+    'セッション ID: ' + (sessionId || '<このセッションの ID>'),
+    '',
+    '- 目的: <指示の 1 行要約>   ← 新しいタスクのときだけ（タスクの最初のブロックに 1 回）',
+    '',
+    '- 続きの作業なら、既存タスクの log.md に同じ見出しとセッション ID のブロックを足します（未完了のタスクは mcp-trail の list_open_instructions で引けます）。',
+    '- 承認・決定・却下・訂正・drift 解決・レビュー対処・緊急操作・振り返り訂正・残り・完了の書式: ' + formatDoc + ' §4',
+    '- What 承認の前に mcp-trail の evaluate_doctrine_gate で代行の可否を評価し、結果を log.md に「承認」として書きます（このツールは記録しません）。',
   ].join('\\n');
+}
+
+/**
+ * Stop: このセッション ID の見出しを持つ log.md が無ければ、止めずに警告する（spec 31.trail/24 §6.2）。
+ * 警告は 1 セッション 1 回（Stop は毎ターン走るため、毎回出すと読まれなくなる）。
+ * 判定できないとき（docsRoot 不明・tasks ディレクトリ無し・読取失敗）は何も出さない（fail-open）。
+ * 返り値は stdout へ書く JSON（無ければ null）。
+ */
+function judgmentLogCheck(input, cwd) {
+  const sessionId = (input && input.session_id) || '';
+  if (!SESSION_ID_PATTERN.test(sessionId)) return null;
+  const resolved = resolveJudgmentLogTasksDir(cwd);
+  if (resolved === null || !fs.existsSync(resolved.tasksDir)) return null;
+
+  const marker = path.join(os.tmpdir(), 'anytime-judgment-log-warned', sessionId);
+  if (fs.existsSync(marker)) return null;
+
+  const needle = 'セッション ID: ' + sessionId;
+  const since = Date.now() - JUDGMENT_LOG_RECENT_MS;
+  for (const entry of fs.readdirSync(resolved.tasksDir, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    const logPath = path.join(resolved.tasksDir, entry.name, 'log.md');
+    try {
+      if (fs.statSync(logPath).mtimeMs < since) continue;
+      if (fs.readFileSync(logPath, 'utf8').includes(needle)) return null;
+    } catch (err) {
+      if (err.code !== 'ENOENT') warn('read ' + logPath + ' failed: ' + err.message);
+    }
+  }
+
+  try {
+    fs.mkdirSync(path.dirname(marker), { recursive: true });
+    fs.writeFileSync(marker, new Date().toISOString());
+  } catch (err) {
+    // マーカーが書けなくても警告は出す（次のターンも出るだけ）
+    warn('write judgment-log marker failed: ' + err.message);
+  }
+  return {
+    systemMessage:
+      '判断ログ: このセッション（' + sessionId + '）の見出しが、どのタスクの log.md にもありません（' +
+      resolved.tasksDir + '）。書かないと、このセッションの指示・判断は Trail に残りません。' +
+      '「## YYYY-MM-DD HH:MM 判断ログ」と「セッション ID: ' + sessionId + '」のブロックを log.md に追記してください。',
+  };
 }
 
 // Phase 5 S2: ループ検知（PostToolUse・全ツール）。exit code を返す（0=通常 / 2=Mayday 警告）。
@@ -691,6 +794,17 @@ async function main() {
     }
     process.exit(0);
   }
+  // Stop: 判断ログ（log.md）の書き忘れを警告する。exit 0 と systemMessage だけで、停止は妨げない
+  // （decision: block を返すと Claude が止まれなくなる）。失敗は fail-open。
+  if (mode === 'judgment-log-check') {
+    try {
+      const out = judgmentLogCheck(input, cwd);
+      if (out !== null) process.stdout.write(JSON.stringify(out));
+    } catch (err) {
+      warn('judgment-log-check failed: ' + err.message);
+    }
+    process.exit(0);
+  }
   if (mode === 'loop-check') {
     let exitCode = 0;
     try {
@@ -703,9 +817,9 @@ async function main() {
 
   // 1) airspace ゲート（ワーカー非依存）
   //
-  // SessionStart だけは airspace の判定に関わらず Flight Record の宣言依頼を必ず出す。
+  // SessionStart だけは airspace の判定に関わらず判断ログ（log.md）の案内を必ず出す。
   // airspace は「他セッションと衝突したときだけ」助言するため、そこへ相乗りさせると
-  // 単独作業のセッション（大多数）で宣言依頼が 1 度も出ない。
+  // 単独作業のセッション（大多数）で案内が 1 度も出ない。
   let airspaceReason = null;
   try {
     const verdict = airspaceVerdict(mode, input, cwd);
@@ -719,12 +833,12 @@ async function main() {
     warn(\`gate failed: \${err.message}\`);
   }
 
-  // 宣言依頼は airspace の try の外で組み立てる。中に置くと、クレーム書込や
+  // 案内は airspace の try の外で組み立てる。中に置くと、クレーム書込や
   // プロセス走査が投げたときに「単独作業でも必ず出す」という意図が黙って崩れる。
   if (mode === 'session-start') {
     const parts = [];
     if (airspaceReason) parts.push(airspaceReason);
-    parts.push(instructionPrompt());
+    parts.push(judgmentLogPrompt(input && input.session_id, cwd));
     process.stdout.write(JSON.stringify({
       hookSpecificOutput: {
         hookEventName: 'SessionStart',
@@ -868,6 +982,7 @@ export function setupClaudeHooks(workspaceRoot?: string): boolean {
   settings.hooks.PostToolUse ??= [];
   settings.hooks.UserPromptSubmit ??= [];
   settings.hooks.SessionStart ??= [];
+  settings.hooks.Stop ??= [];
 
   // hook は workspace 非依存にする。POST 先の解決は実行時の cwd 相対 walk-up
   // （agent-status-report.mjs / lib/agent-home.sh）に委ね、settings.json には絶対パスを一切焼き込まない。
@@ -928,6 +1043,15 @@ export function setupClaudeHooks(workspaceRoot?: string): boolean {
   settings.hooks.SessionStart.push({
     hooks: [
       { type: 'command', command: reportCommand('session-start'), timeout: REPORT_TIMEOUT_SEC },
+    ],
+  });
+
+  // Stop フック: このセッションの判断ログ（log.md）が無ければ警告する（spec 31.trail/24 §6.2）。
+  // SessionStart の案内と対で同じスクリプトに置く。Stop は Trail 拡張も登録するため、外すのは自分の分だけ。
+  // upsert で元の位置を保つ（外して末尾へ足すと、Trail 拡張の登録と起動のたびに順序が入れ替わる）。
+  settings.hooks.Stop = upsertHookByScript(settings.hooks.Stop, 'agent-status-report.mjs', {
+    hooks: [
+      { type: 'command', command: reportCommand('judgment-log-check'), timeout: REPORT_TIMEOUT_SEC },
     ],
   });
 

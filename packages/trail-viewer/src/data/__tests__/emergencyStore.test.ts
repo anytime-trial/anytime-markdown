@@ -133,7 +133,7 @@ describe('emergencyStore', () => {
 
   it('読み取り専用（変更系の操作を持たない）', () => {
     const store = createEmergencyStore('http://localhost:1');
-    expect(Object.keys(store).sort()).toEqual(['dispose', 'fetchSafePoints', 'getState', 'refresh', 'subscribe']);
+    expect(Object.keys(store).sort()).toEqual(['dispose', 'fetchEmergencyEvents', 'fetchSafePoints', 'getState', 'refresh', 'subscribe']);
     store.dispose();
   });
 
@@ -160,6 +160,37 @@ describe('emergencyStore', () => {
       const store = createEmergencyStore('', { enabled: false });
 
       expect(await store.fetchSafePoints()).toEqual([]);
+      store.dispose();
+    });
+  });
+
+  // 理由はサーバーが log.md の `緊急操作` から突き合わせて返す（spec 31.trail/24 FR-JL-11）
+  describe('emergency events', () => {
+    it('一覧を取得し、理由の出所をそのまま返す', async () => {
+      const calls: string[] = [];
+      stubFetch((url) => {
+        calls.push(String(url));
+        return jsonResponse({
+          events: [
+            { id: 1, occurredAt: '2026-12-21T03:00:00.000Z', event: 'rollback_executed', reason: '', actor: 'human', sessionId: null, detailJson: '{}', reasonSource: null, reasonSourcePath: null },
+          ],
+        });
+      });
+      const store = createEmergencyStore('', { enabled: false });
+
+      const events = await store.fetchEmergencyEvents();
+
+      expect(calls[0]).toContain('/api/trail/emergency-log');
+      expect(events).toHaveLength(1);
+      expect(events[0]).toMatchObject({ event: 'rollback_executed', reasonSource: null });
+      store.dispose();
+    });
+
+    it('取得失敗は空配列（UI を壊さない）', async () => {
+      stubFetch(() => Promise.reject(new Error('down')));
+      const store = createEmergencyStore('', { enabled: false });
+
+      expect(await store.fetchEmergencyEvents()).toEqual([]);
       store.dispose();
     });
   });

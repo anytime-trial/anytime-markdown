@@ -3,7 +3,7 @@
  *
  * 行の単位は**指示**であってセッションではない。1 つの指示が複数セッションにまたがるため、
  * セッション単位で並べると同じ作業が別々の行へ散る。指示 : セッションの対応は
- * エージェントの明示宣言（MCP record_instruction）が作り、宣言の無いセッションは
+ * エージェントがタスクの log.md に書く判断ログ（`目的` とセッション ID）から取り込みが作り、宣言の無いセッションは
  * サーバー側が 1 セッション = 1 指示の暗黙グループとして返す。
  *
  * 設計の要点（要件書 §14.3 / §14.5）:
@@ -343,15 +343,7 @@ button[data-am-finding-open] {
 [data-am-retro-events] dt { color: ${c.textSecondary}; }
 [data-am-retro-events] dd { margin: 0; }
 [data-am-retro-empty] { font-size: 12px; color: ${c.textSecondary}; margin: 0; }
-[data-am-retro-edit] label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: ${c.textSecondary}; margin-bottom: 8px; }
-[data-am-retro-edit] input, [data-am-retro-edit] textarea {
-  padding: 6px 8px; font-size: 13px; background: ${c.charcoal}; color: ${c.textPrimary};
-  border: 1px solid ${c.border}; border-radius: 4px; font-family: inherit;
-}
-[data-am-retro-actions] button {
-  padding: 7px 14px; border-radius: 4px; font-size: 13px; cursor: pointer;
-  border: 1px solid ${c.border}; background: ${c.sectionBg}; color: ${c.textPrimary};
-}
+[data-am-retro-correction-hint] { font-size: 12px; color: ${c.textSecondary}; margin: 6px 0 0; }
 [data-am-retro-feedback] { margin: 8px 0 0; font-size: 12px; padding: 6px 8px; border-radius: 4px; }
 [data-am-retro-feedback][data-kind="success"] { background: ${c.successBg}; color: ${c.success}; }
 [data-am-retro-feedback][data-kind="error"] { background: ${c.errorBg}; color: ${c.error}; }
@@ -1308,7 +1300,7 @@ export function mountFlightRecordPanel(
       feedback: reviewState.selectedFeedback,
       rationale: reviewState.selectedRationale,
       saving: reviewState.saving,
-      onSave: (patch) => props.reviewStore.saveManual(review.sessionId, patch),
+      onSaveAudit: (status) => props.reviewStore.saveRationaleAudit(review.sessionId, status),
       onEditingChange: (editing) => props.reviewStore.setEditing(editing),
       onClose: () => props.store.selectSession(null),
     };

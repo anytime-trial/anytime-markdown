@@ -515,9 +515,8 @@ export interface TrailI18n {
   'flightRecord.drift.unresolvedOnly': string;
   'flightRecord.drift.filterSeverity': string;
   'flightRecord.drift.filterType': string;
-  'flightRecord.drift.resolve': string;
   'flightRecord.drift.resolved': string;
-  'flightRecord.drift.resolutionNote': string;
+  'flightRecord.drift.resolveHint': string;
   'flightRecord.drift.detail': string;
   'flightRecord.drift.typeDescription.spec_vs_code': string;
   'flightRecord.drift.typeDescription.conv_vs_code': string;
@@ -632,6 +631,10 @@ export interface TrailI18n {
   'emergency.safePoints.title': string;
   'emergency.safePoints.empty': string;
   'emergency.safePoints.autoLabel': string;
+  'emergency.events.title': string;
+  'emergency.events.empty': string;
+  'emergency.events.reasonMissing': string;
+  'emergency.events.reasonHint': string;
   'emergency.unknown.notice': string;
   'emergency.operateHint': string;
   // flightReview (Phase 6 S3: Flight Review UI)
@@ -758,16 +761,10 @@ export interface TrailI18n {
   'flightRecord.detail.lessonCandidates': string;
   'flightRecord.detail.userFeedback': string;
   'flightRecord.detail.none': string;
-  'flightRecord.edit.title': string;
-  'flightRecord.edit.outcome': string;
-  'flightRecord.edit.keepCurrent': string;
-  'flightRecord.edit.tags': string;
-  'flightRecord.edit.tagsPlaceholder': string;
-  'flightRecord.edit.notes': string;
-  'flightRecord.edit.save': string;
-  'flightRecord.edit.saving': string;
-  'flightRecord.edit.saveSuccess': string;
-  'flightRecord.edit.saveError': string;
+  'flightRecord.correction.title': string;
+  'flightRecord.correction.tags': string;
+  'flightRecord.correction.notes': string;
+  'flightRecord.correction.hint': string;
   // flightReview rationale audit (Phase 6 S4)
   'flightRecord.column.audit': string;
   'flightRecord.audit.label': string;

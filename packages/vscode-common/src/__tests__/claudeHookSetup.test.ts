@@ -573,7 +573,10 @@ describe('setupClaudeHooks', () => {
     const before = fs.readFileSync(settingsFile, 'utf-8');
 
     setupClaudeHooks(tmpWorkspace);
-    expect(fs.readFileSync(settingsFile, 'utf-8')).toBe(before);
+    // 自分の Stop フック（判断ログの確認）は足し直すが、Trail 拡張の登録はそのまま残す
+    const after = readSettings();
+    after.hooks.Stop = after.hooks.Stop.filter((e) => !e.hooks[0].command.includes('agent-status-report.mjs'));
+    expect(after).toEqual(JSON.parse(before));
     for (const name of trailScripts) {
       expect(fs.readFileSync(path.join(scriptsDir, name), 'utf-8')).toBe('trail-owned');
     }
@@ -641,22 +644,22 @@ describe('setupClaudeHooks', () => {
       expect(entry?.hooks[0].command).toBe(reportCmd('session-start'));
     });
 
-    test('SessionStart は airspace の衝突有無に関わらず Flight Record の宣言依頼を出す', () => {
+    test('SessionStart は airspace の衝突有無に関わらず判断ログ（log.md）の案内を出す', () => {
       const { setupClaudeHooks } = loadModule();
       setupClaudeHooks(tmpWorkspace);
 
       const mjs = readScript('agent-status-report.mjs');
-      // 単独作業（airspace が助言を返さない）でも宣言依頼が出るよう、airspace の
+      // 単独作業（airspace が助言を返さない）でも判断ログの案内が出るよう、airspace の
       // verdict に相乗りせず session-start 側で必ず組み立てている
       expect(mjs).toContain('list_open_instructions');
-      expect(mjs).toContain('record_instruction');
+      expect(mjs).not.toContain('record_instruction');
       expect(mjs).toContain("hookEventName: 'SessionStart'");
-      expect(mjs).toContain('parts.push(instructionPrompt())');
+      expect(mjs).toContain('parts.push(judgmentLogPrompt(');
       // airspace の try の外で組み立てる（クレーム書込やプロセス走査が投げても案内は出る）
       const gateTryStart = mjs.indexOf('const verdict = airspaceVerdict(mode, input, cwd);');
       const gateCatchEnd = mjs.indexOf('gate failed:', gateTryStart);
       expect(gateTryStart).toBeGreaterThan(-1);
-      expect(mjs.indexOf('parts.push(instructionPrompt())')).toBeGreaterThan(gateCatchEnd);
+      expect(mjs.indexOf('parts.push(judgmentLogPrompt(')).toBeGreaterThan(gateCatchEnd);
     });
 
     test('SessionStart フックが重複登録されない（再実行しても 1 本）', () => {
@@ -964,6 +967,141 @@ module.exports = {
           expect(posted).toEqual([]);
         },
       );
+    });
+  });
+
+  // spec 31.trail/24 FR-JL-10 と §6.2: 指示・判断の入口は MCP の宣言でなく、タスクの log.md。
+  // SessionStart で書き方を案内し、Stop で書き忘れを警告する（止めはしない）。
+  describe('判断ログ（log.md）の案内と書き忘れの警告', () => {
+    const SID = '723b42ec-67bc-4ad3-95ae-41581ae6dd68';
+    let docsRoot: string;
+    let tmpDirForMarker: string;
+
+    beforeEach(() => {
+      docsRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-hook-docs-'));
+      tmpDirForMarker = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-hook-tmp-'));
+      execFileSync('git', ['init', '-q'], { cwd: tmpWorkspace });
+      fs.writeFileSync(path.join(tmpWorkspace, 'CLAUDE.md'), `# x\n\n- docsRoot: ${docsRoot}\n`);
+      fs.mkdirSync(path.join(docsRoot, 'records', 'tasks'), { recursive: true });
+    });
+
+    afterEach(() => {
+      fs.rmSync(docsRoot, { recursive: true, force: true });
+      fs.rmSync(tmpDirForMarker, { recursive: true, force: true });
+    });
+
+    function writeLog(taskId: string, body: string): void {
+      const dir = path.join(docsRoot, 'records', 'tasks', taskId);
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, 'log.md'), body);
+    }
+
+    /** 生成スクリプトを起動し、stdout と終了コードを返す。 */
+    function runMode(
+      mode: string,
+      input: Record<string, unknown>,
+      env: NodeJS.ProcessEnv = {},
+    ): { stdout: string; status: number } {
+      const { setupClaudeHooks } = loadModule();
+      setupClaudeHooks(tmpWorkspace);
+      const script = path.join(tmpHome, '.claude', 'scripts', 'agent-status-report.mjs');
+      try {
+        const stdout = execFileSync(process.execPath, [script, mode], {
+          cwd: tmpWorkspace,
+          encoding: 'utf8',
+          input: JSON.stringify({ cwd: tmpWorkspace, ...input }),
+          env: { ...process.env, HOME: tmpHome, TMPDIR: tmpDirForMarker, ANYTIME_AIRSPACE: 'off', ...env },
+          stdio: ['pipe', 'pipe', 'ignore'],
+        });
+        return { stdout, status: 0 };
+      } catch (err) {
+        const e = err as { stdout?: string; status?: number };
+        return { stdout: e.stdout ?? '', status: e.status ?? -1 };
+      }
+    }
+
+    test('SessionStart は log.md の場所・見出し・このセッションの ID・目的の書き方を案内する', () => {
+      const { stdout, status } = runMode('session-start', { session_id: SID });
+      expect(status).toBe(0);
+      const context = (JSON.parse(stdout) as { hookSpecificOutput: { additionalContext: string } })
+        .hookSpecificOutput.additionalContext;
+      expect(context).toContain(path.join(docsRoot, 'records', 'tasks'));
+      expect(context).toContain('/log.md');
+      expect(context).toContain('## YYYY-MM-DD HH:MM 判断ログ');
+      expect(context).toContain(`セッション ID: ${SID}`);
+      expect(context).toContain('- 目的:');
+      expect(context).toContain('judgment-log.ja.md');
+      expect(context).toContain('evaluate_doctrine_gate');
+      expect(context).not.toContain('record_instruction');
+    });
+
+    test('SessionStart は docsRoot が分からなくても案内を出す（場所は <docsRoot> のまま）', () => {
+      fs.rmSync(path.join(tmpWorkspace, 'CLAUDE.md'));
+      const { stdout } = runMode('session-start', { session_id: SID });
+      const context = (JSON.parse(stdout) as { hookSpecificOutput: { additionalContext: string } })
+        .hookSpecificOutput.additionalContext;
+      expect(context).toContain('<docsRoot>/records/tasks/<TASK-ID>/log.md');
+      expect(context).toContain(`セッション ID: ${SID}`);
+    });
+
+    test('Stop フックが judgment-log-check モードで 1 本だけ登録される', () => {
+      const { setupClaudeHooks } = loadModule();
+      setupClaudeHooks(tmpWorkspace);
+      setupClaudeHooks(tmpWorkspace);
+      const entries = readSettings().hooks.Stop.filter((e) => e.hooks[0].command.includes('agent-status-report.mjs'));
+      expect(entries).toHaveLength(1);
+      expect(entries[0]?.hooks[0]).toEqual({ type: 'command', command: reportCmd('judgment-log-check'), timeout: 5 });
+    });
+
+    test('Stop: このセッション ID の見出しを持つ log.md があれば何も出さない', () => {
+      writeLog('TASK-20261221-a', `# log\n\n## 2026-12-21 12:11 判断ログ\n\nセッション ID: ${SID}（時刻は UTC）\n\n- 目的: x\n`);
+      expect(runMode('judgment-log-check', { session_id: SID })).toEqual({ stdout: '', status: 0 });
+    });
+
+    test('Stop: どの log.md にも無ければ止めずに警告する（systemMessage・exit 0）', () => {
+      writeLog('TASK-20261221-a', '## 2026-12-21 12:11 判断ログ\n\nセッション ID: other-session\n');
+      const { stdout, status } = runMode('judgment-log-check', { session_id: SID });
+      expect(status).toBe(0);
+      const out = JSON.parse(stdout) as Record<string, unknown>;
+      expect(out['decision']).toBeUndefined();
+      expect(String(out['systemMessage'])).toContain(SID);
+      expect(String(out['systemMessage'])).toContain('log.md');
+    });
+
+    test('Stop: 警告は 1 セッション 1 回（毎ターンは出さない）', () => {
+      expect(runMode('judgment-log-check', { session_id: SID }).stdout).not.toBe('');
+      expect(runMode('judgment-log-check', { session_id: SID }).stdout).toBe('');
+    });
+
+    test('Stop: 古い log.md（2 日より前に更新）は見ない', () => {
+      writeLog('TASK-20261201-old', `セッション ID: ${SID}\n`);
+      const old = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000);
+      fs.utimesSync(path.join(docsRoot, 'records', 'tasks', 'TASK-20261201-old', 'log.md'), old, old);
+      expect(runMode('judgment-log-check', { session_id: SID }).stdout).not.toBe('');
+    });
+
+    test.each([
+      ['tasks ディレクトリが無い', () => fs.rmSync(path.join(docsRoot, 'records'), { recursive: true, force: true })],
+      ['docsRoot が解決できない', () => fs.rmSync(path.join(tmpWorkspace, 'CLAUDE.md'))],
+    ])('Stop: %s ときは何も出さない（fail-open）', (_case, arrange) => {
+      arrange();
+      expect(runMode('judgment-log-check', { session_id: SID })).toEqual({ stdout: '', status: 0 });
+    });
+
+    test('Stop: session_id が無い・不正な形なら何も出さない', () => {
+      expect(runMode('judgment-log-check', {})).toEqual({ stdout: '', status: 0 });
+      expect(runMode('judgment-log-check', { session_id: '../../etc' })).toEqual({ stdout: '', status: 0 });
+    });
+
+    test('Stop: env MEMORY_CORE_JUDGMENT_LOG_DIR を CLAUDE.md より優先する', () => {
+      const other = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-hook-tasks-'));
+      try {
+        fs.mkdirSync(path.join(other, 'TASK-20261221-env'));
+        fs.writeFileSync(path.join(other, 'TASK-20261221-env', 'log.md'), `セッション ID: ${SID}\n`);
+        expect(runMode('judgment-log-check', { session_id: SID }, { MEMORY_CORE_JUDGMENT_LOG_DIR: other }).stdout).toBe('');
+      } finally {
+        fs.rmSync(other, { recursive: true, force: true });
+      }
     });
   });
 });

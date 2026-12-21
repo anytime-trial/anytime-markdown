@@ -2,20 +2,21 @@
 // DDL は domain/schema/tables.ts の CREATE_INSTRUCTIONS / CREATE_INSTRUCTION_SESSIONS が正本。
 //
 // 指示は人が出した 1 つの作業依頼で、1 指示は複数セッションにまたがりうる。
-// 対応付けは推測せず、エージェントの明示宣言（MCP record_instruction）だけが作る
-// （継続表現の正規表現による自動判定は「進めて」で始まる新規指示と区別できず、
-//  外した判定を人が直せないため採らない）。
+// 対応付けは推測せず、エージェントがタスクの log.md に書く判断ログ（`目的` とセッション ID の見出し）
+// から取り込みが作る（spec 31.trail/24。MCP の宣言 record_instruction は削除した）。
+// 継続表現の正規表現による自動判定は「進めて」で始まる新規指示と区別できず、外した判定を人が
+// 直せないため採らない。
 
 import type { FlightOutcome, FlightOutcomeSource } from './flightReview';
 
 /** 指示の台帳 1 行。 */
 export interface Instruction {
-  /** 指示 ID（UUID）。行の identity で、セッション ID とは独立。 */
+  /** 指示 ID（log.md 由来はタスク ID）。行の identity で、セッション ID とは独立。 */
   id: string;
   workspacePath: string;
-  /** 一覧に出す短い名前。workspacePath の末尾セグメント相当だが、宣言側が明示する。 */
+  /** 一覧に出す短い名前（workspacePath の末尾セグメント）。 */
   workspaceName: string;
-  /** 起点指示の概要（宣言側が書く 1 行）。 */
+  /** 起点指示の概要（log.md の `目的` の 1 行）。 */
   summary: string;
   /** 起点となった人のプロンプト（切詰め済み）。 */
   originPrompt: string;
@@ -23,7 +24,7 @@ export interface Instruction {
   originSessionId: string;
   /** UTC ISO 8601 */
   startedAt: string;
-  /** 完了宣言の時刻。null は進行中（継続宣言の候補に出る）。 */
+  /** 完了（log.md の `完了`）の時刻。null は進行中。 */
   closedAt: string | null;
   /** UTC ISO 8601 */
   createdAt: string;
@@ -39,33 +40,6 @@ export interface InstructionSession {
   sequence: number;
   /** UTC ISO 8601 */
   declaredAt: string;
-}
-
-/** 指示の新規登録入力（record_instruction の new モード）。 */
-export interface InstructionOpenInput {
-  id: string;
-  sessionId: string;
-  workspacePath: string;
-  workspaceName: string;
-  summary: string;
-  originPrompt: string;
-  /** UTC ISO 8601。省略時は呼び出し側が現在時刻を与える。 */
-  startedAt: string;
-}
-
-/** 既存指示への継続宣言入力（record_instruction の continue モード）。 */
-export interface InstructionContinueInput {
-  instructionId: string;
-  sessionId: string;
-  /** UTC ISO 8601 */
-  declaredAt: string;
-  /**
-   * 宣言側のワークスペース。指定すると対象指示のワークスペースと突合し、
-   * 不一致なら拒否する。別ワークスペースの指示 ID を渡せてしまうと、そのセッションの
-   * 時間・トークン・コミットが別ワークスペースの行へ合算され、しかも一覧の
-   * ワークスペース絞り込みは指示側の値で判定するため混入行を落とせない。
-   */
-  workspacePath?: string;
 }
 
 /** 成果物の種別。ドキュメントは未コミットを含み、コードはコミット済みのみ。 */

@@ -204,3 +204,4 @@ export {
   readDocsRootFromClaudeMd,
   resolveJudgmentLogTasksDir,
 } from './ingest/judgment-log/resolveTasksDir';
+export { resolveMainWorktreeRoot } from './ingest/judgment-log/mainWorktreeRoot';

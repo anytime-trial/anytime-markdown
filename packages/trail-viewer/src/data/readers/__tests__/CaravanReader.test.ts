@@ -75,21 +75,9 @@ describe('CaravanReader.getDriftEventDetail', () => {
   });
 });
 
-describe('CaravanReader.resolveDriftEvent', () => {
-  it('sends POST with resolutionNote body', async () => {
-    const mock = mockFetch(200, { ok: true });
-    const result = await new CaravanReader(BASE).resolveDriftEvent('d1', 'fixed');
-    expect(result).toEqual({ ok: true });
-    const [url, opts] = mock.mock.calls[0] as [string, RequestInit];
-    expect(url).toContain('/api/caravan/drift/events/d1/resolve');
-    expect(opts.method).toBe('POST');
-    expect(JSON.parse(opts.body as string)).toEqual({ resolutionNote: 'fixed' });
-  });
-
-  it('returns { ok: false } on network error', async () => {
-    globalThis.fetch = jest.fn().mockRejectedValue(new Error('err')) as unknown as typeof fetch;
-    expect(await new CaravanReader(BASE).resolveDriftEvent('d1', '')).toEqual({ ok: false });
-  });
+// drift の解決 API（POST /api/caravan/drift/events/:id/resolve）は削除した。解決は log.md の `drift 解決` から入る
+it('CaravanReader は drift を解決する書き込みを持たない', () => {
+  expect('resolveDriftEvent' in new CaravanReader(BASE)).toBe(false);
 });
 
 describe('CaravanReader.listRecurringBugs', () => {

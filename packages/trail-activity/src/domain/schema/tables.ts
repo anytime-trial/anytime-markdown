@@ -904,10 +904,11 @@ export const CREATE_BOUNDARY_DRIFT_INDEXES = [
 // Flight Record: 「指示（instruction）」の台帳と、指示 : セッションの対応。
 //
 // 指示は人が出した 1 つの作業依頼で、1 指示は複数セッションにまたがりうる。対応付けは
-// エージェントの明示宣言（MCP record_instruction）だけが作る — 先頭プロンプトの継続表現から
+// エージェントがタスクの log.md に書く判断ログ（`目的` とセッション ID）からの取り込みだけが作る（spec 31.trail/24。
+// MCP の宣言 record_instruction は削除した） — 先頭プロンプトの継続表現から
 // 自動判定する方式は「進めて」で始まる新規指示と継続を原理的に区別できないため採らない。
 //
-// sessions への FK を張らない: 宣言はセッション取込（import ラグ数十分）より先行して届く
+// sessions への FK を張らない: log.md の取り込みはセッション取込（import ラグ数十分）より先行し得る
 // （caravan_flight_reviews / activity_user_feedback_entries / caravan_acceptance_records と同方針）。表示側は欠損に耐える。
 export const CREATE_INSTRUCTIONS = `CREATE TABLE IF NOT EXISTS caravan_instructions (
   id TEXT PRIMARY KEY,

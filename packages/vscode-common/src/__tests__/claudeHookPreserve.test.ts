@@ -29,6 +29,7 @@ const MANAGED: ReadonlyArray<[string, string, Handler]> = [
   ['PreToolUse', 'agent-status-report.mjs', cmd(`node ${path.join(SCRIPTS, 'agent-status-report.mjs')} gate`)],
   ['PostToolUse', 'agent-status-report.mjs', cmd(`node ${path.join(SCRIPTS, 'agent-status-report.mjs')} loop-check`)],
   ['SessionStart', 'agent-status-report.mjs', cmd(`node ${path.join(SCRIPTS, 'agent-status-report.mjs')} session-start`)],
+  ['Stop', 'agent-status-report.mjs', cmd(`node ${path.join(SCRIPTS, 'agent-status-report.mjs')} judgment-log-check`)],
   ['PostToolUse', 'commit-tracker.sh', managed('commit-tracker.sh')],
   ['UserPromptSubmit', 'handoff-inject.sh', managed('handoff-inject.sh')],
   ['UserPromptSubmit', 'session-guard.sh', managed('session-guard.sh')],

@@ -43,7 +43,6 @@ function basePanelProps(over: Partial<DriftPanelProps> = {}): DriftPanelProps {
   return {
     t,
     rows: [],
-    onResolve: async () => {},
     onLoadDetail: async () => null,
     ...over,
   };
@@ -249,7 +248,6 @@ describe('mountDriftDetailDialog', () => {
       t,
       eventId: 'ev-1',
       onClose: () => {},
-      onResolve: async () => {},
       onLoadDetail: async () => detail,
       ...over,
     };
@@ -293,7 +291,7 @@ describe('mountDriftDetailDialog', () => {
     );
     await flush();
     const cancelBtn = [...document.body.querySelectorAll('button')].find((b) =>
-      b.textContent === 'Cancel',
+      b.textContent === 'Close',
     );
     expect(cancelBtn).toBeDefined();
     cancelBtn?.click();
@@ -301,39 +299,21 @@ describe('mountDriftDetailDialog', () => {
     handle.destroy();
   });
 
-  it('未解決のとき resolve ボタンが存在する', async () => {
+  // drift の解決は log.md の `drift 解決` だけが書き込み口（spec 31.trail/24 §1 の 3 群）。
+  // 解決 API は削除済みなので、ダイアログは解決の操作を持たず、log.md への書き方を案内する
+  it('未解決のとき解決ボタンとメモ入力を出さず、log.md への書き方を event id 付きで案内する', async () => {
     mountDriftDetailDialog(document.body, baseDialogProps());
     await flush();
-    const buttons = [...document.body.querySelectorAll('button')];
-    const resolveBtn = buttons.find((b) => b.textContent?.includes('flightRecord.drift.resolve'));
-    expect(resolveBtn).toBeDefined();
+    const dialog = document.body.querySelector('[role="dialog"]') as HTMLElement;
+    const buttons = [...dialog.querySelectorAll('button')];
+    expect(buttons.find((b) => b.textContent?.includes('flightRecord.drift.resolve'))).toBeUndefined();
+    expect(dialog.querySelector('textarea, input')).toBeNull();
+    const hint = dialog.querySelector('[data-am-drift-resolve-hint]');
+    expect(hint?.textContent).toContain('flightRecord.drift.resolveHint');
+    expect(hint?.textContent).toContain('- drift 解決: #ev-1');
   });
 
-  it('onResolve がコールバックされ onClose が呼ばれる', async () => {
-    let resolved = 0;
-    let closed = 0;
-    mountDriftDetailDialog(
-      document.body,
-      baseDialogProps({
-        onResolve: async () => {
-          resolved += 1;
-        },
-        onClose: () => (closed += 1),
-      }),
-    );
-    await flush();
-    const buttons = [...document.body.querySelectorAll('button')];
-    const resolveBtn = buttons.find((b) => b.textContent?.includes('flightRecord.drift.resolve')) as
-      | HTMLButtonElement
-      | undefined;
-    expect(resolveBtn).toBeDefined();
-    resolveBtn?.click();
-    await flush();
-    expect(resolved).toBe(1);
-    expect(closed).toBe(1);
-  });
-
-  it('resolved のとき resolve ボタンが非表示（display:none）', async () => {
+  it('解決済みのときは解決日とメモを出し、案内は出さない', async () => {
     mountDriftDetailDialog(
       document.body,
       baseDialogProps({
@@ -345,16 +325,10 @@ describe('mountDriftDetailDialog', () => {
       }),
     );
     await flush();
-    const buttons = [...document.body.querySelectorAll('button')];
-    // resolve ボタンは存在するが display:none で非表示
-    const resolveBtn = buttons.find((b) => b.textContent?.includes('flightRecord.drift.resolve')) as
-      | HTMLButtonElement
-      | undefined;
-    // 非表示（display:none）であること
-    expect(resolveBtn?.style.display).toBe('none');
-    // Close ボタンは表示
-    const closeBtn = buttons.find((b) => b.textContent === 'Close');
-    expect(closeBtn).toBeDefined();
+    const dialog = document.body.querySelector('[role="dialog"]') as HTMLElement;
+    expect(dialog.textContent).toContain('fixed it');
+    expect(dialog.querySelector('[data-am-drift-resolve-hint]')).toBeNull();
+    expect([...dialog.querySelectorAll('button')].find((b) => b.textContent === 'Close')).toBeDefined();
   });
 
   it('destroy() でダイアログが DOM から除去される', async () => {

@@ -3,7 +3,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 
-import { type AcceptanceDecidedBy, type AcceptanceRoute, type AcceptanceVerdict, computeBusFactor, computeFlightOutcome, type CurrentCoverageRow, detectUserFeedback, extractLessonCandidates, extractSelfAssessment, type FlightOutcome, type FlightReviewManualPatch, type RationaleAuditStatus, type ReleaseCoverageRow, type TrailGraph } from '@anytime-markdown/trail-activity';
+import { type AcceptanceDecidedBy, type AcceptanceRoute, type AcceptanceVerdict, computeBusFactor, computeFlightOutcome, type CurrentCoverageRow, detectUserFeedback, extractLessonCandidates, extractSelfAssessment, type FlightOutcome, type RationaleAuditStatus, type ReleaseCoverageRow, type TrailGraph } from '@anytime-markdown/trail-activity';
 import type { C4Model, C4ModelPayload, DsmMatrix, FeatureMatrix,MessageInput } from '@anytime-markdown/trail-activity/c4';
 import {
   aggregateCoverageFromDb,
@@ -82,6 +82,7 @@ import { DocsApiHandler } from './DocsApiHandler';
 import { sendServerError } from './errorResponse';
 import { handlePostLogs } from './logsApi';
 import { CaravanApiHandler } from './CaravanApiHandler';
+import { withJudgmentLogReasons } from './emergencyReasons';
 import { PromptsApiHandler } from './PromptsApiHandler';
 import { badRequestMessage, isForbiddenMutation, isLocalhostOrigin, parseRequestUrl } from './requestGuards';
 import { ANY_METHOD, createRouteContext, type RouteDescriptor, RouteTable } from './routing';
@@ -879,7 +880,7 @@ export class TrailDataServer {
     t.exact('POST', '/api/trail/flight-reviews', ({ req, res }) => this.handleRecordFlightReview(req, res));
     t.exact('GET', '/api/trail/flight-reviews', ({ res, url }) => this.handleListFlightReviews(res, url.searchParams));
     t.pattern('PATCH', /^\/api\/trail\/flight-reviews\/([^/]+)$/, ({ req, res, params }) =>
-      this.handleUpdateFlightReviewManual(req, res, decodeURIComponent(params[0] ?? '')));
+      this.handleUpdateFlightReviewAudit(req, res, decodeURIComponent(params[0] ?? '')));
     // Flight Record: 指示単位の実行記録。/open は :id パターンより先に登録する
     // （後だと 'open' が指示 ID として食われる）。
     // Flight Record のワークスペース選択肢。activity.db（指示・実行記録）と trail-caravan-book
@@ -2836,10 +2837,16 @@ export class TrailDataServer {
     });
   }
 
-  private handleListEmergencyEvents(res: http.ServerResponse, params: URLSearchParams): void {
+  /**
+   * 緊急イベントの一覧。理由は log.md の `緊急操作` から突き合わせる（spec 31.trail/24 FR-JL-11）。
+   * 手動の Rollback / Kill Switch は理由を記録しないため、突き合わせが無い行は reasonSource: null
+   * （viewer が「理由未記入」と出す）。log.md 側が読めなくても一覧そのものは返す。
+   */
+  private async handleListEmergencyEvents(res: http.ServerResponse, params: URLSearchParams): Promise<void> {
     try {
       const limit = Number.parseInt(params.get('limit') ?? '100', 10);
-      const events = this.trailDb.listEmergencyEvents(Number.isNaN(limit) ? 100 : limit);
+      const recorded = this.trailDb.listEmergencyEvents(Number.isNaN(limit) ? 100 : limit);
+      const events = withJudgmentLogReasons(recorded, await this.caravanApi.listJudgmentLogEmergencyReasons());
       res.writeHead(200, JSON_HEADERS);
       res.end(JSON.stringify({ events }));
     } catch (e) {
@@ -3247,23 +3254,21 @@ export class TrailDataServer {
     'unknown',
   ];
 
-  /** 手動訂正（PATCH）で受け付ける outcome。unknown へ戻す操作は提供しない（FlightReviewManualPatch と同期）。 */
-  private static readonly FLIGHT_REVIEW_MANUAL_OUTCOMES: string[] = ['achieved', 'partial', 'unachieved'];
-
   /** Rationale Audit（S4）で受け付ける監査ステータス（RationaleAuditStatus と同期）。 */
   private static readonly FLIGHT_REVIEW_AUDIT_STATUSES: string[] = ['unaudited', 'valid', 'needs_fix', 'rejected'];
 
-  private static readonly FLIGHT_REVIEW_NOTES_MAX_CHARS = 2000;
-
-  private static readonly FLIGHT_REVIEW_TAGS_MAX_COUNT = 50;
-
-  private static readonly FLIGHT_REVIEW_TAG_MAX_CHARS = 200;
+  /**
+   * 成否・タグ・メモの手動訂正は受け付けない。訂正の書き込み口はタスクの log.md の `振り返り訂正`
+   * だけで、取り込みが outcome_source='manual' として反映する（spec 31.trail/24 FR-JL-12）。
+   * 黙って無視せず 400 で理由を返す（旧クライアントが「保存できた」と誤認しないため）。
+   */
+  private static readonly FLIGHT_REVIEW_LOG_ONLY_FIELDS = ['outcome', 'tags', 'notes'] as const;
 
   /**
-   * Phase 6 S3: 手動訂正（Manual Outcome Tagging）。
+   * Phase 6 S4: Rationale Audit の監査ステータスを更新する（outcome_source は変えない）。
    * 検証はサーバー側が正 — UI の select 制約を境界と見なさない（localhost バインドは根拠にならない）。
    */
-  private handleUpdateFlightReviewManual(
+  private handleUpdateFlightReviewAudit(
     req: http.IncomingMessage,
     res: http.ServerResponse,
     sessionId: string,
@@ -3283,76 +3288,37 @@ export class TrailDataServer {
           res.end(JSON.stringify({ error: 'invalid JSON body' }));
           return;
         }
-        const patchResult = TrailDataServer.buildFlightReviewManualPatch(parsed);
-        if (patchResult.kind === 'invalid') {
+        const logOnly = TrailDataServer.FLIGHT_REVIEW_LOG_ONLY_FIELDS.filter((k) => parsed[k] !== undefined);
+        if (logOnly.length > 0) {
           res.writeHead(400, JSON_HEADERS);
-          res.end(JSON.stringify({ error: patchResult.error }));
+          res.end(JSON.stringify({
+            error: `${logOnly.join(' / ')} cannot be updated here; record the correction in the task log.md as "- 振り返り訂正: <session ID> 結果=<success | partial | failed>"`,
+          }));
           return;
         }
-        // Rationale Audit（S4）: outcome 系とは別経路で適用する（outcome_source を manual 化しない）
         const audit = TrailDataServer.parseRationaleAuditStatus(parsed['rationaleAuditStatus']);
+        if (audit.kind === 'absent') {
+          res.writeHead(400, JSON_HEADERS);
+          res.end(JSON.stringify({ error: 'no updatable field (rationaleAuditStatus)' }));
+          return;
+        }
         if (audit.kind === 'invalid') {
           res.writeHead(400, JSON_HEADERS);
           res.end(JSON.stringify({ error: 'invalid rationaleAuditStatus' }));
           return;
         }
-        const failure = this.applyFlightReviewManualUpdate({
-          sessionId,
-          patch: patchResult.patch,
-          auditStatus: audit.kind === 'ok' ? audit.value : undefined,
-        });
-        if (failure) {
-          res.writeHead(failure.status, JSON_HEADERS);
-          res.end(JSON.stringify({ error: failure.error }));
+        if (!this.requireFlightRecordDb().markRationaleAudit(sessionId, audit.value)) {
+          res.writeHead(404, JSON_HEADERS);
+          res.end(JSON.stringify({ error: 'flight review not found' }));
           return;
         }
         res.writeHead(200, JSON_HEADERS);
         res.end(JSON.stringify({ ok: true }));
       } catch (e) {
-        this.logger.error('handleUpdateFlightReviewManual failed', e);
+        this.logger.error('handleUpdateFlightReviewAudit failed', e);
         sendServerError(res, 'Failed to update flight review');
       }
     });
-  }
-
-  /**
-   * 手動訂正（PATCH）の outcome / tags / notes を検証して patch を組む。
-   * 検証はサーバー側が正 — UI の select 制約を境界と見なさない。
-   */
-  private static buildFlightReviewManualPatch(
-    parsed: Record<string, unknown>,
-  ):
-    | { readonly kind: 'ok'; readonly patch: FlightReviewManualPatch }
-    | { readonly kind: 'invalid'; readonly error: string } {
-    const patch: FlightReviewManualPatch = {};
-    const outcome = parsed['outcome'];
-    if (outcome !== undefined) {
-      if (typeof outcome !== 'string' || !TrailDataServer.FLIGHT_REVIEW_MANUAL_OUTCOMES.includes(outcome)) {
-        return { kind: 'invalid', error: 'invalid outcome' };
-      }
-      patch.outcome = outcome as FlightReviewManualPatch['outcome'];
-    }
-    const tags = parsed['tags'];
-    if (tags !== undefined) {
-      const valid =
-        Array.isArray(tags) &&
-        tags.length <= TrailDataServer.FLIGHT_REVIEW_TAGS_MAX_COUNT &&
-        tags.every(
-          (t) => typeof t === 'string' && t.length > 0 && t.length <= TrailDataServer.FLIGHT_REVIEW_TAG_MAX_CHARS,
-        );
-      if (!valid) {
-        return { kind: 'invalid', error: 'invalid tags' };
-      }
-      patch.tags = tags as string[];
-    }
-    const notes = parsed['notes'];
-    if (notes !== undefined) {
-      if (typeof notes !== 'string' || notes.length > TrailDataServer.FLIGHT_REVIEW_NOTES_MAX_CHARS) {
-        return { kind: 'invalid', error: 'invalid notes' };
-      }
-      patch.notes = notes;
-    }
-    return { kind: 'ok', patch };
   }
 
   /** rationaleAuditStatus の検証。未指定は 'absent'、許可外の値は 'invalid'。 */
@@ -3367,31 +3333,6 @@ export class TrailDataServer {
       return { kind: 'invalid' };
     }
     return { kind: 'ok', value: raw as RationaleAuditStatus };
-  }
-
-  /**
-   * 手動訂正と Rationale Audit を適用する。更新対象が 1 つも無い場合と、対象レコードが
-   * 見つからない場合はエラー（status + message）を返す。成功時は null。
-   */
-  private applyFlightReviewManualUpdate(args: {
-    readonly sessionId: string;
-    readonly patch: FlightReviewManualPatch;
-    readonly auditStatus: RationaleAuditStatus | undefined;
-  }): { readonly status: number; readonly error: string } | null {
-    const { sessionId, patch, auditStatus } = args;
-    const hasManualField = patch.outcome !== undefined || patch.tags !== undefined || patch.notes !== undefined;
-    if (!hasManualField && auditStatus === undefined) {
-      return { status: 400, error: 'no updatable field (outcome / tags / notes / rationaleAuditStatus)' };
-    }
-    const flightDb = this.requireFlightRecordDb();
-    const manualOk = hasManualField ? flightDb.updateFlightReviewManual(sessionId, patch) : true;
-    const auditOk = auditStatus !== undefined
-      ? flightDb.markRationaleAudit(sessionId, auditStatus)
-      : true;
-    if (!manualOk || !auditOk) {
-      return { status: 404, error: 'flight review not found' };
-    }
-    return null;
   }
 
   // -------------------------------------------------------------------------

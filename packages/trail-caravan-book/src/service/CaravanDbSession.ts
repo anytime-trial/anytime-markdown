@@ -14,6 +14,7 @@ import { runReviewBackfill } from '../pipeline/runReviewBackfill';
 import { JUDGMENT_LOG_SCOPE, runJudgmentLogIncremental } from '../pipeline/runJudgmentLogIncremental';
 import { runDriftDetection } from '../pipeline/runDriftDetection';
 import { resolveJudgmentLogTasksDir } from '../ingest/judgment-log/resolveTasksDir';
+import { resolveMainWorktreeRoot } from '../ingest/judgment-log/mainWorktreeRoot';
 import { PipelineRunLedger } from '../pipeline/PipelineRunLedger';
 import type { PipelineStatusWriter } from '../status/PipelineStatusWriter';
 import type { PipelineLogger } from './types';
@@ -371,7 +372,8 @@ export class CaravanDbSession implements CaravanBookScopeRunner {
       const result = await runJudgmentLogIncremental({
         db: memDb.db,
         tasksDir,
-        workspacePath: this.deps.gitRoot,
+        // worktree の daemon でも main checkout のパスで記録する（読み手 list_open_instructions と同じ正規化）
+        workspacePath: resolveMainWorktreeRoot(this.deps.gitRoot),
         logger: this.logger,
       });
       this.status?.finish(JUDGMENT_LOG_SCOPE, result.status, result.items_processed, result.items_failed);

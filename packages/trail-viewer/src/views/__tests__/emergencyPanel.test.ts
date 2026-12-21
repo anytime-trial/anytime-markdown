@@ -1,4 +1,5 @@
 import type { EmergencyPanelProps } from '../emergencyPanel';
+import type { EmergencyEventDto } from '../../data/emergencyStore';
 import { mountEmergencyPanel } from '../emergencyPanel';
 import { getTokens } from '../../theme/designTokens';
 import { createTrailI18n } from '../../i18n/createTrailI18n';
@@ -10,6 +11,7 @@ function baseProps(overrides: Partial<EmergencyPanelProps> = {}): EmergencyPanel
     t: createTrailI18n('ja'),
     state: { status: 'inactive' },
     fetchSafePoints: async () => [],
+    fetchEmergencyEvents: async () => [],
     ...overrides,
   };
 }
@@ -152,6 +154,70 @@ describe('emergencyPanel', () => {
       await settle();
 
       expect(q(container, '[data-am-safe-points-empty]')).not.toBeNull();
+      handle.destroy();
+    });
+  });
+
+  // 手動の Rollback / Kill Switch は理由を記録しない。理由は log.md の `緊急操作` から入り、
+  // 無ければ「理由未記入」を目立たせる（spec 31.trail/24 FR-JL-11・§6.2）
+  describe('緊急イベントの理由', () => {
+    const event = (over: Partial<EmergencyEventDto> = {}): EmergencyEventDto => ({
+      id: 1,
+      occurredAt: '2026-12-21T03:00:00.000Z',
+      event: 'rollback_executed',
+      reason: '',
+      actor: 'human',
+      sessionId: null,
+      detailJson: '{}',
+      reasonSource: null,
+      reasonSourcePath: null,
+      ...over,
+    });
+
+    async function open(events: EmergencyEventDto[], locale: 'ja' | 'en' = 'ja'): Promise<ReturnType<typeof mountEmergencyPanel>> {
+      const handle = mountEmergencyPanel(
+        container,
+        baseProps({ t: createTrailI18n(locale), fetchEmergencyEvents: async () => events }),
+      );
+      (q(container, '[data-am-emergency-fab]') as HTMLElement).click();
+      await settle();
+      return handle;
+    }
+
+    it('理由が無い行は「理由未記入」をラベル付きで目立たせる', async () => {
+      const handle = await open([event()]);
+      const items = container.querySelectorAll('[data-am-emergency-event]');
+      expect(items).toHaveLength(1);
+      const missing = items[0]?.querySelector('[data-am-emergency-reason-missing]');
+      expect(missing?.textContent).toContain('理由未記入');
+      handle.destroy();
+    });
+
+    it('en では Reason not recorded と出す', async () => {
+      const handle = await open([event()], 'en');
+      expect(q(container, '[data-am-emergency-reason-missing]')?.textContent).toContain('Reason not recorded');
+      handle.destroy();
+    });
+
+    it('log.md から入った理由を表示し、未記入の印を付けない', async () => {
+      const handle = await open([
+        event({ reason: '暴走したので戻す', reasonSource: 'judgment_log', reasonSourcePath: '/d/log.md' }),
+      ]);
+      const item = q(container, '[data-am-emergency-event]');
+      expect(item?.textContent).toContain('暴走したので戻す');
+      expect(item?.querySelector('[data-am-emergency-reason-missing]')).toBeNull();
+      handle.destroy();
+    });
+
+    it('未記入の行があれば log.md への追記を案内する', async () => {
+      const handle = await open([event()]);
+      expect(q(container, '[data-am-emergency-events-hint]')?.textContent).toContain('緊急操作');
+      handle.destroy();
+    });
+
+    it('一覧が空なら空状態を表示する', async () => {
+      const handle = await open([]);
+      expect(q(container, '[data-am-emergency-events-empty]')).not.toBeNull();
       handle.destroy();
     });
   });

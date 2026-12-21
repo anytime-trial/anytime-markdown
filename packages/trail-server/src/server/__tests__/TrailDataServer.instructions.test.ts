@@ -9,6 +9,7 @@ import path from 'node:path';
 import { makeMockLogger } from '../../__test-helpers__/mockLogger';
 import { TrailDataServer } from '../TrailDataServer';
 import { createTestTrailDatabase } from '../../__tests__/support/createTestDb';
+import { seedInstruction, seedInstructionClosed, seedInstructionSession } from '../../__tests__/support/seedFlightRecord';
 import { FlightRecordDatabase, type TrailDatabase } from '@anytime-markdown/trail-db';
 
 describe('/api/trail/instructions', () => {
@@ -17,11 +18,12 @@ describe('/api/trail/instructions', () => {
   let port: number;
   let dbDir: string;
   let flightDb: FlightRecordDatabase;
+  let caravanDbPath: string;
 
   beforeEach(async () => {
     db = await createTestTrailDatabase();
     dbDir = fs.mkdtempSync(path.join(os.tmpdir(), 'flight-record-'));
-    const caravanDbPath = path.join(dbDir, 'caravan-book.db');
+    caravanDbPath = path.join(dbDir, 'caravan-book.db');
     server = new TrailDataServer('/tmp', db, makeMockLogger(), undefined, caravanDbPath);
     await server.start(0);
     port = server.port;
@@ -44,21 +46,11 @@ describe('/api/trail/instructions', () => {
    * spec 31.trail/24 FR-JL-9 で削除した。
    */
   function openInstruction(id: string, sessionId: string, summary: string, workspacePath = '/anytime-markdown'): void {
-    flightDb.openInstruction({
-      id,
-      sessionId,
-      workspacePath,
-      workspaceName: path.basename(workspacePath),
-      summary,
-      originPrompt: '',
-      startedAt: '2026-08-05T00:00:00.000Z',
-    });
-    flightDb.save();
+    seedInstruction(caravanDbPath, { id, sessionId, summary, workspacePath });
   }
 
   function continueInstruction(id: string, sessionId: string): void {
-    expect(flightDb.continueInstruction({ instructionId: id, sessionId, declaredAt: '2026-08-05T03:00:00.000Z' })).toBe(true);
-    flightDb.save();
+    seedInstructionSession(caravanDbPath, id, sessionId, '2026-08-05T03:00:00.000Z');
   }
 
   function recordSession(sessionId: string, endedAt: string): void {
@@ -151,8 +143,7 @@ describe('/api/trail/instructions', () => {
     const before = await fetch(`http://127.0.0.1:${port}/api/trail/instructions/open`);
     expect(((await before.json()) as { instructions: unknown[] }).instructions).toHaveLength(1);
 
-    expect(flightDb.closeInstruction(instructionId, '2026-08-05T05:00:00.000Z')).toBe(true);
-    flightDb.save();
+    seedInstructionClosed(caravanDbPath, instructionId, '2026-08-05T05:00:00.000Z');
 
     const after = await fetch(`http://127.0.0.1:${port}/api/trail/instructions/open`);
     expect(((await after.json()) as { instructions: unknown[] }).instructions).toHaveLength(0);
