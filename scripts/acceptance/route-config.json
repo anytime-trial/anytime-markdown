@@ -4,7 +4,6 @@
       "packages/web-app/src/",
       "packages/markdown-editor/src/",
       "packages/trail-viewer/src/",
-      "packages/tickets-viewer/src/",
       "packages/graph-viewer/src/",
       "packages/database-viewer/src/",
       "packages/spreadsheet-viewer/src/",

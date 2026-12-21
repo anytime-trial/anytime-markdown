@@ -76,7 +76,7 @@ export const BUNDLED_STATIC_SKILLS: readonly BundledSkill[] = [
   // 移したため、cleanup を登録すると移設先ワークスペースで activate するたびに
   // installStaticSkillDir が .claude/skills/<name>/ を rmSync で消す（git 追跡でも消える）。
   // 代償として、本スキルの配布を受けていたワークスペースには配置済みコピーが残る。
-  // チケット駆動自動実行（tick 自身が cron を自己確保する）。web-app /tickets とフォーマット正本を共有する。
+  // チケット駆動自動実行（tick 自身が cron を自己確保する）。.tickets/ の Markdown を正本とする。
   // 2026-07-17 に anytime-ticket-loop からリネーム（start / stop の対で名前を揃えた）。
   { name: 'anytime-loop-start', oldNames: ['anytime-ticket-loop'] },
   // 上記が確保した cron の停止。停止と「実行中チケット作業の中断」は別物のため別スキルに分けてある。

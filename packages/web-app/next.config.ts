@@ -24,8 +24,6 @@ const nextConfig: NextConfig = {
     agentUpgrade: 'security',
   },
   transpilePackages: [
-    '@anytime-markdown/tickets-core',
-    '@anytime-markdown/tickets-viewer',
     '@anytime-markdown/markdown-core',
     '@anytime-markdown/database-core',
     '@anytime-markdown/database-viewer',

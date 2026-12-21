@@ -301,7 +301,7 @@ claude
 | --- | --- | --- |
 | 10. Google Drive「アプリで開く」 | Drive から web-app エディタを起動 | GCP コンソール・Marketplace |
 | 11. Google Drive Reader（サービスアカウント） | Claude Code / チケットループが非公開 Google ドキュメントを読む | GCP コンソール・`.env.local`・許可リスト |
-| 12. チケット管理・チケットループ | `.tickets/` 正本のカンバンと AI 自動実行 | `.vscode/settings.json`・チケットリポジトリ |
+| 12. チケットループ | `.tickets/` 正本のチケットを AI が自動実行 | `.vscode/settings.json`・チケットリポジトリ |
 | 13. Supabase リモート同期 | Trail データのリモート集約 | `.vscode/settings.json` |
 
 ### 10. Google Drive「アプリで開く」連携（web-app）
@@ -371,9 +371,9 @@ Claude Code（対話セッション・ヘッドレスの委譲セッションと
 
 **確認**: 対話セッションで `read_google_doc` に対象ドキュメントの URL または ID を渡し、本文が返ることを確認する。未設定（`GOOGLE_SERVICE_ACCOUNT_KEY_PATH` なし）の場合はツール自体が登録されない。
 
-### 12. チケット管理・チケットループ（anytime-agent 拡張）
+### 12. チケットループ（anytime-agent 拡張）
 
-`.tickets/` 配下の Markdown を正本とするチケット管理（web-app `/tickets` ボード）と、担当 `agent` のチケットを AI が自動実行するチケットループの前提設定である。
+`.tickets/` 配下の Markdown を正本とし、担当 `agent` のチケットを AI が自動実行するチケットループの前提設定である。
 
 1. **チケットリポジトリのクローン**: チケット正本リポジトリをローカルへクローンする（コミット・push 権限が必須。ループは着手宣言・進捗・手離しを都度 push する）
 2. **ワークスペース設定**（`.vscode/settings.json`）:

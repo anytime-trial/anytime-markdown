@@ -42,7 +42,7 @@ runs:
              code-analysis-typescript markdown-catalog markdown-react-islands \
              section-lock-core tickets-core \
              ui-core graph-viewer graph-react-islands spreadsheet-viewer \
-             tickets-viewer trace-viewer trace-agent-node cooccurrence-viewer \
+             trace-viewer trace-agent-node cooccurrence-viewer \
              trail-viewer vscode-common vscode-markdown-extension \
              vscode-graph-extension vscode-database-extension"
         # scripts/check-test-collection.mjs が「jest のテストを持つのに ci.yml から

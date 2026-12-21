@@ -8,17 +8,11 @@ const RETRYABLE_STATUSES = new Set([429, 500, 502, 503, 504]);
 const MAX_RETRIES = 3;
 const BASE_DELAY_MS = 500;
 
-import { providerDefaultHosts, TICKET_PROVIDER_KINDS } from "@anytime-markdown/tickets-core";
-
 /**
  * リクエスト先として許可するホスト。
- * 基本ホストに、チケットプロバイダが要求するホストを合成する（RFC 詳細設計 3）。
- * プロバイダ追加時は tickets-core の providerDefaultHosts がホストを供給するため、本ファイルの変更漏れが起こらない。
+ * GitHub API のみを許可する。
  */
-const ALLOWED_HOSTS = new Set([
-  "api.github.com",
-  ...TICKET_PROVIDER_KINDS.flatMap((kind) => providerDefaultHosts(kind)),
-]);
+const ALLOWED_HOSTS = new Set(["api.github.com"]);
 
 function validateUrl(input: string | URL | Request): void {
   const urlStr = input instanceof Request ? input.url : String(input);

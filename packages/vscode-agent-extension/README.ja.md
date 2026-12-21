@@ -26,7 +26,7 @@ Anytime Agent は、すべての Claude Code セッションを一覧するア�
 
 ## 2. はじめかた
 
-アクティビティバーの **Anytime Agent** アイコンを開きます。パネルには **AI ノート**・**Agent マッピング**・**Git 活動**・**Worktree 所有状況**・**チケット** の 5 つのビューがあります。
+アクティビティバーの **Anytime Agent** アイコンを開きます。パネルには **AI ノート**・**Agent マッピング**・**Git 活動**・**Worktree 所有状況** の 4 つのビューがあります。
 
 本拡張は有効化時に Claude Code のフックを `~/.claude/settings.json` へ自動登録し、スクリプトを `~/.claude/scripts/` へ配置します。フックはセッションの活動（編集・Bash 実行・コミット）を拡張同梱の agent-status ワーカーへ報告し、各ビューがそれを読み取って表示します。他の拡張は不要です。
 

@@ -632,23 +632,6 @@
       "result": "pass"
     },
     {
-      "package": "tickets-viewer",
-      "srcFiles": 16,
-      "testFiles": 4,
-      "inCI": false,
-      "fixes90d": 0,
-      "coverageNamed": 0,
-      "weak": 2,
-      "expects": 124,
-      "suites": 4,
-      "tests": 48,
-      "passed": 48,
-      "failed": 0,
-      "skipped": 0,
-      "durationSec": 6.5,
-      "result": "pass"
-    },
-    {
       "package": "trace-agent-node",
       "srcFiles": 14,
       "testFiles": 12,
