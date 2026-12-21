@@ -16,4 +16,7 @@ export const RETIRED_ACTIVITY_TABLES: readonly string[] = [
   'c4_manual_relationships',
   'c4_manual_groups',
   'c4_manual_elements',
+  // 検証台帳（2026-12-21 廃止）。
+  'activity_verification_runs',
+  'verification_runs',
 ];

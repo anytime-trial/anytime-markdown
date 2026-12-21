@@ -17,7 +17,6 @@ import {
   CREATE_INSTRUCTIONS,
   CARAVAN_FLIGHT_RECORD_RENAMES,
   planTableRenames,
-  VERIFICATION_KINDS,
   type AcceptanceMissRate,
   type AcceptanceRecord,
   type AcceptanceRecordFilter,
@@ -36,13 +35,10 @@ import {
   type InstructionSession,
   type InstructionTokenUsage,
   type InstructionTokenUsageByModel,
-  type InstructionVerificationRun,
   type InstructionWorkspace,
   type LessonCandidate,
   type RationaleAuditStatus,
   type SelfAssessment,
-  type VerificationKind,
-  type VerificationRunStatus,
 } from '@anytime-markdown/trail-activity';
 
 type Database = SqlJsCompatDatabase;
@@ -239,10 +235,10 @@ function toFlightReview(row: readonly unknown[]): FlightReview {
  * 保存先は **caravan-book.db**（activity.db からの移設・2026-08-07）。Flight Record は
  * セッションの生ログではなく「振り返りで読む蒸留データ」であり、レビュー・バグ修正・
  * 乖離と同じ caravan-book.db 側に置く。セッション由来の参照データ（sessions / repos /
- * activity_session_costs / activity_session_commits / activity_verification_runs 等）は activity.db に残るため、
+ * activity_session_costs / activity_session_commits 等）は activity.db に残るため、
  * activity.db を `trail` alias で ATTACH して読む（CaravanApiHandler と同型）。
  *
- * - activity.db が ATTACH できない構成では、トークン・成果物・検証・リポジトリ名解決が
+ * - activity.db が ATTACH できない構成では、トークン・成果物・リポジトリ名解決が
  *   縮退する（行そのものは落とさない）。
  * - trail.* への書き込みは移行処理（destructiveMigrateFromTrailDb）の退避・DROP のみ。それ以外の
  *   メソッドは trail.* を SELECT でしか触らない（アプリ層規律。better-sqlite3 は
@@ -1044,7 +1040,6 @@ export class FlightRecordDatabase {
           sessionCount: sessionIds.length,
           tokenUsage: EMPTY_TOKEN_USAGE,
           deliverables: [],
-          verifications: [],
         }),
       );
     }
@@ -1070,7 +1065,6 @@ export class FlightRecordDatabase {
           sessionCount: 1,
           tokenUsage: EMPTY_TOKEN_USAGE,
           deliverables: [],
-          verifications: [],
         }),
       );
     }
@@ -1084,7 +1078,6 @@ export class FlightRecordDatabase {
         ...record,
         tokenUsage: this.instructionTokenUsage(sessionIds),
         deliverables: this.instructionDeliverables(sessionIds),
-        verifications: this.instructionVerifications(sessionIds),
       };
     });
   }
@@ -1521,41 +1514,5 @@ export class FlightRecordDatabase {
 
     // 2 本のクエリが同一パスを返しうる（コミット済みのファイルを編集した痕跡が残る）
     return foldInstructionDeliverables(deliverables);
-  }
-
-  /**
-   * 指示に属する検証実行を kind ごとに最新 1 件へ畳んで返す（scripts/run-verified.mjs が書く）。
-   *
-   * 結合キーは session_id のみ。宣言済みの指示では caravan_instruction_sessions が渡す所属セッション、
-   * 暗黙グループでは指示 ID = セッション ID なので、どちらも同じ IN 句で引ける。
-   */
-  private instructionVerifications(sessionIds: readonly string[]): InstructionVerificationRun[] {
-    if (!this.trailAttached || sessionIds.length === 0) return [];
-    const db = this.ensureDb();
-    const placeholders = sessionIds.map(() => '?').join(', ');
-    const res = db.exec(
-      `SELECT kind, package, command, status, duration_ms, commit_hash, tree_state, code_state_hash, started_at
-       FROM trail.activity_verification_runs
-       WHERE session_id IN (${placeholders})
-       ORDER BY started_at`,
-      [...sessionIds],
-    );
-    // 昇順走査なので同一 kind は最後の代入が最新になる
-    const latest = new Map<string, InstructionVerificationRun>();
-    for (const row of res[0]?.values ?? []) {
-      const kind = row[0] as VerificationKind;
-      latest.set(kind, {
-        kind,
-        package: row[1] as string,
-        command: row[2] as string,
-        status: row[3] as VerificationRunStatus,
-        durationMs: row[4] as number,
-        commitHash: row[5] as string,
-        treeState: row[6] as 'clean' | 'dirty',
-        codeStateHash: (row[7] as string | null) ?? null,
-        startedAt: row[8] as string,
-      });
-    }
-    return [...latest.values()].sort((a, b) => VERIFICATION_KINDS.indexOf(a.kind) - VERIFICATION_KINDS.indexOf(b.kind));
   }
 }

@@ -61,7 +61,6 @@ export const ACTIVITY_TABLE_RENAMES: readonly TableRename[] = withPrefix('activi
   'sessions',
   'skill_models',
   'user_feedback_entries',
-  'verification_runs',
 ]);
 
 /** caravan-book.db 所在の Flight Record 系（runner の _migrations 管理外のため、

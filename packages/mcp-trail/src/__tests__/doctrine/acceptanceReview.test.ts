@@ -56,21 +56,12 @@ function diffSummary(overrides: Partial<GitDiffSummary> = {}): GitDiffSummary {
   };
 }
 
-/** 本 describe は判断・差分の 4 要素を見る。検証結果・規範は取得不可の既定で埋める（acceptanceMaterial で別に見る） */
+/** 本 describe は判断・差分の 4 要素を見る。規範は取得不可の既定で埋める（acceptanceMaterial で別に見る） */
 function build(
   input: Pick<AcceptanceReviewInput, 'sessionId' | 'judgments' | 'diff'> & Partial<AcceptanceReviewInput>,
 ): ReturnType<typeof buildAcceptanceReview> {
   return buildAcceptanceReview({
     target: { kind: 'session', value: input.sessionId ?? '' },
-    verification: {
-      available: false,
-      reason: 'no_target_packages',
-      headSha: null,
-      mergeBase: null,
-      packages: [],
-      packagesWithoutRuns: [],
-      runs: [],
-    },
     doctrine: { available: false, reason: 'docs_root_unresolved', docsRoot: null, clauses: [] },
     ...input,
   });

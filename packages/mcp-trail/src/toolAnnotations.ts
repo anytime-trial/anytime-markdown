@@ -37,7 +37,6 @@ export const TOOL_ANNOTATIONS: Readonly<Record<string, ToolAnnotations>> = {
   get_plan_context: READ_ONLY,
   get_review_history: READ_ONLY,
   get_threat_framework: READ_ONLY,
-  get_verification_status: READ_ONLY,
   list_boundary_drift: READ_ONLY,
   list_caravan_communities: READ_ONLY, // 要約の再関連付けは layout の書き替えと upsert へ移した（K9）
   list_communities: READ_ONLY,

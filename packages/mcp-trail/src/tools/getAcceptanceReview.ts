@@ -10,7 +10,6 @@ import {
   type AcceptanceTarget,
 } from '../doctrine/acceptanceReview';
 import { readDoctrineCatalog } from '../doctrine/doctrineCatalog';
-import { readVerificationEvidence } from '../doctrine/verificationEvidence';
 import type { MetaIncompleteReason } from '../meta/responseMeta';
 
 const DEFAULT_BASE_REF = 'develop';
@@ -216,9 +215,6 @@ export async function handleGetAcceptanceReview(
       ? skippedDiff(baseRef, headRef)
       : await summarizeGitDiff({ cwd: workspacePath, baseRef, headRef });
 
-  const verification = await readVerificationEvidence(workspacePath, diff, (error) =>
-    recordReadFailure(incomplete, 'verification', error),
-  );
   const doctrine = readDoctrineCatalog(workspacePath, judgments, undefined, (error) =>
     recordReadFailure(incomplete, 'doctrine', error),
   );
@@ -228,7 +224,6 @@ export async function handleGetAcceptanceReview(
     target,
     judgments,
     diff,
-    verification,
     doctrine,
     incomplete,
   });

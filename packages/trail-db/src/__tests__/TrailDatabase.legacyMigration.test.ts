@@ -433,6 +433,52 @@ describe('TrailDatabase: legacy DB migration on init', () => {
     db.close();
   });
 
+  it('廃止した検証台帳（新名 activity_verification_runs / 旧名 verification_runs）を初期化時に DROP する（冪等）', async () => {
+    // 廃止前のビルドが作った状態を再現する: 新名（索引・行あり）と接頭辞移行前の旧名。
+    const db = await createTestTrailDatabase();
+    const inner = (db as unknown as { db: Database }).db;
+    const namesOf = (type: 'table' | 'index'): string[] =>
+      ((inner.exec(`SELECT name FROM sqlite_master WHERE type = '${type}' AND name LIKE '%verification_runs%'`)[0]?.values ?? []) as ReadonlyArray<ReadonlyArray<unknown>>)
+        .map((r) => String(r[0]));
+
+    for (const prefix of ['activity_', '']) {
+      inner.run(`
+        CREATE TABLE ${prefix}verification_runs (
+          id INTEGER PRIMARY KEY, session_id TEXT NOT NULL DEFAULT '', kind TEXT NOT NULL,
+          package TEXT NOT NULL, command TEXT NOT NULL, status TEXT NOT NULL, started_at TEXT NOT NULL
+        )
+      `);
+      inner.run(`CREATE INDEX idx_${prefix}verification_runs_session ON ${prefix}verification_runs(session_id, started_at)`);
+      inner.run(
+        `INSERT INTO ${prefix}verification_runs (session_id, kind, package, command, status, started_at) VALUES ('s1', 'unit', 'trail-db', 'npx jest', 'pass', '2026-08-05T03:00:00.000Z')`,
+      );
+    }
+    expect(namesOf('table').sort()).toEqual(['activity_verification_runs', 'verification_runs']);
+    expect(namesOf('index')).toHaveLength(2);
+
+    expect(() => {
+      (db as unknown as { createTables(): void }).createTables();
+    }).not.toThrow();
+    expect(namesOf('table')).toEqual([]);
+    expect(namesOf('index')).toEqual([]);
+
+    // 冪等: 廃止テーブルが無い状態で再実行しても例外なく完了し、再作成もされない。
+    expect(() => {
+      (db as unknown as { createTables(): void }).createTables();
+    }).not.toThrow();
+    expect(namesOf('table')).toEqual([]);
+
+    db.close();
+  });
+
+  it('新規 DB には検証台帳テーブルを作らない', async () => {
+    const db = await createTestTrailDatabase();
+    const inner = (db as unknown as { db: Database }).db;
+    const rows = inner.exec(`SELECT name FROM sqlite_master WHERE name LIKE '%verification_runs%'`)[0]?.values ?? [];
+    expect(rows).toEqual([]);
+    db.close();
+  });
+
   it('Phase H-3: current 系から repo_name を撤去し repo_id データ・PK・stable_key・mappings_json を保全する', async () => {
     // Phase C-2 flip 済の中間スキーマ = repo_id PK + repo_name 残置列を再現する (撤去直前の状態)。
     // activity_current_code_graph_communities には ALTER 由来の mappings_json も付け、撤去後も保全されることを確認する。

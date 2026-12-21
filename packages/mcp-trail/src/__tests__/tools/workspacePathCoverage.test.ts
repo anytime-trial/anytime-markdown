@@ -45,8 +45,6 @@ describe('DB パス解決の workspacePath 受け渡し（全ツール走査）'
                     offenders.push(`${path.basename(file)}: resolve...DbPath(${args})`);
                     continue;
                 }
-                // 文字列変数を渡す形（verificationStatus のローカル resolveDbPath）は対象外。
-                if (!args.includes('{')) continue;
                 if (!args.includes('workspacePath')) {
                     offenders.push(`${path.basename(file)}: resolve...DbPath(${args})`);
                 }
