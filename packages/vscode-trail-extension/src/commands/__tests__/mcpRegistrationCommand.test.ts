@@ -46,6 +46,7 @@ describe('trail mcpRegistrationCommand: reconcileMcpServerRegistration', () => {
             env: {
                 TRAIL_SERVER_URL: 'http://localhost:19841',
                 TRAIL_WORKSPACE_PATH: dir,
+                ELECTRON_RUN_AS_NODE: '1',
             },
         });
     });
@@ -67,6 +68,7 @@ describe('trail mcpRegistrationCommand: reconcileMcpServerRegistration', () => {
                         env: {
                             TRAIL_SERVER_URL: 'http://localhost:30000',
                             TRAIL_WORKSPACE_PATH: dir,
+                            ELECTRON_RUN_AS_NODE: '1',
                         },
                     },
                 },
@@ -110,7 +112,7 @@ describe('trail mcpRegistrationCommand: reconcileMcpServerRegistration', () => {
             command: 'npx',
             args: ['tsx', 'packages/mcp-trail/src/stdio.ts'],
             cwd: '/ws',
-            env: { TRAIL_SERVER_URL: 'http://localhost:30000', TRAIL_WORKSPACE_PATH: dir },
+            env: { TRAIL_SERVER_URL: 'http://localhost:30000', TRAIL_WORKSPACE_PATH: dir, ELECTRON_RUN_AS_NODE: '1' },
         });
     });
 
