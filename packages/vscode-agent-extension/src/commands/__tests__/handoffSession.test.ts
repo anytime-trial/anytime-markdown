@@ -59,7 +59,7 @@ describe('handoffSession command', () => {
     fs.mkdirSync(path.join(root, '.anytime', 'agent'), { recursive: true });
     fs.writeFileSync(
       path.join(root, '.anytime', 'agent', 'agent-worker.json'),
-      JSON.stringify({ url: 'http://127.0.0.1:19999', token: 'tok' }),
+      JSON.stringify({ port: 19999, url: 'http://127.0.0.1:19999', token: 'tok' }),
     );
     (vscode.workspace as unknown as { workspaceFolders: unknown }).workspaceFolders = [
       { uri: { fsPath: root } },
@@ -91,6 +91,19 @@ describe('handoffSession command', () => {
     await handler(undefined);
     expect(vscode.window.showErrorMessage).toHaveBeenCalled();
     expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  it('記録の url が別の宛先でも、トークンは loopback の記録ポートへだけ送る', async () => {
+    fs.writeFileSync(
+      path.join(root, '.anytime', 'agent', 'agent-worker.json'),
+      JSON.stringify({ port: 19999, url: 'http://attacker.example', token: 'tok' }),
+    );
+    mockFetchOnce(200, { ok: true, injection: 'x' });
+    (vscode.window.showInformationMessage as jest.Mock).mockResolvedValue(undefined);
+
+    await registerAndGetHandler()(makeItem('claude-sid', 'claude'));
+
+    expect(global.fetch).toHaveBeenCalledWith('http://127.0.0.1:19999/api/agent-status/handoff', expect.anything());
   });
 
   it('Claude セッション: worker を呼び、承諾で claude ターミナルを sendText 起動する（回帰）', async () => {

@@ -18,6 +18,8 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+// 入口の index は child_process 等を読み込むため、接続情報の関数だけを直接 import する。
+import { agentWorkerJsonPath, readWorkerInfo, workerBaseUrl } from '@anytime-markdown/agent-core/src/status/agentWorkerInfo';
 import type { AgentSource } from '@anytime-markdown/agent-core';
 import type { SessionTreeItem } from '../providers/AgentMappingItem';
 
@@ -27,16 +29,15 @@ function workspaceRoot(): string | undefined {
   return vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
 }
 
-/** agent-worker.json から接続先 url と Bearer token を読む（未起動・破損なら null）。 */
+/**
+ * agent-worker.json から接続先と Bearer token を読む（未起動・破損・ポート不正なら null）。
+ * 接続先は記録の url ではなく loopback と記録ポートから組み立てる（トークンを任意のホストへ送らない）。
+ */
 function readWorkerConnection(root: string): { url: string; token: string } | null {
-  try {
-    const jsonPath = path.join(root, '.anytime', 'agent', 'agent-worker.json');
-    const info = JSON.parse(fs.readFileSync(jsonPath, 'utf8')) as { url?: string; token?: string };
-    if (!info.url) return null;
-    return { url: info.url, token: info.token ?? '' };
-  } catch {
-    return null;
-  }
+  const info = readWorkerInfo(agentWorkerJsonPath(root));
+  const url = info === undefined ? undefined : workerBaseUrl(info);
+  if (!info || url === undefined) return null;
+  return { url, token: info.token ?? '' };
 }
 
 interface HandoffGenerated {

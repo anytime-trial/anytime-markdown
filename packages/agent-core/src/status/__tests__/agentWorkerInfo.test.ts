@@ -6,20 +6,26 @@ import { join } from 'node:path';
 
 import { AgentStatusStore } from '../AgentStatusStore';
 import { AgentStatusWorker } from '../AgentStatusWorker';
-import { agentWorkerJsonPath, isWorkerAlive, removeWorkerInfo, writeWorkerInfo } from '../agentWorkerInfo';
+import {
+  agentWorkerJsonPath,
+  isWorkerAlive,
+  removeWorkerInfo,
+  workerBaseUrl,
+  writeWorkerInfo,
+} from '../agentWorkerInfo';
 
 describe('isWorkerAlive', () => {
   let dir: string;
   let jsonPath: string;
   let server: http.Server | undefined;
 
-  const record = (port: number, pid = process.pid): void =>
+  const record = (port: number, pid = process.pid, url = `http://127.0.0.1:${port}`): void =>
     writeWorkerInfo(jsonPath, {
       schemaVersion: 2,
       pid,
       host: '127.0.0.1',
       port,
-      url: `http://127.0.0.1:${port}`,
+      url,
       startedAt: '2026-12-20T00:00:00.000Z',
       dbPath: join(dir, 'x.db'),
     });
@@ -87,11 +93,33 @@ describe('isWorkerAlive', () => {
     expect(await isWorkerAlive(jsonPath)).toBe(true);
   });
 
+  it('記録の url ではなく、ループバックの記録ポートへ問い合わせる', async () => {
+    // 記録の url が別の宛先を指していても、そこへは接続しない。
+    const port = await serve((_req, res) => res.end(JSON.stringify({ version: 1, pid: process.pid })));
+    record(port, process.pid, 'http://127.0.0.1:1');
+    expect(await isWorkerAlive(jsonPath)).toBe(true);
+  });
+
+  it('記録のポートが不正なら生存しない', async () => {
+    record(0);
+    expect(await isWorkerAlive(jsonPath)).toBe(false);
+  });
+
   it('removeWorkerInfo は、指定した pid の記録だけを消す', () => {
     record(1);
     removeWorkerInfo(jsonPath, process.pid + 1);
     expect(existsSync(jsonPath)).toBe(true);
     removeWorkerInfo(jsonPath, process.pid);
     expect(existsSync(jsonPath)).toBe(false);
+  });
+});
+
+describe('workerBaseUrl', () => {
+  it('ループバックと記録ポートから URL を組み立てる', () => {
+    expect(workerBaseUrl({ port: 41234 })).toBe('http://127.0.0.1:41234');
+  });
+
+  it.each([0, -1, 65536, 1.5, Number.NaN])('ポート %p は受け付けない', (port) => {
+    expect(workerBaseUrl({ port })).toBeUndefined();
   });
 });

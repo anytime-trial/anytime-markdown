@@ -802,7 +802,8 @@ module.exports = {
       fs.mkdirSync(agentHome, { recursive: true });
       fs.writeFileSync(
         path.join(agentHome, 'agent-worker.json'),
-        JSON.stringify({ url: `http://127.0.0.1:${port}`, token: 't' }),
+        // url は旧版が送っていた宛先。フックは url を使わず loopback の port へだけ送る（トークンを他へ渡さない）。
+        JSON.stringify({ port, url: 'http://127.0.0.1:1', token: 't' }),
       );
       loadModule().setupClaudeHooks(tmpWorkspace);
     });
