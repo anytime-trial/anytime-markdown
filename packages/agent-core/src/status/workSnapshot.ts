@@ -55,7 +55,7 @@ function git(repoRoot: string, args: readonly string[], env?: NodeJS.ProcessEnv)
 export function worktreeSlug(repoRoot: string): string {
   const base = (repoRoot.split('/').filter((s) => s !== '').at(-1) ?? 'repo')
     .replaceAll(/[^\w.-]/g, '_')
-    .replaceAll(/^\.+|\.{2,}/g, '_');
+    .replaceAll(/(?:^\.+)|(?:\.{2,})/g, '_');
   const hash = createHash('sha1').update(repoRoot).digest('hex').slice(0, 6);
   return `${base}-${hash}`;
 }

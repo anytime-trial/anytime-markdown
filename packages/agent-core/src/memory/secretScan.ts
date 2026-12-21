@@ -21,7 +21,7 @@ interface SecretPattern {
 const HAS_DIGIT = /\d/;
 const SECRET_NAME = /SECRET|TOKEN|PASSWORD|PASSWD|API_?KEY|ACCESS_?KEY|PRIVATE_?KEY/;
 /** 変数参照・伏せ字・置き場所の案内など、値そのものではないもの。 */
-const PLACEHOLDER = /^(?:[$<{*…%[(]|process\.env|x+$|\.{3})|REDACTED/i;
+const PLACEHOLDER = /(?:^(?:[$<{*…%[(]|process\.env|x+$|\.{3}))|REDACTED/i;
 /** `TOKEN_PATH=/home/me/token1.json` のような置き場所の案内。拒否の理由で勧めている書き方なので通す。 */
 const LOCATION_NAME = /_(?:PATH|FILE|DIR)$/;
 const NUMERIC = /^[\d._,-]+$/;

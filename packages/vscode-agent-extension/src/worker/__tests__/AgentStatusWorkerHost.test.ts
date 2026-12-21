@@ -71,7 +71,7 @@ describe('AgentStatusWorkerHost', () => {
     const { port } = other.address() as { port: number };
     const jsonPath = path.join(dir, '.anytime', 'agent', 'agent-worker.json');
     fs.mkdirSync(path.dirname(jsonPath), { recursive: true });
-    fs.writeFileSync(jsonPath, JSON.stringify({ pid: process.pid, url: `http://127.0.0.1:${port}` }));
+    fs.writeFileSync(jsonPath, JSON.stringify({ pid: process.pid, port, url: `http://127.0.0.1:${port}` }));
 
     host.start();
     await new Promise((resolve) => setTimeout(resolve, 300));

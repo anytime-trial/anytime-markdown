@@ -9,6 +9,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 ### Added
 
 - Commands to engage and release the Kill Switch by hand: `Anytime Agent: Kill Switch` / `Release Kill Switch`. They moved here from the Anytime Trail extension, so the commands now live in the same extension as the blocking hook. The Trail extension imports the engage and release records into its execution log.
+
+## [2.1.0] - 2026-12-21
+
+### Added
+
 - Protection for Claude Code's long-term memory (`~/.claude/projects/*/memory/`). Turn it off with `anytimeAgent.memory.enabled`.
   - Saves memory changes every minute to a local Git history that stays on this PC. `Anytime Agent: Show Memory History` copies a command that restores an earlier version.
   - Rejects writes of API keys and other secrets to memory and to task records (`records/tasks/<task ID>/log.md`).
@@ -39,6 +44,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - Handing off a Codex session no longer fails when there are more than 2,000 sessions.
 - Claude usage no longer appears empty after the first request is rate limited. It is fetched again when the wait ends.
 - The token count and ⚠️ no longer disappear after a large tool result, and session titles appear without reloading the window.
+
+### Security
+
+- A collision warning no longer auto-approves the command; the usual permission prompt is shown.
+- Git is now run by its absolute path instead of by name, so a `git` placed at the repository root is not run. If no absolute `git` is found on `PATH`, set `ANYTIME_GIT_PATH`.
+- Requests to the status worker from the extension and from its Claude Code hooks, including the token for writes, are now sent only to the worker's port on `127.0.0.1`. Previously they went to the URL recorded in `agent-worker.json`, so editing that file could send them to another host.
 
 ### Removed
 

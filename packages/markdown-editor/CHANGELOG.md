@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.29.0] - 2026-12-21
+
+### Fixed
+
+- Frontmatter is now separated correctly in documents with CRLF line endings.
+- An external change made while in source mode no longer removes the frontmatter and comments.
+
 ## [1.28.1] - 2026-12-19
 
 ### Changed

@@ -42,7 +42,8 @@ if [ -z "\$AGENT_HOME" ]; then AGENT_HOME="$(resolve_agent_home "\$CWD" || true)
 [ -z "\$AGENT_HOME" ] && exit 0
 WORKER_JSON="\${AGENT_HOME}/agent-worker.json"
 [ -f "\$WORKER_JSON" ] || exit 0
-URL=$(node -e "try{process.stdout.write(JSON.parse(require('fs').readFileSync('\${WORKER_JSON}','utf8')).url||'')}catch{}")
+# 接続先は記録の url でなく loopback と記録ポートから作る（トークンを他のホストへ送らない）
+URL=$(node -e "try{const p=JSON.parse(require('fs').readFileSync('\${WORKER_JSON}','utf8')).port;if(Number.isInteger(p)&&p>=1&&p<=65535)process.stdout.write('http://127.0.0.1:'+p)}catch{}")
 [ -z "\$URL" ] && exit 0
 TOKEN=$(node -e "try{process.stdout.write(JSON.parse(require('fs').readFileSync('\${WORKER_JSON}','utf8')).token||'')}catch{}")
 
@@ -232,7 +233,10 @@ function resolveWorker(startDir) {
       const w = JSON.parse(
         fs.readFileSync(path.join(dir, '.anytime/agent/agent-worker.json'), 'utf8'),
       );
-      if (w && w.url) return { url: w.url, token: w.token || '', root: dir };
+      // 接続先は記録の url でなく loopback と記録ポートから作る（トークンを他のホストへ送らない）。
+      if (w && Number.isInteger(w.port) && w.port >= 1 && w.port <= 65535) {
+        return { url: 'http://127.0.0.1:' + w.port, token: w.token || '', root: dir };
+      }
     } catch {
       // このディレクトリには無い。親を辿る。
     }

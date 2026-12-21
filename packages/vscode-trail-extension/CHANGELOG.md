@@ -12,6 +12,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - The emergency panel in Trail Viewer is now read-only. It can no longer engage or release the Kill Switch or roll back to a safe point. Rolling back is still available with `Anytime Trail: Rollback to Safe Point`.
 - The token budget notifications were removed, together with the `anytimeTrail.budget.*` settings. The former Anytime Agent settings `anytimeAgent.budget.*` are no longer read either. The Claude Code Stop hook `token-budget.sh` is removed from `~/.claude/settings.json` and `~/.claude/scripts/` on the next activation.
 
+## [2.1.1] - 2026-12-21
+
 ### Changed
 
 - Bundled skill `anytime-dev-retro`: the metrics read from the document search database (`docCore`) were removed, because Anytime Markdown no longer provides document search.
@@ -21,6 +23,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - JavaScript written in the frontmatter of a review or spec document (`---js`) is no longer executed during import.
 - Requests that change data or start analysis are now rejected when they come from an external web page. Previously any page open in your browser could start an analysis or pause the scheduled import.
 - The extension no longer starts in a workspace you have not trusted. Previously, opening an untrusted folder in Restricted Mode still wrote files to it, ran Git, and started the Trail server using settings from that folder. Trust the workspace to use Anytime Trail.
+- The Claude Code hook that finds the Trail server now runs Git by its absolute path. Previously it ran `git` by name, so on Windows a `git.exe` in the current folder could run instead.
 
 ### Fixed
 
@@ -35,6 +38,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - Closing a window while records were being sent no longer loses unsent safe points, debriefs and detection events.
 - With several windows open, token consumption notices and post-hoc correction records sent by the Claude Code hooks could reach another window. When the open folder is a git repository, corrections made while the Trail server is stopped are now kept and recorded on the next connection.
 - Safe points and debriefs could go unrecorded when Claude Code ran in a separate git repository or submodule inside the open folder.
+
+### Trail Core (trail-activity / trail-db / trail-server)
+
+- Tokens and cost of one response are counted once, instead of once per line of the response.
+- The daily token total uses the same definition for the database and for JSONL that has not been imported yet.
 
 ## [2.1.0] - 2026-12-19
 

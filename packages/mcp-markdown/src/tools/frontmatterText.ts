@@ -15,7 +15,7 @@ export function applyFrontmatterEdits(
   content: string,
   edits: { set: Record<string, unknown>; removeKeys: string[] },
 ): string | null {
-  const lines = content.match(/[^\n]*\n|[^\n]+$/g) ?? [];
+  const lines = content.match(/(?:[^\n]*\n)|(?:[^\n]+$)/g) ?? [];
   const opening = lines[0];
   if (opening !== '---\n' && opening !== '---\r\n') return null;
   const newline = opening.slice(3);
