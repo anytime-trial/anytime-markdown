@@ -93,20 +93,34 @@ export type Transport = (url: URL, options: TransportOptions) => Promise<Respons
 const BODYLESS_STATUSES: readonly number[] = [101, 204, 205, 304];
 
 type Zlib = typeof import("node:zlib");
+type Stream = Pick<typeof import("node:stream"), "pipeline">;
 type IncomingMessage = import("node:http").IncomingMessage;
+type Readable = import("node:stream").Readable;
 
-function decodeBody(res: IncomingMessage, zlib: Zlib): NodeJS.ReadableStream {
-    switch ((res.headers["content-encoding"] ?? "").toLowerCase()) {
+function createDecoder(encoding: string, zlib: Zlib): import("node:stream").Transform | null {
+    switch (encoding.toLowerCase()) {
         case "gzip":
         case "x-gzip":
-            return res.pipe(zlib.createGunzip());
+            return zlib.createGunzip();
         case "deflate":
-            return res.pipe(zlib.createInflate());
+            return zlib.createInflate();
         case "br":
-            return res.pipe(zlib.createBrotliDecompress());
+            return zlib.createBrotliDecompress();
         default:
-            return res;
+            return null;
     }
+}
+
+/**
+ * 展開した本文を返す。res.pipe() は res の中断・エラーを展開側へ伝えず、展開側の破棄
+ * （cancel）も res へ戻さないため、読み出しのハングとソケットの取り残しが起きる。
+ * pipeline でつなぎ、どちらの側の破棄も全体へ伝える。
+ */
+function decodeBody(res: IncomingMessage, zlib: Zlib, stream: Stream): Readable {
+    const decoder = createDecoder(res.headers["content-encoding"] ?? "", zlib);
+    if (!decoder) return res;
+    // エラーは pipeline が decoder を destroy(err) するので、本文の読み手へ届く
+    return stream.pipeline(res, decoder, () => undefined);
 }
 
 function toHeaders(res: IncomingMessage): Headers {
@@ -124,7 +138,7 @@ function toHeaders(res: IncomingMessage): Headers {
  * direct dependency.
  */
 export const nodeTransport: Transport = async (url, options) => {
-    const [http, https, zlib, { Readable }] = await Promise.all([
+    const [http, https, zlib, stream] = await Promise.all([
         import("node:http"),
         import("node:https"),
         import("node:zlib"),
@@ -147,13 +161,14 @@ export const nodeTransport: Transport = async (url, options) => {
                 resolve(new Response(null, { status, headers }));
                 return;
             }
-            const body = decodeBody(res, zlib);
+            const body = decodeBody(res, zlib, stream);
             if (body !== res) {
                 headers.delete("content-encoding");
                 headers.delete("content-length");
             }
-            const stream = Readable.toWeb(Readable.from(body)) as ReadableStream<Uint8Array>;
-            resolve(new Response(stream, { status, headers }));
+            // toWeb は cancel を body の destroy に、body のエラーを読み手の reject に変える
+            const web = stream.Readable.toWeb(body) as ReadableStream<Uint8Array>;
+            resolve(new Response(web, { status, headers }));
         });
         req.on("error", reject);
         req.end();
