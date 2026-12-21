@@ -8,6 +8,7 @@ import { McpMarkdownServerProvider } from './providers/McpMarkdownServerProvider
 import { registerMcpRegistrationCommand } from './commands/mcpRegistrationCommand';
 import { MarkdownLogger } from './utils/MarkdownLogger';
 import { DocIndexRunner } from './docCore/DocIndexRunner';
+import { DocIndexScheduler } from './docCore/docIndexScheduler';
 import { registerWorkspaceIntegration } from './claude/workspaceIntegration';
 import { registerSelectPlantUmlJarCommand } from './plantuml/plantUmlHost';
 
@@ -37,22 +38,27 @@ export function activate(context: vscode.ExtensionContext) {
 	// 未信頼ワークスペースでは起動しない: 悪意ある `.vscode/settings.json` が docsRoot を任意パスへ向けると、
 	// フォルダを開いただけでワークスペース外の再帰読取と索引ファイルの書込が成立するため。
 	const DOC_INDEX_INTERVAL_MS = 30 * 60 * 1000;
-	const docsRoot = (vscode.workspace.getConfiguration('anytimeMarkdown').get<string>('docsRoot') ?? '').trim();
-	const docWsRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
-	let docIndexRunner: DocIndexRunner | undefined;
+	const readDocsRoot = (): string => (vscode.workspace.getConfiguration('anytimeMarkdown').get<string>('docsRoot') ?? '').trim();
+	const docIndexScheduler = new DocIndexScheduler(
+		(docsRoot) => new DocIndexRunner(path.join(extensionDistPath, 'doc-index.js'), docsRoot),
+		DOC_INDEX_INTERVAL_MS,
+	);
+	context.subscriptions.push(docIndexScheduler);
 	// initialRun: 生成直後に 1 回流すか。コマンドハンドラは自分で runOnce するので false にする
 	// （初回実行を流すと running ガードに当たり、ハンドラ側の runOnce が空振りする）。
-	const startDocIndex = (initialRun = true): void => {
-		if (docIndexRunner || !docsRoot || !docWsRoot || !vscode.workspace.isTrusted) return;
-		docIndexRunner = new DocIndexRunner(path.join(extensionDistPath, 'doc-index.js'), docsRoot);
-		context.subscriptions.push(docIndexRunner);
-		if (initialRun) { void docIndexRunner.runOnce(); }
-		const interval = setInterval(() => void docIndexRunner?.runOnce(), DOC_INDEX_INTERVAL_MS);
-		context.subscriptions.push({ dispose: () => clearInterval(interval) });
+	const startDocIndex = (initialRun = true): DocIndexRunner | undefined => {
+		return docIndexScheduler.update({
+			docsRoot: readDocsRoot(),
+			trusted: vscode.workspace.isTrusted,
+			workspaceRoot: vscode.workspace.workspaceFolders?.[0]?.uri.fsPath,
+		}, initialRun);
 	};
 	if (vscode.workspace.isTrusted) startDocIndex();
-	else if (docsRoot && docWsRoot) MarkdownLogger.info('doc-index スキップ: ワークスペース未信頼（信頼付与後に再評価）');
+	else if (readDocsRoot() && vscode.workspace.workspaceFolders?.[0]?.uri.fsPath) MarkdownLogger.info('doc-index スキップ: ワークスペース未信頼（信頼付与後に再評価）');
 	context.subscriptions.push(vscode.workspace.onDidGrantWorkspaceTrust(() => startDocIndex()));
+	context.subscriptions.push(vscode.workspace.onDidChangeConfiguration((event) => {
+		if (event.affectsConfiguration('anytimeMarkdown.docsRoot')) startDocIndex();
+	}));
 
 	/** doc 系コマンド共通の前提確認（信頼済みワークスペース + docsRoot 設定済み）。 */
 	const ensureDocPreconditions = (): boolean => {
@@ -62,7 +68,7 @@ export function activate(context: vscode.ExtensionContext) {
 			);
 			return false;
 		}
-		if (!docsRoot || !docWsRoot) {
+		if (!readDocsRoot() || !vscode.workspace.workspaceFolders?.[0]?.uri.fsPath) {
 			vscode.window.showWarningMessage(
 				'Anytime Markdown: anytimeMarkdown.docsRoot が未設定です。設定後に再実行してください。',
 			);
@@ -74,8 +80,7 @@ export function activate(context: vscode.ExtensionContext) {
 	context.subscriptions.push(
 		vscode.commands.registerCommand('anytime-markdown.regenerateDocIndexes', async () => {
 			if (!ensureDocPreconditions()) { return; }
-			startDocIndex(false);
-			const result = await docIndexRunner?.runOnce();
+			const result = await startDocIndex(false)?.runOnce();
 			if (!result) {
 				vscode.window.showWarningMessage(
 					'Anytime Markdown: フォルダ索引を再生成できませんでした（別の生成を実行中か、生成に失敗）。ログ（出力: Anytime Markdown）を確認してください。',
