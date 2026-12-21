@@ -643,9 +643,6 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     }),
   );
 
-  // チケット管理（TreeView のボタン → カンバンボードの webview）。
-  // GitHub アクセストークンは拡張ホスト内に閉じ、webview へは渡さない。
-
   void path.resolve;
 }
 
