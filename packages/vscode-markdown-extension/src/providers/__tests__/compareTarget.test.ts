@@ -1,4 +1,4 @@
-import { CompareTarget } from '../compareTarget';
+import { CompareTarget, CompareTargets } from '../compareTarget';
 
 describe('CompareTarget', () => {
   it('returns the file chosen for comparison as the save destination', () => {
@@ -37,5 +37,32 @@ describe('CompareTarget', () => {
     target.clear();
     expect(target.getSaveDestination()).toBeNull();
     expect(target.takePendingContent()).toBeNull();
+  });
+});
+
+// レビュー指摘: 比較先を全パネルで 1 つ共有すると、別タブの比較開始や、比較していないタブを
+// 閉じた時に、比較中のタブの保存先が書き換わる・消える
+describe('CompareTargets', () => {
+  it('keeps a separate compare target for each document', () => {
+    const targets = new CompareTargets<string>();
+    targets.for('file:///a.md').startWithFile('file:///x.md');
+    targets.for('file:///b.md').startWithFile('file:///y.md');
+    expect(targets.for('file:///a.md').getSaveDestination()).toBe('file:///x.md');
+    expect(targets.for('file:///b.md').getSaveDestination()).toBe('file:///y.md');
+  });
+
+  it('forgets only the closed document when it is removed', () => {
+    const targets = new CompareTargets<string>();
+    targets.for('file:///a.md').startWithFile('file:///x.md');
+    targets.for('file:///b.md');
+    targets.remove('file:///b.md');
+    expect(targets.for('file:///a.md').getSaveDestination()).toBe('file:///x.md');
+  });
+
+  it('starts a removed document again with no compare target', () => {
+    const targets = new CompareTargets<string>();
+    targets.for('file:///a.md').startWithFile('file:///x.md');
+    targets.remove('file:///a.md');
+    expect(targets.for('file:///a.md').getSaveDestination()).toBeNull();
   });
 });

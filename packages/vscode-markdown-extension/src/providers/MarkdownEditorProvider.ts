@@ -22,7 +22,7 @@ import {
   type AgentEditTarget,
 } from '../utils/agentEditLedger';
 import { MarkdownLogger } from '../utils/MarkdownLogger';
-import { CompareTarget } from './compareTarget';
+import { CompareTargets } from './compareTarget';
 import { EditorSyncState } from './editorSyncState';
 import { PanelStateRegistry, type PanelSettings } from './panelStateRegistry';
 import { isDiffEditorSide, type TabInfo } from './diffEditorDetection';
@@ -38,7 +38,7 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
   private static instance: MarkdownEditorProvider | null = null;
   private activePanel: vscode.WebviewPanel | null = null;
   /** 比較モードの右側の出どころ（保存先ファイル、または保存先の無い内容）。 */
-  public readonly compareTarget = new CompareTarget<vscode.Uri>();
+  public readonly compareTargets = new CompareTargets<vscode.Uri>();
   public activeDocumentUri: vscode.Uri | null = null;
   public onHeadingsChanged?: (headings: unknown[]) => void;
   public onCommentsChanged?: (comments: unknown[]) => void;
@@ -203,8 +203,12 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
     const panelKey = document.uri.toString();
     const panelState = this.panelStates.register(panelKey, webviewPanel);
     this.panels.set(panelKey, webviewPanel);
-    this.panelStates.activate(panelKey);
-    this.syncActivePanelState();
+    // ウィンドウ復元では複数のパネルが順に resolve される。最後に resolve したパネルではなく、
+    // 表示中のパネルをアクティブにする。アクティブが未定の時は、変化イベントが来ない場合に備えて仮に採る
+    if (webviewPanel.active || this.panelStates.active === null) {
+      this.panelStates.activate(panelKey);
+      this.syncActivePanelState();
+    }
     const viewStateSubscription = webviewPanel.onDidChangeViewState(e => {
       if (e.webviewPanel.active) {
         this.panelStates.activate(panelKey);
@@ -275,7 +279,7 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
         content: docText,
         revision: sync.markSentToWebview(docText),
       };
-      const compareContent = this.compareTarget.takePendingContent();
+      const compareContent = this.compareTargets.for(panelKey).takePendingContent();
       if (compareContent !== null) {
         msg.compareContent = compareContent;
       }
@@ -505,7 +509,7 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
     };
 
     const handleSaveCompareFile = async (message: Record<string, unknown>) => {
-      const destination = this.compareTarget.getSaveDestination();
+      const destination = this.compareTargets.for(panelKey).getSaveDestination();
       if (destination === null) {
         vscode.window.showInformationMessage('コミットとの比較の右側には保存先がないため、保存されません');
         return;
@@ -1261,6 +1265,7 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
       disposed = true;
       const key = document.uri.toString();
       this.panelStates.remove(key);
+      this.compareTargets.remove(key);
       this.panels.delete(key);
       this.readyPanels.delete(key);
       const resolvers = this.readyResolvers.get(key);
@@ -1270,7 +1275,6 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
       }
       if (this.activePanel === webviewPanel) {
         this.activePanel = null;
-        this.compareTarget.clear();
         this.activeDocumentUri = null;
         this.compareModeActive = false;
         vscode.commands.executeCommand('setContext', 'anytimeMarkdown.compareModeActive', false);

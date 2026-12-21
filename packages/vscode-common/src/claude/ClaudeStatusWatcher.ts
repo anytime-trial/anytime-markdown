@@ -213,6 +213,8 @@ export class ClaudeStatusWatcher implements Disposable {
       }
     }
 
+    // 編集中のまま別ファイルへ移ったら、先のファイルの解除を先に通知する（しないと先のロックが残る）。
+    // SHORTCUT: ロック先を最新行 1 つで追う. ceiling: 別ファイルを編集する 2 セッションが並走すると、最新行が入れ替わるたびにロック先も切り替わる. upgrade: 複数セッションの同時編集をロックで守る要件が出たら、sessionId ごとのロック集合へ移す.
     if (editing && this.lastEditing === true && latest.file !== this.lastFile) {
       for (const cb of this.callbacks) {
         cb(false, this.lastFile ?? latest.file);
