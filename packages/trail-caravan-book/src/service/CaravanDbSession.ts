@@ -1,4 +1,3 @@
-import * as fs from 'node:fs';
 import * as path from 'node:path';
 
 import type { CaravanBookDb } from '../db/connection';
@@ -14,6 +13,7 @@ import { runReviewIncremental } from '../pipeline/runReviewIncremental';
 import { runReviewBackfill } from '../pipeline/runReviewBackfill';
 import { JUDGMENT_LOG_SCOPE, runJudgmentLogIncremental } from '../pipeline/runJudgmentLogIncremental';
 import { runDriftDetection } from '../pipeline/runDriftDetection';
+import { resolveJudgmentLogTasksDir } from '../ingest/judgment-log/resolveTasksDir';
 import { PipelineRunLedger } from '../pipeline/PipelineRunLedger';
 import type { PipelineStatusWriter } from '../status/PipelineStatusWriter';
 import type { PipelineLogger } from './types';
@@ -139,10 +139,11 @@ export class CaravanDbSession implements CaravanBookScopeRunner {
    * 取り込めるようにするため（log.md の置き場所は CLAUDE.md の docsRoot が正）。
    */
   private resolveTasksDir(): string {
-    const fromEnv = process.env['MEMORY_CORE_JUDGMENT_LOG_DIR'];
-    if (fromEnv) return fromEnv;
-    const docsRoot = this.deps.docsRoot?.trim() || readDocsRootFromClaudeMd(this.deps.gitRoot, this.logger);
-    return path.join(docsRoot ?? path.join(this.deps.gitRoot, 'docs'), 'records', 'tasks');
+    return resolveJudgmentLogTasksDir({
+      gitRoot: this.deps.gitRoot,
+      docsRoot: this.deps.docsRoot,
+      onError: (claudeMd, err) => this.logger.error(`[judgment-log] failed to read docsRoot from ${claudeMd}`, err),
+    });
   }
 
   private save(): void {
@@ -386,21 +387,5 @@ export class CaravanDbSession implements CaravanBookScopeRunner {
       this.status?.finish(JUDGMENT_LOG_SCOPE, 'error', 0, 0, msg);
       return { scope: JUDGMENT_LOG_SCOPE, status: 'error', itemsProcessed: 0, itemsFailed: 0, error: msg };
     }
-  }
-}
-
-const DOCS_ROOT_LINE = /^- docsRoot:[ \t]*(\S.*)$/m;
-
-/** `<dir>/CLAUDE.md` の `- docsRoot:` 行。無い・読めなければ null（読めないときはログに残す）。 */
-function readDocsRootFromClaudeMd(dir: string, logger: PipelineLogger): string | null {
-  const claudeMd = path.join(dir, 'CLAUDE.md');
-  if (!fs.existsSync(claudeMd)) return null;
-  try {
-    const value = DOCS_ROOT_LINE.exec(fs.readFileSync(claudeMd, 'utf8'))?.[1].trim();
-    if (!value) return null;
-    return path.isAbsolute(value) ? value : path.resolve(dir, value);
-  } catch (err) {
-    logger.error(`[judgment-log] failed to read docsRoot from ${claudeMd}`, err);
-    return null;
   }
 }

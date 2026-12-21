@@ -1,9 +1,11 @@
+import { JUDGMENT_LOG_FAILED_SCOPE } from '@anytime-markdown/trail-caravan-book';
 import { z } from 'zod';
 import { workspacePathParam } from './workspaceParam';
 import { resolveDbPath, resolveCaravanDbPath, resolveWorkspacePath } from '../dbPath';
 import { openCaravanDb, openTrailDb } from '../sqlite/openDb';
 import {
   aggregateDoctrineAgreement,
+  countJudgmentLogIngestWarnings,
   fetchDoctrineAgreementRows,
   mergeDoctrineAgreementRows,
   type DoctrineAgreementMetrics,
@@ -26,12 +28,18 @@ export type GetDoctrineAgreementResult = DoctrineAgreementMetrics & {
    * 無言故障になる（2026-08-15 実測: caravan-book.db malformed で 74 件が 0 件に見えた）。
    */
   readonly sourceErrors: readonly string[];
+  /**
+   * 判断ログ（log.md）の取り込み警告の件数（caravan_failed_items の scope = judgment_log。書式外の行・
+   * 欠けた代行・見つからない参照）。unreadableDeclarations に足し込み済み（spec 31.trail/24 FR-JL-5）。
+   * 警告は判断の時刻を持たないため、since / until で絞らない。
+   */
+  readonly judgmentLogWarnings: number;
 };
 
 /**
  * D2 監視指標の読み出し。**読み取り専用**で開き、ensure・遅延移行を起動しない
- * （監視のつもりの呼び出しが本番 DB のテーブルを DROP しない — getAcceptanceReview と同方針。
- * 移行の起点は書込 3 ツールに限定する）。
+ * （監視のつもりの呼び出しが本番 DB のテーブルを DROP しない — getAcceptanceReview と同方針）。
+ * 判断の行は判断ログ（log.md）の取り込みが書く（spec 31.trail/24）。
  *
  * 保存先は caravan-book.db（2026-08-07 移設）。移行過渡期に activity.db 側へ旧レコードが
  * 残っている間は両方を読み、(session_id, subject) の memory 優先で重複排除して集計する
@@ -50,11 +58,13 @@ export async function handleGetDoctrineAgreement(
   const sourceErrors: string[] = [];
 
   let caravanRows: DoctrineAgreementRow[] = [];
+  let judgmentLogWarnings = 0;
   try {
     const caravanDbPath = resolveCaravanDbPath({ workspacePath });
     const openedCaravan = await openCaravanDb(caravanDbPath, 'readonly');
     try {
       caravanRows = fetchDoctrineAgreementRows(openedCaravan.db, range);
+      judgmentLogWarnings = countJudgmentLogIngestWarnings(openedCaravan.db, JUDGMENT_LOG_FAILED_SCOPE);
     } finally {
       openedCaravan.close();
     }
@@ -86,8 +96,12 @@ export async function handleGetDoctrineAgreement(
     );
   }
 
+  const metrics = aggregateDoctrineAgreement(mergeDoctrineAgreementRows(caravanRows, trailRows));
   return {
-    ...aggregateDoctrineAgreement(mergeDoctrineAgreementRows(caravanRows, trailRows)),
+    ...metrics,
+    // 読めなかった log.md の行は申告の破損と同じく、一致率・指示不足率の解釈を保留させる
+    unreadableDeclarations: metrics.unreadableDeclarations + judgmentLogWarnings,
     sourceErrors,
+    judgmentLogWarnings,
   };
 }

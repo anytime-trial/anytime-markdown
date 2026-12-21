@@ -39,12 +39,26 @@ describe('/api/trail/instructions', () => {
     fs.rmSync(dbDir, { recursive: true, force: true });
   });
 
-  function declare(payload: Record<string, unknown>): Promise<Response> {
-    return fetch(`http://127.0.0.1:${port}/api/trail/instructions`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
+  /**
+   * 指示の台帳を直に作る。指示は判断ログ（log.md）の取り込みが書き、宣言 API（POST /api/trail/instructions）は
+   * spec 31.trail/24 FR-JL-9 で削除した。
+   */
+  function openInstruction(id: string, sessionId: string, summary: string, workspacePath = '/anytime-markdown'): void {
+    flightDb.openInstruction({
+      id,
+      sessionId,
+      workspacePath,
+      workspaceName: path.basename(workspacePath),
+      summary,
+      originPrompt: '',
+      startedAt: '2026-08-05T00:00:00.000Z',
     });
+    flightDb.save();
+  }
+
+  function continueInstruction(id: string, sessionId: string): void {
+    expect(flightDb.continueInstruction({ instructionId: id, sessionId, declaredAt: '2026-08-05T03:00:00.000Z' })).toBe(true);
+    flightDb.save();
   }
 
   function recordSession(sessionId: string, endedAt: string): void {
@@ -91,19 +105,9 @@ describe('/api/trail/instructions', () => {
     expect(Array.isArray(body.workspaces)).toBe(true);
   });
 
-  it('mode=new で指示を開き、一覧へ 1 行として現れる', async () => {
+  it('指示は一覧へ 1 行として現れる', async () => {
     recordSession('s1', '2026-08-05T01:00:00.000Z');
-
-    const res = await declare({
-      mode: 'new',
-      sessionId: 's1',
-      summary: 'Flight Record を作る',
-      originPrompt: 'Flight Review を指示単位にして',
-      workspacePath: '/anytime-markdown',
-    });
-    expect(res.status).toBe(200);
-    const { instructionId } = (await res.json()) as { instructionId: string };
-    expect(instructionId).not.toBe('');
+    openInstruction('TASK-20260805-flight', 's1', 'Flight Record を作る');
 
     const listRes = await fetch(`http://127.0.0.1:${port}/api/trail/instructions`);
     const { instructions } = (await listRes.json()) as { instructions: Array<Record<string, unknown>> };
@@ -113,16 +117,11 @@ describe('/api/trail/instructions', () => {
     expect(instructions[0]?.['workspaceName']).toBe('anytime-markdown');
   });
 
-  it('mode=continue で 2 セッション目を同じ行へ畳む', async () => {
+  it('2 セッション目を同じ行へ畳む', async () => {
     recordSession('s1', '2026-08-05T01:00:00.000Z');
     recordSession('s2', '2026-08-05T04:00:00.000Z');
-    const opened = await declare({
-      mode: 'new', sessionId: 's1', summary: '継続する作業', workspacePath: '/anytime-markdown',
-    });
-    const { instructionId } = (await opened.json()) as { instructionId: string };
-
-    const res = await declare({ mode: 'continue', sessionId: 's2', instructionId });
-    expect(res.status).toBe(200);
+    openInstruction('TASK-20260805-cont', 's1', '継続する作業');
+    continueInstruction('TASK-20260805-cont', 's2');
 
     const listRes = await fetch(`http://127.0.0.1:${port}/api/trail/instructions`);
     const { instructions } = (await listRes.json()) as { instructions: Array<Record<string, unknown>> };
@@ -131,32 +130,13 @@ describe('/api/trail/instructions', () => {
     expect(instructions[0]?.['durationSeconds']).toBe(1200);
   });
 
-  it('存在しない指示への継続宣言は 404（黙って新規作成しない）', async () => {
-    const res = await declare({ mode: 'continue', sessionId: 's2', instructionId: 'missing' });
-    expect(res.status).toBe(404);
-  });
-
-  it('別ワークスペースの指示への継続宣言は 404', async () => {
-    const opened = await declare({
-      mode: 'new', sessionId: 's1', summary: '別ワークスペースの作業', workspacePath: '/anytime-trade',
+  it('宣言 API（POST）は無い（指示は log.md から入る）', async () => {
+    const res = await fetch(`http://127.0.0.1:${port}/api/trail/instructions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode: 'new', sessionId: 's1', summary: 'x', workspacePath: '/ws' }),
     });
-    const { instructionId } = (await opened.json()) as { instructionId: string };
-
-    const res = await declare({
-      mode: 'continue', sessionId: 's2', instructionId, workspacePath: '/anytime-markdown',
-    });
-
     expect(res.status).toBe(404);
-  });
-
-  it('mode=new で summary が無ければ 400', async () => {
-    const res = await declare({ mode: 'new', sessionId: 's1', workspacePath: '/ws' });
-    expect(res.status).toBe(400);
-  });
-
-  it('未知の mode は 400', async () => {
-    const res = await declare({ mode: 'reopen', sessionId: 's1' });
-    expect(res.status).toBe(400);
   });
 
   it('不正な outcome フィルタは 400', async () => {
@@ -165,15 +145,14 @@ describe('/api/trail/instructions', () => {
   });
 
   it('/open は未完了の指示だけを返し、close 後は消える', async () => {
-    const opened = await declare({
-      mode: 'new', sessionId: 's1', summary: '進行中', workspacePath: '/anytime-markdown',
-    });
-    const { instructionId } = (await opened.json()) as { instructionId: string };
+    const instructionId = 'TASK-20260805-open';
+    openInstruction(instructionId, 's1', '進行中');
 
     const before = await fetch(`http://127.0.0.1:${port}/api/trail/instructions/open`);
     expect(((await before.json()) as { instructions: unknown[] }).instructions).toHaveLength(1);
 
-    expect((await declare({ mode: 'close', instructionId })).status).toBe(200);
+    expect(flightDb.closeInstruction(instructionId, '2026-08-05T05:00:00.000Z')).toBe(true);
+    flightDb.save();
 
     const after = await fetch(`http://127.0.0.1:${port}/api/trail/instructions/open`);
     expect(((await after.json()) as { instructions: unknown[] }).instructions).toHaveLength(0);
@@ -188,11 +167,9 @@ describe('/api/trail/instructions', () => {
   it('所属セッションを sequence 順に返す', async () => {
     recordSession('s1', '2026-08-05T01:00:00.000Z');
     recordSession('s2', '2026-08-05T04:00:00.000Z');
-    const opened = await declare({
-      mode: 'new', sessionId: 's1', summary: '2 セッション', workspacePath: '/anytime-markdown',
-    });
-    const { instructionId } = (await opened.json()) as { instructionId: string };
-    await declare({ mode: 'continue', sessionId: 's2', instructionId });
+    const instructionId = 'TASK-20260805-two';
+    openInstruction(instructionId, 's1', '2 セッション');
+    continueInstruction(instructionId, 's2');
 
     const res = await fetch(`http://127.0.0.1:${port}/api/trail/instructions/${instructionId}/sessions`);
     const { sessions } = (await res.json()) as { sessions: Array<{ sessionId: string; sequence: number }> };

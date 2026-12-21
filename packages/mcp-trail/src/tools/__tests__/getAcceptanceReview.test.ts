@@ -7,10 +7,7 @@ import {
   GetAcceptanceReviewInputSchema,
   handleGetAcceptanceReview,
 } from '../getAcceptanceReview';
-import {
-  ensureDoctrineJudgmentsTable,
-  recordDoctrineJudgmentDirect,
-} from '../../sqlite/doctrineJudgments';
+import { insertJudgmentRow } from '../../__tests__/helpers/judgmentFixtures';
 
 function git(cwd: string, ...args: string[]): void {
   execFileSync('git', args, {
@@ -33,8 +30,7 @@ describe('handleGetAcceptanceReview', () => {
     const dbDir = path.join(workspace, '.anytime', 'trail', 'db');
     mkdirSync(dbDir, { recursive: true });
     const db = new BetterSqlite3(path.join(dbDir, 'activity.db'));
-    ensureDoctrineJudgmentsTable(db);
-    recordDoctrineJudgmentDirect(db, {
+    insertJudgmentRow(db, {
       sessionId: 'session-1',
       subject: '機能仕様書の What 承認',
       judgment: 'approve',

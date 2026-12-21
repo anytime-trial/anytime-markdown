@@ -2,9 +2,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { randomUUID } from 'node:crypto';
 
-import { DRIFT_RESOLUTION_KINDS, parseDriftResolutionKind } from '@anytime-markdown/trail-caravan-book';
 import { type AcceptanceDecidedBy, type AcceptanceRoute, type AcceptanceVerdict, computeBusFactor, computeFlightOutcome, type CurrentCoverageRow, detectUserFeedback, extractLessonCandidates, extractSelfAssessment, type FlightOutcome, type FlightReviewManualPatch, type RationaleAuditStatus, type ReleaseCoverageRow, type TrailGraph } from '@anytime-markdown/trail-activity';
 import type { C4Model, C4ModelPayload, DsmMatrix, FeatureMatrix,MessageInput } from '@anytime-markdown/trail-activity/c4';
 import {
@@ -889,7 +887,6 @@ export class TrailDataServer {
     t.exact('GET', '/api/trail/workspaces', ({ res }) => this.handleListWorkspaces(res));
     t.exact('GET', '/api/trail/instructions/open', ({ res, url }) => this.handleListOpenInstructions(res, url.searchParams));
     t.exact('GET', '/api/trail/instructions', ({ res, url }) => this.handleListInstructionRecords(res, url.searchParams));
-    t.exact('POST', '/api/trail/instructions', ({ req, res }) => this.handleDeclareInstruction(req, res));
     t.pattern('GET', /^\/api\/trail\/instructions\/([^/]+)\/sessions$/, ({ res, params }) =>
       this.handleListInstructionSessions(res, decodeURIComponent(params[0] ?? '')));
     t.exact('POST', '/api/trail/user-feedback', ({ req, res }) => this.handleRecordUserFeedback(req, res));
@@ -1132,28 +1129,6 @@ export class TrailDataServer {
       });
     });
 
-    t.prefix('POST', '/api/caravan/drift/events/', (ctx) => {
-      if (!this.requireJsonContentType(ctx.req, ctx.res)) return;
-      const eventId = decodePathParam(ctx.pathname, '/api/caravan/drift/events/', '/resolve');
-      return this.readJsonBody(ctx.req).then(async (body) => {
-        const note = typeof (body as Record<string, unknown>)['resolutionNote'] === 'string'
-          ? (body as Record<string, string>)['resolutionNote']
-          : '';
-        // FR-50: 区分は任意。省略は null（区分不明）で記録し、未知の値は黙って null にせず 400 にする。
-        const kind = parseDriftResolutionKind((body as Record<string, unknown>)['kind']);
-        if (kind === 'invalid') {
-          ctx.res.writeHead(400, JSON_HEADERS);
-          ctx.res.end(JSON.stringify({ error: `kind must be one of: ${DRIFT_RESOLUTION_KINDS.join(', ')}` }));
-          return;
-        }
-        const data = await this.caravanApi.resolveDriftEvent(eventId, note, kind);
-        ctx.res.writeHead(200, JSON_HEADERS);
-        ctx.res.end(JSON.stringify(data));
-      }).catch((err: unknown) => {
-        this.logger.error(`[/api/caravan/drift/events/:id POST] ${String(err)}`);
-        ctx.res.writeHead(500); ctx.res.end();
-      });
-    });
   }
 
   /** Caravan API: 不具合・レビュー・パイプライン・エンティティ。 */
@@ -3184,10 +3159,6 @@ export class TrailDataServer {
   //  Flight Record: 指示（instructions）
   // ---------------------------------------------------------------------------
 
-  private static readonly INSTRUCTION_SUMMARY_MAX_CHARS = 500;
-
-  private static readonly INSTRUCTION_PROMPT_MAX_CHARS = 2000;
-
   /**
    * Flight Record のワークスペース選択肢（4 サブタブ共通）。
    *
@@ -3266,162 +3237,6 @@ export class TrailDataServer {
       this.logger.error('handleListInstructionSessions failed', e);
       sendServerError(res, 'Failed to list instruction sessions');
     }
-  }
-
-  /**
-   * 指示の宣言（mode=new / continue / close）。
-   * 検証はサーバー側が正 — MCP ツールの zod スキーマを境界と見なさない（flight-reviews と同方針）。
-   */
-  private handleDeclareInstruction(req: http.IncomingMessage, res: http.ServerResponse): void {
-    if (!this.requireJsonContentType(req, res)) {
-      return;
-    }
-    let body = '';
-    req.on('data', (chunk: Buffer) => { body += chunk.toString(); });
-    req.on('end', () => {
-      try {
-        const declaration = this.parseInstructionDeclaration(body, res);
-        if (!declaration) return;
-        const { parsed, mode } = declaration;
-        const now = new Date().toISOString();
-
-        const flightDb = this.requireFlightRecordDb();
-        if (mode === 'close') {
-          this.declareInstructionClose(res, parsed, { now, flightDb });
-          return;
-        }
-
-        const sessionId = parsed['sessionId'];
-        if (typeof sessionId !== 'string' || sessionId === '') {
-          res.writeHead(400, JSON_HEADERS);
-          res.end(JSON.stringify({ error: 'sessionId required' }));
-          return;
-        }
-
-        if (mode === 'continue') {
-          this.declareInstructionContinue(res, parsed, { now, flightDb, sessionId });
-          return;
-        }
-
-        this.declareInstructionNew(res, parsed, { now, flightDb, sessionId });
-      } catch (e) {
-        this.logger.error('handleDeclareInstruction failed', e);
-        sendServerError(res, 'Failed to declare instruction');
-      }
-    });
-  }
-
-  /**
-   * 宣言 API の本文をパースし mode を検証する。不正なら 400 を返して null を返す
-   * （呼び出し側はそのまま return する）。
-   */
-  private parseInstructionDeclaration(
-    body: string,
-    res: http.ServerResponse,
-  ): { parsed: Record<string, unknown>; mode: 'new' | 'continue' | 'close' } | null {
-    let parsed: Record<string, unknown>;
-    try {
-      parsed = JSON.parse(body) as Record<string, unknown>;
-    } catch {
-      res.writeHead(400, JSON_HEADERS);
-      res.end(JSON.stringify({ error: 'invalid JSON body' }));
-      return null;
-    }
-    const mode = parsed['mode'];
-    if (mode !== 'new' && mode !== 'continue' && mode !== 'close') {
-      res.writeHead(400, JSON_HEADERS);
-      res.end(JSON.stringify({ error: 'mode must be one of new|continue|close' }));
-      return null;
-    }
-    return { parsed, mode };
-  }
-
-  /** mode=close: 既存の指示を終了する。 */
-  private declareInstructionClose(
-    res: http.ServerResponse,
-    parsed: Record<string, unknown>,
-    ctx: { readonly now: string; readonly flightDb: FlightRecordDatabase },
-  ): void {
-    const instructionId = parsed['instructionId'];
-    if (typeof instructionId !== 'string' || instructionId === '') {
-      res.writeHead(400, JSON_HEADERS);
-      res.end(JSON.stringify({ error: 'instructionId required' }));
-      return;
-    }
-    if (!ctx.flightDb.closeInstruction(instructionId, ctx.now)) {
-      res.writeHead(404, JSON_HEADERS);
-      res.end(JSON.stringify({ error: 'instruction not found' }));
-      return;
-    }
-    ctx.flightDb.save();
-    res.writeHead(200, JSON_HEADERS);
-    res.end(JSON.stringify({ ok: true, instructionId }));
-  }
-
-  /** mode=continue: 既存の指示へセッションを紐づける。 */
-  private declareInstructionContinue(
-    res: http.ServerResponse,
-    parsed: Record<string, unknown>,
-    ctx: { readonly now: string; readonly flightDb: FlightRecordDatabase; readonly sessionId: string },
-  ): void {
-    const instructionId = parsed['instructionId'];
-    if (typeof instructionId !== 'string' || instructionId === '') {
-      res.writeHead(400, JSON_HEADERS);
-      res.end(JSON.stringify({ error: 'instructionId required' }));
-      return;
-    }
-    const declaredWorkspace = typeof parsed['workspacePath'] === 'string' ? parsed['workspacePath'] : '';
-    if (!ctx.flightDb.continueInstruction({
-      instructionId,
-      sessionId: ctx.sessionId,
-      declaredAt: ctx.now,
-      ...(declaredWorkspace === '' ? {} : { workspacePath: declaredWorkspace }),
-    })) {
-      // 存在しない指示・別ワークスペースの指示を黙って受け入れない
-      // （取り違えた ID がそのまま台帳に増え、混入行は絞り込みでも落とせない）
-      res.writeHead(404, JSON_HEADERS);
-      res.end(JSON.stringify({ error: 'instruction not found in this workspace' }));
-      return;
-    }
-    ctx.flightDb.save();
-    res.writeHead(200, JSON_HEADERS);
-    res.end(JSON.stringify({ ok: true, instructionId }));
-  }
-
-  /** mode=new: 指示を新規に開く。instructionId 未指定なら採番する。 */
-  private declareInstructionNew(
-    res: http.ServerResponse,
-    parsed: Record<string, unknown>,
-    ctx: { readonly now: string; readonly flightDb: FlightRecordDatabase; readonly sessionId: string },
-  ): void {
-    const summary = parsed['summary'];
-    if (typeof summary !== 'string' || summary.trim() === '') {
-      res.writeHead(400, JSON_HEADERS);
-      res.end(JSON.stringify({ error: 'summary required' }));
-      return;
-    }
-    const workspacePath = typeof parsed['workspacePath'] === 'string' ? parsed['workspacePath'] : '';
-    const providedId = parsed['instructionId'];
-    const instructionId =
-      typeof providedId === 'string' && providedId !== '' ? providedId : randomUUID();
-    ctx.flightDb.openInstruction({
-      id: instructionId,
-      sessionId: ctx.sessionId,
-      workspacePath,
-      workspaceName:
-        typeof parsed['workspaceName'] === 'string' && parsed['workspaceName'] !== ''
-          ? parsed['workspaceName']
-          : path.basename(workspacePath),
-      summary: summary.slice(0, TrailDataServer.INSTRUCTION_SUMMARY_MAX_CHARS),
-      originPrompt:
-        typeof parsed['originPrompt'] === 'string'
-          ? parsed['originPrompt'].slice(0, TrailDataServer.INSTRUCTION_PROMPT_MAX_CHARS)
-          : '',
-      startedAt: ctx.now,
-    });
-    ctx.flightDb.save();
-    res.writeHead(200, JSON_HEADERS);
-    res.end(JSON.stringify({ ok: true, instructionId }));
   }
 
   /** GET フィルタで受け付ける outcome（unknown を含む全 enum。手動訂正の入力とは別物）。 */

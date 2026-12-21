@@ -3,6 +3,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import Database from 'better-sqlite3';
 import { handleGetDoctrineAgreement } from '../../tools/getDoctrineAgreement';
+import { insertJudgmentRow } from '../helpers/judgmentFixtures';
 
 /**
  * 縮退可視化の regression test（proposal 20260815-adlc-evals-adoption 改善案 1）。
@@ -72,6 +73,27 @@ describe('handleGetDoctrineAgreement degradation visibility', () => {
     const result = await handleGetDoctrineAgreement({ workspacePath: ws });
 
     expect(result.total).toBe(0);
+    expect(result.sourceErrors).toEqual([]);
+  });
+
+  test('判断ログの取り込み警告（caravan_failed_items の scope = judgment_log）を unreadableDeclarations に数える', async () => {
+    writeEmptyValidDb('activity.db');
+    const db = new Database(path.join(dbDir(), 'caravan-book.db'));
+    insertJudgmentRow(db, {
+      sessionId: 's', subject: 'log 由来', judgment: 'approve', coverage: 'silent', citations: [], instructionId: 'TASK-20261221-x',
+    });
+    db.exec(`CREATE TABLE caravan_failed_items (scope TEXT NOT NULL, item_key TEXT NOT NULL, failed_at TEXT, reason TEXT, detail TEXT, attempt_count INTEGER)`);
+    const insert = db.prepare(`INSERT INTO caravan_failed_items (scope, item_key) VALUES (?, ?)`);
+    insert.run('judgment_log', '/docs/records/tasks/TASK-20261221-x/log.md#L3:invalid_line');
+    insert.run('judgment_log', '/docs/records/tasks/TASK-20261221-x/log.md#L9:invalid_delegation');
+    insert.run('review_incremental', 'other');
+    db.close();
+
+    const result = await handleGetDoctrineAgreement({ workspacePath: ws });
+
+    expect(result.total).toBe(1);
+    expect(result.judgmentLogWarnings).toBe(2);
+    expect(result.unreadableDeclarations).toBe(2);
     expect(result.sourceErrors).toEqual([]);
   });
 });

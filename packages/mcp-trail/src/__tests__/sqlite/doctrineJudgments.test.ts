@@ -1,13 +1,10 @@
 import BetterSqlite3, { type Database } from 'better-sqlite3';
 import {
   ensureDoctrineJudgmentsTable,
-  recordDoctrineJudgmentDirect,
-  recordHumanDecisionDirect,
-  recordDelegatedApprovalDirect,
   getDoctrineAgreementDirect,
   listDoctrineJudgmentsBySession,
-  type DoctrineJudgmentInput,
 } from '../../sqlite/doctrineJudgments';
+import { insertJudgmentRow, setDelegated, setHumanDecision, type JudgmentRowInput } from '../helpers/judgmentFixtures';
 import type { CitationApproval, ResolvedCitation } from '../../doctrine/resolveCitations';
 
 function resolvedCitation(resolved = true, approval: CitationApproval = 'canon'): ResolvedCitation {
@@ -21,14 +18,13 @@ function resolvedCitation(resolved = true, approval: CitationApproval = 'canon')
   };
 }
 
-function judgment(overrides: Partial<DoctrineJudgmentInput> = {}): DoctrineJudgmentInput {
+function judgment(overrides: Partial<JudgmentRowInput> = {}): JudgmentRowInput {
   return {
     sessionId: 'session-1',
     subject: 'doctrine-judgment 機能仕様書の What 承認',
     judgment: 'approve',
     coverage: 'covered',
     citations: [resolvedCitation()],
-    // FR-05 以降、代行は指示に紐づく判断だけが対象（未紐づけは recordDelegatedApprovalDirect が拒否）
     instructionId: 'instr-test',
     ...overrides,
   };
@@ -46,147 +42,20 @@ describe('doctrineJudgments', () => {
     db.close();
   });
 
-  it('接地判断を記録し、引用ごとの解決結果と件数が保存される', () => {
-    const result = recordDoctrineJudgmentDirect(db, {
-      ...judgment(),
-      citations: [resolvedCitation(true), resolvedCitation(false)],
-    });
-    expect(result.citationCount).toBe(2);
-    expect(result.resolvedCount).toBe(1);
-    const row = db
-      .prepare('SELECT citations_json, citation_count, resolved_count FROM caravan_doctrine_judgments')
-      .get() as { citations_json: string; citation_count: number; resolved_count: number };
-    expect(JSON.parse(row.citations_json)).toHaveLength(2);
-    expect(row.citation_count).toBe(2);
-    expect(row.resolved_count).toBe(1);
-  });
-
-  it('指示 ID・ツール名・操作要約を保存し、未指定は NULL のまま残す（FR-04）', () => {
-    recordDoctrineJudgmentDirect(db, {
-      ...judgment(),
-      instructionId: 'instr-1',
-      toolName: 'upload_doc',
-      actionScope: 'report/x.md を S3 へ公開する',
-    });
-    const row = db
-      .prepare('SELECT instruction_id, tool_name, action_scope FROM caravan_doctrine_judgments')
-      .get() as { instruction_id: string | null; tool_name: string | null; action_scope: string | null };
-    expect(row).toEqual({
-      instruction_id: 'instr-1',
-      tool_name: 'upload_doc',
-      action_scope: 'report/x.md を S3 へ公開する',
-    });
-    // 再記録で指示なしに戻すと列も NULL（宣言の不在をそのまま保存する）
-    recordDoctrineJudgmentDirect(db, judgment({ instructionId: null }));
-    const again = db
-      .prepare('SELECT instruction_id, tool_name, action_scope FROM caravan_doctrine_judgments')
-      .get() as { instruction_id: string | null; tool_name: string | null; action_scope: string | null };
-    expect(again).toEqual({ instruction_id: null, tool_name: null, action_scope: null });
-  });
-
-  it('同一セッション・同一対象の再記録は 1 行のまま上書きし、既存の人の判断を無効化する', () => {
-    recordDoctrineJudgmentDirect(db, judgment());
-    recordHumanDecisionDirect(db, {
-      sessionId: 'session-1',
-      subject: judgment().subject,
-      decision: 'approve',
-    });
-    recordDoctrineJudgmentDirect(db, judgment({ judgment: 'reject' }));
-    const rows = db
-      .prepare('SELECT agent_judgment, human_decision FROM caravan_doctrine_judgments')
-      .all() as Array<{ agent_judgment: string; human_decision: string | null }>;
-    expect(rows).toHaveLength(1);
-    expect(rows[0]).toEqual({ agent_judgment: 'reject', human_decision: null });
-  });
-
-  it('人の判断の後追い記録で一致 / 不一致が確定する', () => {
-    recordDoctrineJudgmentDirect(db, judgment());
-    const matched = recordHumanDecisionDirect(db, {
-      sessionId: 'session-1',
-      subject: judgment().subject,
-      decision: 'approve',
-    });
-    expect(matched.agreement).toBe(true);
-
-    recordDoctrineJudgmentDirect(db, judgment({ subject: '別件の承認' }));
-    const mismatched = recordHumanDecisionDirect(db, {
-      sessionId: 'session-1',
-      subject: '別件の承認',
-      decision: 'modified',
-    });
-    expect(mismatched.agreement).toBe(false);
-  });
-
-  it('session_id + subject で引いても、書き込んだ判断レコードの id を返す（K9・FR-11）', () => {
-    const recorded = recordDoctrineJudgmentDirect(db, judgment());
-    const result = recordHumanDecisionDirect(db, {
-      sessionId: 'session-1',
-      subject: judgment().subject,
-      decision: 'approve',
-    });
-    expect(result.id).toBe(recorded.id);
-  });
-
-  it('escalate 判断への人の判断は一致率の対象外（agreement=null）', () => {
-    recordDoctrineJudgmentDirect(db, judgment({ judgment: 'escalate', coverage: 'silent' }));
-    const result = recordHumanDecisionDirect(db, {
-      sessionId: 'session-1',
-      subject: judgment().subject,
-      decision: 'approve',
-    });
-    expect(result.agreement).toBeNull();
-  });
-
-  it("coverage='covered' は根拠引用なしでは記録できない（DCT-9）", () => {
-    expect(() =>
-      recordDoctrineJudgmentDirect(db, { ...judgment(), citations: [] }),
-    ).toThrow(/requires at least one citation/);
-  });
-
-  it("coverage='silent' 等のエスカレーション系は空引用を許容する", () => {
-    const result = recordDoctrineJudgmentDirect(db, {
-      ...judgment({ judgment: 'escalate', coverage: 'silent' }),
-      citations: [],
-    });
-    expect(result.citationCount).toBe(0);
-  });
-
-  it('人の判断はレコード id でも突合できる（record が返す最安定キー）', () => {
-    const recorded = recordDoctrineJudgmentDirect(db, judgment());
-    const result = recordHumanDecisionDirect(db, { id: recorded.id, decision: 'approve' });
-    expect(result.agreement).toBe(true);
-  });
-
-  it('id も (sessionId + subject) も無い人の判断記録はエラー', () => {
-    expect(() => recordHumanDecisionDirect(db, { decision: 'approve' })).toThrow(
-      /requires id or/,
-    );
-  });
-
-  it('対応レコードがない人の判断記録はエラー（黙って新規作成しない）', () => {
-    expect(() =>
-      recordHumanDecisionDirect(db, {
-        sessionId: 'no-such-session',
-        subject: 'なにか',
-        decision: 'approve',
-      }),
-    ).toThrow(/not found/);
-  });
-
   it('集計が一致率・エスカレーション率・引用解決率・未突合件数を返す', () => {
     // covered + 一致
-    recordDoctrineJudgmentDirect(db, judgment({ subject: 'A' }));
-    recordHumanDecisionDirect(db, { sessionId: 'session-1', subject: 'A', decision: 'approve' });
+    insertJudgmentRow(db, judgment({ subject: 'A' }));
+    setHumanDecision(db, { sessionId: 'session-1', subject: 'A' }, 'approve');
     // covered + 不一致
-    recordDoctrineJudgmentDirect(db, judgment({ subject: 'B' }));
-    recordHumanDecisionDirect(db, { sessionId: 'session-1', subject: 'B', decision: 'reject' });
+    insertJudgmentRow(db, judgment({ subject: 'B' }));
+    setHumanDecision(db, { sessionId: 'session-1', subject: 'B' }, 'reject');
     // silent + escalate（一致率の分母外・エスカレーション）
-    recordDoctrineJudgmentDirect(db, {
+    insertJudgmentRow(db, {
       ...judgment({ subject: 'C', judgment: 'escalate', coverage: 'silent' }),
       citations: [resolvedCitation(false)],
     });
     // covered + 未突合
-    recordDoctrineJudgmentDirect(db, judgment({ subject: 'D' }));
+    insertJudgmentRow(db, judgment({ subject: 'D' }));
 
     const metrics = getDoctrineAgreementDirect(db);
     expect(metrics.total).toBe(4);
@@ -200,14 +69,14 @@ describe('doctrineJudgments', () => {
 
   it('canon 接地率は covered 判断のうち canon 引用を持つ割合（DCT-3）', () => {
     // covered + canon 引用
-    recordDoctrineJudgmentDirect(db, judgment({ subject: 'canon 接地' }));
+    insertJudgmentRow(db, judgment({ subject: 'canon 接地' }));
     // covered + draft 引用のみ（未承認条項を根拠にした判断）
-    recordDoctrineJudgmentDirect(db, {
+    insertJudgmentRow(db, {
       ...judgment({ subject: 'draft 接地' }),
       citations: [resolvedCitation(true, 'draft')],
     });
     // silent（covered ではないため分母外）
-    recordDoctrineJudgmentDirect(db, {
+    insertJudgmentRow(db, {
       ...judgment({ subject: 'escalate', judgment: 'escalate', coverage: 'silent' }),
       citations: [],
     });
@@ -217,7 +86,7 @@ describe('doctrineJudgments', () => {
   });
 
   it('明文規約（canon_by_document）の引用も canon 接地として数える', () => {
-    recordDoctrineJudgmentDirect(db, {
+    insertJudgmentRow(db, {
       ...judgment({ subject: 'CLAUDE.md 接地' }),
       citations: [resolvedCitation(true, 'canon_by_document')],
     });
@@ -225,7 +94,7 @@ describe('doctrineJudgments', () => {
   });
 
   it('承認状態を持たない旧レコードは canon 接地なしと数える', () => {
-    recordDoctrineJudgmentDirect(db, judgment({ subject: '旧記録' }));
+    insertJudgmentRow(db, judgment({ subject: '旧記録' }));
     // 本機能より前の citations_json（approval フィールドを持たない）を再現する
     db.prepare('UPDATE caravan_doctrine_judgments SET citations_json = ?').run(
       JSON.stringify([{ docPath: '/docs/x.md', section: 'a', quote: 'b', resolved: true, reason: 'ok' }]),
@@ -234,11 +103,11 @@ describe('doctrineJudgments', () => {
   });
 
   it('ゲート判定を保存し、代行可能率を集計する（DCT-10〜12）', () => {
-    recordDoctrineJudgmentDirect(db, {
+    insertJudgmentRow(db, {
       ...judgment({ subject: '代行可' }),
       gate: { verdict: 'delegable', reasons: [] },
     });
-    recordDoctrineJudgmentDirect(db, {
+    insertJudgmentRow(db, {
       ...judgment({ subject: '代行不可' }),
       gate: { verdict: 'escalate', reasons: ['severity_high'] },
     });
@@ -251,116 +120,25 @@ describe('doctrineJudgments', () => {
   });
 
   it('ゲート未評価のレコードは代行可能率の分母から除く', () => {
-    recordDoctrineJudgmentDirect(db, judgment({ subject: 'ゲートなし' }));
+    insertJudgmentRow(db, judgment({ subject: 'ゲートなし' }));
     expect(getDoctrineAgreementDirect(db).delegableRate).toBeNull();
 
-    recordDoctrineJudgmentDirect(db, {
+    insertJudgmentRow(db, {
       ...judgment({ subject: 'ゲートあり' }),
       gate: { verdict: 'delegable', reasons: [] },
     });
     expect(getDoctrineAgreementDirect(db).delegableRate).toBe(1);
   });
 
-  describe('recordDelegatedApprovalDirect（D2 代行の記録）', () => {
-    function delegableJudgment(subject: string): DoctrineJudgmentInput {
+  describe('代行（log.md の 承認（代行: 承認））の集計', () => {
+    function delegableJudgment(subject: string): JudgmentRowInput {
       return { ...judgment({ subject }), gate: { verdict: 'delegable', reasons: [] } };
     }
 
-    it('ゲートが delegable かつ approve 判断なら代行として記録する', () => {
-      const { id } = recordDoctrineJudgmentDirect(db, delegableJudgment('代行した'));
-      const result = recordDelegatedApprovalDirect(db, {
-        id,
-        delegatedAt: '2026-08-05T00:00:00.000Z',
-      });
-      expect(result).toEqual({
-        id,
-        delegatedAt: '2026-08-05T00:00:00.000Z',
-        alreadyDelegated: false,
-      });
-      const row = db
-        .prepare(`SELECT delegated_at FROM caravan_doctrine_judgments WHERE id = ?`)
-        .get(id) as { delegated_at: string };
-      expect(row.delegated_at).toBe('2026-08-05T00:00:00.000Z');
-    });
-
-    it('(sessionId + subject) でも突合できる', () => {
-      recordDoctrineJudgmentDirect(db, delegableJudgment('キー突合'));
-      const result = recordDelegatedApprovalDirect(db, {
-        sessionId: 'session-1',
-        subject: 'キー突合',
-      });
-      expect(result.delegatedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
-    });
-
-    it('ゲートが escalate の判断は代行として記録できない（fail-closed）', () => {
-      const { id } = recordDoctrineJudgmentDirect(db, {
-        ...judgment({ subject: 'エスカレーション' }),
-        gate: { verdict: 'escalate', reasons: ['severity_high'] },
-      });
-      expect(() => recordDelegatedApprovalDirect(db, { id })).toThrow(/gate verdict/);
-      const row = db
-        .prepare(`SELECT delegated_at FROM caravan_doctrine_judgments WHERE id = ?`)
-        .get(id) as { delegated_at: string | null };
-      expect(row.delegated_at).toBeNull();
-    });
-
-    it('ゲート未評価（旧レコード）は代行として記録できない', () => {
-      const { id } = recordDoctrineJudgmentDirect(db, judgment({ subject: 'ゲートなし' }));
-      expect(() => recordDelegatedApprovalDirect(db, { id })).toThrow(/gate verdict/);
-    });
-
-    it('approve 以外の判断は代行として記録できない（代行対象は What 承認のみ）', () => {
-      const { id } = recordDoctrineJudgmentDirect(db, {
-        ...judgment({ subject: '却下判断' }),
-        judgment: 'reject',
-        gate: { verdict: 'delegable', reasons: [] },
-      });
-      expect(() => recordDelegatedApprovalDirect(db, { id })).toThrow(/agent judgment/);
-    });
-
-    it('人の判断が既にある判断は代行として記録できない', () => {
-      const { id } = recordDoctrineJudgmentDirect(db, delegableJudgment('人が判断済み'));
-      recordHumanDecisionDirect(db, { id, decision: 'approve' });
-      expect(() => recordDelegatedApprovalDirect(db, { id })).toThrow(/human decision/);
-    });
-
-    it('代行済みの再記録は時刻を上書きせず、最初の記録を返す（監査ログの不変性）', () => {
-      const { id } = recordDoctrineJudgmentDirect(db, delegableJudgment('再送'));
-      recordDelegatedApprovalDirect(db, { id, delegatedAt: '2026-08-05T00:00:00.000Z' });
-
-      const again = recordDelegatedApprovalDirect(db, {
-        id,
-        delegatedAt: '2026-01-01T00:00:00.000Z',
-      });
-      expect(again).toEqual({
-        id,
-        delegatedAt: '2026-08-05T00:00:00.000Z',
-        alreadyDelegated: true,
-      });
-      const row = db
-        .prepare(`SELECT delegated_at FROM caravan_doctrine_judgments WHERE id = ?`)
-        .get(id) as { delegated_at: string };
-      expect(row.delegated_at).toBe('2026-08-05T00:00:00.000Z');
-    });
-
-    it('対応レコードがない代行記録はエラー（黙って新規作成しない）', () => {
-      expect(() => recordDelegatedApprovalDirect(db, { id: 9999 })).toThrow(/not found/);
-    });
-
-    it('判断の再記録は代行の記録も無効化する（判断が変われば代行の根拠も失われる）', () => {
-      const { id } = recordDoctrineJudgmentDirect(db, delegableJudgment('再記録'));
-      recordDelegatedApprovalDirect(db, { id });
-      recordDoctrineJudgmentDirect(db, delegableJudgment('再記録'));
-      const row = db
-        .prepare(`SELECT delegated_at FROM caravan_doctrine_judgments WHERE id = ?`)
-        .get(id) as { delegated_at: string | null };
-      expect(row.delegated_at).toBeNull();
-    });
-
     it('代行済みは未突合（pending）から外し、代行件数として数える', () => {
-      recordDoctrineJudgmentDirect(db, delegableJudgment('代行済み'));
-      recordDoctrineJudgmentDirect(db, judgment({ subject: '人待ち' }));
-      recordDelegatedApprovalDirect(db, { sessionId: 'session-1', subject: '代行済み' });
+      insertJudgmentRow(db, delegableJudgment('代行済み'));
+      insertJudgmentRow(db, judgment({ subject: '人待ち' }));
+      setDelegated(db, { sessionId: 'session-1', subject: '代行済み' });
 
       const metrics = getDoctrineAgreementDirect(db);
       expect(metrics.total).toBe(2);
@@ -369,10 +147,9 @@ describe('doctrineJudgments', () => {
     });
 
     it('代行後に人が抜き取り監査で判断すると一致率へ反映される', () => {
-      const { id } = recordDoctrineJudgmentDirect(db, delegableJudgment('抜き取り監査'));
-      recordDelegatedApprovalDirect(db, { id });
-      const audit = recordHumanDecisionDirect(db, { id, decision: 'reject' });
-      expect(audit.agreement).toBe(false);
+      insertJudgmentRow(db, delegableJudgment('抜き取り監査'));
+      setDelegated(db, { sessionId: 'session-1', subject: '抜き取り監査' });
+      setHumanDecision(db, { sessionId: 'session-1', subject: '抜き取り監査' }, 'reject');
 
       const metrics = getDoctrineAgreementDirect(db);
       expect(metrics.agreementRate).toBe(0);
@@ -443,23 +220,23 @@ describe('doctrineJudgments', () => {
   });
 
   it('期間指定（since/until）で集計対象を絞れる', () => {
-    recordDoctrineJudgmentDirect(db, { ...judgment({ subject: '過去' }), judgedAt: '2026-01-01T00:00:00.000Z' });
-    recordDoctrineJudgmentDirect(db, { ...judgment({ subject: '現在' }), judgedAt: '2026-08-02T00:00:00.000Z' });
+    insertJudgmentRow(db, { ...judgment({ subject: '過去' }), judgedAt: '2026-01-01T00:00:00.000Z' });
+    insertJudgmentRow(db, { ...judgment({ subject: '現在' }), judgedAt: '2026-08-02T00:00:00.000Z' });
     const metrics = getDoctrineAgreementDirect(db, { since: '2026-06-01T00:00:00.000Z' });
     expect(metrics.total).toBe(1);
   });
 
   describe('listDoctrineJudgmentsBySession', () => {
     it('対象セッションの判断だけを judged_at 昇順で返す', () => {
-      recordDoctrineJudgmentDirect(db, {
+      insertJudgmentRow(db, {
         ...judgment({ subject: '後' }),
         judgedAt: '2026-08-02T02:00:00.000Z',
       });
-      recordDoctrineJudgmentDirect(db, {
+      insertJudgmentRow(db, {
         ...judgment({ subject: '先' }),
         judgedAt: '2026-08-02T01:00:00.000Z',
       });
-      recordDoctrineJudgmentDirect(db, {
+      insertJudgmentRow(db, {
         ...judgment({ subject: '別セッション', sessionId: 'session-2' }),
       });
 
@@ -469,12 +246,20 @@ describe('doctrineJudgments', () => {
       expect(rows[0]?.sessionId).toBe('session-1');
     });
 
+    it('log.md 由来の行（model_id・tool_name・action_scope が NULL）も読む', () => {
+      insertJudgmentRow(db, { ...judgment(), instructionId: 'TASK-20261221-x' });
+
+      const [row] = listDoctrineJudgmentsBySession(db, 'session-1');
+
+      expect(row).toMatchObject({ instructionId: 'TASK-20261221-x', modelId: null, toolName: null, actionScope: null, gateInputs: null, parseError: null });
+    });
+
     it('引用・ゲート判定・人の判断を復元する', () => {
-      const recorded = recordDoctrineJudgmentDirect(db, {
+      insertJudgmentRow(db, {
         ...judgment(),
         gate: { verdict: 'escalate', reasons: ['no_canon_citation'] },
       });
-      recordHumanDecisionDirect(db, { id: recorded.id, decision: 'modified' });
+      setHumanDecision(db, { sessionId: 'session-1', subject: judgment().subject }, 'modified');
 
       const [row] = listDoctrineJudgmentsBySession(db, 'session-1');
 
@@ -487,7 +272,7 @@ describe('doctrineJudgments', () => {
     });
 
     it('ゲート未評価の記録は verdict null・理由なしで返す', () => {
-      recordDoctrineJudgmentDirect(db, judgment());
+      insertJudgmentRow(db, judgment());
 
       const [row] = listDoctrineJudgmentsBySession(db, 'session-1');
 
@@ -499,7 +284,7 @@ describe('doctrineJudgments', () => {
     it('配列でない citations_json はレコードを落とさず parseError を立てる', () => {
       // json_valid の CHECK は通るが形が違う値（外部書込・スキーマ変更の取りこぼし）。
       // JSON.parse は成功するため、パース可否だけの防御では素通りする
-      recordDoctrineJudgmentDirect(db, judgment());
+      insertJudgmentRow(db, judgment());
       db.prepare(
         `UPDATE caravan_doctrine_judgments SET citations_json = '"not-an-array"' WHERE session_id = ?`,
       ).run('session-1');

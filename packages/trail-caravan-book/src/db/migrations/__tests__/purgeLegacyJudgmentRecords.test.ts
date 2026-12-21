@@ -6,7 +6,6 @@ import {
 } from '@anytime-markdown/trail-activity';
 import { BetterSqlite3CaravanDb } from '../../connection/BetterSqlite3CaravanDb';
 import { entityId } from '../../../canonical/entityId';
-import { linkReviewToCommit } from '../../../retrieve/linkReviewToCommit';
 import { applyDestructivePurgeLegacyJudgmentRecords } from '../044_purge_legacy_judgment_records';
 import { runMigrations } from '../runner';
 
@@ -14,7 +13,6 @@ import { runMigrations } from '../runner';
 
 const TS = '2026-12-21T12:11:00.000Z';
 const LOG = '/docs/records/tasks/TASK-20261221-x/log.md';
-const logger = { info: () => {}, warn: () => {}, error: () => {} };
 
 function count(db: BetterSqlite3CaravanDb, sql: string): number {
   return Number(db.exec(sql)[0]?.values[0]?.[0] ?? 0);
@@ -81,6 +79,23 @@ function seedDrifts(db: BetterSqlite3CaravanDb): void {
   }
 }
 
+/** 指摘を手動でコミットへ結んだ状態（指摘の addressed_* と、Commit → addresses → 指摘の 1.0 / EXTRACTED の辺）。 */
+function manualLink(db: BetterSqlite3CaravanDb, findingId: string, sha: string): void {
+  const commit = entityId('Commit', sha);
+  db.run(
+    `INSERT INTO caravan_entities (id, type, canonical_name, display_name, first_seen_at, last_updated_at, recorded_at)
+     VALUES (?, 'Commit', ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING`,
+    [commit, sha, sha, TS, TS, TS],
+  );
+  db.run(`UPDATE caravan_review_findings SET addressed_commit_sha = ?, addressed_at = ? WHERE id = ?`, [sha, TS, findingId]);
+  db.run(
+    `INSERT INTO caravan_edges (id, subject_entity_id, predicate, object_entity_id, valid_from, valid_to, recorded_at,
+                                source_type, source_ref, confidence, confidence_label, modality)
+     VALUES (?, ?, 'addresses', ?, ?, NULL, ?, 'review', ?, 1.0, 'EXTRACTED', 'asserted')`,
+    [entityId('edge', `addresses:${commit}:ent-${findingId}`), commit, `ent-${findingId}`, TS, TS, `review_finding#${findingId}`],
+  );
+}
+
 function seedFindings(db: BetterSqlite3CaravanDb): void {
   db.run(
     `INSERT INTO caravan_entities (id, type, canonical_name, display_name, first_seen_at, last_updated_at, recorded_at)
@@ -105,8 +120,8 @@ function seedFindings(db: BetterSqlite3CaravanDb): void {
       [id, `ent-${id}`, i, TS],
     );
   });
-  // 手動リンク（MCP link_review_to_commit の実装をそのまま通す）
-  linkReviewToCommit({ db, finding_id: 'rf-manual', commit_sha: 'aaaaaaa', logger });
+  // 手動リンク（削除した MCP link_review_to_commit が書いていた形: 指摘の addressed_* と 1.0 / EXTRACTED の辺）
+  manualLink(db, 'rf-manual', 'aaaaaaa');
   // 自動リンク（linkAddresses と同じ値: 0.7 / INFERRED と addressed_signals_json）
   const commit = entityId('Commit', 'bbbbbbb');
   db.run(
@@ -126,7 +141,7 @@ function seedFindings(db: BetterSqlite3CaravanDb): void {
     [commit, TS, TS],
   );
   // log.md 由来の対処（取り込みが付ける。辺は手動と同じ EXTRACTED でも、出所の列で残す）
-  linkReviewToCommit({ db, finding_id: 'rf-log', commit_sha: 'ccccccc', logger });
+  manualLink(db, 'rf-log', 'ccccccc');
   db.run(`UPDATE caravan_review_findings SET addressed_source_path = ? WHERE id = 'rf-log'`, [LOG]);
 }
 

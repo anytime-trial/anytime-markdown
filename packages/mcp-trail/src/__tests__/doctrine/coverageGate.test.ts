@@ -27,7 +27,7 @@ function input(overrides: Partial<CoverageGateInput> = {}): CoverageGateInput {
     severity: 'low',
     operationKind: 'code_change',
     underspecifiedPoints: [],
-    instructionDeclared: true,
+    taskLogFound: true,
     odd: ODD,
     ...overrides,
   };
@@ -55,19 +55,19 @@ describe('evaluateCoverageGate', () => {
     expect(result).toEqual({ verdict: 'escalate', reasons: ['always_human_operation'] });
   });
 
-  it('instructionDeclared が未指定なら instruction_unknown で escalate（fail-closed）', () => {
-    const result = evaluateCoverageGate(input({ instructionDeclared: undefined }));
-    expect(result).toEqual({ verdict: 'escalate', reasons: ['instruction_unknown'] });
+  it('taskLogFound が未指定なら task_log_missing で escalate（fail-closed）', () => {
+    const result = evaluateCoverageGate(input({ taskLogFound: undefined }));
+    expect(result).toEqual({ verdict: 'escalate', reasons: ['task_log_missing'] });
   });
 
-  it('instructionDeclared=false は severity_high より先に instruction_unknown を返す', () => {
-    const result = evaluateCoverageGate(input({ instructionDeclared: false, severity: 'high' }));
-    expect(result).toEqual({ verdict: 'escalate', reasons: ['instruction_unknown'] });
+  it('taskLogFound=false は severity_high より先に task_log_missing を返す', () => {
+    const result = evaluateCoverageGate(input({ taskLogFound: false, severity: 'high' }));
+    expect(result).toEqual({ verdict: 'escalate', reasons: ['task_log_missing'] });
   });
 
-  it('always_human_operation は instruction_unknown より先に判定される', () => {
+  it('always_human_operation は task_log_missing より先に判定される', () => {
     const result = evaluateCoverageGate(
-      input({ instructionDeclared: false, operationKind: 'remote_push' }),
+      input({ taskLogFound: false, operationKind: 'remote_push' }),
     );
     expect(result).toEqual({ verdict: 'escalate', reasons: ['always_human_operation'] });
   });

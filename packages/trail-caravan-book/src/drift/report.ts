@@ -486,9 +486,9 @@ function applyCandidate(
 /**
  * 人手で解決された drift の再検出。解決状態は維持し、再検出の事実だけを刻む。
  *
- * 自動で未解決へ戻すと、`resolve_drift` で人が入れた判断とメモがパイプラインの実行ごとに
+ * 自動で未解決へ戻すと、判断ログ（log.md の `drift 解決`）で人が入れた判断とメモがパイプラインの実行ごとに
  * 無言で取り消される。検出器の多くは履歴由来（コードを直しても集計窓が抜けるまで候補を
- * 出し続ける）なので、取り消しは毎回起きて `resolve_drift` が事実上の no-op になる。
+ * 出し続ける）なので、取り消しは毎回起きて 人の解決が事実上の no-op になる。
  */
 function suppressRedetection(
   db: CaravanDbConnection,
