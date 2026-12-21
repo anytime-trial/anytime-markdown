@@ -182,7 +182,6 @@ export const ARCHITECTURE_LAYERS: readonly ArchLayer[] = [
         labelKey: 'business',
         nodes: [
           { id: 'tickets-core', label: 'tickets-core', pkg: 'tickets-core' },
-          { id: 'tickets-viewer', label: 'tickets-viewer', pkg: 'tickets-viewer' },
           { id: 'cms-core', label: 'cms-core', pkg: 'cms-core' },
         ],
       },

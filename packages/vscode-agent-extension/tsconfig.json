@@ -10,17 +10,9 @@
     "types": [
       "node",
       "jest"
-    ],
-    "paths": {
-      "@anytime-markdown/tickets-core": [
-        "../tickets-core/src/index.ts"
-      ]
-    }
+    ]
   },
   "include": [
     "src/**/*.ts"
-  ],
-  "exclude": [
-    "src/webview/**"
   ]
 }

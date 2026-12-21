@@ -78,17 +78,16 @@ test('detectReturns: archive/ 配下と削除ファイルは無視する', () =>
   assert.deepEqual(returns, []);
 });
 
-test('buildMessage: id/title/件名/リンクのみで構成しチケット本文を含めない', () => {
+test('buildMessage: id/title/件名のみで構成しチケット本文もリンクも含めない', () => {
   const text = buildMessage({
     id: 'T-9',
     title: 'sample ticket',
     subject: 'fix(tickets): 手離し（assignee: user へ返却 +5m）',
-    boardUrl: 'https://example.test/tickets',
   });
   assert.match(text, /T-9/);
   assert.match(text, /sample ticket/);
   assert.match(text, /手離し/);
-  assert.match(text, /https:\/\/example\.test\/tickets/);
+  assert.doesNotMatch(text, /https?:\/\//);
   assert.doesNotMatch(text, /返信して/);
 });
 
@@ -133,7 +132,6 @@ async function setupRepo() {
       JSON.stringify({
         channel: 'line',
         line: { channelAccessToken: 'tok-abc', to: 'U123', apiUrl },
-        ticketsBoardUrl: 'https://example.test/tickets',
         ...extra,
       }),
     );
@@ -175,7 +173,7 @@ test('統合: 返却コミットで LINE push が発火し本文は含まれな�
     assert.equal(payload.to, 'U123');
     assert.match(payload.messages[0].text, /T-9/);
     assert.match(payload.messages[0].text, /sample ticket/);
-    assert.match(payload.messages[0].text, /https:\/\/example\.test\/tickets/);
+    assert.doesNotMatch(payload.messages[0].text, /https?:\/\//);
     assert.doesNotMatch(payload.messages[0].text, /本文シークレット/);
     assert.match(stderr, /notified/);
   } finally {

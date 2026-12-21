@@ -26,7 +26,7 @@ Anytime Agent adds an Activity Bar panel that surfaces every Claude Code session
 
 ## 2. Getting Started
 
-Open the **Anytime Agent** icon in the Activity Bar. The panel hosts five views: **AI Note**, **Agent Mapping**, **Git Activity**, **Worktree Ownership**, and **Tickets**.
+Open the **Anytime Agent** icon in the Activity Bar. The panel hosts four views: **AI Note**, **Agent Mapping**, **Git Activity**, and **Worktree Ownership**.
 
 On activation, the extension registers Claude Code hooks in `~/.claude/settings.json` and places scripts under `~/.claude/scripts/`. These hooks report session activity — edits, Bash execution, and commits — to the extension's bundled agent-status worker, which each view reads. No other extension is required.
 

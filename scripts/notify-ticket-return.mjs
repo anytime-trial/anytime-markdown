@@ -10,10 +10,9 @@
 //
 // 設定: <ticketRepo>/.git/anytime/notify.json（git-common-dir 基点 = worktree 安全・コミット対象外）
 //   { "channel": "line",
-//     "line": { "channelAccessToken": "...", "to": "<userId>", "apiUrl": "(省略時 LINE 本番)" },
-//     "ticketsBoardUrl": "https://<web-app>/tickets" }
+//     "line": { "channelAccessToken": "...", "to": "<userId>", "apiUrl": "(省略時 LINE 本番)" } }
 //
-// 通知本文はチケット id・タイトル・コミット件名・ボードリンクのみ（AL-7 本文上限。
+// 通知本文はチケット id・タイトル・コミット件名のみ（AL-7 本文上限。
 // 外部サービスへの送信内容は先方インフラに保存され得るため、チケット本文は載せない）。
 //
 // SHORTCUT: hook 配線は各ローカルクローンへの core.hooksPath 手動設定のみ.
@@ -73,8 +72,8 @@ export function detectReturns(changes) {
 }
 
 /** 通知本文を組み立てる。チケット本文は含めない（AL-7 本文上限）。 */
-export function buildMessage({ id, title, subject, boardUrl }) {
-  const lines = [`チケット返却: ${id} ${title}`.trim(), subject, boardUrl];
+export function buildMessage({ id, title, subject }) {
+  const lines = [`チケット返却: ${id} ${title}`.trim(), subject];
   return lines.filter(Boolean).join('\n');
 }
 
@@ -164,7 +163,7 @@ async function main() {
 
     const subject = git(['log', '-1', '--format=%s']);
     for (const ticket of returns) {
-      const text = buildMessage({ ...ticket, subject, boardUrl: config.ticketsBoardUrl });
+      const text = buildMessage({ ...ticket, subject });
       try {
         if (config.channel === 'line') {
           await sendLine(config.line ?? {}, text);

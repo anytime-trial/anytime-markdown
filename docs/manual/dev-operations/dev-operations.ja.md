@@ -221,7 +221,7 @@ develop へのローカルマージまでは AI が完結し、その先の受�
 
 担当が `user` へ戻ったことをチャットサービスへ片方向 webhook で通知する（要件 AL-7 / UR-11。採択提案 `proposal/20260719-ticket-notification-channel.ja.md`）。チケット一覧をポーリングしなくても回答待ちに気づける。
 
-- **仕組み**: チケットリポジトリのローカルクローンの post-commit hook が、直前のコミットで `assignee` が `user` へ遷移したチケットを検知し、`NotificationChannel`（設定で切替。初期実装は LINE Messaging API push）へ送信する。通知は best-effort で、失敗してもコミット・ループは止まらない。本文はチケット id・タイトル・コミット件名・ボードリンクのみ（チケット本文は外部へ送らない）
+- **仕組み**: チケットリポジトリのローカルクローンの post-commit hook が、直前のコミットで `assignee` が `user` へ遷移したチケットを検知し、`NotificationChannel`（設定で切替。初期実装は LINE Messaging API push）へ送信する。通知は best-effort で、失敗してもコミット・ループは止まらない。本文はチケット id・タイトル・コミット件名のみ（チケット本文は外部へ送らない）
 
 - **セットアップ**（クローンごとに 1 回）:
 
@@ -232,14 +232,13 @@ develop へのローカルマージまでは AI が完結し、その先の受�
      ```json
      {
        "channel": "line",
-       "line": { "channelAccessToken": "<LINE チャネルアクセストークン>", "to": "<送信先 userId>" },
-       "ticketsBoardUrl": "https://<web-app>/tickets"
+       "line": { "channelAccessToken": "<LINE チャネルアクセストークン>", "to": "<送信先 userId>" }
      }
      
      ```
 
   3. LINE 側の準備: LINE Developers で Messaging API チャネルを作成し、長期チャネルアクセストークンを発行、通知先の userId（自分の LINE アカウントがチャネルを友だち追加した際の Webhook もしくはチャネルコンソールで確認）を取得する
-- **制約**: hook を配線したクローンでの返却コミットしか通知されない（web-app / GitHub 上の直接編集、未配線のクローンは対象外）。設定不在時は skip ログのみで無通知
+- **制約**: hook を配線したクローンでの返却コミットしか通知されない（GitHub 上の直接編集、未配線のクローンは対象外）。設定不在時は skip ログのみで無通知
 
 ### 6. ふりかえり（週次定期 + インシデント）
 

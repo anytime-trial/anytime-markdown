@@ -61,7 +61,6 @@
     "packages/trail-activity",
     "packages/trail-db",
     "packages/tickets-core",
-    "packages/tickets-viewer",
     "packages/trail-viewer",
     "packages/graph-viewer",
     "packages/cooccurrence-viewer",
