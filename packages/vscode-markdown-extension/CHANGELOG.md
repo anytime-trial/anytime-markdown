@@ -26,6 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - The extension no longer writes to a workspace you have not trusted. Previously, opening an untrusted folder in Restricted Mode created `.mcp.json` and installed skills in `.claude/skills/`. Both now happen when you trust the workspace.
 - Embedded link cards and pasted-image downloads can no longer reach your internal network through a redirect. Image downloads from internal addresses, such as `localhost` or an intranet server, are now refused. The time limit (10 seconds for images, 5 seconds for cards) now covers the whole download.
 - Internal addresses written in IPv6 form (such as `::ffff:127.0.0.1`) are now blocked for link cards, RSS, web import, and image downloads.
+- The editing-lock check now asks the Anytime Agent status worker only on its port on `127.0.0.1`, instead of the URL recorded in `agent-worker.json`.
 
 ### Fixed
 

@@ -24,10 +24,16 @@ export class WorkerStatusSource implements AgentStatusSource {
     this.jsonPath = path.join(workspaceRoot, '.anytime', 'agent', 'agent-worker.json');
   }
 
-  /** agent-worker.json から URL を解決する。未起動なら undefined */
+  /**
+   * agent-worker.json の記録ポートから接続先を作る。未起動・ポート不正なら undefined。
+   * 記録の url は使わない。ファイルを書き換えるだけで任意のホストへ要求を送らせられるため
+   * （agent-core の workerBaseUrl と同じ規則。barrel を import できないのでここに持つ）。
+   */
   private resolveUrl(): string | undefined {
     try {
-      return JSON.parse(fs.readFileSync(this.jsonPath, 'utf8')).url as string;
+      const { port } = JSON.parse(fs.readFileSync(this.jsonPath, 'utf8')) as { port?: unknown };
+      if (typeof port !== 'number' || !Number.isInteger(port) || port < 1 || port > 65535) return undefined;
+      return `http://127.0.0.1:${port}`;
     } catch {
       // ワーカー未起動・ファイル無しは欠落許容
       return undefined;
