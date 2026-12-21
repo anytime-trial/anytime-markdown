@@ -58,18 +58,30 @@ function requireAirspaceDir(deps: KillSwitchDeps): string | null {
   return dir;
 }
 
+/**
+ * 記録は副次効果。主効果（台帳）は成立済みなので失敗で操作を巻き戻さないが、
+ * 人が行った発動・解除が実行記録から欠けることは画面でも知らせる（ログだけでは気づけない）。
+ */
 function recordEvent(
   dir: string,
   event: 'kill_switch_on' | 'kill_switch_off',
   reason: string,
   occurredAt: string,
 ): void {
-  // 記録は副次効果。主効果（台帳）は成立済みなので失敗で操作を巻き戻さないが、無言にはしない。
+  let failed = false;
   appendEmergencySpool(
     dir,
     { occurredAt, event, reason, actor: 'human', sessionId: null, detailJson: JSON.stringify({ via: 'vscode-agent' }) },
-    (message) => AgentLogger.warn(`[emergency] ${message}`),
+    (message) => {
+      failed = true;
+      AgentLogger.warn(`[emergency] ${message}`);
+    },
   );
+  if (failed) {
+    void vscode.window.showWarningMessage(
+      'The Kill Switch change could not be recorded to the emergency log. The change itself has taken effect. See the Anytime Agent output for details.',
+    );
+  }
 }
 
 export async function activateKillSwitch(deps: KillSwitchDeps): Promise<void> {
@@ -139,6 +151,7 @@ export async function releaseKillSwitch(deps: KillSwitchDeps): Promise<void> {
     return;
   }
   AgentLogger.info('[emergency] kill switch OFF');
+  // 解除の理由は尋ねない。解除の行にも発動時の理由を残し、どの停止を解いたかを記録から追えるようにする。
   recordEvent(dir, 'kill_switch_off', state.reason, nowIso(deps));
   void vscode.window.showInformationMessage('Kill Switch released.');
 }

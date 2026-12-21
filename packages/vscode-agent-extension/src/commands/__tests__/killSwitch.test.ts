@@ -2,11 +2,12 @@
 // 台帳と spool は実 FS の一時 git リポジトリで確かめる（agent-core の実装をそのまま通す）。
 import * as vscode from 'vscode';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   claimEmergencySpool,
+  emergencySpoolPath,
   readEmergencyState,
   resolveAirspaceDir,
   writeEmergencyState,
@@ -84,6 +85,28 @@ describe('Kill Switch commands (Agent extension)', () => {
       sessionId: null,
       occurredAt: NOW,
     });
+  });
+
+  it('activates even when the record cannot be spooled, and says the record is missing', async () => {
+    // spool のパスをディレクトリにして追記を失敗させる
+    mkdirSync(emergencySpoolPath(airspaceDir), { recursive: true });
+    showWarningMessage.mockResolvedValueOnce('Activate');
+    showInputBox.mockResolvedValueOnce('runaway loop');
+
+    await activateKillSwitch(deps());
+
+    expect(readEmergencyState(airspaceDir)?.active).toBe(true);
+    expect(showWarningMessage).toHaveBeenLastCalledWith(expect.stringMatching(/could not be recorded/i));
+    expect(showInformationMessage).toHaveBeenCalledWith('Kill Switch activated. Claude tool execution is now blocked.');
+  });
+
+  it('does not warn about the record when spooling succeeds', async () => {
+    showWarningMessage.mockResolvedValueOnce('Activate');
+    showInputBox.mockResolvedValueOnce('runaway loop');
+
+    await activateKillSwitch(deps());
+
+    expect(showWarningMessage).toHaveBeenCalledTimes(1); // 確認ダイアログだけ
   });
 
   it.each([
