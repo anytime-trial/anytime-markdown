@@ -66,6 +66,11 @@ export { extractCommitRationale } from './ingest/code/extractCommitRationale';
 export type { ExtractRationaleInput, ExtractRationaleStats } from './ingest/code/extractCommitRationale';
 export { runReviewIncremental } from './pipeline/runReviewIncremental';
 export type { ReviewIncrementalResult } from './pipeline/runReviewIncremental';
+export { runJudgmentLogIncremental, JUDGMENT_LOG_SCOPE } from './pipeline/runJudgmentLogIncremental';
+export type { JudgmentLogIncrementalResult } from './pipeline/runJudgmentLogIncremental';
+export { JUDGMENT_LOG_FAILED_SCOPE } from './pipeline/judgmentLog/clearJudgmentLogDerivedRows';
+export { listJudgmentLogEmergencyReasons, matchEmergencyReason } from './retrieve/judgmentLogEmergencyReasons';
+export type { JudgmentLogEmergencyReason } from './retrieve/judgmentLogEmergencyReasons';
 export { ingestPrReview, buildPrReviewSourceRef, parsePrReviewSourceRef } from './ingest/pr-review/ingestPrReview';
 export type {
   PrReviewIngestInput,

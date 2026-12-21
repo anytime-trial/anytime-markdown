@@ -23,6 +23,7 @@ export const MEMORY_ANALYZER_IDS = [
   'BugHistoryCaravanAnalyzer',
   'ReviewFindingCaravanAnalyzer',
   'DriftCaravanAnalyzer',
+  'JudgmentLogCaravanAnalyzer',
 ] as const;
 
 export type CaravanAnalyzerId = (typeof MEMORY_ANALYZER_IDS)[number];
@@ -992,6 +993,7 @@ const LEP_ANALYZER_COMMENTS: Record<string, string> = {
   BugHistoryCaravanAnalyzer: 'Layer3 memory。バグ履歴→記憶。',
   ReviewFindingCaravanAnalyzer: 'Layer3 memory。レビュー指摘→記憶。',
   DriftCaravanAnalyzer: 'Layer3 memory。drift→記憶。',
+  JudgmentLogCaravanAnalyzer: 'Layer3 memory。判断ログ(log.md)→判断・指示・drift の解決・レビュー対処・振り返りの訂正。',
   DoraMetricsAggregator: "Layer4 derived。DORA 指標集計。stage='all' の時のみ実行(opt-in)。",
   CrossSourceCorrelator: "Layer4 derived。クロスソース相関(PR↔commit等)。stage='all' の時のみ実行(opt-in)。",
   ReleaseResolver: 'Layer2 primary。git tag→releases 解決 + release codegraph 連動。無効化でリリース取込を停止。',

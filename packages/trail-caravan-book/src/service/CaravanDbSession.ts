@@ -1,3 +1,4 @@
+import * as fs from 'node:fs';
 import * as path from 'node:path';
 
 import type { CaravanBookDb } from '../db/connection';
@@ -11,6 +12,7 @@ import { runCodeReconciliation } from '../pipeline/runCodeReconciliation';
 import { runBugHistoryIncremental } from '../pipeline/runBugHistoryIncremental';
 import { runReviewIncremental } from '../pipeline/runReviewIncremental';
 import { runReviewBackfill } from '../pipeline/runReviewBackfill';
+import { JUDGMENT_LOG_SCOPE, runJudgmentLogIncremental } from '../pipeline/runJudgmentLogIncremental';
 import { runDriftDetection } from '../pipeline/runDriftDetection';
 import { PipelineRunLedger } from '../pipeline/PipelineRunLedger';
 import type { PipelineStatusWriter } from '../status/PipelineStatusWriter';
@@ -35,12 +37,14 @@ export interface ScopeResult {
  * - `runBugHistory`:   bug history incremental
  * - `runReview`:       review incremental
  * - `runDrift`:        多源 drift detection
+ * - `runJudgmentLog`:  判断ログ（log.md）の取り込み（drift の解決・レビュー対処を書くので review / drift の後）
  */
 export interface CaravanBookScopeRunner {
   runCode(): Promise<ScopeResult>;
   runBugHistory(): Promise<ScopeResult>;
   runReview(): Promise<ScopeResult>;
   runDrift(): Promise<ScopeResult>;
+  runJudgmentLog(): Promise<ScopeResult>;
 }
 
 export interface CaravanDbSessionDeps {
@@ -124,6 +128,21 @@ export class CaravanDbSession implements CaravanBookScopeRunner {
     const docsRoot = this.deps.docsRoot?.trim();
     if (docsRoot) return path.join(docsRoot, subdir);
     return path.join(this.deps.gitRoot, 'docs', subdir);
+  }
+
+  /**
+   * 判断ログの置き場所 `<docsRoot>/records/tasks`。
+   *
+   * 優先順は env > lep.json の docsRoot（review と同じ値）> `<gitRoot>/CLAUDE.md` の `- docsRoot:` 行
+   * （spec 31.trail/24 FR-JL-1。anytime-dev-cycle の preflight・agent-core の findTaskRecordsDir と同じ行）>
+   * `<gitRoot>/docs`。CLAUDE.md を読むのは、lep.json に docsRoot を書いていない環境でも log.md が
+   * 取り込めるようにするため（log.md の置き場所は CLAUDE.md の docsRoot が正）。
+   */
+  private resolveTasksDir(): string {
+    const fromEnv = process.env['MEMORY_CORE_JUDGMENT_LOG_DIR'];
+    if (fromEnv) return fromEnv;
+    const docsRoot = this.deps.docsRoot?.trim() || readDocsRootFromClaudeMd(this.deps.gitRoot, this.logger);
+    return path.join(docsRoot ?? path.join(this.deps.gitRoot, 'docs'), 'records', 'tasks');
   }
 
   private save(): void {
@@ -340,5 +359,48 @@ export class CaravanDbSession implements CaravanBookScopeRunner {
       this.status?.finish('drift_detection', 'error', 0, 0, msg);
       return { scope: 'drift_detection', status: 'error', itemsProcessed: 0, itemsFailed: 0, error: msg };
     }
+  }
+
+  // ── judgment log (log.md → 判断・指示・drift の解決・レビュー対処・振り返りの訂正) ──────────
+  async runJudgmentLog(): Promise<ScopeResult> {
+    const { memDb } = this.deps;
+    const tasksDir = this.resolveTasksDir();
+    this.status?.start(JUDGMENT_LOG_SCOPE);
+    try {
+      const result = await runJudgmentLogIncremental({
+        db: memDb.db,
+        tasksDir,
+        workspacePath: this.deps.gitRoot,
+        logger: this.logger,
+      });
+      this.status?.finish(JUDGMENT_LOG_SCOPE, result.status, result.items_processed, result.items_failed);
+      this.save();
+      return {
+        scope: JUDGMENT_LOG_SCOPE,
+        status: result.status,
+        itemsProcessed: result.items_processed,
+        itemsFailed: result.items_failed,
+      };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      this.status?.finish(JUDGMENT_LOG_SCOPE, 'error', 0, 0, msg);
+      return { scope: JUDGMENT_LOG_SCOPE, status: 'error', itemsProcessed: 0, itemsFailed: 0, error: msg };
+    }
+  }
+}
+
+const DOCS_ROOT_LINE = /^- docsRoot:[ \t]*(\S.*)$/m;
+
+/** `<dir>/CLAUDE.md` の `- docsRoot:` 行。無い・読めなければ null（読めないときはログに残す）。 */
+function readDocsRootFromClaudeMd(dir: string, logger: PipelineLogger): string | null {
+  const claudeMd = path.join(dir, 'CLAUDE.md');
+  if (!fs.existsSync(claudeMd)) return null;
+  try {
+    const value = DOCS_ROOT_LINE.exec(fs.readFileSync(claudeMd, 'utf8'))?.[1].trim();
+    if (!value) return null;
+    return path.isAbsolute(value) ? value : path.resolve(dir, value);
+  } catch (err) {
+    logger.error(`[judgment-log] failed to read docsRoot from ${claudeMd}`, err);
+    return null;
   }
 }
