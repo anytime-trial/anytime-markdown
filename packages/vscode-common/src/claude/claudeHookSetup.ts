@@ -500,7 +500,7 @@ function loopCheck(input, cwd) {
     );
     process.stderr.write(
       \`[Mayday] \${reason}。Kill Switch を自動発動しました。以後のツール実行は遮断されます。\` +
-        \`解除は VS Code コマンド「Anytime Trail: Kill Switch 解除」または台帳 \` +
+        \`解除は VS Code コマンド「Anytime Agent: Kill Switch 解除」または台帳 \` +
         \`\${path.join(dir, 'emergency.json')} の削除です。\\n\`,
     );
     return 2;

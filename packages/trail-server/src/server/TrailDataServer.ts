@@ -453,7 +453,6 @@ export class TrailDataServer {
       { gitRepoRoot: this.gitRoot },
     );
     this.emergencyApi = new EmergencyApiHandler(
-      this.trailDb,
       this.logger.child('EmergencyApiHandler'),
       { gitRepoRoot: this.gitRoot },
     );
@@ -908,15 +907,11 @@ export class TrailDataServer {
   }
 
   /**
-   * Phase 5 S5: trail-viewer の EmergencyPanel 経路。変更系は EmergencyApiHandler 側で
-   * Origin allowlist + カスタムヘッダ + Content-Type を検証する（localhost バインドは
-   * クロスオリジン送信そのものを防げないため、CSRF 対策をハンドラ内に閉じて持つ）。
+   * Phase 5 S5: trail-viewer の EmergencyPanel 経路。パネルは表示専用で、状態の読み取りだけを出す。
+   * Kill Switch のオン・オフは Agent 拡張、ロールバックは Trail 拡張のコマンドが行う。
    */
   private registerEmergencyRoutes(t: RouteTable): void {
     t.exact('GET', '/api/trail/emergency-state', ({ req, res }) => this.emergencyApi.handleGetState(req, res));
-    t.exact('POST', '/api/trail/emergency/kill-switch', ({ req, res }) => this.emergencyApi.handleKillSwitch(req, res));
-    t.exact('POST', '/api/trail/emergency/release', ({ req, res }) => this.emergencyApi.handleRelease(req, res));
-    t.exact('POST', '/api/trail/emergency/rollback', ({ req, res }) => this.emergencyApi.handleRollback(req, res));
   }
 
   /** ログ・設定・トレースファイル。 */

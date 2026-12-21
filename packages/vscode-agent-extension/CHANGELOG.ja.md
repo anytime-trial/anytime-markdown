@@ -8,6 +8,7 @@
 
 ### 追加
 
+- Kill Switch を手動で発動・解除するコマンド `Anytime Agent: Kill Switch` / `Kill Switch 解除` を追加しました。Anytime Trail 拡張から移したもので、遮断するフックと同じ拡張にそろえました。発動・解除の記録は、Trail 拡張が実行記録へ取り込みます。
 - Claude Code の長期記憶（`~/.claude/projects/*/memory/`）を守る機能を追加しました。`anytimeAgent.memory.enabled` で無効にできます。
   - 記憶の変更を、この PC だけのローカル Git へ 1 分ごとに保存します。`Anytime Agent: 記憶の履歴を表示` から、前の版へ戻すコマンドをコピーできます。
   - API キーなどの秘密情報を、記憶とタスクの記録（`records/tasks/<タスク ID>/log.md`）へ書く操作を拒否します。

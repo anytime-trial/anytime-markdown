@@ -129,7 +129,6 @@ Marketplace から導入すれば従来通り利用できます。\
 | `Anytime Trail: 設計書追随チェック (作業ツリー)` | 作業ツリーの変更に対し設計書が追随しているかを判定 |
 | `Anytime Trail: 全データ解析` | AnalyzeAll パイプラインを実行（`analyzeAll.enabled` が必要） |
 | `Anytime Trail: セーフポイントを記録` / `セーフポイントへロールバック` | HEAD をセーフポイントとして記録し、recover ブランチで復旧 |
-| `Anytime Trail: Kill Switch（Claude ツール実行を遮断）` / `Kill Switch 解除` | 暴走時に Claude のツール実行を緊急遮断・解除 |
 | `Anytime Trail: 知識ベーススナップショットを復元` | `activity.db` 全体をスナップショットから復元 |
 | `Anytime Trail: CaravanBook インデックスを再構築` | trail-caravan-book の索引を作り直す |
 | `Anytime Trail: MCP サーバーを登録` | `.mcp.json` に `mcp-trail` を書き出す |

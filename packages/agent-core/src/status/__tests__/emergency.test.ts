@@ -76,4 +76,11 @@ describe('evaluateEmergencyGate', () => {
       expect(verdict.reason).toContain(join('/ws/.git/anytime', 'emergency.json'));
     }
   });
+
+  it('points to the Agent extension release command (the Trail command no longer exists)', () => {
+    const verdict = evaluateEmergencyGate(STATE, '/ws/.git/anytime');
+    if (verdict.kind !== 'deny') throw new Error('expected deny');
+    expect(verdict.reason).toContain('Anytime Agent: Kill Switch 解除');
+    expect(verdict.reason).not.toContain('Anytime Trail');
+  });
 });

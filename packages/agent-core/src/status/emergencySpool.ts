@@ -18,16 +18,23 @@ export const EMERGENCY_SPOOL_MAX = 200;
 const SPOOL_EVENT_KINDS = [
   'anomaly_detected',
   'kill_switch_on',
+  'kill_switch_off',
   'section_lock_denied',
   'section_lock_tamper',
 ] as const;
+
+/**
+ * `agent` はフックの自動検知、`human` は Agent 拡張の Kill Switch コマンド。
+ * 手動操作も daemon へ直接送らず spool を経由させ、Trail 拡張が止まっていても記録を失わない。
+ */
+const SPOOL_ACTORS = ['agent', 'human'] as const;
 
 export interface EmergencySpoolEvent {
   /** UTC ISO 8601 */
   occurredAt: string;
   event: (typeof SPOOL_EVENT_KINDS)[number];
   reason: string;
-  actor: 'agent';
+  actor: (typeof SPOOL_ACTORS)[number];
   sessionId: string | null;
   detailJson: string | null;
 }
@@ -43,7 +50,7 @@ function isSpoolEvent(value: unknown): value is EmergencySpoolEvent {
     typeof c['occurredAt'] === 'string' &&
     SPOOL_EVENT_KINDS.includes(c['event'] as (typeof SPOOL_EVENT_KINDS)[number]) &&
     typeof c['reason'] === 'string' &&
-    c['actor'] === 'agent' &&
+    SPOOL_ACTORS.includes(c['actor'] as (typeof SPOOL_ACTORS)[number]) &&
     (typeof c['sessionId'] === 'string' || c['sessionId'] === null) &&
     (typeof c['detailJson'] === 'string' || c['detailJson'] === null)
   );

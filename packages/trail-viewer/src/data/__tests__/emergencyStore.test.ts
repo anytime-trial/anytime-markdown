@@ -131,56 +131,10 @@ describe('emergencyStore', () => {
     expect(calls.length).toBe(before);
   });
 
-  describe('操作 API', () => {
-    it('activate はカスタムヘッダ付きで POST する', async () => {
-      const { calls } = stubFetch((url) =>
-        url.includes('kill-switch') ? jsonResponse({ ok: true }) : jsonResponse({ active: false }),
-      );
-      const store = createEmergencyStore('', { enabled: false });
-
-      const result = await store.activate('runaway');
-
-      expect(result.ok).toBe(true);
-      const post = calls.find((c) => c.url.includes('kill-switch'));
-      expect(post?.init?.method).toBe('POST');
-      expect((post?.init?.headers as Record<string, string>)['X-Anytime-Emergency']).toBe('1');
-      expect((post?.init?.headers as Record<string, string>)['Content-Type']).toBe('application/json');
-      expect(JSON.parse(post?.init?.body as string)).toEqual({ reason: 'runaway' });
-      store.dispose();
-    });
-
-    it('サーバーのエラーメッセージを失敗理由として返す（無言で失敗しない）', async () => {
-      stubFetch(() => jsonResponse({ error: 'Kill Switch is not active' }, 409));
-      const store = createEmergencyStore('', { enabled: false });
-
-      const result = await store.release('done');
-
-      expect(result.ok).toBe(false);
-      expect(result.error).toBe('Kill Switch is not active');
-      store.dispose();
-    });
-
-    it('rollback は recoverBranch を返す', async () => {
-      stubFetch(() => jsonResponse({ ok: true, recoverBranch: 'recover-abc12345' }));
-      const store = createEmergencyStore('', { enabled: false });
-
-      const result = await store.rollback('abc12345def');
-
-      expect(result.ok).toBe(true);
-      expect(result.recoverBranch).toBe('recover-abc12345');
-      store.dispose();
-    });
-
-    it('通信断は ok:false と理由を返す（例外を投げない）', async () => {
-      stubFetch(() => Promise.reject(new Error('ECONNREFUSED')));
-      const store = createEmergencyStore('', { enabled: false });
-
-      const result = await store.activate('x');
-
-      expect(result.ok).toBe(false);
-      expect(result.error).toContain('ECONNREFUSED');
-      store.dispose();
-    });
+  it('読み取り専用（変更系の操作を持たない）', () => {
+    const store = createEmergencyStore('http://localhost:1');
+    expect(Object.keys(store).sort()).toEqual(['dispose', 'fetchSafePoints', 'getState', 'refresh', 'subscribe']);
+    store.dispose();
   });
 
   describe('safe points', () => {

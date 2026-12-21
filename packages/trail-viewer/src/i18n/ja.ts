@@ -622,31 +622,13 @@ export const ja: TrailI18n = {
   'emergency.panel.close': '閉じる',
   'emergency.activeSince': '発動時刻',
   'emergency.triggeredBy': '発動者',
-  'emergency.reason.label': '理由',
-  'emergency.reason.placeholder': '例: 暴走ループ・破壊的操作の進行中',
-  'emergency.reason.required': '理由を入力してください',
-  'emergency.action.activate': 'Kill Switch を発動',
-  'emergency.action.release': 'Kill Switch を解除',
-  'emergency.confirm.activateTitle': 'Kill Switch を発動しますか？',
-  'emergency.confirm.activateBody':
-    'このワークスペースの全 Claude Code セッションでツール実行が遮断されます。',
-  'emergency.confirm.releaseTitle': 'Kill Switch を解除しますか？',
-  'emergency.confirm.releaseBody': '遮断を解除し、ツール実行を再開できる状態に戻します。',
-  'emergency.confirm.rollbackTitle': '復旧ブランチを作成して切り替えますか？',
-  'emergency.confirm.rollbackBody':
-    'ブランチ {{branch}} を作成して切り替えます。作業フォルダのファイルはセーフポイント時点の内容に変わり、同じフォルダを使う他のセッションにも影響します。未コミットの変更と既存のブランチは残ります。変更が衝突する場合は切り替えず、何も変更しません。',
-  'emergency.confirm.ok': '実行',
-  'emergency.confirm.cancel': 'キャンセル',
-  'emergency.feedback.cancelled': 'キャンセルしました。何も実行していません。',
-  'emergency.feedback.activated': 'Kill Switch を発動しました。ツール実行は遮断されています。',
-  'emergency.feedback.released': 'Kill Switch を解除しました。',
-  'emergency.feedback.rolledBack': '復旧ブランチ {{branch}} を作成し、切り替えました。',
-  'emergency.feedback.failed': '失敗しました: {{error}}',
   'emergency.safePoints.title': 'セーフポイント',
   'emergency.safePoints.empty': 'セーフポイントがまだありません',
   'emergency.safePoints.autoLabel': '(自動: セッション終了)',
   'emergency.unknown.notice':
-    '状態を取得できません（Trail サーバー停止の可能性）。VS Code コマンド「Anytime Trail: Kill Switch」からも操作できます。',
+    '状態を取得できません（Trail サーバー停止の可能性）。',
+  'emergency.operateHint':
+    'この画面は表示専用です。Kill Switch のオン・オフは VS Code コマンド「Anytime Agent: Kill Switch」、復旧は「Anytime Trail: セーフポイントへロールバック」から行います。',
   // flightReview (Phase 6 S3: Flight Review UI)
   'viewer.tab.flightRecord': '実行記録',
   // knowledgeGraph (実行記録 の右隣。trail-caravan-book の知識グラフを共起ネットワークで表示)

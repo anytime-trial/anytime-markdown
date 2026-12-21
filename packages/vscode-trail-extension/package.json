@@ -128,16 +128,6 @@
         "icon": "$(debug-stop)"
       },
       {
-        "command": "anytime-trail.killSwitch",
-        "title": "%command.killSwitch%",
-        "category": "Anytime Trail"
-      },
-      {
-        "command": "anytime-trail.releaseKillSwitch",
-        "title": "%command.releaseKillSwitch%",
-        "category": "Anytime Trail"
-      },
-      {
         "command": "anytime-trail.recordSafePoint",
         "title": "%command.recordSafePoint%",
         "category": "Anytime Trail"

@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Added
 
+- Commands to engage and release the Kill Switch by hand: `Anytime Agent: Kill Switch` / `Release Kill Switch`. They moved here from the Anytime Trail extension, so the commands now live in the same extension as the blocking hook. The Trail extension imports the engage and release records into its execution log.
 - Protection for Claude Code's long-term memory (`~/.claude/projects/*/memory/`). Turn it off with `anytimeAgent.memory.enabled`.
   - Saves memory changes every minute to a local Git history that stays on this PC. `Anytime Agent: Show Memory History` copies a command that restores an earlier version.
   - Rejects writes of API keys and other secrets to memory and to task records (`records/tasks/<task ID>/log.md`).

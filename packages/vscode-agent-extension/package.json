@@ -215,6 +215,16 @@
         "command": "anytime-agent.tickets.signIn",
         "title": "%command.tickets.signIn%",
         "category": "Anytime Agent"
+      },
+      {
+        "command": "anytime-agent.killSwitch",
+        "title": "%command.killSwitch%",
+        "category": "Anytime Agent"
+      },
+      {
+        "command": "anytime-agent.releaseKillSwitch",
+        "title": "%command.releaseKillSwitch%",
+        "category": "Anytime Agent"
       }
     ],
     "menus": {

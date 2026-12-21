@@ -99,6 +99,24 @@ describe('emergency spool', () => {
     expect(drained[0]?.event).toBe('kill_switch_on');
   });
 
+  it('accepts manual kill switch on/off by a human (Agent extension commands)', () => {
+    appendEmergencySpool(dir, { ...event('manual'), event: 'kill_switch_on', actor: 'human', sessionId: null });
+    appendEmergencySpool(dir, { ...event('manual'), event: 'kill_switch_off', actor: 'human', sessionId: null });
+    const drained = drainEmergencySpool(dir);
+    expect(drained.map((e) => [e.event, e.actor])).toEqual([
+      ['kill_switch_on', 'human'],
+      ['kill_switch_off', 'human'],
+    ]);
+  });
+
+  it('rejects actors other than agent and human', () => {
+    const spool = emergencySpoolPath(dir);
+    appendFileSync(spool, `${JSON.stringify({ ...event('bad'), actor: 'claude' })}\n`, 'utf8');
+    const errors: string[] = [];
+    expect(drainEmergencySpool(dir, (m) => errors.push(m))).toEqual([]);
+    expect(errors.length).toBe(1);
+  });
+
   it('accepts section_lock events (Phase 5 S4)', () => {
     appendEmergencySpool(dir, { ...event('deny'), event: 'section_lock_denied' });
     appendEmergencySpool(dir, { ...event('tamper'), event: 'section_lock_tamper' });

@@ -9,9 +9,6 @@ function baseProps(overrides: Partial<EmergencyPanelProps> = {}): EmergencyPanel
     tokens: getTokens(true),
     t: createTrailI18n('ja'),
     state: { status: 'inactive' },
-    onActivate: async () => ({ ok: true }),
-    onRelease: async () => ({ ok: true }),
-    onRollback: async () => ({ ok: true, recoverBranch: 'recover-abc12345' }),
     fetchSafePoints: async () => [],
     ...overrides,
   };
@@ -86,123 +83,34 @@ describe('emergencyPanel', () => {
     });
   });
 
-  describe('発動フロー', () => {
-    it('理由が空なら発動できない（確認へ進まない）', async () => {
-      const onActivate = jest.fn(async () => ({ ok: true }));
-      const handle = mountEmergencyPanel(container, baseProps({ onActivate }));
-
+  describe('表示専用', () => {
+    it('発動中でも操作ボタン・理由入力・確認モーダルを出さない（閉じるのみ）', async () => {
+      const handle = mountEmergencyPanel(
+        container,
+        baseProps({ state: { status: 'active', reason: 'r', triggeredBy: 'human', triggeredAt: 't' } }),
+      );
       (q(container, '[data-am-emergency-fab]') as HTMLElement).click();
       await settle();
-      (q(container, '[data-am-emergency-activate]') as HTMLElement).click();
-      await settle();
 
-      expect(onActivate).not.toHaveBeenCalled();
+      const panel = q(container, '[data-am-emergency-panel]') as HTMLElement;
+      const buttons = [...panel.querySelectorAll('button')];
+      expect(buttons.map((b) => b.hasAttribute('data-am-emergency-close'))).toEqual([true]);
+      expect(panel.querySelector('input')).toBeNull();
       expect(q(container, '[data-am-emergency-confirm]')).toBeNull();
       handle.destroy();
     });
 
-    it('理由入力 → 確認 → 実行で onActivate が理由付きで呼ばれる', async () => {
-      const onActivate = jest.fn(async () => ({ ok: true }));
-      const handle = mountEmergencyPanel(container, baseProps({ onActivate }));
-
+    it('操作は VS Code コマンドで行う旨を案内する', async () => {
+      const handle = mountEmergencyPanel(container, baseProps());
       (q(container, '[data-am-emergency-fab]') as HTMLElement).click();
       await settle();
-      const input = q(container, '[data-am-emergency-reason]') as HTMLInputElement;
-      input.value = 'runaway loop';
-      input.dispatchEvent(new Event('input', { bubbles: true }));
-      (q(container, '[data-am-emergency-activate]') as HTMLElement).click();
-      await settle();
 
-      expect(q(container, '[data-am-emergency-confirm]')).not.toBeNull();
-      (q(container, '[data-am-emergency-confirm-ok]') as HTMLElement).click();
-      await settle();
-
-      expect(onActivate).toHaveBeenCalledWith('runaway loop');
-      handle.destroy();
-    });
-
-    it('確認をキャンセルすると発動せず「発動していない」旨を明示する（無言キャンセル禁止）', async () => {
-      const onActivate = jest.fn(async () => ({ ok: true }));
-      const handle = mountEmergencyPanel(container, baseProps({ onActivate }));
-
-      (q(container, '[data-am-emergency-fab]') as HTMLElement).click();
-      await settle();
-      const input = q(container, '[data-am-emergency-reason]') as HTMLInputElement;
-      input.value = 'x';
-      input.dispatchEvent(new Event('input', { bubbles: true }));
-      (q(container, '[data-am-emergency-activate]') as HTMLElement).click();
-      await settle();
-      (q(container, '[data-am-emergency-confirm-cancel]') as HTMLElement).click();
-      await settle();
-
-      expect(onActivate).not.toHaveBeenCalled();
-      const feedback = q(container, '[data-am-emergency-feedback]');
-      expect(feedback?.textContent).toBeTruthy();
-      expect(feedback?.dataset['kind']).toBe('cancelled');
-      handle.destroy();
-    });
-
-    it('サーバー側の失敗理由をそのまま表示する', async () => {
-      const handle = mountEmergencyPanel(
-        container,
-        baseProps({ onActivate: async () => ({ ok: false, error: 'Forbidden origin' }) }),
-      );
-
-      (q(container, '[data-am-emergency-fab]') as HTMLElement).click();
-      await settle();
-      const input = q(container, '[data-am-emergency-reason]') as HTMLInputElement;
-      input.value = 'x';
-      input.dispatchEvent(new Event('input', { bubbles: true }));
-      (q(container, '[data-am-emergency-activate]') as HTMLElement).click();
-      await settle();
-      (q(container, '[data-am-emergency-confirm-ok]') as HTMLElement).click();
-      await settle();
-
-      const feedback = q(container, '[data-am-emergency-feedback]');
-      expect(feedback?.textContent).toContain('Forbidden origin');
-      expect(feedback?.dataset['kind']).toBe('error');
+      expect(q(container, '[data-am-emergency-hint]')?.textContent).toContain('Anytime Agent: Kill Switch');
       handle.destroy();
     });
   });
 
-  describe('解除フロー', () => {
-    it('発動中のみ解除ボタンを出す', async () => {
-      const handle = mountEmergencyPanel(container, baseProps({ state: { status: 'inactive' } }));
-      (q(container, '[data-am-emergency-fab]') as HTMLElement).click();
-      await settle();
-      expect(q(container, '[data-am-emergency-release]')).toBeNull();
-
-      handle.update(baseProps({ state: { status: 'active', reason: 'r', triggeredBy: 'human', triggeredAt: 't' } }));
-      await settle();
-      expect(q(container, '[data-am-emergency-release]')).not.toBeNull();
-      handle.destroy();
-    });
-
-    it('解除も確認モーダルを経由する', async () => {
-      const onRelease = jest.fn(async () => ({ ok: true }));
-      const handle = mountEmergencyPanel(
-        container,
-        baseProps({ state: { status: 'active', reason: 'r', triggeredBy: 'human', triggeredAt: 't' }, onRelease }),
-      );
-
-      (q(container, '[data-am-emergency-fab]') as HTMLElement).click();
-      await settle();
-      const input = q(container, '[data-am-emergency-reason]') as HTMLInputElement;
-      input.value = 'resolved';
-      input.dispatchEvent(new Event('input', { bubbles: true }));
-      (q(container, '[data-am-emergency-release]') as HTMLElement).click();
-      await settle();
-
-      expect(onRelease).not.toHaveBeenCalled();
-      (q(container, '[data-am-emergency-confirm-ok]') as HTMLElement).click();
-      await settle();
-
-      expect(onRelease).toHaveBeenCalledWith('resolved');
-      handle.destroy();
-    });
-  });
-
-  describe('セーフポイントとロールバック', () => {
+  describe('セーフポイント', () => {
     const points = [
       {
         id: 1,
@@ -228,35 +136,13 @@ describe('emergencyPanel', () => {
       handle.destroy();
     });
 
-    it('選択 → 確認で recover ブランチ名と非破壊である旨を提示する', async () => {
+    it('一覧の項目は操作できない（ボタンではない）', async () => {
       const handle = mountEmergencyPanel(container, baseProps({ fetchSafePoints: async () => points }));
       (q(container, '[data-am-emergency-fab]') as HTMLElement).click();
       await settle();
-      (q(container, '[data-am-safe-point]') as HTMLElement).click();
-      await settle();
 
-      const confirm = q(container, '[data-am-emergency-confirm]');
-      expect(confirm?.textContent).toContain('recover-abc12345');
-      handle.destroy();
-    });
-
-    it('実行すると commitHash 付きで onRollback が呼ばれ結果を表示する', async () => {
-      const onRollback = jest.fn(async () => ({ ok: true, recoverBranch: 'recover-abc12345' }));
-      const handle = mountEmergencyPanel(
-        container,
-        baseProps({ fetchSafePoints: async () => points, onRollback }),
-      );
-      (q(container, '[data-am-emergency-fab]') as HTMLElement).click();
-      await settle();
-      (q(container, '[data-am-safe-point]') as HTMLElement).click();
-      await settle();
-      (q(container, '[data-am-emergency-confirm-ok]') as HTMLElement).click();
-      await settle();
-
-      expect(onRollback).toHaveBeenCalledWith('abc12345deadbeef');
-      const feedback = q(container, '[data-am-emergency-feedback]');
-      expect(feedback?.textContent).toContain('recover-abc12345');
-      expect(feedback?.dataset['kind']).toBe('success');
+      expect(q(container, '[data-am-safe-point]')?.tagName).toBe('LI');
+      expect(q(container, '[data-am-safe-points] button')).toBeNull();
       handle.destroy();
     });
 
@@ -297,32 +183,10 @@ describe('emergencyPanel', () => {
       handle.destroy();
     });
 
-    it('確認モーダルの Escape は発動せず、キャンセルを明示する（FR-S5-5）', async () => {
-      const onActivate = jest.fn(async () => ({ ok: true }));
-      const handle = mountEmergencyPanel(container, baseProps({ onActivate }));
-
-      (q(container, '[data-am-emergency-fab]') as HTMLElement).click();
-      await settle();
-      const input = q(container, '[data-am-emergency-reason]') as HTMLInputElement;
-      input.value = 'x';
-      input.dispatchEvent(new Event('input', { bubbles: true }));
-      (q(container, '[data-am-emergency-activate]') as HTMLElement).click();
-      await settle();
-
-      press(q(container, '[data-am-emergency-confirm-box]') as HTMLElement, 'Escape');
-      await settle();
-
-      // Escape を無言キャンセルにしない。S1 §16 の事故はまさにこれで起きた
-      expect(onActivate).not.toHaveBeenCalled();
-      expect(q(container, '[data-am-emergency-confirm]')).toBeNull();
-      const feedback = q(container, '[data-am-emergency-feedback]');
-      expect(feedback?.dataset['kind']).toBe('cancelled');
-      handle.destroy();
-    });
   });
 
   describe('unknown 状態の案内', () => {
-    it('サーバー不明時は VS Code コマンドという代替経路を案内する', async () => {
+    it('サーバー不明時は状態を取得できない旨を表示する', async () => {
       const handle = mountEmergencyPanel(container, baseProps({ state: { status: 'unknown' } }));
       (q(container, '[data-am-emergency-fab]') as HTMLElement).click();
       await settle();

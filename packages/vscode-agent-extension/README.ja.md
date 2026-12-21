@@ -112,6 +112,14 @@ Claude Code の長期記憶（`~/.claude/projects/*/memory/`）と、タスク�
 - **圧縮への備え** — 文脈量がしきい値を超えると、未記録の決定を `log.md` へ書くよう Claude に促します。圧縮の直前には要点を `.anytime/agent/precompact/` へ残し、14 日後に削除します。促すのは、`CLAUDE.md` に `- docsRoot:` の行があるか、`docs/records/tasks/` があるプロジェクトだけです
 
 
+### Kill Switch（緊急停止）
+
+暴走したときに、ワークスペースの全 Claude Code セッションのツール実行（Edit / Write / Bash など）を止めます。
+
+- コマンドパレットの `Anytime Agent: Kill Switch（Claude ツール実行を遮断）` で発動し、`Anytime Agent: Kill Switch 解除` で解除します。発動には理由の入力が必要です
+- 遮断は、この拡張が登録する `PreToolUse` フックが行います。同じツール呼び出しを繰り返すループを検知したときも、自動で発動します
+- 発動・解除の記録は、Anytime Trail 拡張が回収して実行記録に残します。Trail Viewer の緊急パネルでは、状態とセーフポイントの一覧を確認できます（表示専用）
+
 ## 6. AI ノート
 
 画像・表・自由記述のメモといった視覚情報を、画面を直接見られない AI ツールに共有します。

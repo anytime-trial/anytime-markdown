@@ -1,7 +1,8 @@
-// Phase 5 S1 (Emergency Protocol): Kill Switch / セーフポイント / 非破壊ロールバックのコマンド群。
+// Phase 5 S1 (Emergency Protocol): セーフポイント / 非破壊ロールバックのコマンド群。
 //
-// - Kill Switch は状態台帳 `<git-common-dir>/anytime/emergency.json`（agent-core が正本）。
-//   発動中は Claude Code の Edit/Write/Bash が PreToolUse フックで遮断される。
+// - Kill Switch のオン・オフは Agent 拡張のコマンド（anytime-agent.killSwitch）へ移した。
+//   遮断フックを配る拡張と同じ所に置かないと、Trail 拡張だけの環境で「停止したのに遮断されない」
+//   状態が起きるため。Trail 拡張は自動・手動の停止記録を emergency spool から回収するだけ。
 // - ロールバックは非破壊（`git switch -c recover-<sha>`）。stash → reset --hard は
 //   要件定義で却下済み（緊急時ほど誤操作被害が大きい）。未コミットの変更と既存ブランチは残るが、
 //   チェックアウト中のブランチとファイルは切り替わる。確認文でそのことを明示する。
@@ -11,20 +12,12 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { resolveGitExecutable } from '@anytime-markdown/trail-activity/gitExecutable';
 
-import {
-  clearEmergencyState,
-  readEmergencyState,
-  resolveAirspaceDir,
-  writeEmergencyState,
-} from '@anytime-markdown/agent-core';
 import * as vscode from 'vscode';
 
 import { TrailLogger } from '../utils/TrailLogger';
 
 const execFileAsync = promisify(execFile);
 
-const ACTIVATE_LABEL = 'Activate';
-const RELEASE_LABEL = 'Release';
 const SWITCH_LABEL = 'Create and Switch';
 
 interface EmergencyCommandDeps {
@@ -95,7 +88,7 @@ function notifyCancelled(operation: string): void {
 
 async function recordEmergencyEvent(
   serverUrl: string | undefined,
-  event: 'kill_switch_on' | 'kill_switch_off' | 'rollback_executed',
+  event: 'rollback_executed',
   reason: string,
   detail: Record<string, unknown> = {},
 ): Promise<void> {
@@ -112,99 +105,6 @@ async function recordEmergencyEvent(
       'Emergency log could not be recorded (trail daemon not running). The operation itself has completed.',
     );
   }
-}
-
-function requireWorkspaceAirspaceDir(deps: EmergencyCommandDeps): string | null {
-  const wsRoot = deps.getWorkspacePath();
-  if (!wsRoot) {
-    void vscode.window.showErrorMessage('No workspace folder is open.');
-    return null;
-  }
-  const dir = resolveAirspaceDir(wsRoot);
-  if (dir === null) {
-    void vscode.window.showErrorMessage(
-      `Not a git repository: ${wsRoot}`,
-    );
-    return null;
-  }
-  return dir;
-}
-
-async function killSwitchCommand(deps: EmergencyCommandDeps): Promise<void> {
-  const dir = requireWorkspaceAirspaceDir(deps);
-  if (dir === null) return;
-
-  const confirm = await vscode.window.showWarningMessage(
-    'Activate Kill Switch? Claude Code tool execution (Edit/Write/Bash) will be blocked for ALL sessions in this workspace.',
-    { modal: true },
-    ACTIVATE_LABEL,
-  );
-  if (confirm !== ACTIVATE_LABEL) {
-    notifyCancelled('Kill Switch activation');
-    return;
-  }
-
-  const reason = await vscode.window.showInputBox({
-    prompt: 'Reason for activating the Kill Switch',
-    placeHolder: 'e.g. runaway loop, destructive operation in progress',
-  });
-  if (reason === undefined) {
-    notifyCancelled('Kill Switch activation');
-    return;
-  }
-
-  try {
-    writeEmergencyState(dir, {
-      active: true,
-      reason,
-      triggeredBy: 'human',
-      triggeredAt: new Date().toISOString(),
-    });
-  } catch (err) {
-    TrailLogger.error('killSwitch: failed to write ledger', err);
-    void vscode.window.showErrorMessage(
-      `Failed to activate Kill Switch: ${err instanceof Error ? err.message : String(err)}`,
-    );
-    return;
-  }
-  TrailLogger.info(`[emergency] kill switch ON: ${reason}`);
-  await recordEmergencyEvent(deps.getServerUrl(), 'kill_switch_on', reason);
-  void vscode.window.showInformationMessage(
-    'Kill Switch activated. Claude tool execution is now blocked.',
-  );
-}
-
-async function releaseKillSwitchCommand(deps: EmergencyCommandDeps): Promise<void> {
-  const dir = requireWorkspaceAirspaceDir(deps);
-  if (dir === null) return;
-
-  const state = readEmergencyState(dir);
-  if (state === null || !state.active) {
-    void vscode.window.showInformationMessage('Kill Switch is not active.');
-    return;
-  }
-  const confirm = await vscode.window.showWarningMessage(
-    `Release Kill Switch? (activated: ${state.triggeredAt}, reason: ${state.reason})`,
-    { modal: true },
-    RELEASE_LABEL,
-  );
-  if (confirm !== RELEASE_LABEL) {
-    notifyCancelled('Kill Switch release');
-    return;
-  }
-
-  try {
-    clearEmergencyState(dir);
-  } catch (err) {
-    TrailLogger.error('releaseKillSwitch: failed to clear ledger', err);
-    void vscode.window.showErrorMessage(
-      `Failed to release Kill Switch: ${err instanceof Error ? err.message : String(err)}`,
-    );
-    return;
-  }
-  TrailLogger.info('[emergency] kill switch OFF');
-  await recordEmergencyEvent(deps.getServerUrl(), 'kill_switch_off', state.reason);
-  void vscode.window.showInformationMessage('Kill Switch released.');
 }
 
 async function recordSafePointCommand(deps: EmergencyCommandDeps): Promise<void> {
@@ -344,8 +244,6 @@ export function registerEmergencyCommands(
   deps: EmergencyCommandDeps,
 ): void {
   context.subscriptions.push(
-    vscode.commands.registerCommand('anytime-trail.killSwitch', () => killSwitchCommand(deps)),
-    vscode.commands.registerCommand('anytime-trail.releaseKillSwitch', () => releaseKillSwitchCommand(deps)),
     vscode.commands.registerCommand('anytime-trail.recordSafePoint', () => recordSafePointCommand(deps)),
     vscode.commands.registerCommand('anytime-trail.rollbackToSafePoint', () => rollbackToSafePointCommand(deps)),
   );
