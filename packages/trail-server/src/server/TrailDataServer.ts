@@ -1131,44 +1131,6 @@ export class TrailDataServer {
         }));
     });
 
-    // エージェント照会（MCP search_caravan_book が記録した検索）の直近リスト（画面設計書 §2.5）
-    t.exact('GET', '/api/caravan/knowledge-graph/agent-searches', (ctx) =>
-      this.respondCaravanJson(ctx.res, '/api/caravan/knowledge-graph/agent-searches',
-        this.caravanApi.getAgentSearches({
-          limit: clampInt(ctx.url.searchParams.get('limit'), 10, 1, 50),
-        })));
-
-    // 画面検索の計測イベント（記録は検索機能の受け入れ条件。失敗は ok:false で fail-open）
-    t.exact('POST', '/api/caravan/knowledge-graph/search-events', (ctx) => {
-      if (!this.requireJsonContentType(ctx.req, ctx.res)) return;
-      return this.readJsonBody(ctx.req).then(async (body) => {
-        const b = body as Record<string, unknown>;
-        const kind = typeof b['kind'] === 'string' ? b['kind'] : '';
-        const query = typeof b['query'] === 'string' ? b['query'] : '';
-        if (!['search', 'ego_open', 'clear'].includes(kind)) {
-          ctx.res.writeHead(400, JSON_HEADERS);
-          ctx.res.end(JSON.stringify({ error: 'invalid kind' }));
-          return;
-        }
-        const data = await this.caravanApi.recordSearchEvent({
-          kind: kind as 'search' | 'ego_open' | 'clear',
-          query,
-          ...(typeof b['resultCount'] === 'number' ? { resultCount: b['resultCount'] } : {}),
-          ...(typeof b['entityId'] === 'string' ? { entityId: b['entityId'] } : {}),
-          // 起点動線（screen spec §3.6）。列挙外は recordSearchEvent 側が ok:false へ落とす
-          ...(typeof b['origin'] === 'string'
-            ? { origin: b['origin'] as 'search' | 'citation' | 'agent_history' }
-            : {}),
-        });
-        ctx.res.writeHead(200, JSON_HEADERS);
-        ctx.res.end(JSON.stringify(data));
-      }).catch((err: unknown) => {
-        this.logger.error(`[/api/caravan/knowledge-graph/search-events POST] ${String(err)}`);
-        ctx.res.writeHead(500, JSON_HEADERS);
-        ctx.res.end(JSON.stringify({ error: String(err) }));
-      });
-    });
-
     t.exact('GET', '/api/caravan/drift/by-day', (ctx) => {
       return this.caravanApi.listDriftHistoryByDay({
         since: ctx.queryOpt('since'),

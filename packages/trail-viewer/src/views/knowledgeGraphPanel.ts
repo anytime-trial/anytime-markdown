@@ -34,20 +34,6 @@ interface KnowledgeGraphSearchResponse {
   readonly truncated: boolean;
 }
 
-/** エージェント照会（§2.5）。MCP search_caravan_book が記録した検索とそのヒット。 */
-interface AgentSearchQuery {
-  readonly id: string;
-  readonly query: string;
-  readonly occurredAt: string;
-  readonly hits: readonly { id: string; label: string; type: string }[];
-}
-
-interface AgentSearchesResponse {
-  readonly queries: readonly AgentSearchQuery[];
-}
-
-/** ego を開いた起点動線（計測 origin。§3.6）。 */
-type EgoOrigin = 'search' | 'agent_history';
 import { formatBboxParam, shouldRefetchForViewport, type ViewportBox } from './knowledgeGraphViewport';
 
 export interface KnowledgeGraphPanelProps {
@@ -113,27 +99,11 @@ function ensureStyle(doc: Document, tokens: TrailThemeTokens): void {
   padding: 4px 12px; font-size: 12px; cursor: pointer; color: ${c.textPrimary};
   background: transparent; border: 1px solid ${c.border}; border-radius: 4px;
 }
-[data-am-kg-search-results],
-[data-am-kg-agent-list] {
+[data-am-kg-search-results] {
   position: absolute; top: 100%; left: 0; z-index: 20; margin-top: 4px;
   min-width: 280px; max-height: 320px; overflow-y: auto;
   background: ${c.charcoal}; border: 1px solid ${c.border}; border-radius: 4px;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
-}
-[data-am-kg-agent-list] [data-am-kg-agent-query] {
-  display: flex; align-items: center; gap: 8px; width: 100%; text-align: left;
-  padding: 6px 10px; font-size: 12px; cursor: pointer; color: ${c.textPrimary};
-  background: transparent; border: none; border-radius: 0;
-}
-[data-am-kg-agent-list] [data-am-kg-agent-query]:hover:not(:disabled) { background: ${c.hoverBg}; }
-[data-am-kg-agent-list] [data-am-kg-agent-query]:disabled { cursor: default; color: ${c.textSecondary}; }
-[data-am-kg-agent-list] [data-am-kg-agent-query] .am-kg-agent-time { color: ${c.textSecondary}; flex: none; }
-[data-am-kg-agent-list] [data-am-kg-agent-query] .am-kg-agent-query-text {
-  flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-[data-am-kg-agent-list] [data-am-kg-agent-query] .am-kg-agent-count { color: ${c.textSecondary}; flex: none; }
-[data-am-kg-agent-list] [data-am-kg-agent-empty] {
-  padding: 6px 10px; font-size: 12px; color: ${c.textSecondary};
 }
 [data-am-kg-status][data-kind="notFound"] { padding: 4px; }
 [data-am-kg-search-results] [data-am-kg-search-hit] {
@@ -203,18 +173,7 @@ export function mountKnowledgeGraphPanel(
   /** 検索結果ドロップダウンの表示状態。null は非表示。 */
   let searchResults: KnowledgeGraphSearchResponse | 'failed' | null = null;
   let searchController: AbortController | null = null;
-  /** 結果リストから ego を開いたときに計測へ送る起点動線（§3.6）。 */
-  let resultsOrigin: EgoOrigin = 'search';
-  /**
-   * 表示中のヒット一覧の元になったエージェント照会語。origin='agent_history' の ego_open
-   * 計測はこれを query に送る（検索欄の値を送ると「どの照会のヒットを開いたか」を
-   * caravan_search_events から復元できない。cross-review 2026-08-10 Codex 指摘 1）。
-   */
-  let agentHitsQuery = '';
-  /** エージェント照会ドロップダウンの表示状態。null は非表示。 */
-  let agentQueries: AgentSearchesResponse | 'failed' | null = null;
-  let agentController: AbortController | null = null;
-  /** 照会の実体が現存しない場合の告知（図は維持する。§3.6）。 */
+  /** ego の実体が現存しない場合の告知（図は維持する。§3.6）。 */
   let entityNotFound = false;
   /** ego → 全体へ戻ったとき選択を 1 度だけ解除するためのフラグ。 */
   let egoSelectionApplied = false;
@@ -235,10 +194,8 @@ export function mountKnowledgeGraphPanel(
     <span data-am-kg-search-wrap>
       <input type="search" data-am-kg-search-input />
       <button type="button" data-am-kg-search-run></button>
-      <button type="button" data-am-kg-agent-btn></button>
       <button type="button" data-am-kg-ego-clear hidden></button>
       <span data-am-kg-search-results hidden></span>
-      <span data-am-kg-agent-list hidden></span>
     </span>
     <span data-am-kg-count role="status"></span>
   `;
@@ -320,30 +277,8 @@ export function mountKnowledgeGraphPanel(
 
   const searchInput = toolbar.querySelector<HTMLInputElement>('[data-am-kg-search-input]');
   const searchRunBtn = toolbar.querySelector<HTMLButtonElement>('[data-am-kg-search-run]');
-  const agentBtn = toolbar.querySelector<HTMLButtonElement>('[data-am-kg-agent-btn]');
   const egoClearBtn = toolbar.querySelector<HTMLButtonElement>('[data-am-kg-ego-clear]');
   const searchResultsEl = toolbar.querySelector<HTMLElement>('[data-am-kg-search-results]');
-  const agentListEl = toolbar.querySelector<HTMLElement>('[data-am-kg-agent-list]');
-
-  /** 計測イベントの送信。失敗しても検索・表示を止めない（設計書 §2.4 fail-open）。 */
-  function postSearchEvent(
-    body: {
-      kind: 'search' | 'ego_open' | 'clear';
-      query: string;
-      resultCount?: number;
-      entityId?: string;
-      origin?: EgoOrigin;
-    },
-  ): void {
-    if (props.serverUrl === '') return;
-    void fetch(`${props.serverUrl}/api/caravan/knowledge-graph/search-events`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(body),
-    }).catch((err: unknown) => {
-      console.warn(`[knowledgeGraph] search event post failed: ${err instanceof Error ? err.message : String(err)}`);
-    });
-  }
 
   async function runSearch(): Promise<void> {
     const q = searchInput?.value.trim() ?? '';
@@ -360,10 +295,6 @@ export function mountKnowledgeGraphPanel(
       const json = res.ok ? ((await res.json()) as KnowledgeGraphSearchResponse | null) : null;
       if (destroyed || ctrl !== searchController) return;
       searchResults = json ?? 'failed';
-      resultsOrigin = 'search';
-      agentQueries = null;
-      renderAgentList();
-      if (json) postSearchEvent({ kind: 'search', query: q, resultCount: json.hits.length });
     } catch (err) {
       if (destroyed || (err instanceof DOMException && err.name === 'AbortError')) return;
       console.warn(`[knowledgeGraph] search failed: ${err instanceof Error ? err.message : String(err)}`);
@@ -372,100 +303,21 @@ export function mountKnowledgeGraphPanel(
     renderSearchResults();
   }
 
-  function openEgo(hit: Pick<KnowledgeGraphSearchHit, 'id' | 'label'>, origin: EgoOrigin): void {
+  function openEgo(hit: Pick<KnowledgeGraphSearchHit, 'id' | 'label'>): void {
     egoSeed = { id: hit.id, label: hit.label };
     entityNotFound = false;
     searchResults = null;
     renderSearchResults();
-    const eventQuery = origin === 'agent_history' ? agentHitsQuery : searchInput?.value.trim() ?? '';
-    postSearchEvent({ kind: 'ego_open', query: eventQuery, entityId: hit.id, origin });
     render();
     void refresh();
   }
 
   function clearEgo(): void {
     if (egoSeed === null) return;
-    postSearchEvent({ kind: 'clear', query: searchInput?.value.trim() ?? '' });
     egoSeed = null;
     entityNotFound = false;
     render();
     void refresh();
-  }
-
-  // ---- エージェント照会リスト（設計書 §3.6 (b)）----
-
-  /** 照会リストの取得と表示。押すたびに取り直す（照会は MCP 側で随時増えるため）。 */
-  async function openAgentList(): Promise<void> {
-    if (destroyed || props.serverUrl === '') return;
-    searchResults = null;
-    renderSearchResults();
-    agentController?.abort();
-    const ctrl = new AbortController();
-    agentController = ctrl;
-    try {
-      const res = await fetch(`${props.serverUrl}/api/caravan/knowledge-graph/agent-searches`, {
-        signal: ctrl.signal,
-      });
-      const json = res.ok ? ((await res.json()) as AgentSearchesResponse | null) : null;
-      if (destroyed || ctrl !== agentController) return;
-      agentQueries = json ?? 'failed';
-    } catch (err) {
-      if (destroyed || (err instanceof DOMException && err.name === 'AbortError')) return;
-      console.warn(`[knowledgeGraph] agent searches failed: ${err instanceof Error ? err.message : String(err)}`);
-      agentQueries = 'failed';
-    }
-    renderAgentList();
-  }
-
-  /** 照会を選ぶと、そのヒット一覧を検索結果と同じ UI（同じ終点 = ego + 選択）で出す。 */
-  function openAgentHits(query: AgentSearchQuery): void {
-    agentQueries = null;
-    renderAgentList();
-    searchResults = {
-      hits: query.hits.map((hit) => ({ ...hit, degree: 0 })),
-      truncated: false,
-    };
-    resultsOrigin = 'agent_history';
-    agentHitsQuery = query.query;
-    renderSearchResults();
-  }
-
-  function renderAgentList(): void {
-    if (!agentListEl) return;
-    agentListEl.textContent = '';
-    agentListEl.hidden = agentQueries === null;
-    if (agentQueries === null) return;
-    if (agentQueries === 'failed' || agentQueries.queries.length === 0) {
-      const div = document.createElement('div');
-      div.dataset['amKgAgentEmpty'] = '';
-      div.textContent = props.t(
-        agentQueries === 'failed' ? 'knowledgeGraph.agentSearchesFailed' : 'knowledgeGraph.agentSearchesEmpty',
-      );
-      agentListEl.appendChild(div);
-      return;
-    }
-    for (const query of agentQueries.queries) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.dataset['amKgAgentQuery'] = query.id;
-      // ヒット 0 件（実体が現存しない照会を含む）は選べない行として明示する（abstain の可視化）
-      btn.disabled = query.hits.length === 0;
-      const time = document.createElement('span');
-      time.className = 'am-kg-agent-time';
-      time.textContent = query.occurredAt.slice(0, 16).replace('T', ' ');
-      const text = document.createElement('span');
-      text.className = 'am-kg-agent-query-text';
-      text.textContent = query.query;
-      text.title = query.query;
-      const count = document.createElement('span');
-      count.className = 'am-kg-agent-count';
-      count.textContent = format(props.t('knowledgeGraph.agentSearchHitCount'), {
-        count: String(query.hits.length),
-      });
-      btn.append(time, text, count);
-      if (!btn.disabled) btn.addEventListener('click', () => openAgentHits(query));
-      agentListEl.appendChild(btn);
-    }
   }
 
   function renderSearchResults(): void {
@@ -494,21 +346,12 @@ export function mountKnowledgeGraphPanel(
       labelSpan.textContent = hit.label;
       labelSpan.title = hit.label;
       btn.append(typeSpan, labelSpan);
-      btn.addEventListener('click', () => openEgo(hit, resultsOrigin));
+      btn.addEventListener('click', () => openEgo(hit));
       searchResultsEl.appendChild(btn);
     }
   }
 
   searchRunBtn?.addEventListener('click', () => { void runSearch(); });
-  agentBtn?.addEventListener('click', () => {
-    // 開いていれば閉じる（トグル）。開くときは毎回取り直す
-    if (agentQueries !== null) {
-      agentQueries = null;
-      renderAgentList();
-      return;
-    }
-    void openAgentList();
-  });
   searchInput?.addEventListener('keydown', (ev) => {
     if (ev.key === 'Enter') void runSearch();
     if (ev.key === 'Escape') {
@@ -517,15 +360,13 @@ export function mountKnowledgeGraphPanel(
     }
   });
   egoClearBtn?.addEventListener('click', clearEgo);
-  /** 外側クリックで結果リスト・照会リストを閉じる（設計書 §3.5 / §3.6）。 */
+  /** 外側クリックで結果リストを閉じる（設計書 §3.5）。 */
   const onDocPointerDown = (ev: PointerEvent): void => {
-    if (searchResults === null && agentQueries === null) return;
+    if (searchResults === null) return;
     const wrap = toolbar.querySelector('[data-am-kg-search-wrap]');
     if (wrap && ev.target instanceof Node && wrap.contains(ev.target)) return;
     searchResults = null;
-    agentQueries = null;
     renderSearchResults();
-    renderAgentList();
   };
   container.ownerDocument.addEventListener('pointerdown', onDocPointerDown);
 
@@ -624,7 +465,7 @@ export function mountKnowledgeGraphPanel(
       return;
     }
     if (egoSeed !== null && json.nodes.length === 0) {
-      // 引用・照会の実体が現存しない（soft delete・DB 入れ替え）。図を空にすると
+      // ego の実体が現存しない（soft delete・DB 入れ替え）。図を空にすると
       // 戻れなくなるので現在の図を維持し、告知だけ出す（設計書 §3.6）。
       entityNotFound = true;
       egoSeed = null;
@@ -721,7 +562,6 @@ export function mountKnowledgeGraphPanel(
 
     if (searchInput) searchInput.placeholder = t('knowledgeGraph.searchPlaceholder');
     if (searchRunBtn) searchRunBtn.textContent = t('knowledgeGraph.searchRun');
-    if (agentBtn) agentBtn.textContent = t('knowledgeGraph.agentSearches');
     if (egoClearBtn) {
       egoClearBtn.textContent = t('knowledgeGraph.egoClear');
       egoClearBtn.hidden = egoSeed === null;
@@ -793,7 +633,6 @@ export function mountKnowledgeGraphPanel(
       destroyed = true;
       controller?.abort();
       searchController?.abort();
-      agentController?.abort();
       container.ownerDocument.removeEventListener('pointerdown', onDocPointerDown);
       typeSelect.destroy();
       limitSelect.destroy();

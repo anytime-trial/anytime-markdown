@@ -84,22 +84,4 @@ describe('識別子クエリの FTS 到達（B1・索引側 + クエリ側 + mig
     applyFtsIdentifierTokens(db);
     expect(ftsHitIds(db, 'ApiHandler')).toContain('e2');
   });
-
-  it('caravan_search_events（migration 031）が定義され kind CHECK が効く', () => {
-    db.run(
-      `INSERT INTO caravan_search_events (id, occurred_at, kind, query, result_count)
-       VALUES ('s1', '2026-08-10T00:00:00Z', 'search', 'blockAlignment', 3)`,
-      [],
-    );
-    expect(
-      db.exec(`SELECT COUNT(*) FROM caravan_search_events`)[0]!.values[0]![0],
-    ).toBe(1);
-    expect(() =>
-      db.run(
-        `INSERT INTO caravan_search_events (id, occurred_at, kind, query)
-         VALUES ('s2', '2026-08-10T00:00:00Z', 'bogus', 'x')`,
-        [],
-      ),
-    ).toThrow();
-  });
 });

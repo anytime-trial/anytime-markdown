@@ -57,6 +57,7 @@ const MIGRATIONS: MigrationDef[] = [
   { version: 37, apply: applyReviewTrust },
   { version: 38, apply: applyCommunitySummaryGeneratedBy },
   { version: 39, apply: applyDriftResolutionKind },
+  { version: 40, file: '040_drop_retired_sources.sql' },
 ]
 
 /**
