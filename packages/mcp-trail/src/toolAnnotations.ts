@@ -37,25 +37,23 @@ export const TOOL_ANNOTATIONS: Readonly<Record<string, ToolAnnotations>> = {
   get_plan_context: READ_ONLY,
   get_review_history: READ_ONLY,
   get_threat_framework: READ_ONLY,
-  get_verification_status: READ_ONLY,
   list_boundary_drift: READ_ONLY,
   list_caravan_communities: READ_ONLY, // 要約の再関連付けは layout の書き替えと upsert へ移した（K9）
   list_communities: READ_ONLY,
   list_community_nodes: READ_ONLY,
   list_elements: READ_ONLY,
-  list_groups: READ_ONLY,
   list_instruction_judgments: READ_ONLY,
   list_open_instructions: READ_ONLY,
   list_recurring_bugs: READ_ONLY,
   list_review_target_hints: READ_ONLY,
   list_unaddressed_review_findings: READ_ONLY,
   query_code_graph: READ_ONLY,
+  search_caravan_book: READ_ONLY, // 検索履歴の記録を廃止し、書き込みは無い
   verify_plan_snapshot: READ_ONLY,
 
   // maybe: 追記だけ
   record_delegated_approval: APPEND_ONLY, // 人の判断が無い判断にだけ、1 回だけ付く
   record_plan_snapshot: APPEND_ONLY,
-  search_caravan_book: APPEND_ONLY, // 検索文とヒットを caravan_search_events に残す（Codex レビュー指摘）
   resolve_drift: APPEND_ONLY, // 未解消のイベントだけを解消にする
   resolve_underspecified_points: APPEND_ONLY, // 最初の回答が勝ち、再解消は no-op
 

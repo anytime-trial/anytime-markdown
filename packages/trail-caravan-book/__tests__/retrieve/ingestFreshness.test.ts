@@ -33,7 +33,7 @@ describe('oldestIngest', () => {
   });
 
   it('依存スコープに時点が 1 つも無ければ null', () => {
-    expect(oldestIngest(rows, ['review_incremental', 'spec_incremental'])).toBeNull();
+    expect(oldestIngest(rows, ['review_incremental', 'drift_detection'])).toBeNull();
   });
 
   it('ミリ秒の有無が混ざっても時刻として比べる', () => {
@@ -47,9 +47,9 @@ describe('ingestErrorsFromRows', () => {
     const rows = [
       row('review_incremental', '2026-11-01T00:00:00.000Z', 'error', 'boom'),
       row('code_incremental', '2026-11-02T00:00:00.000Z', 'quarantine', 'bad file'),
-      row('spec_incremental', '2026-11-03T00:00:00.000Z', 'idle'),
+      row('drift_detection', '2026-11-03T00:00:00.000Z', 'idle'),
     ];
-    expect(ingestErrorsFromRows(rows, ['review_incremental', 'spec_incremental'])).toEqual([
+    expect(ingestErrorsFromRows(rows, ['review_incremental', 'drift_detection'])).toEqual([
       {
         kind: 'ingest_error',
         scope: 'review_incremental',

@@ -53,7 +53,6 @@ export function makeFakeScopeSession(opts: FakeScopeSessionOptions = {}): FakeSc
     runCode: run('runCode', 'code_incremental'),
     runBugHistory: run('runBugHistory', 'bug_history_incremental'),
     runReview: run('runReview', 'review_incremental'),
-    runSpec: run('runSpec', 'spec_incremental'),
     runDrift: run('runDrift', 'drift_detection'),
     close: () => {
       state.closed += 1;

@@ -5,7 +5,6 @@ import { CodeCaravanAnalyzer } from './CodeCaravanAnalyzer';
 import { DriftCaravanAnalyzer } from './DriftCaravanAnalyzer';
 import { CaravanWaveSessionProvider } from './CaravanWaveSessionProvider';
 import { ReviewFindingCaravanAnalyzer } from './ReviewFindingCaravanAnalyzer';
-import { SpecCaravanAnalyzer } from './SpecCaravanAnalyzer';
 
 export { CaravanAnalyzerBase } from './CaravanAnalyzerBase';
 export { CaravanWaveSessionProvider } from './CaravanWaveSessionProvider';
@@ -13,7 +12,6 @@ export type { CaravanDbSessionFactory } from './CaravanWaveSessionProvider';
 export { CodeCaravanAnalyzer } from './CodeCaravanAnalyzer';
 export { BugHistoryCaravanAnalyzer } from './BugHistoryCaravanAnalyzer';
 export { ReviewFindingCaravanAnalyzer } from './ReviewFindingCaravanAnalyzer';
-export { SpecCaravanAnalyzer } from './SpecCaravanAnalyzer';
 export { DriftCaravanAnalyzer } from './DriftCaravanAnalyzer';
 
 export interface CaravanAnalyzerSet {
@@ -27,7 +25,7 @@ export interface CreateCaravanAnalyzersOptions {
 }
 
 /**
- * 5 個の memory analyzer を生成して返す。共有 {@link CaravanWaveSessionProvider} を内部に持ち、
+ * 4 個の memory analyzer を生成して返す。共有 {@link CaravanWaveSessionProvider} を内部に持ち、
  * 全 analyzer が同じ trail-caravan-book セッションを使う。返り値の `provider` は Wave 3 完了後の
  * `closeIfOpen()` 用に `AnalyzeAllRunner` へ渡す。
  *
@@ -44,7 +42,6 @@ export function createCaravanAnalyzers(
     new CodeCaravanAnalyzer(provider),
     new BugHistoryCaravanAnalyzer(provider),
     new ReviewFindingCaravanAnalyzer(provider),
-    new SpecCaravanAnalyzer(provider),
     new DriftCaravanAnalyzer(provider),
   ].filter((a) => !disabled.has(a.id));
   return { analyzers, provider };

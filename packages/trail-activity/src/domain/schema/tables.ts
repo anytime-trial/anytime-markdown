@@ -324,52 +324,6 @@ export const CREATE_MESSAGE_TOOL_CALLS = `CREATE TABLE IF NOT EXISTS activity_me
   UNIQUE (message_uuid, call_index)
 ) STRICT`;
 
-// Phase E flip: PK の repo_name → repo_id 代理キーへ。複合 FK も repo_id ベースへ張替える。
-// repo_id は PK 構成列のため NOT NULL。
-// 自己参照複合 FK は (repo_id, parent_id) → activity_c4_manual_elements(repo_id, element_id)。
-// Phase H-2: 非正規化キャッシュの repo_name 列を物理撤去。repo フィルタは repo_id = ? (repoIdForName
-// 解決) で行う。read の WHERE は repo_id = ? を使い、PK/複合 FK は repo_id 構成のため不変。
-export const CREATE_C4_MANUAL_ELEMENTS = `CREATE TABLE IF NOT EXISTS activity_c4_manual_elements (
-  repo_id      INTEGER NOT NULL REFERENCES activity_repos(repo_id) ON DELETE CASCADE,
-  element_id   TEXT NOT NULL,
-  type         TEXT NOT NULL
-    CHECK (type IN ('person', 'system', 'container', 'component', 'code', 'enterprise')),
-  name         TEXT NOT NULL,
-  description  TEXT,
-  external     INTEGER NOT NULL DEFAULT 0 CHECK (external IN (0, 1)),
-  parent_id    TEXT,
-  service_type TEXT,
-  updated_at   TEXT NOT NULL CHECK (updated_at GLOB ${TS_GLOB_MS} OR updated_at GLOB ${TS_GLOB_NO_MS}),
-  PRIMARY KEY (repo_id, element_id),
-  FOREIGN KEY (repo_id, parent_id) REFERENCES activity_c4_manual_elements(repo_id, element_id)
-) STRICT`;
-
-// Phase E flip: PK / 複合 FK を repo_id ベースへ。
-// Phase H-2: 非正規化キャッシュの repo_name 列を物理撤去。複合 FK は repo_id 構成のため不変。
-export const CREATE_C4_MANUAL_RELATIONSHIPS = `CREATE TABLE IF NOT EXISTS activity_c4_manual_relationships (
-  repo_id     INTEGER NOT NULL REFERENCES activity_repos(repo_id) ON DELETE CASCADE,
-  rel_id      TEXT NOT NULL,
-  from_id     TEXT NOT NULL,
-  to_id       TEXT NOT NULL,
-  label       TEXT,
-  technology  TEXT,
-  updated_at  TEXT NOT NULL CHECK (updated_at GLOB ${TS_GLOB_MS} OR updated_at GLOB ${TS_GLOB_NO_MS}),
-  PRIMARY KEY (repo_id, rel_id),
-  FOREIGN KEY (repo_id, from_id) REFERENCES activity_c4_manual_elements(repo_id, element_id),
-  FOREIGN KEY (repo_id, to_id)   REFERENCES activity_c4_manual_elements(repo_id, element_id)
-) STRICT`;
-
-// Phase E flip: PK を repo_id ベースへ。
-// Phase H-2: 非正規化キャッシュの repo_name 列を物理撤去。PK は repo_id 構成のため不変。
-export const CREATE_C4_MANUAL_GROUPS = `CREATE TABLE IF NOT EXISTS activity_c4_manual_groups (
-  repo_id    INTEGER NOT NULL REFERENCES activity_repos(repo_id) ON DELETE CASCADE,
-  group_id   TEXT NOT NULL,
-  member_ids TEXT NOT NULL CHECK (json_valid(member_ids)),
-  label      TEXT,
-  updated_at TEXT NOT NULL CHECK (updated_at GLOB ${TS_GLOB_MS} OR updated_at GLOB ${TS_GLOB_NO_MS}),
-  PRIMARY KEY (repo_id, group_id)
-) STRICT`;
-
 // Phase C-2 flip: PK の repo_name → repo_id へ置換。
 // Phase H-3: 非正規化キャッシュの repo_name 列を物理撤去。read で repo_name が要る箇所は JOIN activity_repos。
 export const CREATE_CURRENT_CODE_GRAPHS = `CREATE TABLE IF NOT EXISTS activity_current_code_graphs (
@@ -958,39 +912,6 @@ export const CREATE_INSTRUCTION_INDEXES = [
   `CREATE INDEX IF NOT EXISTS idx_instructions_started_at ON caravan_instructions(started_at)`,
   `CREATE INDEX IF NOT EXISTS idx_instructions_workspace_open ON caravan_instructions(workspace_path, closed_at)`,
   `CREATE INDEX IF NOT EXISTS idx_instruction_sessions_instruction ON caravan_instruction_sessions(instruction_id, sequence)`,
-];
-
-// 検証実施台帳: 1 行 = 検証コマンド 1 回の実行（scripts/run-verified.mjs が書く）。
-// 本定義がスキーマの正本で、writer 側（scripts/verification-db.mjs）はこれを CREATE TABLE IF
-// NOT EXISTS のミラーとして持つ（.mjs から TS を import できないため。verificationStatus.ts が
-// 定数をミラーしているのと同じ方針）。writer は activity.db 側の _migrations（key TEXT PRIMARY KEY）
-// を使わない — 形が非互換で、触ると拡張側のマイグレーション記録を壊すため。
-//
-// session_id は「どの指示の検証か」を解く唯一のキー。instruction_id は非正規化しない:
-// 宣言が無いセッションは caravan_instruction_sessions に行を持たず、その場合の指示 ID は session_id
-// そのもの（1 セッション = 1 指示の暗黙グループ）なので、読み出し側で COALESCE すれば足りる。
-// 帰属不明（CLAUDE_CODE_SESSION_ID の無い手動実行）は '' で記録し、指示へは畳まれない。
-export const CREATE_VERIFICATION_RUNS = `CREATE TABLE IF NOT EXISTS activity_verification_runs (
-  id INTEGER PRIMARY KEY,
-  session_id TEXT NOT NULL DEFAULT '',
-  workspace_path TEXT NOT NULL DEFAULT '',
-  kind TEXT NOT NULL CHECK (kind IN ('unit','build','next-build','typecheck','lint','e2e','manual')),
-  package TEXT NOT NULL,
-  command TEXT NOT NULL,
-  status TEXT NOT NULL CHECK (status IN ('pass','fail','error')),
-  duration_ms INTEGER NOT NULL CHECK (duration_ms >= 0),
-  commit_hash TEXT NOT NULL,
-  tree_state TEXT NOT NULL CHECK (tree_state IN ('clean','dirty')),
-  code_state_hash TEXT,
-  environment TEXT CHECK (environment IS NULL OR json_valid(environment)),
-  started_at TEXT NOT NULL CHECK (started_at GLOB ${TS_GLOB_MS} OR started_at GLOB ${TS_GLOB_NO_MS}),
-  finished_at TEXT NOT NULL CHECK (finished_at GLOB ${TS_GLOB_MS} OR finished_at GLOB ${TS_GLOB_NO_MS})
-) STRICT`;
-
-export const CREATE_VERIFICATION_RUN_INDEXES = [
-  `CREATE INDEX IF NOT EXISTS idx_verification_runs_session ON activity_verification_runs(session_id, started_at)`,
-  `CREATE INDEX IF NOT EXISTS idx_verification_runs_pkg_state ON activity_verification_runs(package, code_state_hash)`,
-  `CREATE INDEX IF NOT EXISTS idx_verification_runs_started ON activity_verification_runs(started_at)`,
 ];
 
 // プラン指紋（共用 UI 優先 3・FR-11/12）: 着手時にプランファイルの見出し節ごとのハッシュを

@@ -74,12 +74,8 @@ export type {
   ParsedPrReviewSourceRef,
 } from './ingest/pr-review/ingestPrReview';
 
-export { runSpecIncremental } from './pipeline/runSpecIncremental';
-export type { SpecIncrementalResult } from './pipeline/runSpecIncremental';
 export { runReviewBackfill } from './pipeline/runReviewBackfill';
 export type { ReviewBackfillResult } from './pipeline/runReviewBackfill';
-export { runSpecReconciliation } from './pipeline/runSpecReconciliation';
-export type { SpecReconciliationResult } from './pipeline/runSpecReconciliation';
 
 export { listRecurringBugs } from './retrieve/listRecurringBugs';
 export type { RecurringBugGroup, BugFixSummary } from './retrieve/listRecurringBugs';

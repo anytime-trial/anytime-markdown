@@ -21,7 +21,6 @@
  *   - deleteCurrentCodeGraphs / deleteReleaseCodeGraphs (lines 7313-7325)
  *   - saveReleaseGraph / getReleaseGraph (lines 6802-6803)
  *   - getCurrentTsconfigPath without repoName (line 6726)
- *   - getManualGroups (line 6726)
  *   - getTrailGraph wrapper (line 7439)
  *   - asC4ModelStore (line 7396-7413)
  *   - runBehaviorAnalysis public wrapper (line 5079)

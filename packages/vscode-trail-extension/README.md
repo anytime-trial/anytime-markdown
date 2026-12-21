@@ -42,7 +42,6 @@ This document introduces the **currently available features** by functional area
 - Drill down across four levels, from L1 (system context) to L4 (file dependencies)
 - Highlight circular dependencies in red and show deleted elements with strikethrough
 - Display files currently being edited by Claude Code on the C4 graph in real time
-- Express domain boundaries and service categories with manual grouping (ManualGroups)
 - Survey large graphs with the minimap
 - Visualize feature-to-implementation mapping with the F-C Map (Feature-Component matrix)
 - Link design documents to C4 elements via the `c4Scope` frontmatter in Markdown files

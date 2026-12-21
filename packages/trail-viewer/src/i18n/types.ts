@@ -655,10 +655,6 @@ export interface TrailI18n {
   /** ego 表示中の件数表示。{{label}} = 中心実体・{{shown}} = ノード数。 */
   'knowledgeGraph.egoShownCount': string;
   'knowledgeGraph.egoClear': string;
-  'knowledgeGraph.agentSearches': string;
-  'knowledgeGraph.agentSearchesEmpty': string;
-  'knowledgeGraph.agentSearchesFailed': string;
-  'knowledgeGraph.agentSearchHitCount': string;
   'knowledgeGraph.entityNotFound': string;
   'flightRecord.filter.outcome': string;
   'flightRecord.filter.outcomeAll': string;
@@ -685,7 +681,6 @@ export interface TrailI18n {
   'flightRecord.column.workspace': string;
   'flightRecord.column.sessions': string;
   'flightRecord.column.deliverables': string;
-  'flightRecord.column.verifications': string;
   'flightRecord.column.tokens': string;
   'flightRecord.column.cost': string;
   'flightRecord.undeclared': string;
@@ -693,8 +688,6 @@ export interface TrailI18n {
   'flightRecord.deliverableCounts': string;
   'flightRecord.detail.startedAt': string;
   'flightRecord.detail.deliverables': string;
-  'flightRecord.detail.verifications': string;
-  'flightRecord.verification.dirtyTree': string;
   'flightRecord.detail.uncommitted': string;
   'flightRecord.detail.bugFixed': string;
   'flightRecord.detail.bugFixedAll': string;

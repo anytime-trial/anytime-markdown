@@ -29,14 +29,6 @@ export function getActivityTrendChartPlacement() {
   };
 }
 
-export function canShowManualContextActions(
-  c4Model: C4Model | null,
-  c4Id: string | null,
-): boolean {
-  if (!c4Model || !c4Id) return false;
-  return c4Model.elements.some((element) => element.id === c4Id && element.manual === true);
-}
-
 export function matchesDocScope(docScope: readonly string[], elementId: string): boolean {
   return docScope.some(scope => scope === elementId || scope.startsWith(`${elementId}/`));
 }

@@ -473,7 +473,6 @@ export class PostgresTrailStore implements IRemoteTrailStore {
   async upsertReleaseCodeGraphs(): Promise<never> { throw new Error('PostgresTrailStore.upsertReleaseCodeGraphs not implemented'); }
   async upsertReleaseCodeGraphCommunities(): Promise<never> { throw new Error('PostgresTrailStore.upsertReleaseCodeGraphCommunities not implemented'); }
 
-  async listManualElements(): Promise<never> { throw new Error('PostgresTrailStore.listManualElements not implemented'); }
   async upsertCommitFiles(rows: readonly { repo_id: number; commit_hash: string; file_path: string }[]): Promise<void> {
     if (rows.length === 0) return;
     const pool = this.ensurePool();
@@ -485,14 +484,6 @@ export class PostgresTrailStore implements IRemoteTrailStore {
     }
   }
 
-  async upsertManualElement(): Promise<never> { throw new Error('PostgresTrailStore.upsertManualElement not implemented'); }
-  async deleteManualElement(): Promise<never> { throw new Error('PostgresTrailStore.deleteManualElement not implemented'); }
-  async listManualRelationships(): Promise<never> { throw new Error('PostgresTrailStore.listManualRelationships not implemented'); }
-  async upsertManualRelationship(): Promise<never> { throw new Error('PostgresTrailStore.upsertManualRelationship not implemented'); }
-  async deleteManualRelationship(): Promise<never> { throw new Error('PostgresTrailStore.deleteManualRelationship not implemented'); }
-  async listManualGroups(): Promise<never> { throw new Error('PostgresTrailStore.listManualGroups not implemented'); }
-  async upsertManualGroup(): Promise<never> { throw new Error('PostgresTrailStore.upsertManualGroup not implemented'); }
-  async deleteManualGroup(): Promise<never> { throw new Error('PostgresTrailStore.deleteManualGroup not implemented'); }
   async refreshMaterializedViews(): Promise<void> {
     // PostgresTrailStore はテスト・移行用途のため Materialized View 関連は no-op。
   }

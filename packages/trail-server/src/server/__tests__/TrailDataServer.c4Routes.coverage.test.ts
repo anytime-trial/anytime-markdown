@@ -475,29 +475,6 @@ describe('GET /api/c4/communities', () => {
 });
 
 // ---------------------------------------------------------------------------
-// GET /api/c4/manual-elements, /api/c4/manual-relationships, /api/c4/manual-groups
-// ---------------------------------------------------------------------------
-
-describe('GET /api/c4/manual-elements and related', () => {
-  let server: TrailDataServer;
-  let db: TrailDatabase;
-  let port: number;
-
-  beforeEach(async () => { ({ server, db, port } = await makeServer()); });
-  afterEach(async () => { await server.stop(); db.close(); });
-
-  it('GET /api/c4/manual-relationships returns 200 or 400', async () => {
-    const res = await fetch(`http://127.0.0.1:${port}/api/c4/manual-relationships?repo=test-repo`);
-    expect([200, 400]).toContain(res.status);
-  });
-
-  it('GET /api/c4/manual-groups returns 200 or 400', async () => {
-    const res = await fetch(`http://127.0.0.1:${port}/api/c4/manual-groups?repo=test-repo`);
-    expect([200, 400]).toContain(res.status);
-  });
-});
-
-// ---------------------------------------------------------------------------
 // GET /api/trace/list
 // ---------------------------------------------------------------------------
 

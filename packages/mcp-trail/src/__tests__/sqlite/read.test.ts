@@ -2,8 +2,6 @@ import BetterSqlite3, { type Database } from 'better-sqlite3';
 import {
   getC4ModelDirect,
   listElementsDirect,
-  listGroupsDirect,
-  listRelationshipsDirect,
   listCommunitiesDirect,
   listCommunityNodesDirect,
 } from '../../sqlite/read';
@@ -14,7 +12,7 @@ function execInsert(db: Database, sql: string, params: readonly unknown[] = []):
   db.prepare(sql).run(...(params as unknown[]));
 }
 
-// Phase H-2 / H-3: c4_manual_* / current_code_graph(_communities) から repo_name 列を撤去した。
+// Phase H-3: current_code_graph(_communities) から repo_name 列を撤去した。
 // fixture は実スキーマに合わせ repo_id を持ち、repos に test-repo を seed する。
 // read の lookupRepoId が 'test-repo' → REPO_ID を解決する。
 const REPO_ID = 1;
@@ -39,35 +37,6 @@ function createTestDb(): Database {
       repo_id INTEGER PRIMARY KEY,
       graph_json TEXT NOT NULL,
       updated_at TEXT NOT NULL
-    );
-    CREATE TABLE activity_c4_manual_elements (
-      repo_id INTEGER NOT NULL,
-      element_id TEXT NOT NULL,
-      type TEXT NOT NULL,
-      name TEXT NOT NULL,
-      description TEXT,
-      service_type TEXT,
-      external INTEGER NOT NULL DEFAULT 0,
-      updated_at TEXT NOT NULL,
-      PRIMARY KEY (repo_id, element_id)
-    );
-    CREATE TABLE activity_c4_manual_relationships (
-      repo_id INTEGER NOT NULL,
-      rel_id TEXT NOT NULL,
-      from_id TEXT NOT NULL,
-      to_id TEXT NOT NULL,
-      label TEXT,
-      technology TEXT,
-      updated_at TEXT NOT NULL,
-      PRIMARY KEY (repo_id, rel_id)
-    );
-    CREATE TABLE activity_c4_manual_groups (
-      repo_id INTEGER NOT NULL,
-      group_id TEXT NOT NULL,
-      member_ids TEXT NOT NULL,
-      label TEXT,
-      updated_at TEXT NOT NULL,
-      PRIMARY KEY (repo_id, group_id)
     );
     CREATE TABLE activity_current_code_graph_communities (
       repo_id INTEGER NOT NULL,
@@ -185,178 +154,10 @@ describe('getC4ModelDirect', () => {
     expect(model.elements.find((e) => e.id === 'r1:packages/core/index.ts')).toMatchObject({ type: 'code' });
     db.close();
   });
-
-  it('manual elements が mergeManualIntoC4Model 経由でマージされる', () => {
-    const db = createTestDb();
-    execInsert(
-      db,
-      'INSERT INTO activity_c4_manual_elements (repo_id, element_id, type, name, description, external, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      [REPO_ID, 'elem-1', 'system', 'MySystem', 'A system', 0, NOW],
-    );
-    execInsert(
-      db,
-      'INSERT INTO activity_c4_manual_relationships (repo_id, rel_id, from_id, to_id, label, technology, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      [REPO_ID, 'rel-1', 'elem-1', 'elem-2', 'uses', 'HTTP', NOW],
-    );
-
-    const { model } = getC4ModelDirect(db, REPO);
-    const elem = model.elements.find((e) => e.id === 'elem-1');
-    expect(elem).toBeDefined();
-    expect(elem?.name).toBe('MySystem');
-    expect(elem?.type).toBe('system');
-    db.close();
-  });
-
-  it('external フィールドが INTEGER 0/1 → boolean に変換される', () => {
-    const db = createTestDb();
-    execInsert(
-      db,
-      'INSERT INTO activity_c4_manual_elements (repo_id, element_id, type, name, external, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
-      [REPO_ID, 'ext-elem', 'system', 'ExternalSystem', 1, NOW],
-    );
-
-    const { model } = getC4ModelDirect(db, REPO);
-    const elem = model.elements.find((e) => e.id === 'ext-elem');
-    expect(elem?.external).toBe(true);
-    db.close();
-  });
-
-  it('description が null の manual element は description を持たない', () => {
-    const db = createTestDb();
-    execInsert(
-      db,
-      'INSERT INTO activity_c4_manual_elements (repo_id, element_id, type, name, description, external, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      [REPO_ID, 'no-desc-elem', 'system', 'NoDesc', null, 0, NOW],
-    );
-
-    const { model } = getC4ModelDirect(db, REPO);
-    const elem = model.elements.find((e) => e.id === 'no-desc-elem');
-    expect(elem).toBeDefined();
-    expect((elem as unknown as Record<string, unknown>).description).toBeUndefined();
-    db.close();
-  });
-
-  it('service_type がある manual element は serviceType を持つ', () => {
-    const db = createTestDb();
-    execInsert(
-      db,
-      'INSERT INTO activity_c4_manual_elements (repo_id, element_id, type, name, description, service_type, external, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-      [REPO_ID, 'svc-elem', 'container', 'MyService', null, 'grpc', 0, NOW],
-    );
-
-    const { model } = getC4ModelDirect(db, REPO);
-    const elem = model.elements.find((e) => e.id === 'svc-elem');
-    expect(elem).toBeDefined();
-    expect((elem as unknown as Record<string, unknown>).serviceType).toBe('grpc');
-    db.close();
-  });
-
-  it('relationship の label/technology が null の場合は model.relationships に含まれるが label/technology は設定されない', () => {
-    const db = createTestDb();
-    execInsert(
-      db,
-      'INSERT INTO activity_c4_manual_elements (repo_id, element_id, type, name, external, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
-      [REPO_ID, 'src-elem', 'system', 'Src', 0, NOW],
-    );
-    execInsert(
-      db,
-      'INSERT INTO activity_c4_manual_elements (repo_id, element_id, type, name, external, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
-      [REPO_ID, 'dst-elem', 'system', 'Dst', 0, NOW],
-    );
-    execInsert(
-      db,
-      'INSERT INTO activity_c4_manual_relationships (repo_id, rel_id, from_id, to_id, label, technology, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      [REPO_ID, 'r-no-label', 'src-elem', 'dst-elem', null, null, NOW],
-    );
-
-    const { model } = getC4ModelDirect(db, REPO);
-    expect(model.relationships.length).toBeGreaterThan(0);
-    const rel = model.relationships.find(
-      (r) => (r as unknown as { from: string }).from === 'src-elem',
-    );
-    expect(rel).toBeDefined();
-    expect((rel as unknown as { label?: string }).label).toBeUndefined();
-    expect((rel as unknown as { technology?: string }).technology).toBeUndefined();
-    db.close();
-  });
-
-  it('relationship の label/technology がある場合は model.relationships に含まれ label/technology が設定される', () => {
-    const db = createTestDb();
-    execInsert(
-      db,
-      'INSERT INTO activity_c4_manual_elements (repo_id, element_id, type, name, external, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
-      [REPO_ID, 'from-elem', 'system', 'From', 0, NOW],
-    );
-    execInsert(
-      db,
-      'INSERT INTO activity_c4_manual_elements (repo_id, element_id, type, name, external, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
-      [REPO_ID, 'to-elem', 'system', 'To', 0, NOW],
-    );
-    execInsert(
-      db,
-      'INSERT INTO activity_c4_manual_relationships (repo_id, rel_id, from_id, to_id, label, technology, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      [REPO_ID, 'r-with-label', 'from-elem', 'to-elem', 'calls', 'HTTP/2', NOW],
-    );
-
-    const { model } = getC4ModelDirect(db, REPO);
-    // mergeManualIntoC4Model の結果は relationships 配列に from/to フィールドを持つ（C4Relationship 型）
-    expect(model.relationships.length).toBeGreaterThan(0);
-    const rel = model.relationships.find(
-      (r) => (r as unknown as { from: string }).from === 'from-elem',
-    );
-    expect(rel).toBeDefined();
-    expect((rel as unknown as { label: string }).label).toBe('calls');
-    expect((rel as unknown as { technology: string }).technology).toBe('HTTP/2');
-    db.close();
-  });
 });
 
 describe('listElementsDirect', () => {
-  it('要素の id / type / name を配列で返す', () => {
-    const db = createTestDb();
-    execInsert(
-      db,
-      'INSERT INTO activity_c4_manual_elements (repo_id, element_id, type, name, external, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
-      [REPO_ID, 'e1', 'container', 'ServiceA', 0, NOW],
-    );
-
-    const elements = listElementsDirect(db, REPO);
-    expect(elements.length).toBeGreaterThan(0);
-    const e = elements.find((el) => el.id === 'e1');
-    expect(e?.type).toBe('container');
-    expect(e?.name).toBe('ServiceA');
-    db.close();
-  });
-
-  it('external = true の要素は external フィールドを持つ', () => {
-    const db = createTestDb();
-    execInsert(
-      db,
-      'INSERT INTO activity_c4_manual_elements (repo_id, element_id, type, name, external, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
-      [REPO_ID, 'ext-1', 'system', 'ExternalSys', 1, NOW],
-    );
-
-    const elements = listElementsDirect(db, REPO);
-    const e = elements.find((el) => el.id === 'ext-1');
-    expect(e?.external).toBe(true);
-    db.close();
-  });
-
-  it('external = false の要素は external フィールドを持たない', () => {
-    const db = createTestDb();
-    execInsert(
-      db,
-      'INSERT INTO activity_c4_manual_elements (repo_id, element_id, type, name, external, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
-      [REPO_ID, 'int-1', 'container', 'Internal', 0, NOW],
-    );
-
-    const elements = listElementsDirect(db, REPO);
-    const e = elements.find((el) => el.id === 'int-1');
-    expect(e?.external).toBeUndefined();
-    db.close();
-  });
-
-  it('manual フラグが付いた要素は manual: true を持つ（graph 由来の manual 要素）', () => {
+  it('コードグラフから導出した要素の id / type / name を返し、external でない要素は external を持たない', () => {
     const db = createTestDb();
     const graph = {
       generatedAt: NOW,
@@ -383,82 +184,18 @@ describe('listElementsDirect', () => {
       'INSERT INTO activity_current_code_graphs (repo_id, graph_json, updated_at) VALUES (?, ?, ?)',
       [REPO_ID, JSON.stringify(graph), NOW],
     );
-    // manual 要素を追加（mergeManualIntoC4Model が manual:true を付ける）
-    execInsert(
-      db,
-      'INSERT INTO activity_c4_manual_elements (repo_id, element_id, type, name, external, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
-      [REPO_ID, 'man-elem', 'system', 'ManualSystem', 0, NOW],
-    );
 
     const elements = listElementsDirect(db, REPO);
-    const manElem = elements.find((el) => el.id === 'man-elem');
-    // manual 要素は mergeManualIntoC4Model によって manual: true が設定される
-    expect(manElem?.manual).toBe(true);
-    db.close();
-  });
-});
-
-describe('listGroupsDirect', () => {
-  it('グループを返す', () => {
-    const db = createTestDb();
-    execInsert(
-      db,
-      'INSERT INTO activity_c4_manual_groups (repo_id, group_id, member_ids, label, updated_at) VALUES (?, ?, ?, ?, ?)',
-      [REPO_ID, 'grp-1', JSON.stringify(['e1', 'e2']), 'Group A', NOW],
-    );
-
-    const groups = listGroupsDirect(db, REPO);
-    expect(groups).toHaveLength(1);
-    expect(groups[0].id).toBe('grp-1');
-    expect(groups[0].memberIds).toEqual(['e1', 'e2']);
-    expect(groups[0].label).toBe('Group A');
+    expect(elements.find((el) => el.id === 'sys_r1')).toEqual({ id: 'sys_r1', type: 'system', name: 'TestRepo' });
+    const pkg = elements.find((el) => el.id === 'pkg_core');
+    expect(pkg?.type).toBe('container');
+    expect(pkg?.external).toBeUndefined();
     db.close();
   });
 
-  it('label が null のときは省略される', () => {
+  it('コードグラフが無い repo は空配列を返す', () => {
     const db = createTestDb();
-    execInsert(
-      db,
-      'INSERT INTO activity_c4_manual_groups (repo_id, group_id, member_ids, label, updated_at) VALUES (?, ?, ?, ?, ?)',
-      [REPO_ID, 'grp-2', JSON.stringify(['e3']), null, NOW],
-    );
-
-    const groups = listGroupsDirect(db, REPO);
-    expect(groups[0].label).toBeUndefined();
-    db.close();
-  });
-});
-
-describe('listRelationshipsDirect', () => {
-  it('リレーションシップを返す', () => {
-    const db = createTestDb();
-    execInsert(
-      db,
-      'INSERT INTO activity_c4_manual_relationships (repo_id, rel_id, from_id, to_id, label, technology, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      [REPO_ID, 'rel-1', 'a', 'b', 'calls', 'gRPC', NOW],
-    );
-
-    const rels = listRelationshipsDirect(db, REPO);
-    expect(rels).toHaveLength(1);
-    expect(rels[0].id).toBe('rel-1');
-    expect(rels[0].fromId).toBe('a');
-    expect(rels[0].toId).toBe('b');
-    expect(rels[0].label).toBe('calls');
-    expect(rels[0].technology).toBe('gRPC');
-    db.close();
-  });
-
-  it('label / technology が null のときは省略される', () => {
-    const db = createTestDb();
-    execInsert(
-      db,
-      'INSERT INTO activity_c4_manual_relationships (repo_id, rel_id, from_id, to_id, label, technology, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      [REPO_ID, 'rel-2', 'c', 'd', null, null, NOW],
-    );
-
-    const rels = listRelationshipsDirect(db, REPO);
-    expect(rels[0].label).toBeUndefined();
-    expect(rels[0].technology).toBeUndefined();
+    expect(listElementsDirect(db, REPO)).toEqual([]);
     db.close();
   });
 });

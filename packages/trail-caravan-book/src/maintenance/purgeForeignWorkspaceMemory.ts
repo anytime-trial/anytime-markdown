@@ -34,7 +34,7 @@ export interface ForeignWorkspaceMemoryCounts {
   /** 上記エンティティを端点に持っていたエッジ（`addresses` / `precedes` / `flagged` 等）。 */
   reviewEdges: number;
   /**
-   * owner を失っているが、まだ他テーブル（bug_fixes / spec_doc_entities / drift_events）
+   * owner を失っているが、まだ他テーブル（bug_fixes / drift_events）
    * から参照されているため**残した** Review / ReviewFinding エンティティ。
    * これらの FK は ON DELETE 指定を持たないので、消すと参照側が壊れる。
    */
@@ -109,7 +109,7 @@ const UNRESOLVED_REVIEW_COUNT_SQL = `
  * しているため。そこを一緒に hard delete すると、本変更の範囲を越えて既存の
  * 無効化方式を壊す。
  *
- * bug_fixes / spec_doc_entities / drift_events から参照されているものも除く。
+ * bug_fixes / drift_events から参照されているものも除く。
  * これらの FK は ON DELETE 指定を持たないので、消すと参照側が壊れる。
  */
 const ORPHAN_REVIEW_ENTITY_IDS_SQL = `
@@ -119,7 +119,6 @@ const ORPHAN_REVIEW_ENTITY_IDS_SQL = `
      AND NOT EXISTS (SELECT 1 FROM caravan_reviews r WHERE r.review_entity_id = e.id)
      AND NOT EXISTS (SELECT 1 FROM caravan_review_findings f WHERE f.finding_entity_id = e.id)
      AND NOT EXISTS (SELECT 1 FROM caravan_bug_fixes b WHERE b.bug_entity_id = e.id)
-     AND NOT EXISTS (SELECT 1 FROM caravan_spec_doc_entities s WHERE s.entity_id = e.id)
      AND NOT EXISTS (SELECT 1 FROM caravan_drift_events d WHERE d.subject_entity_id = e.id)`;
 
 /** owner を失っているが他テーブルから参照されているため残す Review / ReviewFinding。 */
@@ -130,7 +129,6 @@ const RETAINED_REVIEW_ENTITY_COUNT_SQL = `
      AND NOT EXISTS (SELECT 1 FROM caravan_reviews r WHERE r.review_entity_id = e.id)
      AND NOT EXISTS (SELECT 1 FROM caravan_review_findings f WHERE f.finding_entity_id = e.id)
      AND (EXISTS (SELECT 1 FROM caravan_bug_fixes b WHERE b.bug_entity_id = e.id)
-       OR EXISTS (SELECT 1 FROM caravan_spec_doc_entities s WHERE s.entity_id = e.id)
        OR EXISTS (SELECT 1 FROM caravan_drift_events d WHERE d.subject_entity_id = e.id))`;
 
 function emptyCounts(): ForeignWorkspaceMemoryCounts {
@@ -246,12 +244,12 @@ export function countForeignWorkspaceMemory(
  *
  * 消さないもの:
  * - File / Concept / Commit 等のエンティティ: 正規化された共有ノードで、コード・
- *   バグ履歴・仕様の各取込からも作られる。会話由来のエッジが消えて孤立しても、
+ *   バグ履歴の各取込からも作られる。会話由来のエッジが消えて孤立しても、
  *   ノード自体を消すと他ソースの参照を壊す。Review / ReviewFinding はレビュー取込
  *   だけが作る非共有ノードなので、この理由は当てはまらず削除する。
  * - `valid_until` が入った Review エンティティ（`runReviewBackfill` の空殻除去による
  *   意図的な soft delete）。
- * - bug_fixes / spec_doc_entities / drift_events から参照されているエンティティ。
+ * - bug_fixes / drift_events から参照されているエンティティ。
  * - どのワークスペースか判定できないエピソード・レビュー（activity.db に対応セッションが
  *   無い / `workspace` 未解決）。件数は `unresolved*` で返す。
  *

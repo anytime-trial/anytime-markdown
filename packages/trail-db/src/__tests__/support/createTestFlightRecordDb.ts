@@ -6,7 +6,7 @@
 // InMemoryTrailStorage 方式（:memory:）ではなくファイルベースの隔離にする。
 //
 // セッション由来テーブル（sessions / repos / activity_session_costs / activity_session_commits /
-// activity_commit_files / messages / activity_verification_runs）は activity.db 側に残るため、シードは
+// activity_commit_files / messages）は activity.db 側に残るため、シードは
 // trailRun() で activity.db へ直接流す。
 
 import fs from 'node:fs';
@@ -22,7 +22,6 @@ import {
   CREATE_SESSION_COMMITS,
   CREATE_SESSION_COSTS,
   CREATE_SESSIONS,
-  CREATE_VERIFICATION_RUNS,
 } from '@anytime-markdown/trail-activity';
 
 import { FlightRecordDatabase } from '../../FlightRecordDatabase';
@@ -53,7 +52,6 @@ function createSeedableTrailDb(trailDbPath: string): BetterSqlite3Database {
     CREATE_SESSION_COMMITS,
     CREATE_COMMIT_FILES,
     CREATE_MESSAGES,
-    CREATE_VERIFICATION_RUNS,
   ]) {
     trail.exec(ddl);
   }

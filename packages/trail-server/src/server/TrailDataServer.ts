@@ -77,7 +77,7 @@ import type { LogService } from '../services/LogService';
 import { combineLoggers,LogSink } from '../services/LogSink';
 import { AlignmentApiHandler } from './AlignmentApiHandler';
 import { EmergencyApiHandler } from './EmergencyApiHandler';
-import { C4ManualApiHandler } from './C4ManualApiHandler';
+import { CommunityApiHandler } from './CommunityApiHandler';
 import { CodeGraphApiHandler } from './CodeGraphApiHandler';
 import { sumDailyTokensFromJsonl } from './dailyTokensFromJsonl';
 import { DocsApiHandler } from './DocsApiHandler';
@@ -287,8 +287,6 @@ export interface C4DataProvider {
   handleCluster(enabled: boolean): void;
   handleRefresh(): void;
   handleResetClaudeActivity(): void;
-  getManualElements(repoName: string): readonly import('@anytime-markdown/trail-activity').ManualElement[];
-  getManualRelationships(repoName: string): readonly import('@anytime-markdown/trail-activity').ManualRelationship[];
 }
 
 // ---------------------------------------------------------------------------
@@ -346,7 +344,7 @@ export class TrailDataServer {
   private logCleanupTimer: NodeJS.Timeout | null = null;
   private dailyTokensCache: { value: number; expiresAt: number } | null = null;
   private readonly promptsApi: PromptsApiHandler;
-  private readonly c4ManualApi: C4ManualApiHandler;
+  private readonly communityApi: CommunityApiHandler;
   private readonly codeGraphApi: CodeGraphApiHandler;
   private readonly docsApi: DocsApiHandler;
   private readonly alignmentApi: AlignmentApiHandler;
@@ -437,14 +435,14 @@ export class TrailDataServer {
       }
     }
     this.promptsApi = new PromptsApiHandler(this.logger.child('PromptsApiHandler'));
-    this.c4ManualApi = new C4ManualApiHandler(
+    this.communityApi = new CommunityApiHandler(
       this.trailDb,
       {
         notifyModelUpdated: () => this.notify('model-updated'),
         notifyCodeGraphUpdated: () => this.notifyCodeGraphUpdated(),
         refreshCodeGraphCache: (repoName?: string) => this.refreshCodeGraphCache(repoName),
       },
-      this.logger.child('C4ManualApiHandler'),
+      this.logger.child('CommunityApiHandler'),
     );
     this.codeGraphApi = new CodeGraphApiHandler(this.trailDb, this.logger.child('CodeGraphApiHandler'));
     this.alignmentApi = new AlignmentApiHandler(
@@ -729,7 +727,7 @@ export class TrailDataServer {
     this.registerOpsRoutes(table);
     this.registerC4ModelRoutes(table);
     this.registerC4AnalysisRoutes(table);
-    this.registerC4ManualRoutes(table);
+    this.registerCommunityRoutes(table);
     this.registerCodeGraphRoutes(table);
     this.registerInsightRoutes(table);
     this.registerCaravanDriftRoutes(table);
@@ -935,7 +933,7 @@ export class TrailDataServer {
     t.exact('GET', '/api/c4/releases', ({ res }) => this.handleC4ReleasesEndpoint(res));
     t.exact('GET', '/api/c4/model', (ctx) =>
       this.handleC4ModelEndpoint(ctx.res, ctx.query('release', 'current'), ctx.queryOpt('repo')));
-    t.exact('GET', '/api/c4/communities', ({ res, url }) => this.c4ManualApi.listCommunities(res, url));
+    t.exact('GET', '/api/c4/communities', ({ res, url }) => this.communityApi.listCommunities(res, url));
     t.exact('GET', '/api/c4/dsm', (ctx) =>
       this.handleC4DsmEndpoint(ctx.res, ctx.query('release', 'current'), ctx.queryOpt('repo')));
     t.exact('GET', '/api/c4/tree', ({ res }) => this.handleC4TreeEndpoint(res));
@@ -979,36 +977,16 @@ export class TrailDataServer {
     });
   }
 
-  /** 手動 C4（要素・関係・グループ・コミュニティ要約）。書き込み系は Content-Type を検証する。 */
-  private registerC4ManualRoutes(t: RouteTable): void {
+  /** コミュニティ要約・マッピングの書き込み。Content-Type を検証する。 */
+  private registerCommunityRoutes(t: RouteTable): void {
     t.exact('POST', '/api/c4/communities/upsert-summaries', ({ req, res, url }) => {
       if (!this.requireJsonContentType(req, res)) return;
-      return this.c4ManualApi.upsertCommunitySummaries(req, res, url);
+      return this.communityApi.upsertCommunitySummaries(req, res, url);
     });
     t.exact('POST', '/api/c4/communities/upsert-mappings', ({ req, res, url }) => {
       if (!this.requireJsonContentType(req, res)) return;
-      return this.c4ManualApi.upsertCommunityMappings(req, res, url);
+      return this.communityApi.upsertCommunityMappings(req, res, url);
     });
-    t.exact('POST', '/api/c4/manual-elements', ({ req, res, url }) => {
-      if (!this.requireJsonContentType(req, res)) return;
-      return this.c4ManualApi.createElement(req, res, url);
-    });
-    // ID は percent-decode せずに渡す（現行の挙動を保つ）。
-    t.pattern('PATCH', /^\/api\/c4\/manual-elements\/([^/]+)$/, ({ req, res, url, params }) =>
-      this.c4ManualApi.updateElement(req, res, url, params[0]));
-    t.pattern('DELETE', /^\/api\/c4\/manual-elements\/([^/]+)$/, ({ res, url, params }) =>
-      this.c4ManualApi.deleteElement(res, url, params[0]));
-    t.exact('GET', '/api/c4/manual-relationships', ({ res, url }) => this.c4ManualApi.listRelationships(res, url));
-    t.exact('POST', '/api/c4/manual-relationships', ({ req, res, url }) =>
-      this.c4ManualApi.createRelationship(req, res, url));
-    t.pattern('DELETE', /^\/api\/c4\/manual-relationships\/([^/]+)$/, ({ res, url, params }) =>
-      this.c4ManualApi.deleteRelationship(res, url, params[0]));
-    t.exact('GET', '/api/c4/manual-groups', ({ res, url }) => this.c4ManualApi.listGroups(res, url));
-    t.exact('POST', '/api/c4/manual-groups', ({ req, res, url }) => this.c4ManualApi.createGroup(req, res, url));
-    t.pattern('PATCH', /^\/api\/c4\/manual-groups\/([^/]+)$/, ({ req, res, url, params }) =>
-      this.c4ManualApi.updateGroup(req, res, url, params[0]));
-    t.pattern('DELETE', /^\/api\/c4\/manual-groups\/([^/]+)$/, ({ res, url, params }) =>
-      this.c4ManualApi.deleteGroup(res, url, params[0]));
   }
 
   private registerCodeGraphRoutes(t: RouteTable): void {
@@ -1114,44 +1092,6 @@ export class TrailDataServer {
           q,
           limit: clampInt(ctx.url.searchParams.get('limit'), 20, 1, 50),
         }));
-    });
-
-    // エージェント照会（MCP search_caravan_book が記録した検索）の直近リスト（画面設計書 §2.5）
-    t.exact('GET', '/api/caravan/knowledge-graph/agent-searches', (ctx) =>
-      this.respondCaravanJson(ctx.res, '/api/caravan/knowledge-graph/agent-searches',
-        this.caravanApi.getAgentSearches({
-          limit: clampInt(ctx.url.searchParams.get('limit'), 10, 1, 50),
-        })));
-
-    // 画面検索の計測イベント（記録は検索機能の受け入れ条件。失敗は ok:false で fail-open）
-    t.exact('POST', '/api/caravan/knowledge-graph/search-events', (ctx) => {
-      if (!this.requireJsonContentType(ctx.req, ctx.res)) return;
-      return this.readJsonBody(ctx.req).then(async (body) => {
-        const b = body as Record<string, unknown>;
-        const kind = typeof b['kind'] === 'string' ? b['kind'] : '';
-        const query = typeof b['query'] === 'string' ? b['query'] : '';
-        if (!['search', 'ego_open', 'clear'].includes(kind)) {
-          ctx.res.writeHead(400, JSON_HEADERS);
-          ctx.res.end(JSON.stringify({ error: 'invalid kind' }));
-          return;
-        }
-        const data = await this.caravanApi.recordSearchEvent({
-          kind: kind as 'search' | 'ego_open' | 'clear',
-          query,
-          ...(typeof b['resultCount'] === 'number' ? { resultCount: b['resultCount'] } : {}),
-          ...(typeof b['entityId'] === 'string' ? { entityId: b['entityId'] } : {}),
-          // 起点動線（screen spec §3.6）。列挙外は recordSearchEvent 側が ok:false へ落とす
-          ...(typeof b['origin'] === 'string'
-            ? { origin: b['origin'] as 'search' | 'citation' | 'agent_history' }
-            : {}),
-        });
-        ctx.res.writeHead(200, JSON_HEADERS);
-        ctx.res.end(JSON.stringify(data));
-      }).catch((err: unknown) => {
-        this.logger.error(`[/api/caravan/knowledge-graph/search-events POST] ${String(err)}`);
-        ctx.res.writeHead(500, JSON_HEADERS);
-        ctx.res.end(JSON.stringify({ error: String(err) }));
-      });
     });
 
     t.exact('GET', '/api/caravan/drift/by-day', (ctx) => {
@@ -2090,7 +2030,7 @@ export class TrailDataServer {
   // -------------------------------------------------------------------------
 
   /**
-   * viewer へ配信するのと同じ C4 モデルを解決する（手動要素のマージ込み）。
+   * viewer へ配信するのと同じ C4 モデルを解決する。
    * 要素 ID を揃える必要があるメトリクス集約（例: /api/bus-factor?unit=c4）も同じ経路を使う。
    */
   private async resolveC4ModelPayload(releaseId: string, repo?: string): Promise<C4ModelPayload | null> {
@@ -2098,14 +2038,8 @@ export class TrailDataServer {
     const repoName = repo ?? (this.defaultRepo());
     const provider = this.getC4Provider?.();
     const store = this.trailDb.asC4ModelStore();
-    const manualProvider = repoName ? {
-      getElements: async (repo: string) =>
-        provider ? provider.getManualElements(repo) : this.trailDb.getManualElements(repo),
-      getRelationships: async (repo: string) =>
-        provider ? provider.getManualRelationships(repo) : this.trailDb.getManualRelationships(repo),
-    } : undefined;
     const featureMatrix = provider?.featureMatrix ?? this.trailDb.getCurrentFeatureMatrix() ?? undefined;
-    return fetchC4Model(store, releaseId, repoName, featureMatrix, manualProvider);
+    return fetchC4Model(store, releaseId, repoName, featureMatrix);
   }
 
   private async handleC4ModelEndpoint(res: http.ServerResponse, releaseId: string, repo?: string): Promise<void> {

@@ -86,7 +86,7 @@ export class AlignmentApiHandler {
         {
           changes: new FileChangeResolver({ db, gitRepoRoot }),
           specs: new SpecDocIndex({ db, docsRepoRoot, gitRepoRoot }),
-          c4Elements: new WorkspaceC4ElementProvider({ workspaceRoot: gitRepoRoot, db }).listElements(),
+          c4Elements: new WorkspaceC4ElementProvider({ workspaceRoot: gitRepoRoot }).listElements(),
         },
         input,
       );

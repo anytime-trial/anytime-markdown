@@ -112,11 +112,7 @@ export interface C4ElementTreeVanillaProps {
   readonly releaseOptions?: readonly C4ReleaseEntry[];
   readonly selectedRelease?: string;
   readonly onReleaseChange?: (release: string) => void;
-  readonly currentLevel?: number;
-  readonly selectedSystemId?: string | null;
-  readonly onAddElement?: (type: 'person' | 'system' | 'container' | 'component') => void;
   readonly onCheckedChange?: (checkedIds: ReadonlySet<string>) => void;
-  readonly onRemoveElement?: (id: string) => void;
   readonly onPurgeDeleted?: () => void;
   readonly isDark?: boolean;
   readonly checkReset?: {
@@ -227,9 +223,6 @@ export function mountC4ElementTree(
   root.appendChild(tabContent);
 
   // Add-element footer
-  const addFooter = document.createElement('div');
-  addFooter.style.cssText = 'flex-shrink:0;display:none;';
-  root.appendChild(addFooter);
 
   function notifyCheckedChange(): void {
     props.onCheckedChange?.(checkedIds);
@@ -318,17 +311,6 @@ export function mountC4ElementTree(
     nameSpan.textContent = node.name;
     rowEl.appendChild(nameSpan);
 
-    // Delete icon for deleted nodes
-    if (node.deleted && props.onRemoveElement) {
-      const delBtn = document.createElement('button');
-      delBtn.title = 'Remove deleted element';
-      delBtn.style.cssText = 'background:none;border:none;cursor:pointer;padding:2px;font-size:0.7rem;';
-      delBtn.textContent = '✕';
-      const nodeId = node.id;
-      delBtn.addEventListener('click', (e) => { e.stopPropagation(); props.onRemoveElement?.(nodeId); });
-      rowEl.appendChild(delBtn);
-    }
-
     const nodeId = node.id;
     rowEl.addEventListener('click', () => {
       selectedId = nodeId;
@@ -406,31 +388,7 @@ export function mountC4ElementTree(
       for (const node of filtered) {
         tabContent.appendChild(buildTreeNode(node, 0, expanded, false));
       }
-      // Add footer
-      addFooter.replaceChildren();
-      if (props.onAddElement && props.currentLevel && props.currentLevel >= 1 && props.currentLevel <= 3) {
-        addFooter.style.cssText = `display:block;border-top:1px solid ${props.colors.border};padding:6px 8px;flex-shrink:0;`;
-        const addLabel = document.createElement('span');
-        addLabel.style.cssText = `display:block;color:${props.colors.textMuted};font-size:0.65rem;margin-bottom:4px;`;
-        addLabel.textContent = 'Add';
-        addFooter.appendChild(addLabel);
-        const grid = document.createElement('div');
-        grid.style.cssText = 'display:grid;gap:4px;';
-        const btnStyle = `display:flex;align-items:center;gap:4px;font-size:0.75rem;min-height:28px;border-radius:8px;color:${props.colors.accent};border:1px solid ${props.colors.border};background:none;cursor:pointer;padding:0 8px;`;
-        if (props.currentLevel === 1) {
-          const p1 = document.createElement('button'); p1.style.cssText = btnStyle; p1.textContent = '+ Person'; p1.addEventListener('click', () => props.onAddElement?.('person')); grid.appendChild(p1);
-          const p2 = document.createElement('button'); p2.style.cssText = btnStyle; p2.textContent = '+ System'; p2.addEventListener('click', () => props.onAddElement?.('system')); grid.appendChild(p2);
-        } else if (props.currentLevel === 2) {
-          const p = document.createElement('button'); p.style.cssText = btnStyle; p.textContent = '+ Container'; if (!props.selectedSystemId) p.disabled = true; p.addEventListener('click', () => props.onAddElement?.('container')); grid.appendChild(p);
-        } else if (props.currentLevel === 3) {
-          const p = document.createElement('button'); p.style.cssText = btnStyle; p.textContent = '+ Component'; p.addEventListener('click', () => props.onAddElement?.('component')); grid.appendChild(p);
-        }
-        addFooter.appendChild(grid);
-      } else {
-        addFooter.style.display = 'none';
-      }
     } else {
-      addFooter.style.display = 'none';
       if (props.communityLoading) {
         const { el: spinnerEl } = createSpinner({ size: 24 });
         const spinnerWrap = document.createElement('div');

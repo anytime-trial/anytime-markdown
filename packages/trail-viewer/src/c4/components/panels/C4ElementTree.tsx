@@ -17,11 +17,7 @@ export interface C4ElementTreeProps {
   readonly releaseOptions?: readonly C4ReleaseEntry[];
   readonly selectedRelease?: string;
   readonly onReleaseChange?: (release: string) => void;
-  readonly currentLevel?: number;
-  readonly selectedSystemId?: string | null;
-  readonly onAddElement?: (type: 'person' | 'system' | 'container' | 'component') => void;
   readonly onCheckedChange?: (checkedIds: ReadonlySet<string>) => void;
-  readonly onRemoveElement?: (id: string) => void;
   readonly onPurgeDeleted?: () => void;
   readonly isDark?: boolean;
   readonly checkReset?: { readonly key: number; readonly ids: ReadonlySet<string> | null; readonly expanded: ReadonlySet<string> | null };
