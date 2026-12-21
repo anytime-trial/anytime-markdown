@@ -81,6 +81,25 @@ export type JudgmentLogWarningKind =
   /** 代行の承認に必須の子項目が欠けているか、代行の条件に反する。代行として数えない */
   | 'invalid_delegation';
 
+/**
+ * 判断ログの記録として書いてよいが、取り込みの対象にならない行の警告。
+ * log.md は人とエージェントが自由に書く記録でもあり、書式外のラベル（`事実:` など）や見出し・散文は正当に現れる。
+ * これらを読めない申告として数えると get_doctrine_agreement の unreadableDeclarations が恒常的に 0 にならず、
+ * 一致率の解釈が永久に保留になるため、パーサの戻り値には残すが caravan_failed_items へは書かない。
+ */
+const INFORMATIONAL_WARNING_KINDS: ReadonlySet<JudgmentLogWarningKind> = new Set<JudgmentLogWarningKind>([
+  'unknown_label',
+  'invalid_line',
+  'invalid_heading',
+  'outside_block',
+  'orphan_child',
+]);
+
+/** 取り込みの失敗として記録すべき警告か（導出対象の項目が読めなかったことを示すか） */
+export function isRecordableJudgmentLogWarning(kind: JudgmentLogWarningKind): boolean {
+  return !INFORMATIONAL_WARNING_KINDS.has(kind);
+}
+
 export interface JudgmentLogWarning {
   readonly lineNo: number;
   readonly kind: JudgmentLogWarningKind;

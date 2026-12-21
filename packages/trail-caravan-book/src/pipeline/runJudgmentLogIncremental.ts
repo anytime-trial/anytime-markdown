@@ -6,7 +6,7 @@ import type { CaravanDbConnection } from '../db/connection/types';
 import { ensureJudgmentLogSourceColumns } from '../db/migrations/043_judgment_log_entries';
 import { deriveJudgmentLog, parseTaskIndex } from '../ingest/judgment-log/deriveJudgmentLog';
 import { parseJudgmentLog } from '../ingest/judgment-log/parseJudgmentLog';
-import type { JudgmentLogWarning } from '../ingest/judgment-log/types';
+import { isRecordableJudgmentLogWarning, type JudgmentLogWarning } from '../ingest/judgment-log/types';
 import { type CaravanLogger,noopLogger } from '../logger';
 import {
   clearJudgmentLogDerivedRows,
@@ -258,7 +258,9 @@ function recordWarnings(
   now: string,
 ): number {
   const items = [
-    ...warnings.map((w) => ({ lineNo: w.lineNo, reason: w.kind as string, message: w.message })),
+    ...warnings
+      .filter((w) => isRecordableJudgmentLogWarning(w.kind))
+      .map((w) => ({ lineNo: w.lineNo, reason: w.kind as string, message: w.message })),
     ...issues.map((i) => ({ lineNo: i.lineNo, reason: i.reason as string, message: i.message })),
   ];
   for (const w of items) {

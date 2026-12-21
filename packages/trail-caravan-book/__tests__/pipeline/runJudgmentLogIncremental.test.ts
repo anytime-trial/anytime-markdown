@@ -229,6 +229,16 @@ describe('runJudgmentLogIncremental', () => {
     ]);
   });
 
+  it('書式に無いラベルと自由な行は導出しないが、読めない申告として数えない', async () => {
+    writeLog([
+      '## メモ',
+      ...block('2026-12-21 12:11', S1, ['- 目的: a', '- 事実: 測った値は 3 件', '補足の文']),
+    ]);
+    await run();
+    expect(rows(`SELECT label FROM caravan_judgment_log_entries`).map((r) => r['label'])).toEqual(['目的']);
+    expect(rows(`SELECT COUNT(*) AS c FROM caravan_failed_items WHERE scope = 'judgment_log'`)[0]['c']).toBe(0);
+  });
+
   it('ハッシュが同じファイルは読み直さない', async () => {
     writeLog(block('2026-12-21 12:11', S1, ['- 目的: a']));
     await run();
