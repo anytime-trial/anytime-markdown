@@ -51,6 +51,7 @@ export class ClaudeStatusWatcher implements Disposable {
   private readonly source: AgentStatusSource;
   private pollTimer: ReturnType<typeof setInterval> | null = null;
   private lastEditing: boolean | null = null;
+  private lastFile: string | null = null;
   private lastTimestamp = '';
   private lastAgentMapJson = '';
   /** ポーリングで取得した最新のエージェントマップ（同期 getter はここから返す） */
@@ -189,8 +190,9 @@ export class ClaudeStatusWatcher implements Disposable {
       if (this.lastEditing === true) {
         this.lastEditing = false;
         for (const cb of this.callbacks) {
-          cb(false, latest.file);
+          cb(false, this.lastFile ?? latest.file);
         }
+        this.lastFile = null;
       }
       return;
     }
@@ -205,16 +207,27 @@ export class ClaudeStatusWatcher implements Disposable {
     // synthetic な true イベントを先に発火してから false を発火する。
     if (!editing && this.lastEditing !== true) {
       this.lastEditing = true;
+      this.lastFile = latest.file;
       for (const cb of this.callbacks) {
         cb(true, latest.file);
       }
     }
 
+    if (editing && this.lastEditing === true && latest.file !== this.lastFile) {
+      for (const cb of this.callbacks) {
+        cb(false, this.lastFile ?? latest.file);
+      }
+      this.lastEditing = false;
+      this.lastFile = null;
+    }
+
     if (editing === this.lastEditing) return;
     this.lastEditing = editing;
+    const file = editing ? latest.file : this.lastFile ?? latest.file;
+    this.lastFile = editing ? latest.file : null;
 
     for (const cb of this.callbacks) {
-      cb(editing, latest.file);
+      cb(editing, file);
     }
   }
 
