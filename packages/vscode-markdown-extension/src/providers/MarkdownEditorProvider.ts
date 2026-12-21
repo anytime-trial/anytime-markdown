@@ -24,6 +24,8 @@ import {
 import { MarkdownLogger } from '../utils/MarkdownLogger';
 import { CompareTarget } from './compareTarget';
 import { EditorSyncState } from './editorSyncState';
+import { PanelStateRegistry, type PanelSettings } from './panelStateRegistry';
+import { isDiffEditorSide, type TabInfo } from './diffEditorDetection';
 import { writeNewImageFile } from './imageFileWriter';
 import { parseImageDataUrl } from '../utils/imageDataUrl';
 import { handleRenderPlantUmlMessage, notifyIfPlantUmlLocalSuppressed, plantUmlWebviewSettings } from '../plantuml/plantUmlHost';
@@ -43,14 +45,8 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
   public onStatusChanged?: (status: { line: number; col: number; charCount: number; lineCount: number; lineEnding: string; encoding: string }) => void;
   public compareModeActive = false;
   public skipDiffDetection = false;
-  /** アクティブパネルの autoReload 状態 */
-  private autoReloadEnabled = true;
-  private autoReloadSetter: ((enabled: boolean) => void) | null = null;
-  /** アクティブパネルの editorMode 状態 */
-  private editorMode: string = 'wysiwyg';
+  private readonly panelStates = new PanelStateRegistry<vscode.WebviewPanel>();
   private readonly panels = new Map<string, vscode.WebviewPanel>();
-  /** diff ビュー検出用: 最後にパネルが開かれた時刻 */
-  private lastPanelOpenTime = 0;
   private readonly readyPanels = new Set<string>();
   private readonly readyResolvers = new Map<string, Array<() => void>>();
 
@@ -64,19 +60,37 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
 
   /** エディタモードを切り替え、webview に通知する */
   public switchMode(mode: string): void {
-    this.editorMode = mode;
+    const active = this.panelStates.active;
+    if (!active) { return; }
+    this.updatePanelState(active.uri, { editorMode: mode });
     this.postMessageToActivePanel({ type: 'setMode', mode });
-    vscode.commands.executeCommand('setContext', 'anytimeMarkdown.editorMode', mode);
   }
 
   /** autoReload の状態を切り替え、webview に通知する */
   public toggleAutoReload(): boolean {
-    const next = !this.autoReloadEnabled;
-    this.autoReloadEnabled = next;
-    this.autoReloadSetter?.(next);
+    const active = this.panelStates.active;
+    if (!active) { return true; }
+    const next = !active.autoReload;
+    this.updatePanelState(active.uri, { autoReload: next });
     this.postMessageToActivePanel({ type: 'setAutoReload', enabled: next });
-    vscode.commands.executeCommand('setContext', 'anytimeMarkdown.autoReload', next);
     return next;
+  }
+
+  private syncActivePanelState(): void {
+    const active = this.panelStates.active;
+    if (!active) { return; }
+    this.activePanel = active.panel;
+    this.activeDocumentUri = vscode.Uri.parse(active.uri);
+    this.compareModeActive = active.compareModeActive;
+    vscode.commands.executeCommand('setContext', 'anytimeMarkdown.autoReload', active.autoReload);
+    vscode.commands.executeCommand('setContext', 'anytimeMarkdown.editorMode', active.editorMode);
+    vscode.commands.executeCommand('setContext', 'anytimeMarkdown.compareModeActive', active.compareModeActive);
+  }
+
+  private updatePanelState(uri: string, settings: Partial<PanelSettings>): void {
+    const state = this.panelStates.update(uri, settings);
+    // 非表示パネルの通知で、ユーザーが操作しているタブのコンテキストを上書きしない。
+    if (state && state === this.panelStates.active) { this.syncActivePanelState(); }
   }
 
   public waitForReady(uri: vscode.Uri): Promise<void> {
@@ -186,17 +200,20 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
     const docDirUri = vscode.Uri.file(path.dirname(document.uri.fsPath));
     const baseUri = webviewPanel.webview.asWebviewUri(docDirUri).toString();
 
-    this.activePanel = webviewPanel;
-    this.activeDocumentUri = document.uri;
-    this.panels.set(document.uri.toString(), webviewPanel);
-    vscode.commands.executeCommand('setContext', 'anytimeMarkdown.autoReload', this.autoReloadEnabled);
-    vscode.commands.executeCommand('setContext', 'anytimeMarkdown.editorMode', this.editorMode);
+    const panelKey = document.uri.toString();
+    const panelState = this.panelStates.register(panelKey, webviewPanel);
+    this.panels.set(panelKey, webviewPanel);
+    this.panelStates.activate(panelKey);
+    this.syncActivePanelState();
+    const viewStateSubscription = webviewPanel.onDidChangeViewState(e => {
+      if (e.webviewPanel.active) {
+        this.panelStates.activate(panelKey);
+        this.syncActivePanelState();
+      }
+    });
 
-    // diff ビュー検出: 1秒以内に2つ目のパネルが開かれた場合
-    // skipDiffDetection が true の場合は拡張機能からの意図的なオープンなのでスキップ
-    const now = Date.now();
-    const isDiffView = !this.skipDiffDetection && now - this.lastPanelOpenTime < 1000;
-    this.lastPanelOpenTime = now;
+    // 後から開くパネルにスキップ指定を奪われないよう、このパネルの ready まで保持する。
+    const skipDiffDetection = this.skipDiffDetection;
     this.skipDiffDetection = false;
 
     // 自分の変更と外部の変更を、版番号と内容で見分ける（時刻の窓は使わない。editorSyncState.ts 参照）
@@ -320,8 +337,6 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
 
     // 外部変更検知（Claude Code、git 操作、他のエディタなど）
     let notificationVisible = false;
-    let autoReload = this.autoReloadEnabled;
-    this.autoReloadSetter = (enabled: boolean) => { autoReload = enabled; };
     const showExternalChangeNotification = (content: string) => {
       if (disposed) { return; }
       // 反映待ちの編集があれば黙って捨てず、どちらを残すかを選ばせる
@@ -335,7 +350,7 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
         return;
       }
       // 自動再読み込みモード: 通知なしで即座にコンテンツを更新
-      if (autoReload) {
+      if (panelState.autoReload) {
         sendExternalContent(content);
         return;
       }
@@ -411,7 +426,6 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
       webviewPanel: vscode.WebviewPanel;
       document: vscode.TextDocument;
       baseUri: string;
-      isDiffView: boolean;
       updateWebview: () => void;
       sendSettings: () => void;
       sendTheme: () => void;
@@ -423,7 +437,6 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
       webviewPanel,
       document,
       baseUri,
-      isDiffView,
       updateWebview,
       sendSettings,
       sendTheme,
@@ -441,7 +454,18 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
         type: 'setTheme',
         claudeLocked: this.claudeLock.isLocked(ctx.document.uri.fsPath),
       });
-      if (ctx.isDiffView) {
+      // resolve 時点ではタブ一覧に新しい通常タブがまだ載っていない場合がある。
+      const isDiffView = !skipDiffDetection && isDiffEditorSide(
+        vscode.window.tabGroups.all.flatMap(group => group.tabs.map((tab): TabInfo => {
+          const input = tab.input;
+          return input instanceof vscode.TabInputCustom
+            ? { kind: 'custom', uri: input.uri.toString(), viewType: input.viewType }
+            : { kind: 'other' };
+        })),
+        panelKey,
+        MarkdownEditorProvider.viewType,
+      );
+      if (isDiffView) {
         for (const [, panel] of this.panels) {
           panel.webview.postMessage({ type: 'setLanding', landing: true });
         }
@@ -465,8 +489,7 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
     };
 
     const handleCompareModeChanged = (message: Record<string, unknown>) => {
-      this.compareModeActive = !!message.active;
-      vscode.commands.executeCommand('setContext', 'anytimeMarkdown.compareModeActive', this.compareModeActive);
+      this.updatePanelState(panelKey, { compareModeActive: !!message.active });
     };
 
     const handleHeadingsChanged = (message: Record<string, unknown>) => {
@@ -1201,14 +1224,11 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
         case 'downloadImage': await handleDownloadImage(message); break;
         case 'openLink': await handleOpenLink(message); break;
         case 'setAutoReload':
-          autoReload = !!message.enabled;
-          this.autoReloadEnabled = autoReload;
-          vscode.commands.executeCommand('setContext', 'anytimeMarkdown.autoReload', autoReload);
+          this.updatePanelState(panelKey, { autoReload: !!message.enabled });
           break;
         case 'modeChanged':
           if (typeof message.mode === 'string') {
-            this.editorMode = message.mode;
-            vscode.commands.executeCommand('setContext', 'anytimeMarkdown.editorMode', message.mode);
+            this.updatePanelState(panelKey, { editorMode: message.mode });
           }
           break;
         case 'save': await handleSave(); break;
@@ -1240,6 +1260,7 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
     webviewPanel.onDidDispose(() => {
       disposed = true;
       const key = document.uri.toString();
+      this.panelStates.remove(key);
       this.panels.delete(key);
       this.readyPanels.delete(key);
       const resolvers = this.readyResolvers.get(key);
@@ -1252,10 +1273,10 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
         this.compareTarget.clear();
         this.activeDocumentUri = null;
         this.compareModeActive = false;
-        this.autoReloadSetter = null;
         vscode.commands.executeCommand('setContext', 'anytimeMarkdown.compareModeActive', false);
       }
       docChangeSubscription.dispose();
+      viewStateSubscription.dispose();
       saveSubscription.dispose();
       configChangeSubscription.dispose();
       trustGrantSubscription.dispose();
