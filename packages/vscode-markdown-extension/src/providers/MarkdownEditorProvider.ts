@@ -24,6 +24,7 @@ import { MarkdownLogger } from '../utils/MarkdownLogger';
 import { CompareTarget } from './compareTarget';
 import { EditorSyncState } from './editorSyncState';
 import { writeNewImageFile } from './imageFileWriter';
+import { parseImageDataUrl } from '../utils/imageDataUrl';
 import { handleRenderPlantUmlMessage, notifyIfPlantUmlLocalSuppressed, plantUmlWebviewSettings } from '../plantuml/plantUmlHost';
 
 /** Claude editing=false 観測からロック解除を確定するまでの遅延 (ms)。 */
@@ -635,9 +636,12 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
         if (!fs.existsSync(imagesDir)) {
           fs.mkdirSync(imagesDir, { recursive: true });
         }
-        const match = /^data:image\/\w+;base64,(.+)$/.exec(imgData);
-        if (!match) return;
-        const buffer = Buffer.from(match[1], 'base64');
+        const parsed = parseImageDataUrl(imgData);
+        if (!parsed) {
+          vscode.window.showErrorMessage('Invalid image data URL: expected a base64 image');
+          return;
+        }
+        const buffer = Buffer.from(parsed.base64, 'base64');
         const filePath = path.join(imagesDir, imgFileName);
         if (!filePath.startsWith(imagesDir + path.sep) && filePath !== imagesDir) {
           vscode.window.showErrorMessage('Path traversal detected');
@@ -661,14 +665,18 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
       const imagesDir = path.join(docDir, 'images');
 
       // data:image URL の場合: base64 をデコードしてローカル保存
-      const dataMatch = /^data:image\/(\w+);base64,(.+)$/.exec(url);
-      if (dataMatch) {
+      if (url.startsWith('data:')) {
+        const parsedImage = parseImageDataUrl(url);
+        if (!parsedImage) {
+          vscode.window.showErrorMessage('Invalid image data URL: expected a base64 image');
+          return;
+        }
         try {
           if (!fs.existsSync(imagesDir)) {
             fs.mkdirSync(imagesDir, { recursive: true });
           }
-          const ext = dataMatch[1] === 'jpeg' ? 'jpg' : dataMatch[1];
-          const buffer = Buffer.from(dataMatch[2], 'base64');
+          const ext = parsedImage.extension;
+          const buffer = Buffer.from(parsedImage.base64, 'base64');
           if (buffer.byteLength > 10 * 1024 * 1024) return;
           const now = new Date();
           const ts = [
@@ -738,9 +746,12 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
       const imgDataUrl = typeof message.dataUrl === 'string' ? message.dataUrl : '';
       if (!imgPath || !imgDataUrl) return;
       try {
-        const match = /^data:image\/\w+;base64,(.+)$/.exec(imgDataUrl);
-        if (!match) return;
-        const buffer = Buffer.from(match[1], 'base64');
+        const parsed = parseImageDataUrl(imgDataUrl);
+        if (!parsed) {
+          vscode.window.showErrorMessage('Invalid image data URL: expected a base64 image');
+          return;
+        }
+        const buffer = Buffer.from(parsed.base64, 'base64');
         const cleanPath = imgPath.split('?')[0];
         const docDir = path.dirname(ctx.document.uri.fsPath);
         const absPath = path.resolve(docDir, cleanPath);
