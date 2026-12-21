@@ -8,6 +8,7 @@ import { getTranslations, setRequestLocale } from 'next-intl/server';
 
 import { type Locale, routing } from '../../i18n/routing';
 import { toLocale } from '../../lib/localeAlternates';
+import { serializeJsonLd } from '../../lib/jsonLd';
 import {
   SITE_DEFAULT_TITLES,
   SITE_DESCRIPTIONS,
@@ -135,7 +136,7 @@ export default async function LocaleLayout({ children, params }: Readonly<Layout
       <body>
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+          dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }}
         />
         <a href="#main-content" className="skip-link">{t('ariaSkipToContent')}</a>
         <LocaleProvider serverLocale={locale}>

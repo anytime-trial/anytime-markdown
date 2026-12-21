@@ -5,6 +5,8 @@
  * 書かずにここへ寄せる。
  */
 
+import { serializeJsonLd } from '../../../lib/jsonLd';
+
 export interface QandA {
   question: string;
   answer: string;
@@ -31,7 +33,7 @@ export function FaqJsonLd({ items }: Readonly<{ items: readonly QandA[] }>) {
   return (
     <script
       type="application/ld+json"
-      dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+      dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }}
     />
   );
 }
@@ -58,7 +60,7 @@ export function BreadcrumbJsonLd({ items }: Readonly<{ items: readonly Crumb[] }
   return (
     <script
       type="application/ld+json"
-      dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+      dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }}
     />
   );
 }
