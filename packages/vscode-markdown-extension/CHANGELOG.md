@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.29.0] - 2026-12-21
+
 ### Removed
 
 - **Breaking:** Document search was removed. The extension no longer creates or updates the search database (`catalog.db`).
@@ -24,6 +26,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - The extension no longer writes to a workspace you have not trusted. Previously, opening an untrusted folder in Restricted Mode created `.mcp.json` and installed skills in `.claude/skills/`. Both now happen when you trust the workspace.
 - Embedded link cards and pasted-image downloads can no longer reach your internal network through a redirect. Image downloads from internal addresses, such as `localhost` or an intranet server, are now refused. The time limit (10 seconds for images, 5 seconds for cards) now covers the whole download.
 - Internal addresses written in IPv6 form (such as `::ffff:127.0.0.1`) are now blocked for link cards, RSS, web import, and image downloads.
+
+### Fixed
+
+- The editor and the document are now kept in sync by version and content, not by timestamps, so edits are no longer lost or reverted when changes arrive close together.
+- Mode switching and compare now act on the tab you are looking at. A diff view is no longer detected by how soon it opened after another file.
+- Links to a heading in another file (`other.md#heading`) now open the file and scroll to the heading.
+- Saving an image no longer overwrites an existing file with the same name. Images given as SVG data URLs can now be saved.
+- Adding to a `related` list that is not indented now appends to the list correctly.
+- Folder index generation restarts when you trust the workspace or change `docsRoot`. Hand-written indexes are no longer overwritten by generated ones; they are skipped with a warning.
+- The bundled MCP server keeps the formatting and comments of keys that `update_frontmatter` does not change, and extracts headings correctly around `~~~` and nested code fences.
+- When Claude Code moves on to edit another file, the lock on the previous file is released.
+- The MCP server entry written to `.mcp.json` now sets `ELECTRON_RUN_AS_NODE`, so the bundled MCP server starts in the desktop version of VS Code.
+
+### Editor Core (markdown-editor / markdown-rich-editor)
+
+- Frontmatter is separated correctly in CRLF documents and is no longer lost on external changes in source mode.
 
 ## [1.28.1] - 2026-12-19
 

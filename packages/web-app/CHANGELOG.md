@@ -6,6 +6,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.58.3] - 2026-12-21
+
+### Security
+
+- The SSRF guard now checks the IP address at connection time, which prevents DNS rebinding.
+- Images are served so that scripts in SVG files do not run, and image links in documents resolve correctly.
+- Writes through the C4 manual-edit API now require server-side authentication.
+- The GitHub Contents proxy can no longer be redirected to other GitHub APIs.
+- Links in report bodies that start with C0 control characters before `javascript:` are now blocked.
+- JSON-LD can no longer be closed early by `</script>` in its content.
+
+### Fixed
+
+- Basic authentication credentials are split at the first colon, so passwords containing `:` work.
+- Document and report lists are no longer cut off at 1,000 items.
+- When fetching through CloudFront fails, the content is read from S3 instead.
+- Overwriting or uploading a folder no longer loses documents or their placement. Hidden files in an uploaded folder are no longer sent.
+- If creating a playlist fails partway, including on a network error while adding items, the partial playlist is removed.
+- Aborting or cancelling a compressed response is now passed on to the body and the socket.
+- Braces in Mermaid explanations are escaped for ICU messages.
+
 ## [0.58.2] - 2026-12-19
 
 ### Changed
