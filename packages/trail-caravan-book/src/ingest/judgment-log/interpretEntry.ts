@@ -176,7 +176,7 @@ function interpretApproval(entry: JudgmentLogRawEntry): InterpretedEntry {
       warning(entry.lineNo, 'invalid_delegation', `代行の条件を満たしません（${decision.missing.join('、')}）。代行として数えません`),
     );
   } else if (decision.kind === 'human') {
-    const missing = missingMaterials(children);
+    const missing = missingMaterials(children, children.targetPaths);
     if (missing.length > 0) {
       warnings.push(
         warning(entry.lineNo, 'missing_materials', `承認の材料が欠けています（${missing.join('、')}）。承認は取り込みます`),
@@ -231,7 +231,7 @@ const DELEGATION_RULES: readonly (readonly [DelegationDefect, (c: ApprovalChildr
   ['エージェント判断', (c) => c.agentJudgment !== null && c.agentJudgment !== 'approve'],
   ['カバレッジ', (c) => c.coverage === 'conflict' || c.coverage === 'odd_out'],
   // 判断の材料と成果物版は人の承認でも必須。代行では欠けた代行として数えない（fail-closed）
-  ...APPROVAL_MATERIAL_KEYS.map((key) => [key, (c: ApprovalChildren) => !hasMaterial(c, key)] as const),
+  ...APPROVAL_MATERIAL_KEYS.map((key) => [key, (c: ApprovalChildren) => !hasMaterial(c, key, c.targetPaths)] as const),
 ];
 
 /** 回答の無い論点があるか。代行の条件「曖昧点が解消済み」に反する（導出側でも使う）。 */

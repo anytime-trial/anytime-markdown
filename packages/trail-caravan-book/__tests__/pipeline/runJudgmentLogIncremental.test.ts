@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -295,6 +296,17 @@ describe('runJudgmentLogIncremental', () => {
     await run();
     expect(rows(`SELECT label FROM caravan_judgment_log_entries`).map((r) => r['label'])).toEqual(['目的']);
     expect(rows(`SELECT COUNT(*) AS c FROM caravan_failed_items WHERE scope = 'judgment_log'`)[0]['c']).toBe(0);
+  });
+
+  it('解釈の規則の版が違うハッシュで取り込んだファイルは、本文が同じでも読み直す', async () => {
+    writeLog(block('2026-12-21 12:11', S1, ['- 目的: a']));
+    await run();
+    // 規則の版を含めずに作った旧来のハッシュ（本文 + NUL + index の説明）へ戻す
+    const content = fs.readFileSync(logPath(), 'utf8');
+    const legacy = createHash('sha256').update(content).update('\0').update('').digest('hex');
+    db.run('UPDATE caravan_judgment_log_sources SET content_hash = ?', [legacy]);
+    const second = await run();
+    expect(second).toMatchObject({ files_skipped: 0 });
   });
 
   it('ハッシュが同じファイルは読み直さない', async () => {

@@ -30,7 +30,16 @@ export function isApprovalMaterialKey(key: string): key is ApprovalMaterialKey {
   return APPROVAL_MATERIAL_KEYS.some((k) => k === key);
 }
 
-export function hasMaterial(acc: MaterialsAccumulator, key: ApprovalMaterialKey): boolean {
+/**
+ * 材料が書かれているか。成果物版は対象（`対象` 子項目）ごとに 1 行が要るので、対象を申告した承認では
+ * 全対象の版が揃って初めて書かれたとみなす。1 行だけで足りるとすると、版の分からない成果物を残したまま
+ * 代行が成立する（fail-closed に反する）。対象を申告していなければ 1 行以上で足りる。
+ */
+export function hasMaterial(
+  acc: MaterialsAccumulator,
+  key: ApprovalMaterialKey,
+  targetPaths: readonly string[] | null = null,
+): boolean {
   switch (key) {
     case '根拠':
       return acc.rationale !== null;
@@ -38,8 +47,11 @@ export function hasMaterial(acc: MaterialsAccumulator, key: ApprovalMaterialKey)
       return acc.rejected !== null;
     case '想定失敗':
       return acc.premortem !== null;
-    case '成果物版':
-      return acc.artifactVersions.length > 0;
+    case '成果物版': {
+      if (targetPaths === null || targetPaths.length === 0) return acc.artifactVersions.length > 0;
+      const versioned = new Set(acc.artifactVersions.map((v) => v.path));
+      return targetPaths.every((p) => versioned.has(p));
+    }
     default: {
       const exhaustive: never = key;
       return exhaustive;
@@ -47,8 +59,11 @@ export function hasMaterial(acc: MaterialsAccumulator, key: ApprovalMaterialKey)
   }
 }
 
-export function missingMaterials(acc: MaterialsAccumulator): ApprovalMaterialKey[] {
-  return APPROVAL_MATERIAL_KEYS.filter((key) => !hasMaterial(acc, key));
+export function missingMaterials(
+  acc: MaterialsAccumulator,
+  targetPaths: readonly string[] | null = null,
+): ApprovalMaterialKey[] {
+  return APPROVAL_MATERIAL_KEYS.filter((key) => !hasMaterial(acc, key, targetPaths));
 }
 
 /** `<代替案>。理由: <却下理由>`。代替案に「。」を含めても最後の「。理由: 」で区切る。 */

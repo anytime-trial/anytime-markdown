@@ -73,7 +73,7 @@ describe('interpretEntry: 承認', () => {
       child('ゲート', 'delegable'),
       child('重大度', 'medium'),
       child('操作', 'code_change'),
-      child('対象', '/a/x.ts, /a/y.ts'),
+      child('対象', '/docs/spec.ja.md, /docs/@scope/b.md'),
       child('論点', '粒度 → ファイル単位'),
       child('論点', '回答待ち'),
       child('引用', '/docs/norm.ja.md §2.1 「逐語の 引用」'),
@@ -92,7 +92,7 @@ describe('interpretEntry: 承認', () => {
       gate: { verdict: 'delegable', reasons: [] },
       severity: 'medium',
       operationKind: 'code_change',
-      targetPaths: ['/a/x.ts', '/a/y.ts'],
+      targetPaths: ['/docs/spec.ja.md', '/docs/@scope/b.md'],
       points: [
         { point: '粒度', answer: 'ファイル単位' },
         { point: '回答待ち', answer: null },
@@ -291,6 +291,25 @@ describe('interpretEntry: 承認の判断の材料と成果物版', () => {
     ]);
     expect(r.warnings).toEqual([]);
     expect(r.detail).toMatchObject({ materials: { rationale: 'Array<string> の型で足りる' } });
+  });
+
+  it('対象ごとの成果物版が揃わない承認は、成果物版を欠けたものとして扱う', () => {
+    const base = [
+      child('引用', '/n.md §1 「a」'),
+      child('規範版', 'n.md@abcdef1'),
+      child('対象', '/w/a.ts, /w/b.ts'),
+      child('根拠', 'r'),
+      child('却下案', 'なし'),
+      child('想定失敗', 'p'),
+      child('成果物版', '/w/a.ts@abcdef1'),
+    ];
+    expect(run('承認', '主題（代行: 承認）', base).detail).toMatchObject({
+      decision: { kind: 'invalid_delegation', missing: ['成果物版'] },
+    });
+    const human = run('承認', '主題（人: 承認）', base.slice(2));
+    expect(human.warnings).toEqual([expect.objectContaining({ kind: 'missing_materials', message: expect.stringContaining('成果物版') })]);
+    const full = run('承認', '主題（代行: 承認）', [...base, child('成果物版', '/w/b.ts@abcdef2')]);
+    expect(full.detail).toMatchObject({ decision: { kind: 'delegated' } });
   });
 
   it('材料の揃った代行は代行として数える', () => {

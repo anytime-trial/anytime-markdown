@@ -255,7 +255,7 @@ describe('handleEvaluateDoctrineGate', () => {
       .replace(/ {2}- 根拠: .*/, '  - 根拠: 条項どおり')
       .replace(/ {2}- 却下案: .*/, '  - 却下案: なし')
       .replace(/ {2}- 想定失敗: .*/, '  - 想定失敗: 条項の読み違い')
-      .replace(/ {2}- 成果物版: .*/, '  - 成果物版: /w/spec.ja.md@abcdef1')
+      .replace(/^( {2}- 成果物版: .*)@<.*>$/gm, '$1@abcdef1')
       .replace('<理由>', '条項どおり');
     const text = block('10:00', '- 目的: x') + block('10:05', entry);
     const derivation = deriveJudgmentLog(parseJudgmentLog(text, logPath), { indexSummary: null });
