@@ -83,7 +83,7 @@ describe('mcpJsonRegistration', () => {
       expect(parsed.mcpServers['mcp-test']).toEqual({
         command: '/usr/bin/node',
         args: ['/ext/dist/server.js'],
-        env: { ANYTIME_TEST_ROOT: dir },
+        env: { ANYTIME_TEST_ROOT: dir, ELECTRON_RUN_AS_NODE: '1' },
       });
     });
 
@@ -97,7 +97,7 @@ describe('mcpJsonRegistration', () => {
 
     test('既存エントリ: 内容が異なっても上書きしない（ユーザーのカスタム構成を保護）', () => {
       const custom = JSON.stringify(
-        { mcpServers: { 'mcp-test': { command: 'npx', args: ['tsx', 'src/stdio.ts'] } } },
+        { mcpServers: { 'mcp-test': { command: 'npx', args: ['tsx', 'src/stdio.ts'], env: { ELECTRON_RUN_AS_NODE: '1' } } } },
         null,
         2,
       );
@@ -155,7 +155,7 @@ describe('mcpJsonRegistration', () => {
 
     test('customized では書き込まない', () => {
       const custom = JSON.stringify({
-        mcpServers: { 'mcp-test': { command: 'npx', args: ['tsx', 'src/server.ts'] } },
+        mcpServers: { 'mcp-test': { command: 'npx', args: ['tsx', 'src/server.ts'], env: { ELECTRON_RUN_AS_NODE: '1' } } },
       });
       fs.writeFileSync(mcpJson(), custom);
       reconcileMcpServerRegistration(options);
@@ -209,10 +209,41 @@ describe('mcpJsonRegistration', () => {
         command: '/usr/bin/node',
         args: ['/ext/dist/server.js'],
         cwd: dir,
-        env: { ANYTIME_TEST_ROOT: dir, ANYTIME_TEST_DOC_DB: '/ws/catalog.db' },
+        env: { ANYTIME_TEST_ROOT: dir, ANYTIME_TEST_DOC_DB: '/ws/catalog.db', ELECTRON_RUN_AS_NODE: '1' },
       });
       const message = mockVscode.window.showInformationMessage.mock.calls[0][0] as string;
       expect(message).toContain('(port 19841)');
+    });
+
+    test('既存エントリに起動用 env が無ければそのキーだけを追加する', () => {
+      fs.writeFileSync(mcpJson(), JSON.stringify({ mcpServers: { 'mcp-test': {
+        command: '/usr/bin/node', args: ['/ext/dist/server.js'], cwd: dir,
+        env: { ANYTIME_TEST_ROOT: dir, USER_KEY: 'keep' },
+      } } }));
+      reconcileMcpServerRegistration(options);
+      expect(JSON.parse(readMcpJson()).mcpServers['mcp-test']).toEqual({
+        command: '/usr/bin/node', args: ['/ext/dist/server.js'], cwd: dir,
+        env: { ANYTIME_TEST_ROOT: dir, USER_KEY: 'keep', ELECTRON_RUN_AS_NODE: '1' },
+      });
+      expect(mockVscode.window.showInformationMessage.mock.calls[0][0]).toContain('env-drift:ELECTRON_RUN_AS_NODE');
+    });
+
+    test('拡張固有の managedEnvKeys と起動用 env を共に更新する', () => {
+      const trailOptions = { ...options, managedEnvKeys: ['TRAIL_WORKSPACE_PATH'],
+        buildEntry: (workspaceRoot: string) => ({
+          command: '/usr/bin/node', args: ['/ext/dist/server.js'],
+          env: { TRAIL_WORKSPACE_PATH: workspaceRoot },
+        }),
+      };
+      fs.writeFileSync(mcpJson(), JSON.stringify({ mcpServers: { 'mcp-test': {
+        command: '/usr/bin/node', args: ['/ext/dist/server.js'], cwd: dir,
+        env: { TRAIL_WORKSPACE_PATH: '/old', USER_KEY: 'keep' },
+      } } }));
+      reconcileMcpServerRegistration(trailOptions);
+      expect(JSON.parse(readMcpJson()).mcpServers['mcp-test']).toEqual({
+        command: '/usr/bin/node', args: ['/ext/dist/server.js'], cwd: dir,
+        env: { TRAIL_WORKSPACE_PATH: dir, USER_KEY: 'keep', ELECTRON_RUN_AS_NODE: '1' },
+      });
     });
 
     test('廃止 env の除去だけが理由なら command / args は書き換えない', () => {
@@ -232,7 +263,7 @@ describe('mcpJsonRegistration', () => {
       expect(JSON.parse(readMcpJson()).mcpServers['mcp-test']).toEqual({
         command: 'npx',
         args: ['tsx', 'src/server.ts'],
-        env: { ANYTIME_TEST_ROOT: dir },
+        env: { ANYTIME_TEST_ROOT: dir, ELECTRON_RUN_AS_NODE: '1' },
       });
     });
   });
@@ -254,6 +285,7 @@ describe('mcpJsonRegistration', () => {
 
     test('新規作成時の通知は「追加」', async () => {
       await registerMcpServerToJson(options);
+      expect(JSON.parse(readMcpJson()).mcpServers['mcp-test'].env.ELECTRON_RUN_AS_NODE).toBe('1');
       expect(mockVscode.window.showInformationMessage).toHaveBeenCalledWith(
         'Anytime Test: mcp-test を .mcp.json に追加しました',
         'ファイルを開く',
@@ -300,7 +332,7 @@ describe('mcpJsonRegistration', () => {
       expect(JSON.parse(readMcpJson()).mcpServers['mcp-test']).toEqual({
         command: '/usr/bin/node',
         args: ['/ext/dist/server.js'],
-        env: { ANYTIME_TEST_ROOT: dir },
+        env: { ANYTIME_TEST_ROOT: dir, ELECTRON_RUN_AS_NODE: '1' },
       });
     });
 

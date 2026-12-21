@@ -16,6 +16,7 @@ import { DEBOUNCE_MEDIUM } from "../constants/timing";
 import { setContentFromHost } from "../extensions/hostContentReplace";
 import { extractHeadings, getEditorStorage, type HeadingItem } from "../types";
 import { parseFrontmatter } from "../utils/frontmatterHelpers";
+import { findHeadingPosBySlug } from "../utils/editorClickHandlers";
 import { getMarkdownFromEditorSafe } from "../utils/markdownSerializer";
 import { preserveBlankLines, sanitizeMarkdown } from "../utils/sanitizeMarkdown";
 
@@ -40,6 +41,12 @@ function scrollEditorToPos(editor: Editor, pos: number): void {
  * - `vscode-image-downloaded`: 外部画像 DL 完了 → 該当 image ノードの src 差替
  */
 export function installVSCodeEditorEvents(editor: Editor): () => void {
+  const onScrollAnchor = (e: Event): void => {
+    const slug: unknown = (e as CustomEvent<unknown>).detail;
+    if (typeof slug !== "string" || editor.isDestroyed) return;
+    const pos = findHeadingPosBySlug(editor, slug);
+    if (pos !== null) scrollEditorToPos(editor, pos);
+  };
   const onScrollHeading = (e: Event): void => {
     scrollEditorToPos(editor, (e as CustomEvent<number>).detail);
   };
@@ -77,6 +84,7 @@ export function installVSCodeEditorEvents(editor: Editor): () => void {
   };
 
   globalThis.addEventListener("vscode-scroll-to-heading", onScrollHeading);
+  globalThis.addEventListener("vscode-scroll-to-anchor", onScrollAnchor);
   globalThis.addEventListener("vscode-scroll-to-comment", onScrollComment);
   globalThis.addEventListener("vscode-resolve-comment", onResolve);
   globalThis.addEventListener("vscode-unresolve-comment", onUnresolve);
@@ -85,6 +93,7 @@ export function installVSCodeEditorEvents(editor: Editor): () => void {
   globalThis.addEventListener("vscode-image-downloaded", onImageDownloaded);
   return () => {
     globalThis.removeEventListener("vscode-scroll-to-heading", onScrollHeading);
+    globalThis.removeEventListener("vscode-scroll-to-anchor", onScrollAnchor);
     globalThis.removeEventListener("vscode-scroll-to-comment", onScrollComment);
     globalThis.removeEventListener("vscode-resolve-comment", onResolve);
     globalThis.removeEventListener("vscode-unresolve-comment", onUnresolve);

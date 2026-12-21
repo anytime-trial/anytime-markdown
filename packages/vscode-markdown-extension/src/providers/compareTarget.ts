@@ -39,3 +39,26 @@ export class CompareTarget<TUri> {
     this.pendingContent = null;
   }
 }
+
+/**
+ * 文書ごとの比較先。比較モードはタブごとに持つため、比較先もタブ（文書）ごとに持つ。
+ * provider で 1 つを共有すると、別タブで比較を始めた時や、比較していないタブを閉じた時に、
+ * 比較中のタブの保存先が書き換わる・消える。
+ */
+export class CompareTargets<TUri> {
+  private readonly targets = new Map<string, CompareTarget<TUri>>();
+
+  /** 文書の比較先を返す。無ければ空の比較先を作る。 */
+  for(documentKey: string): CompareTarget<TUri> {
+    let target = this.targets.get(documentKey);
+    if (!target) {
+      target = new CompareTarget<TUri>();
+      this.targets.set(documentKey, target);
+    }
+    return target;
+  }
+
+  remove(documentKey: string): void {
+    this.targets.delete(documentKey);
+  }
+}

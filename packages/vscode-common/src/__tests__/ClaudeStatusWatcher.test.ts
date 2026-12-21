@@ -203,6 +203,55 @@ describe('ClaudeStatusWatcher', () => {
     }
   });
 
+  it('編集中に A から B へ移ると A を解除して B をロックする', async () => {
+    const t0 = new Date().toISOString();
+    source.rows = [row({ sessionId: 's1', editing: true, file: '/ws/a.ts', updatedAt: t0 })];
+    const cb = jest.fn();
+    watcher = new ClaudeStatusWatcher(source);
+    watcher.onStatusChange(cb);
+    await tick();
+    cb.mockClear();
+
+    source.rows = [row({ sessionId: 's1', editing: true, file: '/ws/b.ts', updatedAt: new Date(Date.parse(t0) + 1000).toISOString() })];
+    await (watcher as unknown as { handlePoll(): Promise<void> }).handlePoll();
+    expect(cb.mock.calls).toEqual([[false, '/ws/a.ts'], [true, '/ws/b.ts']]);
+  });
+
+  it('editing=false への遷移は直前にロックしたファイルを解除する', async () => {
+    const t0 = new Date().toISOString();
+    source.rows = [row({ sessionId: 's1', editing: true, file: '/ws/a.ts', updatedAt: t0 })];
+    const cb = jest.fn();
+    watcher = new ClaudeStatusWatcher(source);
+    watcher.onStatusChange(cb);
+    await tick();
+    cb.mockClear();
+
+    source.rows = [row({ sessionId: 's1', editing: false, file: '/ws/b.ts', updatedAt: new Date(Date.parse(t0) + 1000).toISOString() })];
+    await (watcher as unknown as { handlePoll(): Promise<void> }).handlePoll();
+    expect(cb.mock.calls).toEqual([[false, '/ws/a.ts']]);
+  });
+
+  it('stale 解除は最新行の file が変わっていても直前のロックを解除する', async () => {
+    jest.useFakeTimers();
+    try {
+      jest.setSystemTime(new Date('2026-06-27T00:00:00.000Z'));
+      const t0 = new Date().toISOString();
+      source.rows = [row({ sessionId: 's1', editing: true, file: '/ws/a.ts', updatedAt: t0 })];
+      const cb = jest.fn();
+      watcher = new ClaudeStatusWatcher(source);
+      watcher.onStatusChange(cb);
+      await flushMicrotasks();
+      cb.mockClear();
+
+      jest.setSystemTime(new Date(Date.parse(t0) + 31_000));
+      source.rows = [row({ sessionId: 's1', editing: true, file: '/ws/b.ts', updatedAt: t0 })];
+      await (watcher as unknown as { handlePoll(): Promise<void> }).handlePoll();
+      expect(cb.mock.calls).toEqual([[false, '/ws/a.ts']]);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it('deleteSession はソースへ委譲する', async () => {
     watcher = new ClaudeStatusWatcher(source);
     await watcher.deleteSession('gone');

@@ -628,6 +628,9 @@ function handleMessage(event: MessageEvent): void {
     case 'scrollToHeading':
       if (typeof message.pos === 'number') dispatchCustomEvent('vscode-scroll-to-heading', message.pos);
       return;
+    case 'scrollToAnchor':
+      if (typeof message.slug === 'string') dispatchCustomEvent('vscode-scroll-to-anchor', message.slug);
+      return;
     case 'scrollToComment':
       if (typeof message.pos === 'number') dispatchCustomEvent('vscode-scroll-to-comment', message.pos);
       return;
