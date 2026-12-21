@@ -293,7 +293,7 @@ Agent 拡張は、**スキルとフックを配る側**であり、**セッシ�
 | Worktree Ownership | どのセッションがどの worktree を使っているか |
 | Work Snapshots | 未コミット作業の非破壊バックアップ（コマンドパレットから開く） |
 
-保持期間は設定で決まる（Git 操作の記録は既定 90 日、スナップショットは既定 7 日）。トークン上限の監視を使う場合は `anytimeTrail.budget.*` に上限値を入れる（Trail 2.0.x 以前は `anytimeAgent.budget.*`）。
+保持期間は設定で決まる（Git 操作の記録は既定 90 日、スナップショットは既定 7 日）。
 
 ## 7. Anytime Markdown 拡張: 知識の正本を書き、探す
 

@@ -254,7 +254,7 @@ claude    # 初回起動でログイン（サブスクリプションまたは A
 | 拡張 | ID | 役割 |
 | --- | --- | --- |
 | Anytime Agent | `anytime-trial.anytime-agent` | セッション一覧（Agent Mapping）・セッション引き継ぎ・AI Note・開発スキル同梱 |
-| Anytime Trail | `anytime-trial.anytime-trail` | セッション/コミット記録（Trail Viewer）・C4 構造可視化・トークン予算監視 |
+| Anytime Trail | `anytime-trial.anytime-trail` | セッション/コミット記録（Trail Viewer）・C4 構造可視化 |
 | Anytime Markdown | `anytime-trial.anytime-markdown` | Markdown WYSIWYG エディタ・AI 編集中の自動ロック・変更ハイライト |
 
 拡張の activate 時に以下が自動セットアップされる。
