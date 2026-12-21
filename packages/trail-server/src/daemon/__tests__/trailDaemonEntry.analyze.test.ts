@@ -43,7 +43,6 @@ jest.mock('../../server/TrailDataServer', () => ({
     setCodeGraphService: jest.fn(),
     setAnalyzeAllRunner: jest.fn(),
     setLogService: jest.fn(),
-    setTokenBudgetConfig: jest.fn(),
     setDocsPath: jest.fn(),
     start: jest.fn(async () => {}),
     stop: jest.fn(async () => {}),
@@ -57,7 +56,6 @@ jest.mock('../../server/TrailDataServer', () => ({
     // callback slots (M1: daemon が wire するプロパティ)
     onOpenDocLink: undefined as unknown,
     onOpenFile: undefined as unknown,
-    onTokenBudgetExceeded: undefined as unknown,
     onAnalyzeCurrentCode: undefined as unknown,
     onAnalyzeReleaseCode: undefined as unknown,
     onAnalyzeAll: undefined as unknown,

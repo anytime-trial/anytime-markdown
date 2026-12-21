@@ -201,10 +201,10 @@ describe('GET /api/c4/complexity with messages in DB', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Token budget threshold exceeded (onTokenBudgetExceeded callback)
+// POST /api/trail/token-budget — セッションの消費量（観測値）だけを返す
 // ---------------------------------------------------------------------------
 
-describe('POST /api/trail/token-budget — threshold exceeded', () => {
+describe('POST /api/trail/token-budget — session usage', () => {
   let server: TrailDataServer;
   let db: TrailDatabase;
   let port: number;
@@ -212,20 +212,22 @@ describe('POST /api/trail/token-budget — threshold exceeded', () => {
   beforeEach(async () => { ({ server, db, port } = await makeServer()); });
   afterEach(async () => { await server.stop(); db.close(); });
 
-  it('calls onTokenBudgetExceeded when daily limit threshold reached', async () => {
-    const callback = jest.fn();
-    server.onTokenBudgetExceeded = callback;
-    // Set a very low daily limit so threshold is exceeded
-    server.setTokenBudgetConfig({ dailyLimitTokens: 1, sessionLimitTokens: null, alertThresholdPct: 1 });
-
+  it('session-hygiene.sh が読む観測値を返し、予算の上限と閾値は返さない', async () => {
     const res = await fetch(`http://127.0.0.1:${port}/api/trail/token-budget`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ sessionId: 'valid-session-123' }),
     });
     expect(res.status).toBe(200);
-    // callback may or may not be called depending on actual token count
-    expect(typeof callback.mock.calls.length).toBe('number');
+    const body = await res.json() as Record<string, unknown>;
+    expect(body).toEqual({
+      ok: true,
+      sessionId: 'valid-session-123',
+      sessionTokens: expect.any(Number),
+      dailyTokens: expect.any(Number),
+      turnCount: expect.any(Number),
+      messageCount: expect.any(Number),
+    });
   });
 });
 

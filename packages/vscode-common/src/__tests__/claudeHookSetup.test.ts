@@ -552,8 +552,8 @@ describe('setupClaudeHooks', () => {
     expect(() => execFileSync(process.execPath, ['--check', scriptPath])).not.toThrow();
   });
 
-  test('Trail 専用の 4 本は登録も配置もせず、既にある登録とスクリプトには触れない', () => {
-    const trailScripts = ['token-budget.sh', 'safe-point.sh', 'flight-review.sh', 'user-feedback.sh'];
+  test('Trail 専用の 3 本は登録も配置もせず、既にある登録とスクリプトには触れない', () => {
+    const trailScripts = ['safe-point.sh', 'flight-review.sh', 'user-feedback.sh'];
     const { setupClaudeHooks } = loadModule();
     setupClaudeHooks(tmpWorkspace);
     const settingsFile = path.join(tmpHome, '.claude', 'settings.json');
@@ -566,7 +566,7 @@ describe('setupClaudeHooks', () => {
 
     // Trail 拡張が登録済みの状態。Agent 拡張が消すと、次に Trail 拡張が起動するまで記録が途切れる。
     const settings = readSettings();
-    settings.hooks.Stop = trailScripts.slice(0, 3).map((n) => ({ hooks: [{ command: bashCmd(n) }] }));
+    settings.hooks.Stop = trailScripts.slice(0, 2).map((n) => ({ hooks: [{ command: bashCmd(n) }] }));
     settings.hooks.UserPromptSubmit.push({ hooks: [{ command: bashCmd('user-feedback.sh') }] });
     fs.writeFileSync(settingsFile, JSON.stringify(settings, null, 2));
     for (const name of trailScripts) fs.writeFileSync(path.join(scriptsDir, name), 'trail-owned');

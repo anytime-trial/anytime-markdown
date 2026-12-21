@@ -6,6 +6,10 @@
 
 ## [Unreleased]
 
+### 削除
+
+- トークン予算の通知を削除しました。設定 `anytimeTrail.budget.*` も削除しています。旧 Anytime Agent 拡張の設定 `anytimeAgent.budget.*` も読まなくなりました。Claude Code の Stop フック `token-budget.sh` は、次の起動時に `~/.claude/settings.json` と `~/.claude/scripts/` から外します。
+
 ### 変更
 
 - 同梱スキル `anytime-dev-retro`: Anytime Markdown がドキュメント検索を廃止したため、検索用データベースから集計していた指標（`docCore`）を削除しました。

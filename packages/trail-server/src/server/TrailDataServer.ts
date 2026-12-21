@@ -311,7 +311,6 @@ export class TrailDataServer {
   onOpenDocLink: ((docPath: string) => void) | undefined;
   onOpenFile: ((filePath: string, line?: number) => void) | undefined;
   onAddNotePage: ((payload: { title: string; contextMarkdown: string; imageDataUrl?: string }) => void) | undefined;
-  onTokenBudgetExceeded: ((status: import('./types').TokenBudgetUpdatedMessage) => void) | undefined;
 
   /** POST /api/analyze/current ハンドラ。extension.ts で登録される */
   onAnalyzeCurrentCode:
@@ -339,11 +338,6 @@ export class TrailDataServer {
 
   /** 現在進行中の解析タスク種別。並行実行時の 409 判定に使う */
   private analysisInProgress: { kind: 'current' | 'release' | 'commit' | 'all'; startedAt: number } | null = null;
-  private tokenBudgetConfig: { dailyLimitTokens: number | null; sessionLimitTokens: number | null; alertThresholdPct: number } = {
-    dailyLimitTokens: null,
-    sessionLimitTokens: null,
-    alertThresholdPct: 80,
-  };
 
   private codeGraphService: CodeGraphService | undefined;
   private analyzeAllRunner: AnalyzeAllRunner | undefined;
@@ -669,10 +663,6 @@ export class TrailDataServer {
     }
   }
 
-  setTokenBudgetConfig(config: { dailyLimitTokens: number | null; sessionLimitTokens: number | null; alertThresholdPct: number }): void {
-    this.tokenBudgetConfig = config;
-  }
-
   setC4Provider(getProvider: () => C4DataProvider | undefined): void {
     this.getC4Provider = getProvider;
   }
@@ -886,7 +876,7 @@ export class TrailDataServer {
 
   /** セッション記録系（安全点・緊急ログ・運航後レビュー・ユーザーフィードバック・受入台帳）。 */
   private registerRecordRoutes(t: RouteTable): void {
-    t.exact('POST', '/api/trail/token-budget', ({ req, res }) => this.handleTokenBudget(req, res));
+    t.exact('POST', '/api/trail/token-budget', ({ req, res }) => this.handleSessionUsage(req, res));
     t.exact('POST', '/api/trail/safe-points', ({ req, res }) => this.handleRecordSafePoint(req, res));
     t.exact('GET', '/api/trail/safe-points', ({ res, url }) => this.handleListSafePoints(res, url.searchParams));
     t.exact('POST', '/api/trail/emergency-log', ({ req, res }) => this.handleRecordEmergencyEvent(req, res));
@@ -2730,7 +2720,14 @@ export class TrailDataServer {
     return value;
   }
 
-  private handleTokenBudget(req: http.IncomingMessage, res: http.ServerResponse): void {
+  /**
+   * セッションの消費量（観測値）を返す。パスの token-budget は互換のため変えない。
+   * 予算の上限と超過通知は削除したが、~/.claude/scripts/session-hygiene.sh がこの応答の
+   * sessionTokens / turnCount で衛生の閾値を判定している。値を JSONL から二重に数え直すと、
+   * 集計条件のずれが「viewer とフックで違う数字が出る」形で表面化する（T-17 / proposal
+   * 20260805-session-hygiene-delegation-decay）。ok は既存クライアント互換のため残す。
+   */
+  private handleSessionUsage(req: http.IncomingMessage, res: http.ServerResponse): void {
     let body = '';
     req.on('data', (chunk: Buffer) => { body += chunk.toString(); });
     req.on('end', () => {
@@ -2750,40 +2747,18 @@ export class TrailDataServer {
         const { contextTokens, turnCount, messageCount } = TrailDataServer.getSessionStatsFromJsonl(sessionId);
         const dbDaily = this.trailDb.getDailyTokensToday();
         const dailyTokens = dbDaily > 0 ? dbDaily : this.getDailyTokensFromJsonl();
-        const { dailyLimitTokens, sessionLimitTokens, alertThresholdPct } = this.tokenBudgetConfig;
-
-        const status: import('./types').TokenBudgetUpdatedMessage = {
-          type: 'token-budget-updated',
+        const usage: import('./types').SessionUsageResponse = {
+          ok: true,
           sessionId,
           sessionTokens: contextTokens,
           dailyTokens,
-          dailyLimitTokens,
-          sessionLimitTokens,
-          alertThresholdPct,
           turnCount,
           messageCount,
         };
-
-        const payload = JSON.stringify(status);
-        for (const ws of this.clients) {
-          ws.send(payload);
-        }
-
-        const threshold = alertThresholdPct / 100;
-        const dailyExceeded = dailyLimitTokens !== null && dailyTokens >= dailyLimitTokens * threshold;
-        const sessionExceeded = sessionLimitTokens !== null && contextTokens >= sessionLimitTokens * threshold;
-        if (dailyExceeded || sessionExceeded) {
-          this.onTokenBudgetExceeded?.(status);
-        }
-
-        // 応答に観測値を載せるのは、フック（~/.claude/scripts/session-hygiene.sh）が同じ値で
-        // 衛生の閾値判定をするため。値を JSONL から二重に数え直すと、集計条件のずれが
-        // 「viewer とフックで違う数字が出る」形で表面化する（T-17 / proposal
-        // 20260805-session-hygiene-delegation-decay）。ok は既存クライアント互換のため残す。
         res.writeHead(200, JSON_HEADERS);
-        res.end(JSON.stringify({ ok: true, ...status }));
+        res.end(JSON.stringify(usage));
       } catch (err) {
-        this.logger.warn(`[handleTokenBudget] non-critical error, returning ok anyway: ${err instanceof Error ? err.message : String(err)}`);
+        this.logger.warn(`[handleSessionUsage] non-critical error, returning ok anyway: ${err instanceof Error ? err.message : String(err)}`);
         res.writeHead(200, JSON_HEADERS);
         res.end(JSON.stringify({ ok: true }));
       }

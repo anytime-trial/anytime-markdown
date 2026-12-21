@@ -211,29 +211,6 @@
           "default": 19841,
           "description": "Port number for the Trail Viewer server"
         },
-        "anytimeTrail.budget.dailyLimitTokens": {
-          "type": [
-            "number",
-            "null"
-          ],
-          "default": null,
-          "markdownDescription": "%config.budget.dailyLimitTokens%"
-        },
-        "anytimeTrail.budget.sessionLimitTokens": {
-          "type": [
-            "number",
-            "null"
-          ],
-          "default": null,
-          "markdownDescription": "%config.budget.sessionLimitTokens%"
-        },
-        "anytimeTrail.budget.alertThresholdPct": {
-          "type": "number",
-          "default": 80,
-          "minimum": 1,
-          "maximum": 100,
-          "markdownDescription": "%config.budget.alertThresholdPct%"
-        },
         "anytimeTrail.daemon.useExternalDaemon": {
           "type": "boolean",
           "default": false,

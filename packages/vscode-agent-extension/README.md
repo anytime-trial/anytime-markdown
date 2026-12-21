@@ -42,7 +42,7 @@ On activation, the extension registers Claude Code hooks in `~/.claude/settings.
 | `PostToolUse` | `Bash` | `commit-tracker.sh` detects and records git commits |
 | `UserPromptSubmit` | — | `handoff-inject.sh` (handoff injection) |
 
-> The hooks that record token consumption, safe points, debriefs and post-hoc corrections are registered by the Anytime Trail extension (2.1.0 or later), together with the `anytimeTrail.budget.*` settings.
+> The hooks that record safe points, debriefs and post-hoc corrections are registered by the Anytime Trail extension (2.1.0 or later).
 
 > Registration is skipped when Claude Code is not installed (i.e. `~/.claude/` is absent).
 

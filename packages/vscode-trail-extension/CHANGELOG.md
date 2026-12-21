@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Removed
+
+- The token budget notifications were removed, together with the `anytimeTrail.budget.*` settings. The former Anytime Agent settings `anytimeAgent.budget.*` are no longer read either. The Claude Code Stop hook `token-budget.sh` is removed from `~/.claude/settings.json` and `~/.claude/scripts/` on the next activation.
+
 ### Changed
 
 - Bundled skill `anytime-dev-retro`: the metrics read from the document search database (`docCore`) were removed, because Anytime Markdown no longer provides document search.

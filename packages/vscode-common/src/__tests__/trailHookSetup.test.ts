@@ -18,7 +18,7 @@ jest.mock('node:os', () => {
 type Entry = { matcher?: string; hooks: Array<{ command: string; timeout?: number }> };
 type Settings = { hooks: Record<string, Entry[]>; [key: string]: unknown };
 
-const TRAIL_STOP = ['token-budget.sh', 'safe-point.sh', 'flight-review.sh'];
+const TRAIL_STOP = ['safe-point.sh', 'flight-review.sh'];
 
 describe('setupTrailHooks', () => {
   let home: string;
@@ -51,7 +51,7 @@ describe('setupTrailHooks', () => {
   const setupAgent = (): boolean =>
     (require('../claude/claudeHookSetup') as typeof import('../claude/claudeHookSetup')).setupClaudeHooks();
 
-  test('Trail 専用の 4 本だけを登録し、スクリプトと spool ライブラリを配置する', () => {
+  test('Trail 専用の 3 本だけを登録し、スクリプトと spool ライブラリを配置する', () => {
     expect(setupTrail()).toBe(true);
     const s = read();
     expect(Object.keys(s.hooks).sort()).toEqual(['Stop', 'UserPromptSubmit']);
@@ -157,7 +157,7 @@ describe('setupTrailHooks', () => {
     fs.symlinkSync(real, settingsPath());
     expect(setupTrail()).toBe(true);
     expect(fs.lstatSync(settingsPath()).isSymbolicLink()).toBe(true);
-    expect(commands(JSON.parse(fs.readFileSync(real, 'utf-8')), 'Stop')).toHaveLength(3);
+    expect(commands(JSON.parse(fs.readFileSync(real, 'utf-8')), 'Stop')).toHaveLength(TRAIL_STOP.length);
     expect(fs.statSync(real).mode & 0o777).toBe(0o600);
   });
 
@@ -167,15 +167,19 @@ describe('setupTrailHooks', () => {
     expect(fs.existsSync(settingsPath())).toBe(false);
   });
 
-  test('Stop hook uses token-budget.sh and writes the script', () => {
-    setupTrail();
+  test('廃止した token-budget.sh は、旧版が残した登録とスクリプトを消し、利用者の同居フックは残す', () => {
+    const own = { type: 'command', command: 'bash ~/own-stop.sh' };
+    // 旧版の登録形（bash を前置しない）。保護領域リテラルを避けるため path.join で組み立てる。
+    const retired = { type: 'command', command: path.join('~', '.claude', 'scripts', 'token-budget.sh'), timeout: 10 };
+    write({ hooks: { Stop: [{ hooks: [retired] }, { hooks: [own, retired] }] } });
+    fs.mkdirSync(path.dirname(scriptPath('x')), { recursive: true });
+    fs.writeFileSync(scriptPath('token-budget.sh'), '#!/bin/bash\n');
 
-    const settings = read();
-    const stop = settings.hooks.Stop.find((e) => e.hooks?.[0]?.command?.includes('token-budget.sh'));
-    expect(stop).toBeDefined();
-    // 保護領域リテラルを避けるため path.join で組み立てる（実行値は home 配下の scripts/token-budget.sh）。
-    expect(stop?.hooks[0].command).toBe(path.join('~', '.claude', 'scripts', 'token-budget.sh'));
-    expect(fs.existsSync(path.join(home, '.claude', 'scripts', 'token-budget.sh'))).toBe(true);
+    expect(setupTrail()).toBe(true);
+    const s = read();
+    expect(commands(s, 'Stop').some((c) => c.endsWith('token-budget.sh'))).toBe(false);
+    expect(commands(s, 'Stop')).toContain('bash ~/own-stop.sh');
+    expect(fs.existsSync(scriptPath('token-budget.sh'))).toBe(false);
   });
 
   test('Stop hook registers safe-point.sh and writes the script (Phase 5 S1)', () => {

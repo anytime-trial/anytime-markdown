@@ -23,7 +23,6 @@ This document introduces the **currently available features** by functional area
 
 - Import Claude Code JSONL logs into SQLite and visualize sessions, prompts, tool calls, and commits chronologically
 - Quantify your team's development process with the four DORA metrics (deployment frequency, lead time, prompt success rate, change failure rate)
-- Monitor token budget consumption in real time on the tab bar (limits are configured via `anytimeTrail.budget.*`)
 - Analyze from multiple angles via the three tabs: Sessions, Analytics, and Prompts
 - Sync local SQLite to Supabase / PostgreSQL for multi-developer data integration
 
@@ -86,8 +85,8 @@ When the extension activates, it places Trail's Claude Code skills into the work
 > To reinstall the skills, run `Anytime Trail: Reinstall Skills` from the command palette.
 
 > [!IMPORTANT]
-> **On activation, this extension registers four Claude Code hooks in `~/.claude/settings.json`.**\
-> `token-budget.sh` (token consumption), `safe-point.sh` (safe points), `flight-review.sh` (session debrief)
+> **On activation, this extension registers three Claude Code hooks in `~/.claude/settings.json`.**\
+> `safe-point.sh` (safe points), `flight-review.sh` (session debrief)
 > and `user-feedback.sh` (post-hoc corrections) are placed in `~/.claude/scripts/`. Registration is skipped when
 > `~/.claude/` does not exist or no folder is open. Edit state and commit history come from the hooks of the
 > [Anytime Agent](https://marketplace.visualstudio.com/items?itemName=anytime-trial.anytime-agent)
@@ -143,9 +142,6 @@ Run these from the command palette (`Ctrl+Shift+P`).
 | --- | --- | --- |
 | `anytimeTrail.workspace.path` | `""` | Absolute path of the workspace to analyze. Used by both Code Graph and C4 Model analysis. When empty, the workspace currently open in VS Code is used |
 | `anytimeTrail.viewer.port` | `19841` | Port number for the Trail Viewer server |
-| `anytimeTrail.budget.dailyLimitTokens` | `null` | Daily token limit. Counts input and output tokens of the day (JST), excluding cache. `null` disables it |
-| `anytimeTrail.budget.sessionLimitTokens` | `null` | Per-session token limit. `null` disables it |
-| `anytimeTrail.budget.alertThresholdPct` | `80` | Warning threshold (%) against the limits |
 | `anytimeTrail.daemon.useExternalDaemon` | `false` | Use an externally-running trail-server daemon. Requires `npx anytime-trail-server start` to be running first |
 | `anytimeTrail.analyzeAll.enabled` | `false` | Enable the AnalyzeAll pipeline (importAll + trail-caravan-book runOnce). When off, the Pipelines tree view is hidden and no automatic or manual runs are performed. When on, `stage` in `lep.json` selects what runs (`primary+memory` if it is `disabled`). An external daemon ignores this setting and follows `stage`. Reload Window to apply |
 | `anytimeTrail.lep.configPath` | `""` | Alternate path to `lep.json`. When set, only this file is read (the standard `.anytime/trail/lep.json` search is skipped). Reload Window to apply |
@@ -153,10 +149,6 @@ Run these from the command palette (`Ctrl+Shift+P`).
 > **About the DB storage location**: The storage location for `activity.db` and the other DBs is determined
 > not by VS Code settings but by `database.storagePath` in `lep.json` (default `.anytime/trail/db`). In
 > the default configuration, this resolves to `<workspace>/.anytime/trail/db/activity.db`.
-
-> **About the former budget settings**: values of `anytimeAgent.budget.*` (formerly in the Anytime Agent extension) left in your
-> settings still apply to any item whose `anytimeTrail.budget.*` counterpart is not set.
-
 
 ## 9. License
 

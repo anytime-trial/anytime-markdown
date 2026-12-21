@@ -42,7 +42,7 @@ Anytime Agent は、すべての Claude Code セッションを一覧するア�
 | `PostToolUse` | `Bash` | `commit-tracker.sh` が git commit を検出して記録する |
 | `UserPromptSubmit` | — | `handoff-inject.sh`（引き継ぎ注入） |
 
-> トークン消費・セーフポイント・デブリーフ・事後修正指示を記録するフックと、予算の設定 `anytimeTrail.budget.*` は、Anytime Trail 拡張（2.1.0 以降）が持ちます。
+> セーフポイント・デブリーフ・事後修正指示を記録するフックは、Anytime Trail 拡張（2.1.0 以降）が持ちます。
 
 > Claude Code がインストールされていない場合（`~/.claude/` 不在時）は登録をスキップします。
 

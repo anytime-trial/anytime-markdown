@@ -834,7 +834,7 @@ function removeStatusFileHooks(entries: HookEntry[]): HookEntry[] {
 }
 
 /**
- * Agent 拡張の起動時に呼ぶ入口。Trail 専用フック（token-budget 等 4 本）は Trail 拡張の setupTrailHooks が
+ * Agent 拡張の起動時に呼ぶ入口。Trail 専用フック（safe-point 等 3 本）は Trail 拡張の setupTrailHooks が
  * 所有するため、登録も削除もしない（削除すると、次に Trail 拡張が起動するまで記録が途切れる）。
  */
 export function setupClaudeHooks(workspaceRoot?: string): boolean {

@@ -173,8 +173,6 @@ export interface SerializableHttpServerOptions {
    * 登録し定期実行を開始する。非シリアライズ要素 (logger instance) は daemon 側で生成する。
    */
   readonly knowledgeGraphLayout?: SerializableKnowledgeGraphLayoutConfig;
-  /** トークン予算の初期設定。startHttpServer 完了後に setTokenBudgetConfig を呼ぶ。 */
-  readonly tokenBudgetConfig?: SerializableTokenBudgetConfig;
   /** ドキュメントパスの初期設定。startHttpServer 完了後に setDocsPath を呼ぶ。 */
   readonly docsPath?: string;
 }
@@ -210,34 +208,12 @@ export interface SerializableKnowledgeGraphLayoutConfig {
   readonly intervalMs?: number;
 }
 
-/** トークン予算設定。TrailDataServer.setTokenBudgetConfig と同じフィールド。 */
-export interface SerializableTokenBudgetConfig {
-  readonly dailyLimitTokens: number | null;
-  readonly sessionLimitTokens: number | null;
-  readonly alertThresholdPct: number;
-}
-
 /**
  * daemon が setDocsPath リクエストを受けたときに渡す引数。
  * docsPath が undefined の場合は setDocsPath(undefined) を呼んでパスをクリアする。
  */
 export interface SerializableSetDocsPathRequest {
   readonly docsPath?: string;
-}
-
-/**
- * トークン予算超過イベントのペイロード。TokenBudgetUpdatedMessage の
- * シリアライズ可能なサブセット (type フィールドは IPC チャネルで代替するため除外)。
- */
-export interface SerializableTokenBudgetExceededPayload {
-  readonly sessionId: string;
-  readonly sessionTokens: number;
-  readonly dailyTokens: number;
-  readonly dailyLimitTokens: number | null;
-  readonly sessionLimitTokens: number | null;
-  readonly alertThresholdPct: number;
-  readonly turnCount: number;
-  readonly messageCount: number;
 }
 
 /** host -> daemon に送れる RPC メソッド名。 */
@@ -254,7 +230,6 @@ export type MethodName =
   | 'analyzeReleaseCode'
   | 'startHttpServer'
   | 'setDocsPath'
-  | 'setTokenBudgetConfig'
   | 'dispose';
 
 export interface HostRequest {
@@ -324,11 +299,6 @@ export type DaemonEvent =
       readonly type: 'event';
       readonly channel: 'openFile';
       readonly payload: { readonly filePath: string; readonly line?: number };
-    }
-  | {
-      readonly type: 'event';
-      readonly channel: 'tokenBudgetExceeded';
-      readonly payload: SerializableTokenBudgetExceededPayload;
     }
   | {
       readonly type: 'event';

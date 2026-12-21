@@ -234,7 +234,6 @@ describe('createTrailDataStore', () => {
     expect(typeof state.fetchQualityMetrics).toBe('function');
     expect(typeof state.fetchDeploymentFrequency).toBe('function');
     expect(typeof state.fetchReleaseQuality).toBe('function');
-    expect(Array.isArray(state.tokenBudgets)).toBe(true);
     store.dispose();
   });
 

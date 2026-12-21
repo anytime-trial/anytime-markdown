@@ -370,7 +370,7 @@ describe('decodePathParam', () => {
 });
 
 // ---------------------------------------------------------------------------
-// setTokenBudgetConfig + setC4Provider
+// setC4Provider
 // ---------------------------------------------------------------------------
 
 describe('TrailDataServer — configuration methods', () => {
@@ -380,12 +380,6 @@ describe('TrailDataServer — configuration methods', () => {
 
   beforeEach(async () => { ({ server, db, port } = await makeServer()); });
   afterEach(async () => { await server.stop(); db.close(); });
-
-  it('setTokenBudgetConfig does not throw', () => {
-    expect(() => {
-      server.setTokenBudgetConfig({ dailyLimitTokens: 100000, sessionLimitTokens: 10000, alertThresholdPct: 80 });
-    }).not.toThrow();
-  });
 
   it('setC4Provider does not throw', () => {
     expect(() => {

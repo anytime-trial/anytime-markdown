@@ -57,7 +57,6 @@ import type {
   SerializableGitHubPrReviewConfig,
   SerializableHttpServerOptions,
   SerializableSetDocsPathRequest,
-  SerializableTokenBudgetConfig,
 } from './trailDaemonProtocol';
 
 // daemon バンドル (dist/trail-daemon.js) と同じ dist/ 配下に配置される解析子プロセスと
@@ -444,9 +443,6 @@ async function startHttpServer(opts: SerializableHttpServerOptions): Promise<voi
   wireAnalyzeCallbacks(server, opts);
 
   // ---- 初期設定の適用 ----
-  if (opts.tokenBudgetConfig) {
-    server.setTokenBudgetConfig(opts.tokenBudgetConfig);
-  }
   if (opts.docsPath !== undefined) {
     server.setDocsPath(opts.docsPath);
   }
@@ -590,20 +586,6 @@ function wireVsCodeBridgeCallbacks(server: TrailDataServer): void {
   };
   server.onAddNotePage = (payload) => {
     sendEvent('addNotePage', payload);
-  };
-
-  // onTokenBudgetExceeded: シリアライズ可能なフィールドのみ IPC イベントとして返す。
-  server.onTokenBudgetExceeded = (status) => {
-    sendEvent('tokenBudgetExceeded', {
-      sessionId: status.sessionId,
-      sessionTokens: status.sessionTokens,
-      dailyTokens: status.dailyTokens,
-      dailyLimitTokens: status.dailyLimitTokens,
-      sessionLimitTokens: status.sessionLimitTokens,
-      alertThresholdPct: status.alertThresholdPct,
-      turnCount: status.turnCount,
-      messageCount: status.messageCount,
-    });
   };
 }
 
@@ -902,13 +884,6 @@ export async function dispatch(method: MethodName | string, params: unknown): Pr
       }
       const req = params as SerializableSetDocsPathRequest;
       httpServer.setDocsPath(req.docsPath);
-      return;
-    }
-    case 'setTokenBudgetConfig': {
-      if (!httpServer) {
-        throw new Error('http server not started: call startHttpServer() first');
-      }
-      httpServer.setTokenBudgetConfig(params as SerializableTokenBudgetConfig);
       return;
     }
     case 'dispose':

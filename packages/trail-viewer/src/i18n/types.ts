@@ -51,7 +51,6 @@ export interface TrailI18n {
   'stats.cacheRead': string;
   'stats.duration': string;
   'stats.messages': string;
-  // tokenBudget
   // message
   'message.noMessages': string;
   'message.collapse': string;
