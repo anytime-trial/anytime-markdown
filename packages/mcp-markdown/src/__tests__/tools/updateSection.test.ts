@@ -51,6 +51,17 @@ describe('updateSectionInText', () => {
   });
 });
 
+describe('updateSectionInText line endings', () => {
+  // CRLF 文書の見出しが検出できるようになったため、差し込む節も文書の改行コードにそろえる
+  it('keeps a CRLF document free of bare LF line endings', () => {
+    const doc = '# Title\r\n\r\n## Section A\r\n\r\nOld.\r\n\r\n## Section B\r\n\r\nKeep.\r\n';
+    const result = updateSectionInText(doc, '## Section A', '## Section A\n\nNew.\n\n');
+    expect(result).toContain('New.');
+    expect(result).toContain('Keep.');
+    expect(result.replaceAll('\r\n', '')).not.toContain('\n');
+  });
+});
+
 describe('updateSectionInText duplicate headings', () => {
   const dup = '## 例\n\nFirst.\n\n## Other\n\nO.\n\n## 例\n\nSecond.\n';
 

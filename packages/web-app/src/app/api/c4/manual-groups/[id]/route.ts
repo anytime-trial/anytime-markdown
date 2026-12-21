@@ -2,6 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
 
+import { guardC4ManualWrite } from '../../../../../lib/c4ManualWriteGuard';
 import { resolveSupabaseServiceEnv } from '../../../../../lib/supabase-env';
 import { resolveRepoId } from '../../../../../lib/api-helpers';
 
@@ -11,9 +12,8 @@ export async function PATCH(
   request: NextRequest,
   context: { params: Promise<{ id: string }> },
 ): Promise<NextResponse> {
-  if (process.env.NEXT_PUBLIC_SHOW_UNLIMITED !== '1') {
-    return new NextResponse('Forbidden', { status: 403 });
-  }
+  const denied = guardC4ManualWrite(request);
+  if (denied) return denied;
   const { id } = await context.params;
   const repoName = request.nextUrl.searchParams.get('repoName');
   if (!repoName) return new NextResponse('repoName required', { status: 400 });
@@ -43,9 +43,8 @@ export async function DELETE(
   request: NextRequest,
   context: { params: Promise<{ id: string }> },
 ): Promise<NextResponse> {
-  if (process.env.NEXT_PUBLIC_SHOW_UNLIMITED !== '1') {
-    return new NextResponse('Forbidden', { status: 403 });
-  }
+  const denied = guardC4ManualWrite(request);
+  if (denied) return denied;
   const { id } = await context.params;
   const repoName = request.nextUrl.searchParams.get('repoName');
   if (!repoName) return new NextResponse('repoName required', { status: 400 });

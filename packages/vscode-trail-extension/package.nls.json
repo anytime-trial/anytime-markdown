@@ -1,9 +1,10 @@
 {
   "displayName": "Anytime Trail",
   "description": "Trail session tracking and dashboard for VS Code",
+  "capabilities.untrustedWorkspaces.description": "Anytime Trail writes files to the workspace, runs Git, and starts a background server based on workspace settings, so it runs only in trusted workspaces.",
   "viewsContainer.title": "Anytime Trail",
   "config.daemon.useExternalDaemon": "Use an externally-running trail-server daemon instead of starting one inside the extension. Requires `npx anytime-trail-server start` to be running first.",
-  "config.analyzeAll.enabled": "Enable the AnalyzeAll pipeline (importAll + trail-caravan-book runOnce). When disabled (default), the Pipelines tree view is hidden and no automatic or manual runs are performed.",
+  "config.analyzeAll.enabled": "Enable the AnalyzeAll pipeline (importAll + trail-caravan-book runOnce). When disabled (default), the Pipelines tree view is hidden and no automatic or manual runs are performed. When enabled, `stage` in `lep.json` selects what runs (`primary+memory` if it is `disabled`). An external daemon ignores this setting and follows `stage`. Reload Window to apply.",
   "config.lep.configPath": "Alternate path to `lep.json`. When set, only this file is read (the standard `.anytime/trail/lep.json` search is skipped). Reload Window to apply.",
   "command.caravanBook.rebuildIndex": "Rebuild CaravanBook Index",
   "command.analyzeAll.status": "Show AnalyzeAll Status",
@@ -26,7 +27,7 @@
   "command.recordSafePoint": "Record Safe Point",
   "command.rollbackToSafePoint": "Rollback to Safe Point (Create Recovery Branch)",
   "command.restoreKnowledgeBaseSnapshot": "Restore Knowledge Base Snapshot (Whole activity.db)",
-  "config.budget.dailyLimitTokens": "Daily token limit. `null` disables it.",
+  "config.budget.dailyLimitTokens": "Daily token limit. Counts input and output tokens of the day (JST), excluding cache. `null` disables it.",
   "config.budget.sessionLimitTokens": "Per-session token limit. `null` disables it.",
   "config.budget.alertThresholdPct": "Warning threshold (%) against the limits."
 }

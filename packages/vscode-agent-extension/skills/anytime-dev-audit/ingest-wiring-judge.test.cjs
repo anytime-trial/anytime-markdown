@@ -27,12 +27,6 @@ function healthyFacts(overrides = {}) {
     llm: [{ provider: 'ollama', baseUrl: 'http://host.docker.internal:11434', status: 'ok', detail: 'HTTP 200' }],
     inContainer: true,
     declaredDocsRoot: null,
-    docIndex: {
-      docsRoot: '/ws/docs',
-      catalogDbPath: '/ws/.anytime/markdown/catalog.db',
-      catalogExists: true,
-      markdownDirExists: true,
-    },
     referencedPaths: [{ origin: 'workspaceFolder', path: '/ws', realPath: '/ws', exists: true }],
     ...overrides,
   };
@@ -41,9 +35,9 @@ function healthyFacts(overrides = {}) {
 const byId = (findings, id) => findings.find((f) => f.id === id);
 
 describe('受け入れ条件（依頼書 §3.4）', () => {
-  it('4 項目すべてが正常なワークスペースでは 7 項目のいずれも発火しない', () => {
+  it('4 項目すべてが正常なワークスペースでは 6 項目のいずれも発火しない', () => {
     const findings = judge(healthyFacts());
-    expect(findings.map((f) => f.id)).toEqual(['D1', 'D2', 'D3', 'D4', 'D5', 'D6', 'D7']);
+    expect(findings.map((f) => f.id)).toEqual(['D1', 'D2', 'D3', 'D4', 'D5', 'D7']);
     expect(findings.filter((f) => f.status === 'fired')).toEqual([]);
     expect(summarize(findings)).toEqual({ error: 0, warn: 0, unmeasurable: 0, notApplicable: 0 });
   });
@@ -67,21 +61,6 @@ describe('受け入れ条件（依頼書 §3.4）', () => {
     expect(byId(findings, 'D1').detail).toContain('実在しない: /Shared/anytime-trade-tmp');
     expect(byId(findings, 'D2')).toMatchObject({ severity: 'error', status: 'fired' });
     expect(summarize(findings).error).toBe(2);
-  });
-
-  it('1.2 の状態（docsRoot が空・索引ディレクトリはある）で D6 が warn として出る', () => {
-    const findings = judge(
-      healthyFacts({
-        docIndex: {
-          docsRoot: '',
-          catalogDbPath: '/ws/.anytime/markdown/catalog.db',
-          catalogExists: false,
-          markdownDirExists: true,
-        },
-      }),
-    );
-    expect(byId(findings, 'D6')).toMatchObject({ severity: 'warn', status: 'fired' });
-    expect(byId(findings, 'D6').detail).toContain('anytimeMarkdown.docsRoot が空');
   });
 
   it('1.3 の状態（LLM 不達＋恒常 skip）で D3 と D4 が warn として出る', () => {
@@ -381,21 +360,6 @@ describe('D5 — stage', () => {
       }),
     );
     expect(byId(findings, 'D5').detail).toContain('/ws/lep.local.json');
-  });
-});
-
-describe('D6 — ドキュメント索引', () => {
-  const withDocIndex = (docIndex) => healthyFacts({ docIndex: { catalogDbPath: '/ws/.anytime/markdown/catalog.db', ...docIndex } });
-
-  it('索引機能を使っていないワークスペース（docsRoot 空かつ .anytime/markdown 無し）は対象外', () => {
-    const findings = judge(withDocIndex({ docsRoot: '', catalogExists: false, markdownDirExists: false }));
-    expect(byId(findings, 'D6').status).toBe('not-applicable');
-    expect(summarize(findings).warn).toBe(0);
-  });
-
-  it('docsRoot はあるが catalog.db が無ければ warn', () => {
-    const findings = judge(withDocIndex({ docsRoot: '/ws/docs', catalogExists: false, markdownDirExists: true }));
-    expect(byId(findings, 'D6').status).toBe('fired');
   });
 });
 

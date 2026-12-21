@@ -20,6 +20,12 @@ function getAllowedContentType(fileName: string): string | null {
   return ALLOWED_EXTENSIONS[ext] ?? null;
 }
 
+/** キーの 1 セグメントとして使えるか。制御文字・パス区切り・シェル特殊文字と . / .. を拒否する */
+function isValidSegment(segment: string): boolean {
+  if (segment === '' || segment === '.' || segment.includes('..')) return false;
+  return !/[\x00-\x1f\x7f<>:"|?*;`${}[\]#!~&()'\\/]/.test(segment);
+}
+
 export async function POST(request: NextRequest) {
   const authError = checkBasicAuth(request);
   if (authError) return authError;
@@ -40,8 +46,14 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'No file provided' }, { status: 400 });
     }
 
-    // webkitdirectory 経由の場合 file.name にパスが含まれるためベースネームを取得
-    const fileName = file.name.split('/').pop() ?? file.name;
+    // フォルダアップロードでは、フォルダ内の相対パス（サブフォルダを含む）が path で届く。
+    // 無ければ従来どおりファイル名だけを使う
+    const rawPath = formData.get('path');
+    const relativePath = typeof rawPath === 'string' && rawPath !== ''
+      ? rawPath
+      : (file.name.split('/').pop() ?? file.name);
+    const pathSegments = relativePath.split('/');
+    const fileName = pathSegments.at(-1) ?? '';
 
     const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5MB
     if (file.size > MAX_FILE_SIZE) {
@@ -53,22 +65,16 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Only .md and image files (.png, .jpg, .jpeg, .gif, .svg, .webp) are allowed' }, { status: 400 });
     }
 
-    // ファイル名に制御文字・パス区切り・シェル特殊文字を禁止
-    if (/[\x00-\x1f\x7f<>:"|?*;`${}[\]#!~&()']/.test(fileName)) {
+    if (!pathSegments.every(isValidSegment)) {
       return NextResponse.json({ error: 'Invalid file name' }, { status: 400 });
     }
 
-    if (fileName.includes('..') || fileName.includes('/') || fileName.includes('\\')) {
-      return NextResponse.json({ error: 'Invalid file name' }, { status: 400 });
+    if (folder && !isValidSegment(folder)) {
+      return NextResponse.json({ error: 'Invalid folder name' }, { status: 400 });
     }
 
-    if (folder) {
-      if (/[\x00-\x1f\x7f<>:"|?*;`${}[\]#!~&()'\\/]/.test(folder) || folder.includes('..')) {
-        return NextResponse.json({ error: 'Invalid folder name' }, { status: 400 });
-      }
-    }
-
-    const key = folder ? DOCS_PREFIX + folder + '/' + fileName : DOCS_PREFIX + fileName;
+    const name = folder ? folder + '/' + relativePath : relativePath;
+    const key = DOCS_PREFIX + name;
     const isText = contentType.startsWith('text/');
     const body = isText ? await file.text() : Buffer.from(await file.arrayBuffer());
 
@@ -80,7 +86,6 @@ export async function POST(request: NextRequest) {
     });
     await s3Client.send(command);
 
-    const name = folder ? folder + '/' + fileName : fileName;
     return NextResponse.json({ key, name });
   } catch (e) {
     console.error('Failed to upload to S3:', e);

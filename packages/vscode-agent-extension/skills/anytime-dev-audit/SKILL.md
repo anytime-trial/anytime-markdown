@@ -93,7 +93,7 @@ global CLAUDE.md（必要なら各プロジェクト CLAUDE.md・`~/.claude/rule
 | 例示 | 書式・出力形式の指定が文章説明のみで、期待する形の実例が無い箇所 |
 | モデル世代整合 | 旧モデル前提の記述（固定モデル名・旧 thinking 予算等）。実測注記の日付が現行モデル世代より古くないか |
 
-### 1.4. 外部ツール設定・ingest 配線の判定（D1〜D7）
+### 1.4. 外部ツール設定・ingest 配線の判定（D1〜D5・D7。D6 は 2026-12-20 に廃止した欠番）
 
 設定レイヤーの他の領域と違い、ここは**実データを見ないと故障が見えない**。2026-09-12 の anytime-travel 実測では、監視対象が空配列でコミット取込が 11 日間止まっている間も `caravan_pipeline_runs` の `CommitResolver` は 786 回すべて `success` を返し、`commitsLast7d: 0` が正常値の顔でレポートへ出ていた。**パイプラインの成功回数を健全性の根拠にしない。**
 
@@ -114,13 +114,12 @@ node .claude/skills/anytime-dev-audit/ingest-wiring-check.cjs [--json] [--worksp
 | D3 | パイプラインの恒常 skip | `caravan-book.db` の `caravan_pipeline_runs` を scope 別に新しい順で集計 | 同一 scope の `skipped` が **直近 50 回連続**。`error_detail` の理由コードを併記 | warn |
 | D4 | LLM 到達性 | `lep.json` の `llm.providers.*.baseUrl` へ疎通（タイムアウト 3 秒） | 到達不可。Dev Container 内で `localhost` を指していれば `host.docker.internal` を提案 | warn |
 | D5 | `lep.json` の値検証 | 4 階層を deep merge したうえで `stage` を許容集合（`disabled` / `sources` / `primary` / `memory` / `primary+memory` / `all`）と照合。**大文字小文字を区別する**。未指定は内蔵 default が効く正常形なので発火させない | 値があって許容集合外（起動時にフォールバックが起きている）、または**解析できない階層がある**（そのファイルの設定は production でも全て無視される）。測定不能は候補ファイルが 1 つも存在しないときだけ | warn |
-| D6 | ドキュメント索引 | `anytimeMarkdown.docsRoot` の値と `.anytime/markdown/catalog.db` の実在 | docsRoot が空、または catalog.db が無い（docsRoot 空かつ `.anytime/markdown` 自体が無い環境は「未導入」として対象外） | warn |
-| D7 | 他プロジェクトの設定残骸 | D1・D6 で参照したパスがワークスペース外を指すか | ワークスペース外を指す。値と実在有無を併記 | warn |
+| D7 | 他プロジェクトの設定残骸 | D1 の監視対象と `anytimeMarkdown.docsRoot` のパスがワークスペース外を指すか | ワークスペース外を指す。値と実在有無を併記 | warn |
 
 設計上の制約:
 
 1. **read-only**。§0 の大原則をそのまま適用する。DB は readonly で開き、設定の書き換えは是正フェーズ（承認後）でのみ行う。
-2. **0 と測定不能を区別する**。値が取れなかった項目は 0 ではなく「測定不能（理由）」として出す（`anytime-dev-retro` が `semanticWired` で `null` を返す設計と揃える）。sqlite の読み取り手段は better-sqlite3 → `sqlite3` CLI の順で探し、どちらも無ければ測定不能とする。
+2. **0 と測定不能を区別する**。値が取れなかった項目は 0 ではなく「測定不能（理由）」として出す。sqlite の読み取り手段は better-sqlite3 → `sqlite3` CLI の順で探し、どちらも無ければ測定不能とする。
 3. **台帳でなく実データで測る**。D2 が最重要項目である理由がこれで、成功回数を根拠にしない。
 4. **対象が無い環境で誤警報しない**。`.anytime/trail/db` が無いワークスペースでは D1〜D5 を「対象外」として静かにスキップする（未導入と故障を混同しない）。
 5. **意図された外部パスを残骸と呼ばない**。D7 は、ワークスペースの CLAUDE.md が `- docsRoot: <path>` で宣言した値と一致するパスを除外する（docs を別リポジトリへ置く運用は設計であって残骸ではない）。

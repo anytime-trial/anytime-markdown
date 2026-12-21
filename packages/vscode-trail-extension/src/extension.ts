@@ -11,7 +11,7 @@ import {
 	TrailDatabase,
 	WorkspaceC4ElementProvider,
 } from '@anytime-markdown/trail-db';
-import type { AnalyzeAllPipelineResult, AnalyzeAllRunnerOptions, LepConfig, LepLogLevel } from '@anytime-markdown/trail-server';
+import type { AnalyzeAllPipelineResult, LepConfig } from '@anytime-markdown/trail-server';
 import { findTsconfigCandidates, hasPythonFiles } from '@anytime-markdown/trail-server/analyze-utils';
 import {
 	DEFAULT_LEP_CONFIG,
@@ -33,7 +33,6 @@ import {
 	TrailDaemonHost,
 	TrailDaemonHttpClient,
 } from '@anytime-markdown/trail-server/daemon';
-import { createFetchGitHubReviewClient } from '@anytime-markdown/trail-server/github';
 import {
 	installStaticSkillDir,
 	readBundledSkillManifest,
@@ -44,9 +43,10 @@ import * as vscode from 'vscode';
 import { registerMcpRegistrationCommand, reconcileMcpServerRegistration } from './commands/mcpRegistrationCommand';
 import { getTraceOutputDir, registerTraceCommands } from './commands/traceCommands';
 import { registerEmergencyCommands } from './commands/emergencyCommands';
+import type { SpoolDrainHandle } from './emergency/spoolDrain';
 import { startEmergencySpoolDrain } from './emergency/emergencySpoolDrain';
 import { startStopHookSpoolDrain } from './emergency/stopHookSpoolDrain';
-import { notifyKbShrink, registerKbSnapshotCommands } from './commands/kbSnapshotCommands';
+import { logIntegrityAlerts, notifyKbShrink, registerKbSnapshotCommands } from './commands/kbSnapshotCommands';
 import { AlignmentDiagnosticsProvider } from './providers/AlignmentDiagnosticsProvider';
 import { AlignmentTreeProvider } from './providers/AlignmentTreeProvider';
 import { McpTrailServerProvider } from './providers/McpTrailServerProvider';
@@ -55,8 +55,10 @@ import { TraceCodeLensProvider } from './providers/TraceCodeLensProvider';
 import { TraceScriptLensProvider } from './providers/TraceScriptLensProvider';
 import { TRAIL_BUNDLED_SKILLS, TRAIL_SKILL_MARKER } from './skills/bundledSkills';
 import { DaemonClient } from './trail/DaemonClient';
+import { createDaemonConnection } from './trail/daemonConnection';
+import { handleDaemonLifecycle } from './trail/daemonLifecycle';
 import { TrailPanel } from './trail/TrailPanel';
-import { DaemonSinkLogger } from './utils/DaemonSinkLogger';
+import { notifyStageIgnored, resolveEffectiveStage, suppressStageNotice } from './utils/analyzeAllStage';
 import { resolveWatchedRepos } from './utils/resolveWatchedRepos';
 import { BUDGET_SECTION, LEGACY_BUDGET_SECTION, resolveTokenBudgetConfig } from './utils/tokenBudgetConfig';
 import { TrailLogger } from './utils/TrailLogger';
@@ -120,22 +122,6 @@ function isAnalyzeAllEnabled(): boolean {
 	return vscode.workspace
 		.getConfiguration('anytimeTrail.analyzeAll')
 		.get<boolean>('enabled', false);
-}
-
-function wireDaemonLogSink(
-	daemonUrl: string,
-	context: vscode.ExtensionContext,
-	minLevel: LepLogLevel,
-): void {
-	const sink = new DaemonSinkLogger({ baseUrl: daemonUrl, component: 'TrailLogger', minLevel });
-	TrailLogger.addSink(sink);
-	context.subscriptions.push({
-		dispose: (): void => {
-			TrailLogger.removeSink(sink);
-			void sink.dispose();
-		},
-	});
-	TrailLogger.info(`[DaemonSinkLogger] wired url=${daemonUrl} minLevel=${minLevel}`);
 }
 
 // setupServerCallbacks は削除 — openDocLink / openFile は TrailDaemonHttpClient
@@ -287,9 +273,7 @@ export async function activate(context: vscode.ExtensionContext) {
 	// 失敗しても Viewer などの機能は使えるため、起動は止めずにログへ残す。
 	if (workspaceRoot) {
 		try {
-			const registered = setupTrailHooks(
-				vscode.workspace.getConfiguration('anytimeTrail.viewer').get<number>('port', 19841),
-			);
+			const registered = setupTrailHooks();
 			TrailLogger.info(
 				`Claude hooks setup: ${registered ? 'registered' : 'skipped (~/.claude not found or settings.json unreadable)'}`,
 			);
@@ -329,9 +313,8 @@ export async function activate(context: vscode.ExtensionContext) {
 	// で一度きり lep.json へ移行し、以後読まない。
 	const lepLogger = { warn: (m: string) => TrailLogger.warn(m), info: (m: string) => TrailLogger.info(m) };
 	let lepConfig: LepConfig = DEFAULT_LEP_CONFIG;
-	let lepStage: LepStage = isAnalyzeAllEnabled() ? 'primary+memory' : 'disabled';
 	let lepDisabledAnalyzers: readonly string[] = [];
-	let githubPrReview: AnalyzeAllRunnerOptions['githubPrReview'] | undefined;
+	let githubPrReview: SerializableAnalyzeAllConfig['githubPrReview'];
 	if (wsRootForDb) {
 		try {
 			// 旧 config.json → lep.json 一度きり移行 (欠落セクションのみ gap-fill、完了後 rename)。
@@ -357,22 +340,16 @@ export async function activate(context: vscode.ExtensionContext) {
 				logger: lepLogger,
 			});
 			lepConfig = lep.config;
-			lepStage = lep.config.stage;
 			lepDisabledAnalyzers = disabledAnalyzerIds(lep.config);
 			TrailLogger.info(
-				`[LepConfig] resolved stage=${lepStage} (loaded ${lep.loadedPaths.length} file(s))`,
+				`[LepConfig] lep.json stage=${lep.config.stage} (loaded ${lep.loadedPaths.length} file(s))`,
 			);
 
 			// 新ソース参照実装 (Step 4b): GitHub PR review。opt-in (sources.github.enabled)。
 			const ghSource = resolveGitHubSource(lep.config);
 			if (ghSource.enabled) {
 				githubPrReview = {
-					client: ghSource.token
-						? createFetchGitHubReviewClient({
-								token: ghSource.token,
-								logger: { info: (m) => TrailLogger.info(m), warn: (m) => TrailLogger.warn(m) },
-							})
-						: null,
+					token: ghSource.token,
 					since: ghSource.since,
 					maxPrs: ghSource.maxPrs,
 				};
@@ -381,14 +358,26 @@ export async function activate(context: vscode.ExtensionContext) {
 				);
 			}
 		} catch (err) {
-			// version / stage 不正 (LepConfigError) は起動を止めず warn に留め、旧 boolean 由来の
-			// fallback stage で続行する (extension の activate を壊さないため)。
+			// version / stage 不正 (LepConfigError) は起動を止めず warn に留め、既定の lep.json 設定で
+			// 続行する (extension の activate を壊さないため)。
 			TrailLogger.warn(
-				`[LepConfig] failed to load lep.json: ${err instanceof Error ? err.message : String(err)}. ` +
-					`fallback stage=${lepStage}`,
+				`[LepConfig] failed to load lep.json: ${err instanceof Error ? err.message : String(err)}. Using the default lep.json settings.`,
 			);
 		}
 	}
+	// 実行するかどうかは VS Code 設定、実行範囲は lep.json の stage が決める。
+	const analyzeAllEnabled = isAnalyzeAllEnabled();
+	const lepStage: LepStage = resolveEffectiveStage(analyzeAllEnabled, lepConfig.stage);
+	TrailLogger.info(`[LepConfig] effective stage=${lepStage} (analyzeAll.enabled=${analyzeAllEnabled})`);
+	notifyStageIgnored(analyzeAllEnabled, lepConfig.stage, {
+		state: context.workspaceState,
+		warn: (message) => TrailLogger.warn(message),
+		ask: (message) => vscode.window.showWarningMessage(message, 'Enable'),
+		enable: () =>
+			vscode.workspace
+				.getConfiguration('anytimeTrail.analyzeAll')
+				.update('enabled', true, vscode.ConfigurationTarget.Workspace),
+	}).catch((err) => TrailLogger.error('[LepConfig] stage notice failed', err));
 	// docsPath は lep.json workspace.docsPath で一元管理する (旧 anytimeTrail.workspace.docsPath は廃止)。
 	lepWorkspaceDocsPath = lepConfig.workspace.docsPath;
 	// code graph / C4 解析の除外ルートは lep.json workspace.excludeRoot で一元管理する。
@@ -418,7 +407,7 @@ export async function activate(context: vscode.ExtensionContext) {
 		? dbStoragePathSetting
 		: wsRootForDb ? path.join(wsRootForDb, dbStoragePathSetting) : undefined;
 	// バックアップ設定は anytime-database 拡張が所有する (anytimeDatabase.backup.*)。
-	// バックアップトリガは trail 拡張のみが担うため、ここで読んで TrailDatabase に渡す。
+	// activity.db の起動時バックアップはこの TrailDatabase だけが担う（daemon 側は無効）。
 	const backupConfig = vscode.workspace.getConfiguration('anytimeDatabase.backup');
 	const backupGenerations = backupConfig.get<number>('generations', 1);
 	const backupIntervalDays = backupConfig.get<number>('intervalDays', 1);
@@ -434,25 +423,27 @@ export async function activate(context: vscode.ExtensionContext) {
 	// パス構成の正本は trail-db の resolveBundledNativeBinding。実在しなければ undefined を配り、
 	// trail-caravan-book 側を better-sqlite3 の既定解決へ落とす（実在しないパスは open を必ず失敗させる）。
 	const caravanBookNativeBinding = resolveBundledNativeBinding(extensionDistPath) ?? undefined;
-	trailDb.setIntegrityAlertHandler((alerts) => {
-		for (const a of alerts) {
-			TrailLogger.warn(
-				`[DatabaseIntegrity] Suspicious data loss in "${a.table}": ${a.previous} → ${a.current} rows ` +
-					`(loss rate ${(a.lossRate * 100).toFixed(1)}%). Inspect write history immediately.`,
-			);
-		}
-	});
+	trailDb.setIntegrityAlertHandler(logIntegrityAlerts);
 
 	// --- 外部デーモン検出 (Milestone C-2) ---
 	const useExternalDaemon = vscode.workspace
 		.getConfiguration('anytimeTrail.daemon')
 		.get<boolean>('useExternalDaemon', false);
+	// 登録は下の Emergency Protocol 節。接続するたびに、停止中に溜まった spool をすぐ送る。
+	const spoolDrains: SpoolDrainHandle[] = [];
+	const daemonConnection = createDaemonConnection({
+		minLevel: lepConfig.logs.minLevel,
+		onConnected: () => {
+			for (const drain of spoolDrains) drain.drainNow();
+		},
+	});
+	context.subscriptions.push(daemonConnection);
+
 	const daemonClient = new DaemonClient({ logger: TrailLogger.asLogger(), workspaceRoot: wsRootForDb });
 	const externalDaemonInfo = useExternalDaemon ? daemonClient.detect() : undefined;
 	if (externalDaemonInfo) {
 		TrailLogger.info(`[DaemonClient] Using external daemon at ${externalDaemonInfo.url} (pid=${externalDaemonInfo.pid})`);
-		TrailPanel.setDaemonUrl(externalDaemonInfo.url);
-		wireDaemonLogSink(externalDaemonInfo.url, context, lepConfig.logs.minLevel);
+		daemonConnection.connect(externalDaemonInfo.url);
 	} else if (useExternalDaemon) {
 		TrailLogger.warn('[DaemonClient] anytimeTrail.daemon.useExternalDaemon=true but no live daemon found; falling back to local server mode');
 	}
@@ -510,10 +501,10 @@ export async function activate(context: vscode.ExtensionContext) {
 		}
 		const repoName = path.basename(analysisRoot);
 		TrailLogger.info(`C4 analysis [${repoName}]: searching tsconfig.json under ${analysisRoot}`);
-		const tsconfigFiles = findTsconfigCandidates(analysisRoot);
+		const tsconfigFiles = findTsconfigCandidates(analysisRoot, analyzeExcludeRoot);
 		let tsconfigPath: string | undefined;
 		if (tsconfigFiles.length === 0) {
-			if (hasPythonFiles(analysisRoot)) {
+			if (hasPythonFiles(analysisRoot, analyzeExcludeRoot)) {
 				tsconfigPath = undefined; // Python-only 解析
 				TrailLogger.info(`C4 analysis [${repoName}]: no tsconfig.json, analyzing Python sources`);
 			} else {
@@ -622,6 +613,9 @@ export async function activate(context: vscode.ExtensionContext) {
 		if (!externalDaemonInfo && trailDb && hostCaravanBookLocally && dbStorageDir && wsRootForDb) {
 			const daemonPath = path.join(extensionDistPath, 'trail-daemon.js');
 			trailDaemonHost = new TrailDaemonHost(daemonPath);
+			// 接続先を先に外す。異常終了のログは即時送信されるため、後にすると古いポートへ届く。
+			trailDaemonHost.onLifecycle(daemonConnection.handleLifecycle);
+			trailDaemonHost.onLifecycle(handleDaemonLifecycle);
 			trailDaemonHost.start();
 
 			// IPC イベント: ログ・進捗・インポートフェーズ
@@ -646,7 +640,7 @@ export async function activate(context: vscode.ExtensionContext) {
 			// dbStorageDir はこのブロックの if 条件 (498行) で非 null 保証済み。
 			const trailDbPath = path.join(dbStorageDir, 'activity.db');
 
-			// AnalyzeAllRunner (lep.json stage !== 'disabled' の場合のみ)
+			// AnalyzeAllRunner (設定がオンの場合のみ。stage は resolveEffectiveStage の結果)
 			if (lepStage !== 'disabled') {
 				const cfg: SerializableAnalyzeAllConfig = {
 					trailDbPath,
@@ -660,6 +654,7 @@ export async function activate(context: vscode.ExtensionContext) {
 					disabledAggregators: lepDisabledAnalyzers,
 					importAllStatusFilePath: path.join(dbStorageDir, 'importall-phase-status.json'),
 					pipelineStatusFilePath: path.join(dbStorageDir, 'pipeline-status.json'),
+					githubPrReview,
 					caravanBook: hostCaravanBookLocally
 						? {
 								trailDbPath,
@@ -682,11 +677,10 @@ export async function activate(context: vscode.ExtensionContext) {
 			httpClient = new TrailDaemonHttpClient(trailDaemonHost);
 			analyzeCmdClient = new AnalyzeCommandClient(trailDaemonHost);
 
-			// IPC イベント: httpReady → TrailPanel.setDaemonUrl + DaemonSinkLogger 配線
+			// IPC イベント: httpReady → 接続先の反映
 			httpClient.onHttpReady(({ url }) => {
 				TrailLogger.info(`[TrailDaemonHttpClient] httpReady: ${url}`);
-				TrailPanel.setDaemonUrl(url);
-				wireDaemonLogSink(url, context, lepConfig.logs.minLevel);
+				daemonConnection.connect(url);
 			});
 
 			// IPC イベント: openDocLink → VS Code でドキュメントを開く
@@ -770,6 +764,10 @@ export async function activate(context: vscode.ExtensionContext) {
 					TrailLogger.warn(msg);
 				}
 			});
+
+			// グラフと取込の書き込みは daemon 側で起きるため、データ消失の警告も daemon から届く。
+			httpClient.onKbShrink(notifyKbShrink);
+			httpClient.onIntegrityAlert(({ alerts }) => logIntegrityAlerts(alerts));
 
 			// daemon 内で TrailDataServer + CodeGraphService + LogService +
 			// RebuildScheduler を起動する。httpReady イベントで URL を受け取る。
@@ -900,6 +898,9 @@ export async function activate(context: vscode.ExtensionContext) {
 				}
 			} catch (err) {
 				TrailLogger.error(`Trail import [${repoName}] failed`, err);
+				void vscode.window.showErrorMessage(
+					`Trail: refresh failed - ${err instanceof Error ? err.message : String(err)}`,
+				);
 			}
 		}),
 	);
@@ -987,6 +988,11 @@ export async function activate(context: vscode.ExtensionContext) {
 					'anytimeTrail.analyzeAllEnabled',
 					enabled,
 				);
+				if (!enabled) {
+					suppressStageNotice(context.workspaceState).catch((err) =>
+						TrailLogger.error('[config change] suppressStageNotice failed', err),
+					);
+				}
 				const matchesRunner = enabled === (analyzeAllRunner !== null);
 				if (!matchesRunner) {
 					void vscode.window.showInformationMessage(
@@ -1015,8 +1021,7 @@ export async function activate(context: vscode.ExtensionContext) {
 	// Emergency Protocol commands (Phase 5 S1): Kill Switch / safe points / rollback
 	registerEmergencyCommands(context, {
 		getWorkspacePath: getEffectiveWorkspacePath,
-		getPort: () =>
-			vscode.workspace.getConfiguration('anytimeTrail.viewer').get<number>('port', 19841),
+		getServerUrl: TrailPanel.getDaemonUrl,
 	});
 
 	// Emergency spool drain (Phase 5 S2): フック検知イベント（ループ検知・自動 Kill Switch）を
@@ -1029,23 +1034,22 @@ export async function activate(context: vscode.ExtensionContext) {
 		...(vscode.workspace.workspaceFolders ?? []).map((f) => f.uri.fsPath),
 		...lepConfig.sources.gitRoots,
 	];
-	context.subscriptions.push(
+	spoolDrains.push(
 		startEmergencySpoolDrain({
 			getWorkspacePaths: getSpoolDrainRoots,
-			getPort: () =>
-				vscode.workspace.getConfiguration('anytimeTrail.viewer').get<number>('port', 19841),
+			getServerUrl: TrailPanel.getDaemonUrl,
 		}),
 	);
 
 	// Stop フック記録 spool drain: flight-review / safe-point の Stop フック記録を
 	// spool から既存 API へ定期取込する（旧 curl 直接 POST はデーモン停止中の記録を全損した）
-	context.subscriptions.push(
+	spoolDrains.push(
 		startStopHookSpoolDrain({
 			getWorkspacePaths: getSpoolDrainRoots,
-			getPort: () =>
-				vscode.workspace.getConfiguration('anytimeTrail.viewer').get<number>('port', 19841),
+			getServerUrl: TrailPanel.getDaemonUrl,
 		}),
 	);
+	context.subscriptions.push(...spoolDrains);
 
 	// KB Persistence commands (Phase 5 S3): snapshot restore
 	registerKbSnapshotCommands(context, {
@@ -1056,6 +1060,7 @@ export async function activate(context: vscode.ExtensionContext) {
 			if (trailDaemonHost) {
 				await trailDaemonHost.dispose();
 				trailDaemonHost = null;
+				daemonConnection.disconnect();
 			}
 		},
 	});

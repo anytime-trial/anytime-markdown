@@ -208,7 +208,6 @@ export const ARCHITECTURE_LAYERS: readonly ArchLayer[] = [
         nodes: [
           { id: 'db-activity', label: 'activity.db', icon: 'sqlite' },
           { id: 'db-caravan-book', label: 'caravan-book.db', icon: 'sqlite' },
-          { id: 'db-catalog', label: 'catalog.db', icon: 'sqlite' },
         ],
       },
       {

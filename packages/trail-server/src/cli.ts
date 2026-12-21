@@ -2,6 +2,7 @@
 import { Command } from 'commander';
 import { join, basename } from 'node:path';
 import { existsSync, statSync } from 'node:fs';
+import { removeServerEndpoint, writeServerEndpoint } from '@anytime-markdown/trail-activity/serverEndpoint';
 import { TrailDatabase } from '@anytime-markdown/trail-db';
 import { CaravanBookService, PipelineRunLedger, createPipelineRunLedgerFactory } from '@anytime-markdown/trail-caravan-book/pipeline';
 import {
@@ -39,10 +40,9 @@ import {
 } from './runtime/LepConfig';
 import { AnalyzeAllRunner, type AnalyzeAllRunnerOptions } from './runner/AnalyzeAllRunner';
 import { createFetchGitHubReviewClient } from './lep/ingesters/github/GitHubReviewClient';
+import { resolveDefaultTsconfig } from './analyze/analyzeUtils';
 import { CodeGraphService } from './analyze/CodeGraphService';
 import {
-  findTsconfigCandidates,
-  hasPythonFiles,
   resolveGitRootForRepo,
   runAnalyzeCurrentCodePipeline,
   runAnalyzeCommitCodePipeline,
@@ -241,6 +241,8 @@ program
       viewerDistPath: distPath,
       pidStartTime: Date.now(),
     });
+    const trailDbPath = join(dbStorageDir, 'activity.db');
+    try { writeServerEndpoint(trailDbPath, url); } catch (err) { logger.error('server endpoint publish failed', err); }
 
     const shutdownDeps: DaemonShutdownDeps = {
       logger,
@@ -250,6 +252,7 @@ program
       rebuildSchedulerDisposable,
       server,
       trailDb,
+      trailDbPath,
       systemRunLedger,
       ledgerCoreDb,
     };
@@ -771,6 +774,7 @@ interface DaemonShutdownDeps {
   readonly rebuildSchedulerDisposable: { dispose(): void };
   readonly server: TrailDataServer;
   readonly trailDb: TrailDatabase;
+  readonly trailDbPath: string;
   readonly systemRunLedger: PipelineRunLedger;
   readonly ledgerCoreDb: { close(): void };
 }
@@ -787,6 +791,7 @@ async function shutdownDaemon(signal: string, deps: DaemonShutdownDeps): Promise
   try { deps.rebuildSchedulerDisposable.dispose(); } catch (err) { logger.error('rebuild scheduler dispose failed', err); }
   try { await deps.server.stop(); } catch (err) { logger.error('server stop failed', err); }
   lc.removeDaemonJson();
+  try { removeServerEndpoint(deps.trailDbPath); } catch (err) { logger.error('server endpoint removal failed', err); }
   try {
     const closeFn = (trailDb as unknown as { close?: () => Promise<void> | void }).close;
     if (typeof closeFn === 'function') await closeFn.call(trailDb);
@@ -817,22 +822,10 @@ async function runCurrentCodeAnalysis(args: {
     throw new Error(`workspace path is not a directory: ${analysisRoot}`);
   }
 
-  let resolvedTsconfig: string | undefined = tsconfigPath;
-  if (!resolvedTsconfig) {
-    const candidates = findTsconfigCandidates(analysisRoot, excludeRoot);
-    if (candidates.length > 0) {
-      resolvedTsconfig = candidates[0].fsPath;
-    } else if (hasPythonFiles(analysisRoot, excludeRoot)) {
-      resolvedTsconfig = undefined; // Python-only 解析
-    } else {
-      throw new Error(`No tsconfig.json or Python files found under ${analysisRoot}`);
-    }
-  }
-
   return runAnalyzeCurrentCodePipeline({
     analysisRoot,
     excludeRoot,
-    tsconfigPath: resolvedTsconfig,
+    tsconfigPath: tsconfigPath || resolveDefaultTsconfig(analysisRoot, excludeRoot),
     // standalone CLI は在来どおりホスト内で計算する（ソース起動時は computeAnalysis.js を解決できる）。
     // 既知の制約: webpack バンドル (dist/cli.js) では webpackIgnore により computeAnalysis.js が
     // 出力されないため、この経路はバンドル形態では失敗する（daemon の HTTP 経路と同じ欠陥）。

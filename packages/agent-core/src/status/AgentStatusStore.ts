@@ -133,9 +133,11 @@ export class AgentStatusStore {
   }
 
   private init(): void {
+    // WAL への切り替えもロックを取るため、待ち時間を先に設定する
+    // （複数ウィンドウのワーカーが同時に開くと、待たずに database is locked で落ちる）。
+    this.db.exec('PRAGMA busy_timeout = 3000');
     // WAL: 単一 writer だが外部プロセスが同一ファイルを開く場合の保険。
     this.db.exec('PRAGMA journal_mode = WAL');
-    this.db.exec('PRAGMA busy_timeout = 3000');
     // 新規 DB はこの CREATE で最新スキーマになる。既存の旧スキーマ DB は no-op のため、
     // handoff_at 列の有無で旧スキーマを検出し 12-step 移行を走らせる。
     this.db.exec(CREATE_AGENT_SESSIONS);
@@ -386,15 +388,20 @@ export class AgentStatusStore {
       );
   }
 
-  /** 新しい順に最大 limit 件返す */
+  /**
+   * 新しい順に、最新 limit 件と破壊的操作の全件を返す。
+   * 破壊的操作は事故調査の対象なので、その後の commit や fetch に押し出されないようにする
+   * （件数は保持期間で抑えられる）。
+   */
   queryGitActivity(limit: number): GitActivityRow[] {
     const rows = this.db
       .prepare(
         `SELECT id, workspace_path, op_type, destructive, ref_name, before_sha, after_sha,
                 attribution, agent_kind, session_id, occurred_at
            FROM git_activity
-          ORDER BY occurred_at DESC, id DESC
-          LIMIT ?`,
+          WHERE destructive = 1
+             OR id IN (SELECT id FROM git_activity ORDER BY occurred_at DESC, id DESC LIMIT ?)
+          ORDER BY occurred_at DESC, id DESC`,
       )
       .all(limit) as unknown as RawGitActivityRow[];
 

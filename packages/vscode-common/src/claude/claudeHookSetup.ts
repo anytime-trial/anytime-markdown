@@ -6,12 +6,13 @@ import {
   type HookEntry,
   type HookHandler,
   readClaudeSettings,
-  removeHooksByMarker,
+  removeHookHandlers,
+  removeHooksByScript,
   removeObsoleteScript,
+  upsertHookByScript,
   writeClaudeSettings,
   writeScript,
 } from './claudeHookFiles';
-import { registerTrailHooks, writeTrailHookScripts } from './trailHookSetup';
 
 // ---------------------------------------------------------------------------
 // Hook scripts
@@ -19,7 +20,10 @@ import { registerTrailHooks, writeTrailHookScripts } from './trailHookSetup';
 
 // commit-tracker.sh — Bash ツール後に git commit を検出し agent-status ワーカーへ通知する。
 // 旧実装の git-state ファイル + trail サーバ /api/message-commits を廃止し、agent-status DB に一本化。
-// 直近 HEAD はワーカーの GET から取得し、git で差分件数を数えて POST /commit する。
+// 前回の実行より後のコミット操作を、HEAD の reflog で数えて POST /commit する。2 点間の差分件数で
+// 数えると、ブランチ切替や pull で入った他人のコミットまで加わる。
+// reflog は worktree ごとに別なので、前回の HEAD も worktree ごとに <git-common-dir>/anytime/commit-heads/<sessionId> へ
+// 覚える。1 つだけ覚えると、worktree を行き来するたびに数え直す。
 // ワーカー未起動（agent-worker.json 無し / 接続失敗）なら何もせず exit 0（記録欠落許容）。
 function commitTrackerScriptContent(): string {
   return `#!/usr/bin/env bash
@@ -38,72 +42,107 @@ if [ -z "\$AGENT_HOME" ]; then AGENT_HOME="$(resolve_agent_home "\$CWD" || true)
 [ -z "\$AGENT_HOME" ] && exit 0
 WORKER_JSON="\${AGENT_HOME}/agent-worker.json"
 [ -f "\$WORKER_JSON" ] || exit 0
-URL=$(node -e "try{process.stdout.write(JSON.parse(require('fs').readFileSync('\${WORKER_JSON}','utf8')).url||'')}catch{}")
+# 接続先は記録の url でなく loopback と記録ポートから作る（トークンを他のホストへ送らない）
+URL=$(node -e "try{const p=JSON.parse(require('fs').readFileSync('\${WORKER_JSON}','utf8')).port;if(Number.isInteger(p)&&p>=1&&p<=65535)process.stdout.write('http://127.0.0.1:'+p)}catch{}")
 [ -z "\$URL" ] && exit 0
 TOKEN=$(node -e "try{process.stdout.write(JSON.parse(require('fs').readFileSync('\${WORKER_JSON}','utf8')).token||'')}catch{}")
 
 CURRENT=$(cd "\$CWD" && git rev-parse HEAD 2>/dev/null || true)
 [ -z "\$CURRENT" ] && exit 0
 
-# ワーカーから直近 HEAD を取得
-LAST=$(curl -s -m 2 "\${URL}/api/agent-status/\${SESSION_ID}" | node -e "let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>{try{process.stdout.write((JSON.parse(d).data||{}).lastHead||'')}catch{}})" || true)
+case "\$SESSION_ID" in *[!A-Za-z0-9_-]*) exit 0 ;; esac
+COMMON_DIR=$(cd "\$CWD" && cd "$(git rev-parse --git-common-dir)" && pwd -P || true)
+GIT_DIR_ABS=$(cd "\$CWD" && cd "$(git rev-parse --git-dir)" && pwd -P || true)
+if [ -z "\$COMMON_DIR" ] || [ -z "\$GIT_DIR_ABS" ]; then exit 0; fi
+export GIT_DIR_ABS
+STATE_DIR="\${COMMON_DIR}/anytime/commit-heads"
+STATE="\${STATE_DIR}/\${SESSION_ID}"
+NOW=$(date +%s)
+
+# 状態ファイル: 1 行目は前回の実行時刻、以降は「HEAD のハッシュ git ディレクトリ」
+SINCE=""
+LAST=""
+if [ -f "\$STATE" ]; then
+  SINCE=$(head -n 1 "\$STATE")
+  LAST=$(awk 'NR > 1 { hash = \$1; sub(/^[^ ]+ /, ""); if (\$0 == ENVIRON["GIT_DIR_ABS"]) { print hash; exit } }' "\$STATE")
+fi
 
 COUNT=0
 HASH=""
 COMMITTED_AT=""
-if [ -n "\$LAST" ] && [ "\$LAST" != "\$CURRENT" ]; then
-  COUNT=$(cd "\$CWD" && git rev-list --count "\${LAST}..\${CURRENT}" 2>/dev/null || echo 0)
-  HASH="\$CURRENT"
-  COMMITTED_AT=$(cd "\$CWD" && git log -1 --format=%cI "\$CURRENT" 2>/dev/null | node -e "let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>{try{process.stdout.write(new Date(d.trim()).toISOString())}catch{}})" || true)
+if [ -n "\$SINCE" ] && [ "\$LAST" != "\$CURRENT" ]; then
+  # 新しい順に並ぶ。前回の HEAD まで、初めて入る worktree では前回の実行時刻までを数える。
+  # 前回の HEAD が reflog に無ければ、どこから数えるか決められないため 0 件とする。
+  # pull のマージコミットは数えない
+  MADE=$(cd "\$CWD" && git log -g --date=unix --format='%H %gd %gs' HEAD 2>/dev/null | awk -v last="\$LAST" -v since="\$SINCE" '
+    last != "" && \$1 == last { found = 1; exit }
+    {
+      hash = \$1
+      at = \$2
+      gsub(/[^0-9]/, "", at)
+      if (last == "" && at + 0 < since + 0) exit
+      sub(/^[^ ]+ [^ ]+ /, "")
+      if (/^(commit|cherry-pick|revert|am)( \\([^)]*\\))?:/ || /^merge .*: Merge made by/) {
+        if (count++ == 0) newest = hash
+      }
+    }
+    END { if ((found || last == "") && count > 0) print count, newest; else print 0 }
+  ' || echo 0)
+  COUNT="\${MADE%% *}"
+  if [ "\$COUNT" != "0" ]; then HASH="\${MADE#* }"; fi
+fi
+if [ -n "\$HASH" ]; then
+  COMMITTED_AT=$(cd "\$CWD" && git log -1 --format=%cI "\$HASH" 2>/dev/null | node -e "let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>{try{process.stdout.write(new Date(d.trim()).toISOString())}catch{}})" || true)
 fi
 
-# POST /commit（COUNT=0 のシードでも last_head を更新）
+# POST /commit（COUNT=0 でも last_head を更新）
 PAYLOAD=$(node -e "const c=Number(process.argv[1])||0;const o={sessionId:process.argv[2],lastHead:process.argv[3],count:c};if(c>0){o.commitHash=process.argv[4];o.committedAt=process.argv[5]}process.stdout.write(JSON.stringify(o))" "\$COUNT" "\$SESSION_ID" "\$CURRENT" "\$HASH" "\$COMMITTED_AT")
-curl -s -m 2 -X POST "\${URL}/api/agent-status/commit" \\
+curl -sf -m 2 -X POST "\${URL}/api/agent-status/commit" \\
   -H "Content-Type: application/json" \\
   -H "Authorization: Bearer \${TOKEN}" \\
-  -d "\$PAYLOAD" > /dev/null 2>&1 || true
+  -d "\$PAYLOAD" > /dev/null 2>&1 || exit 0
+
+# 届いた分だけ進める。届かなければ、次の実行でもう一度数える
+mkdir -p "\$STATE_DIR" 2>/dev/null || exit 0
+find "\$STATE_DIR" -type f -mtime +14 -delete 2>/dev/null || true
+TMP="\${STATE}.$$"
+{
+  echo "\$NOW"
+  echo "\$CURRENT \$GIT_DIR_ABS"
+  if [ -f "\$STATE" ]; then
+    awk 'NR > 1 { line = \$0; sub(/^[^ ]+ /, ""); if (\$0 != ENVIRON["GIT_DIR_ABS"]) print line }' "\$STATE"
+  fi
+} > "\$TMP" 2>/dev/null && mv -f "\$TMP" "\$STATE" 2>/dev/null || rm -f "\$TMP"
 exit 0
 `;
 }
 
-// handoff-inject.sh — UserPromptSubmit フック。新セッションの先頭で pending handoff を
-// 一度だけ additionalContext として注入し、アトミック rename で消費する。
-// - 注入対象は AGENT_HOME/handoff/ の最新 *.md（source==現セッションは除外＝自分へ戻さない）
+// handoff-inject.sh — UserPromptSubmit フック。「新セッションへ引き継ぎ」で起動したセッションの
+// 先頭で、引き継ぎを一度だけ additionalContext として注入する。
+// - 注入対象は環境変数 HANDOFF_PATH のファイルだけ。最新のファイルを探して渡すと、無関係な
+//   セッションが先に受け取り、本来の相手には届かない
 // - rename に成功した 1 プロセスだけが注入（二重注入防止）
 // - GC: 14 日より古い handoff を削除
 function handoffInjectScriptContent(): string {
   return `#!/usr/bin/env bash
-# handoff-inject.sh — inject pending session handoff once on first prompt, then consume
+# handoff-inject.sh — inject the handoff named by HANDOFF_PATH once on first prompt, then consume
 set -eu
 
-read -r -d '' STDIN_DATA || true
-CWD=$(echo "\$STDIN_DATA" | node -e "let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>{try{process.stdout.write(JSON.parse(d).cwd||process.cwd())}catch{process.stdout.write(process.cwd())}})" 2>/dev/null)
-[ -z "\$CWD" ] && CWD="\$PWD"
-SID=$(echo "\$STDIN_DATA" | node -e "let d='';process.stdin.on('data',c=>d+=c);process.stdin.on('end',()=>{try{process.stdout.write(JSON.parse(d).session_id||'')}catch{}})" 2>/dev/null)
+# 入力は使わないが読み切る。読まずに終わると、書き込む側が EPIPE になることがある
+cat > /dev/null
 
-# AGENT_HOME を cwd 相対 walk-up で解決（未起動/非 Trail なら exit 0）
-. ~/.claude/scripts/lib/agent-home.sh
-AGENT_HOME="\${AGENT_HOME:-}"
-if [ -z "\$AGENT_HOME" ]; then AGENT_HOME="$(resolve_agent_home "\$CWD" || true)"; fi
-[ -z "\$AGENT_HOME" ] && exit 0
-HANDOFF_DIR="\${AGENT_HOME}/handoff"
-[ -d "\$HANDOFF_DIR" ] || exit 0
+# Windows のパス区切りを揃える
+FILE="\${HANDOFF_PATH:-}"
+FILE="\${FILE//\\\\//}"
+# GC と rename を引き継ぎフォルダの中に限る
+case "\$FILE" in
+  */../*) exit 0 ;;
+  */.anytime/agent/handoff/*.md) ;;
+  *) exit 0 ;;
+esac
+[ -f "\$FILE" ] || exit 0
 
-# GC: 14 日より古い handoff（*.md / *.consumed）を削除
-find "\$HANDOFF_DIR" -maxdepth 1 -name "*.md*" -mtime +14 -delete 2>/dev/null || true
-
-# 最新の未消費 *.md を選ぶ（source==現セッションは除外）
-FILES=$(ls -t "\$HANDOFF_DIR"/*.md 2>/dev/null) || exit 0
-[ -z "\$FILES" ] && exit 0
-FILE=""
-while IFS= read -r f; do
-  [ -f "\$f" ] || continue
-  base=$(basename "\$f" .md)
-  [ "\$base" = "\$SID" ] && continue
-  FILE="\$f"; break
-done <<< "\$FILES"
-[ -z "\$FILE" ] && exit 0
+find "$(dirname "\$FILE")" -maxdepth 1 -name "*.md*" -mtime +14 -delete 2>/dev/null || true
 
 # アトミックに消費してから注入（rename 成功者のみ注入＝二重注入防止）
 CONSUMED="\${FILE}.consumed"
@@ -114,10 +153,10 @@ exit 0
 `;
 }
 
-// lib/agent-home.sh — bash 用の walk-up リゾルバ。commit-tracker / handoff-inject が source する。
+// lib/agent-home.sh — bash 用の walk-up リゾルバ。commit-tracker が source する。
 // resolve_agent_home <start_dir>: 最寄りの .anytime/agent を stdout に。見つからなければ非0（何も出力しない）。
 const AGENT_HOME_LIB = `# agent-home.sh — resolve nearest .anytime/agent by walking up from a start dir.
-# sourced by commit-tracker.sh / handoff-inject.sh
+# sourced by commit-tracker.sh
 # resolve_agent_home <start_dir> : prints "<dir>/.anytime/agent" to stdout, or returns non-zero.
 resolve_agent_home() {
   local dir="\$1"
@@ -152,9 +191,10 @@ function agentStatusReportContent(): string {
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { execSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 
-const PLAN_DIR_PREFIX = '/Shared/anytime-markdown-docs/plan/';
+// プランの置き場所は環境ごとに違うため、絶対パスでなくフォルダ名で見分ける。
+const PLAN_FILE = /[\\\\/]plans?[\\\\/](?:.*[\\\\/])?[^\\\\/]+\\.md$/i;
 const CHANGE_TARGET_HEADING = '## 変更対象ファイル';
 const WORKER_TIMEOUT_MS = 1500;
 
@@ -193,7 +233,10 @@ function resolveWorker(startDir) {
       const w = JSON.parse(
         fs.readFileSync(path.join(dir, '.anytime/agent/agent-worker.json'), 'utf8'),
       );
-      if (w && w.url) return { url: w.url, token: w.token || '', root: dir };
+      // 接続先は記録の url でなく loopback と記録ポートから作る（トークンを他のホストへ送らない）。
+      if (w && Number.isInteger(w.port) && w.port >= 1 && w.port <= 65535) {
+        return { url: 'http://127.0.0.1:' + w.port, token: w.token || '', root: dir };
+      }
     } catch {
       // このディレクトリには無い。親を辿る。
     }
@@ -205,9 +248,39 @@ function resolveWorker(startDir) {
   return null;
 }
 
+let gitExecutable;
+
+// git を絶対パスへ解決する。コマンド名だけで起動すると、Windows はカレントディレクトリを
+// PATH より先に探すため、リポジトリ直下に置かれた git.exe を実行してしまう。
+// trail-activity の resolveGitExecutable と同じ規則（このスクリプトは単体で動くため import できない）。
+function resolveGit() {
+  if (gitExecutable !== undefined) return gitExecutable;
+  const override = process.env.ANYTIME_GIT_PATH;
+  if (override) {
+    if (!path.isAbsolute(override)) throw new Error('ANYTIME_GIT_PATH must be an absolute path');
+    return (gitExecutable = override);
+  }
+  const names = process.platform === 'win32' ? ['git.com', 'git.exe'] : ['git'];
+  for (const entry of (process.env.PATH || '').split(path.delimiter)) {
+    const dir = entry.trim().replace(/^"(.*)"$/, '$1');
+    // 空要素・相対要素は cwd を指すため候補にしない。
+    if (!path.isAbsolute(dir)) continue;
+    for (const name of names) {
+      const candidate = path.join(dir, name);
+      try {
+        fs.accessSync(candidate, fs.constants.X_OK);
+        if (fs.statSync(candidate).isFile()) return (gitExecutable = candidate);
+      } catch {
+        // この候補には無い。次を探す（正常系）。
+      }
+    }
+  }
+  throw new Error('git executable not found in PATH (absolute entries only)');
+}
+
 function gitOut(args, cwd) {
   try {
-    return execSync(\`git \${args}\`, {
+    return execFileSync(resolveGit(), args, {
       cwd,
       timeout: 3000,
       stdio: ['ignore', 'pipe', 'ignore'],
@@ -216,19 +289,19 @@ function gitOut(args, cwd) {
       .trim();
   } catch (err) {
     // 非 Git ディレクトリ・detached HEAD 等。ゲートを無効化する（fail-open）。
-    warn(\`git \${args} failed in \${cwd}: \${err.message}\`);
+    warn(\`git \${args.join(' ')} failed in \${cwd}: \${err.message}\`);
     return '';
   }
 }
 
 function safeBranch(cwd) {
-  return gitOut('branch --show-current', cwd);
+  return gitOut(['branch', '--show-current'], cwd);
 }
 
 // 判定ロジックは git の common dir 配下に置く。common dir は全 worktree から共有され、
 // git の管理対象外なので、worktree ごとに分裂せず、コミットもされない。
 function loadAirspace(cwd) {
-  const common = gitOut('rev-parse --git-common-dir', cwd);
+  const common = gitOut(['rev-parse', '--git-common-dir'], cwd);
   if (!common) return null;
   const abs = path.isAbsolute(common) ? common : path.resolve(cwd, common);
   const dir = path.join(abs, 'anytime');
@@ -254,10 +327,11 @@ function toPreToolUse(verdict) {
     };
   }
   if (verdict.kind === 'warn') {
+    // permissionDecision は付けない。'allow' を返すと通常の許可確認まで省略され、警告しただけの
+    // ツール呼び出しが自動承認される。許可判定は Claude Code の既定に任せる。
     return {
       hookSpecificOutput: {
         hookEventName: 'PreToolUse',
-        permissionDecision: 'allow',
         additionalContext: verdict.reason,
       },
     };
@@ -297,7 +371,7 @@ function airspaceVerdict(mode, input, cwd) {
   const starttime = api.readProcessStartTime(claudePid);
   if (starttime === null) return null;
 
-  const worktree = gitOut('rev-parse --show-toplevel', cwd);
+  const worktree = gitOut(['rev-parse', '--show-toplevel'], cwd);
   if (!worktree) return null;
 
   const sessionId = input.session_id || '';
@@ -513,7 +587,7 @@ function buildBody(mode, input, cwd, root, branch) {
   }
   if (mode === 'planned') {
     const fp = input.tool_input && input.tool_input.file_path;
-    if (!fp || !fp.startsWith(PLAN_DIR_PREFIX)) return null;
+    if (!fp || !PLAN_FILE.test(fp)) return null;
     let content = '';
     try {
       content = fs.readFileSync(fp, 'utf8');
@@ -607,9 +681,8 @@ async function main() {
             JSON.stringify(toPreToolUse({ kind: 'deny', reason: verdict.reason })),
           );
         } else if (verdict && verdict.kind === 'warn') {
-          // warn（tamper）を toPreToolUse で返すと permissionDecision:'allow' が
-          // ツールを自動承認してしまう（cross-review 合意 #7）。stderr 通知 + spool 記録に留め、
-          // 権限判定は Claude Code の既定に委ねる。
+          // tamper は stderr 通知 + spool 記録に留め、権限判定は Claude Code の既定に委ねる
+          // （cross-review 合意 #7）。
           warn(verdict.reason || 'section lock tamper detected');
         }
       }
@@ -728,6 +801,27 @@ function ensureAnytimeGitignored(workspaceRoot: string): void {
 }
 
 /**
+ * 旧方式1・2 の inline node hook か。登録したコマンドは途中に `"` を含まないので、
+ * 引用符が 1 組だけであることを確かめ、利用者が後ろへつなげたコマンドを巻き込まないようにする。
+ */
+function isLegacyInlineHook(command: string): boolean {
+  return (
+    /^node -e "[^"]*"$/.test(command) &&
+    command.includes('JSON.parse(') &&
+    (/[\\/]claude-code-status(?:\.json)?'/.test(command) || command.includes("/api/agent-status/edit'"))
+  );
+}
+
+/**
+ * 旧方式1 の最初期（シェルで編集状態をステータスファイルへ書き込む）の 2 形。
+ * 途中に利用者が処理を挟んだコマンドを巻き込まないよう、全文の形で照合する。
+ */
+const LEGACY_SHELL_HOOKS: readonly RegExp[] = [
+  /^echo '\{"editing":(?:true|false),"file":"'\$CLAUDE_FILE_PATH'","timestamp":'\$\(date \+%s000\)'\}' > [^;&|\n]*[\\/]claude-code-status\.json$/,
+  /^FP=\$\((?:jq -r '[^']*'|node -e "[^"]*")\); \[ -n "\$FP" \] && echo "\{\\"editing\\":(?:true|false),\\"file\\":\\"\$FP\\",\\"timestamp\\":\$\(date \+%s(?:000|%3N)\)\}" > [^;&|\n]*[\\/]claude-code-status\.json$/,
+];
+
+/**
  * agent-status 関連のステータス更新フックを除去する（idempotent 再登録用）。
  * - 旧方式1: ファイル書き込み（claude-code-status）
  * - 旧方式2: 絶対パス固定の inline node hook（POST /api/agent-status/edit を含む）
@@ -735,18 +829,19 @@ function ensureAnytimeGitignored(workspaceRoot: string): void {
  * のいずれも対象にし、次回生成で確実に置換する（重複積み上げ防止・旧世代マイグレーション）。
  */
 function removeStatusFileHooks(entries: HookEntry[]): HookEntry[] {
-  return entries.filter(
-    (m) =>
-      !m.hooks?.some(
-        (h: HookHandler) =>
-          h.command?.includes('claude-code-status') ||
-          h.command?.includes('/api/agent-status/edit') ||
-          h.command?.includes('agent-status-report.mjs'),
-      ),
+  const legacyRemoved = removeHookHandlers(
+    entries,
+    (h: HookHandler) =>
+      !!h.command && (isLegacyInlineHook(h.command) || LEGACY_SHELL_HOOKS.some((re) => re.test(h.command))),
   );
+  return removeHooksByScript(legacyRemoved, 'agent-status-report.mjs');
 }
 
-export function setupClaudeHooks(workspaceRoot?: string, trailPort = 19841): boolean {
+/**
+ * Agent 拡張の起動時に呼ぶ入口。Trail 専用フック（token-budget 等 4 本）は Trail 拡張の setupTrailHooks が
+ * 所有するため、登録も削除もしない（削除すると、次に Trail 拡張が起動するまで記録が途切れる）。
+ */
+export function setupClaudeHooks(workspaceRoot?: string): boolean {
   if (!fs.existsSync(CLAUDE_DIR)) {
     return false;
   }
@@ -758,7 +853,6 @@ export function setupClaudeHooks(workspaceRoot?: string, trailPort = 19841): boo
   try {
     writeScript('lib/agent-home.sh', AGENT_HOME_LIB); // bash walk-up リゾルバ（2 script が source）
     writeScript('agent-status-report.mjs', agentStatusReportContent()); // inline node hook 5 本を集約
-    writeTrailHookScripts(trailPort); // 移行期間のみ（下の registerTrailHooks の注記を参照）
     writeScript('commit-tracker.sh', commitTrackerScriptContent());
     writeScript('handoff-inject.sh', handoffInjectScriptContent());
     removeObsoleteScript('session-guard.sh'); // 廃止（全プロジェクトで最新のログを見るため、別セッションの経過時間で警告していた）
@@ -772,7 +866,6 @@ export function setupClaudeHooks(workspaceRoot?: string, trailPort = 19841): boo
   settings.hooks ??= {};
   settings.hooks.PreToolUse ??= [];
   settings.hooks.PostToolUse ??= [];
-  settings.hooks.Stop ??= [];
   settings.hooks.UserPromptSubmit ??= [];
   settings.hooks.SessionStart ??= [];
 
@@ -828,7 +921,7 @@ export function setupClaudeHooks(workspaceRoot?: string, trailPort = 19841): boo
 
   // SessionStart フック: 同じ作業ツリーに他の生存セッションがいれば worktree 分離を助言する。
   // 衝突を「起こしてから迎撃する」のではなく「そもそも同じ空域に 2 機を入れない」ための入口ゲート。
-  settings.hooks.SessionStart = removeHooksByMarker(
+  settings.hooks.SessionStart = removeHooksByScript(
     settings.hooks.SessionStart,
     'agent-status-report.mjs',
   );
@@ -840,25 +933,21 @@ export function setupClaudeHooks(workspaceRoot?: string, trailPort = 19841): boo
 
   // PostToolUse hook: commit-tracker.sh (agent-status ワーカーへコミット検出を通知)
   // AGENT_HOME 注入は撤去し、script 内の walk-up（lib/agent-home.sh）に解決を委ねる。
-  settings.hooks.PostToolUse = removeHooksByMarker(settings.hooks.PostToolUse, 'commit-tracker.sh');
+  settings.hooks.PostToolUse = removeHooksByScript(settings.hooks.PostToolUse, 'commit-tracker.sh');
   settings.hooks.PostToolUse.push({
     matcher: 'Bash',
     hooks: [{ type: 'command', command: 'bash ~/.claude/scripts/commit-tracker.sh', timeout: 5 }],
   });
 
   // 廃止した session-guard.sh の登録を外す（スクリプトは上で削除するため、残すと stale フックになる）。
-  settings.hooks.UserPromptSubmit = removeHooksByMarker(settings.hooks.UserPromptSubmit, 'session-guard.sh');
+  settings.hooks.UserPromptSubmit = removeHooksByScript(settings.hooks.UserPromptSubmit, 'session-guard.sh');
 
   // UserPromptSubmit hook: handoff-inject.sh（pending handoff を先頭で一度だけ注入し消費）
-  settings.hooks.UserPromptSubmit = removeHooksByMarker(settings.hooks.UserPromptSubmit, 'handoff-inject.sh');
-  settings.hooks.UserPromptSubmit.push({
-    hooks: [{ type: 'command', command: 'bash ~/.claude/scripts/handoff-inject.sh', timeout: 5 }],
-  });
-
-  // Trail 専用フックの所有者は Trail 拡張（setupTrailHooks）。自分で登録しない旧版の Trail 拡張
-  // （2.0.x 以前）と組み合わせても記録が途切れないよう、移行期間は Agent 拡張からも同じ内容を登録する。
-  // Trail 拡張側のリリース後に、この呼び出しと writeTrailHookScripts を外す。
-  registerTrailHooks(settings);
+  settings.hooks.UserPromptSubmit = upsertHookByScript(
+    settings.hooks.UserPromptSubmit,
+    'handoff-inject.sh',
+    { hooks: [{ type: 'command', command: 'bash ~/.claude/scripts/handoff-inject.sh', timeout: 5 }] },
+  );
 
   // handoff doc・worker state が誤コミットされないよう .anytime/ を .gitignore へ
   if (workspaceRoot) ensureAnytimeGitignored(workspaceRoot);

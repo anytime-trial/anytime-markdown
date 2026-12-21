@@ -1,4 +1,7 @@
+import { execFileSync, spawn } from 'node:child_process';
 import * as fs from 'node:fs';
+import * as http from 'node:http';
+import type { AddressInfo } from 'node:net';
 import * as path from 'node:path';
 import * as os from 'node:os';
 
@@ -156,7 +159,6 @@ describe('setupClaudeHooks', () => {
     expect(mjs).toContain('agent-worker.json');
     expect(mjs).toContain('/api/agent-status/edit');
     // plan-file の plannedEdits 抽出ロジックが mjs に集約されている
-    expect(mjs).toContain('/Shared/anytime-markdown-docs/plan/');
     expect(mjs).toContain('plannedEdits');
     expect(mjs).toContain('変更対象ファイル');
     // branch は常に hook の実行 cwd から取得する（worktree ブランチを正しく報告する・受け入れ基準#2）。
@@ -291,14 +293,71 @@ describe('setupClaudeHooks', () => {
     setupClaudeHooks(tmpWorkspace);
 
     const script = readScript('handoff-inject.sh');
-    // walk-up で AGENT_HOME を解決し、additionalContext として JSON 出力、rename で消費
-    expect(script).toContain('lib/agent-home.sh');
+    // HANDOFF_PATH のファイルを additionalContext として JSON 出力、rename で消費
+    expect(script).toContain('HANDOFF_PATH');
     expect(script).toContain('additionalContext');
     expect(script).toContain('UserPromptSubmit');
     expect(script).toContain('.consumed');
 
     const gi = fs.readFileSync(path.join(tmpWorkspace, '.gitignore'), 'utf-8');
     expect(gi).toContain('.anytime/');
+  });
+
+  describe('handoff-inject.sh の実行', () => {
+    const runInject = (env: NodeJS.ProcessEnv): string =>
+      execFileSync('bash', [path.join(tmpHome, '.claude', 'scripts', 'handoff-inject.sh')], {
+        cwd: tmpWorkspace,
+        env: { PATH: process.env.PATH, HOME: tmpHome, ...env },
+        input: JSON.stringify({ session_id: 'new-session', cwd: tmpWorkspace }),
+        encoding: 'utf8',
+      });
+    const contextOf = (output: string): string =>
+      JSON.parse(output).hookSpecificOutput.additionalContext;
+    let handoffDir: string;
+    const writeHandoff = (name: string, content: string): string => {
+      const file = path.join(handoffDir, name);
+      fs.writeFileSync(file, content);
+      return file;
+    };
+
+    beforeEach(() => {
+      loadModule().setupClaudeHooks(tmpWorkspace);
+      handoffDir = path.join(tmpWorkspace, '.anytime', 'agent', 'handoff');
+      fs.mkdirSync(handoffDir, { recursive: true });
+      fs.writeFileSync(path.join(tmpWorkspace, '.anytime', 'agent', 'agent-worker.json'), '{}');
+    });
+
+    test('引き継ぎ先でないセッションには渡さず、ファイルも消費しない', () => {
+      const file = writeHandoff('source.md', '引き継ぎ');
+      expect(runInject({})).toBe('');
+      expect(fs.existsSync(file)).toBe(true);
+    });
+
+    test('HANDOFF_PATH のファイルだけを 1 度だけ渡す', () => {
+      const target = writeHandoff('target.md', '渡す "内容"');
+      const newer = writeHandoff('newer.md', '別の引き継ぎ');
+      fs.utimesSync(target, new Date(0), new Date(Date.now() - 60_000));
+
+      expect(contextOf(runInject({ HANDOFF_PATH: target }))).toBe('渡す "内容"');
+      expect(runInject({ HANDOFF_PATH: target })).toBe('');
+      expect(fs.existsSync(newer)).toBe(true);
+    });
+
+    test('14 日を過ぎた引き継ぎを消す', () => {
+      const old = writeHandoff('old.md.consumed', 'x');
+      const expired = new Date(Date.now() - 16 * 24 * 60 * 60 * 1000);
+      fs.utimesSync(old, expired, expired);
+      runInject({ HANDOFF_PATH: writeHandoff('target.md', 'x') });
+      expect(fs.existsSync(old)).toBe(false);
+    });
+
+    test('引き継ぎフォルダの外を指す値には触れない', () => {
+      const outside = path.join(tmpWorkspace, 'README.md');
+      fs.writeFileSync(outside, 'x');
+      expect(runInject({ HANDOFF_PATH: outside })).toBe('');
+      expect(runInject({ HANDOFF_PATH: `${handoffDir}/../../../README.md` })).toBe('');
+      expect(fs.existsSync(outside)).toBe(true);
+    });
   });
 
   test('settings.json は workspace 非依存（異なる workspaceRoot でも内容が同一・churn ゼロ）', () => {
@@ -400,148 +459,6 @@ describe('setupClaudeHooks', () => {
     expect(commitHooks[0].hooks[0].command).not.toContain('AGENT_HOME=');
   });
 
-  test('Stop hook uses token-budget.sh and writes the script', () => {
-    const { setupClaudeHooks } = loadModule();
-    setupClaudeHooks(tmpWorkspace);
-
-    const settings = readSettings();
-    const stop = settings.hooks.Stop.find((e) => e.hooks?.[0]?.command?.includes('token-budget.sh'));
-    expect(stop).toBeDefined();
-    // 保護領域リテラルを避けるため path.join で組み立てる（実行値は home 配下の scripts/token-budget.sh）。
-    expect(stop?.hooks[0].command).toBe(path.join('~', '.claude', 'scripts', 'token-budget.sh'));
-    expect(fs.existsSync(path.join(tmpHome, '.claude', 'scripts', 'token-budget.sh'))).toBe(true);
-  });
-
-  test('Stop hook registers safe-point.sh and writes the script (Phase 5 S1)', () => {
-    const { setupClaudeHooks } = loadModule();
-    setupClaudeHooks(tmpWorkspace);
-
-    const settings = readSettings();
-    const stop = settings.hooks.Stop.find((e) => e.hooks?.[0]?.command?.includes('safe-point.sh'));
-    expect(stop).toBeDefined();
-    expect(stop?.hooks[0].command).toBe(bashCmd('safe-point.sh'));
-
-    const script = readScript('safe-point.sh');
-    expect(script).toContain('rev-parse HEAD');
-    // detached HEAD は記録しない（ロールバック起点として不安定）
-    expect(script).toContain('[ "$BRANCH" = "HEAD" ] && exit 0');
-    // 主経路はスプール追記（at-least-once）。curl 直接 POST はスプール先解決失敗時の縮退のみ
-    expect(script).toContain('stop-hook-spool.sh');
-    expect(script).toContain('spool_stop_hook_event');
-    expect(script).toContain("kind:'safe_point'");
-    expect(script).toContain('/api/trail/safe-points');
-    // 再実行で重複登録しない
-    setupClaudeHooks(tmpWorkspace);
-    const again = readSettings().hooks.Stop.filter((e) =>
-      e.hooks?.[0]?.command?.includes('safe-point.sh'),
-    );
-    expect(again).toHaveLength(1);
-  });
-
-  test('Stop hook registers flight-review.sh and writes the script (Phase 6 S1)', () => {
-    const { setupClaudeHooks } = loadModule();
-    setupClaudeHooks(tmpWorkspace);
-
-    const settings = readSettings();
-    const stop = settings.hooks.Stop.find((e) => e.hooks?.[0]?.command?.includes('flight-review.sh'));
-    expect(stop).toBeDefined();
-    expect(stop?.hooks[0].command).toBe(bashCmd('flight-review.sh'));
-
-    const script = readScript('flight-review.sh');
-    // transcript の集計はサーバー側。フックは transcript_path を渡すだけの薄い配線
-    expect(script).toContain('transcript_path');
-    // session_id が取れない場合は記録しない
-    expect(script).toContain('[ -z "$SESSION_ID" ] && exit 0');
-    // 主経路はスプール追記（at-least-once）。curl 直接 POST は git repo 外の縮退のみ
-    expect(script).toContain('stop-hook-spool.sh');
-    expect(script).toContain('spool_stop_hook_event');
-    expect(script).toContain("kind:'flight_review'");
-    expect(script).toContain('/api/trail/flight-reviews');
-    // サーバ未起動でもセッション終了を妨げない（fail-open）
-    expect(script).toContain('|| true');
-    expect(script.trimEnd().endsWith('exit 0')).toBe(true);
-    // 再実行で重複登録しない
-    setupClaudeHooks(tmpWorkspace);
-    const again = readSettings().hooks.Stop.filter((e) =>
-      e.hooks?.[0]?.command?.includes('flight-review.sh'),
-    );
-    expect(again).toHaveLength(1);
-  });
-
-  test('generated Stop hook scripts spool records without a running daemon (regression: silent data loss)', () => {
-    const { setupClaudeHooks } = loadModule();
-    setupClaudeHooks(tmpWorkspace);
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const { execSync } = require('node:child_process') as typeof import('node:child_process');
-
-    // デーモンが立っていない一時 git repo で実行し、スプールへ記録が残ることを実測する。
-    // 旧方式（curl || true 直接 POST）ではこの状況の記録が痕跡なく全損した。
-    const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-hook-repo-'));
-    try {
-      execSync('git init -q && git -c user.email=t@t -c user.name=t commit -q --allow-empty -m init', {
-        cwd: repo,
-        shell: '/bin/bash',
-      });
-      const stdinJson = JSON.stringify({
-        session_id: 'sess-hook',
-        transcript_path: path.join(repo, 't.jsonl'),
-        cwd: repo,
-      });
-      for (const name of ['safe-point.sh', 'flight-review.sh']) {
-        execSync(`bash ${path.join(tmpHome, '.claude', 'scripts', name)}`, {
-          input: stdinJson,
-          cwd: repo,
-          // ANYTIME_TRAIL_PORT=1 で縮退経路の curl が実デーモンへ届かないことも固定する
-          env: { ...process.env, HOME: tmpHome, ANYTIME_TRAIL_PORT: '1' },
-        });
-      }
-
-      const spool = path.join(repo, '.git', 'anytime', 'stop-hook-spool.jsonl');
-      const lines = fs
-        .readFileSync(spool, 'utf8')
-        .trim()
-        .split('\n')
-        .map((l) => JSON.parse(l) as { kind: string; payload: Record<string, unknown> });
-      expect(lines.map((e) => e.kind).sort()).toEqual(['flight_review', 'safe_point']);
-      const sp = lines.find((e) => e.kind === 'safe_point');
-      expect(sp?.payload['sessionId']).toBe('sess-hook');
-      expect(sp?.payload['source']).toBe('stop_hook');
-      expect(typeof sp?.payload['commitHash']).toBe('string');
-      const fr = lines.find((e) => e.kind === 'flight_review');
-      expect(fr?.payload['sessionId']).toBe('sess-hook');
-      expect(fr?.payload['endedAt']).toBeTruthy();
-    } finally {
-      fs.rmSync(repo, { recursive: true, force: true });
-    }
-  });
-
-  test('UserPromptSubmit hook registers user-feedback.sh and writes the script (Phase 6 S2)', () => {
-    const { setupClaudeHooks } = loadModule();
-    setupClaudeHooks(tmpWorkspace);
-
-    const settings = readSettings();
-    const entry = settings.hooks.UserPromptSubmit.find((e) =>
-      e.hooks?.[0]?.command?.includes('user-feedback.sh'),
-    );
-    expect(entry).toBeDefined();
-    expect(entry?.hooks[0].command).toBe(bashCmd('user-feedback.sh'));
-
-    const script = readScript('user-feedback.sh');
-    expect(script).toContain('/api/trail/user-feedback');
-    // プレフィルタ該当時のみ POST（非該当は PAYLOAD 空で exit 0）
-    expect(script).toContain('ではなく');
-    expect(script).toContain('[ -z "$PAYLOAD" ] && exit 0');
-    // サーバ不達でもプロンプト送信を妨げない（fail-open）
-    expect(script).toContain('|| true');
-    expect(script.trimEnd().endsWith('exit 0')).toBe(true);
-    // 再実行で重複登録しない
-    setupClaudeHooks(tmpWorkspace);
-    const again = readSettings().hooks.UserPromptSubmit.filter((e) =>
-      e.hooks?.[0]?.command?.includes('user-feedback.sh'),
-    );
-    expect(again).toHaveLength(1);
-  });
-
   test('agent-status-report.mjs gates edit/bash on the emergency kill switch before airspace (Phase 5 S1)', () => {
     const { setupClaudeHooks } = loadModule();
     setupClaudeHooks(tmpWorkspace);
@@ -635,31 +552,31 @@ describe('setupClaudeHooks', () => {
     expect(() => execFileSync(process.execPath, ['--check', scriptPath])).not.toThrow();
   });
 
-  test('migrates legacy trail-token-budget.sh: stale hook entry and orphan script removed', () => {
-    // 旧名のスクリプトと Stop フックを事前に用意（旧バージョンが登録した状態を再現）
-    const scriptsDir = path.join(tmpHome, '.claude', 'scripts');
-    fs.mkdirSync(scriptsDir, { recursive: true });
-    const legacyScript = path.join(scriptsDir, 'trail-token-budget.sh');
-    fs.writeFileSync(legacyScript, '#!/bin/bash\n');
-    fs.writeFileSync(
-      path.join(tmpHome, '.claude', 'settings.json'),
-      JSON.stringify({
-        hooks: {
-          Stop: [{ hooks: [{ type: 'command', command: path.join('~', '.claude', 'scripts', 'trail-token-budget.sh'), timeout: 10 }] }],
-        },
-      }),
-    );
-
+  test('Trail 専用の 4 本は登録も配置もせず、既にある登録とスクリプトには触れない', () => {
+    const trailScripts = ['token-budget.sh', 'safe-point.sh', 'flight-review.sh', 'user-feedback.sh'];
     const { setupClaudeHooks } = loadModule();
     setupClaudeHooks(tmpWorkspace);
+    const settingsFile = path.join(tmpHome, '.claude', 'settings.json');
+    const scriptsDir = path.join(tmpHome, '.claude', 'scripts');
+    const raw = fs.readFileSync(settingsFile, 'utf-8');
+    for (const name of [...trailScripts, 'lib/stop-hook-spool.sh']) {
+      expect(raw).not.toContain(name);
+      expect(fs.existsSync(path.join(scriptsDir, name))).toBe(false);
+    }
 
+    // Trail 拡張が登録済みの状態。Agent 拡張が消すと、次に Trail 拡張が起動するまで記録が途切れる。
     const settings = readSettings();
-    const stopCmds: string[] = settings.hooks.Stop.map((e) => e.hooks?.[0]?.command ?? '');
-    // 旧名を指す stale エントリは残らず、新名エントリが 1 つだけ存在する
-    expect(stopCmds.some((c) => c.includes('trail-token-budget.sh'))).toBe(false);
-    expect(stopCmds.filter((c) => c.endsWith('/token-budget.sh')).length).toBe(1);
-    // 旧スクリプトの孤児ファイルも削除される
-    expect(fs.existsSync(legacyScript)).toBe(false);
+    settings.hooks.Stop = trailScripts.slice(0, 3).map((n) => ({ hooks: [{ command: bashCmd(n) }] }));
+    settings.hooks.UserPromptSubmit.push({ hooks: [{ command: bashCmd('user-feedback.sh') }] });
+    fs.writeFileSync(settingsFile, JSON.stringify(settings, null, 2));
+    for (const name of trailScripts) fs.writeFileSync(path.join(scriptsDir, name), 'trail-owned');
+    const before = fs.readFileSync(settingsFile, 'utf-8');
+
+    setupClaudeHooks(tmpWorkspace);
+    expect(fs.readFileSync(settingsFile, 'utf-8')).toBe(before);
+    for (const name of trailScripts) {
+      expect(fs.readFileSync(path.join(scriptsDir, name), 'utf-8')).toBe('trail-owned');
+    }
   });
 
   test('retires session-guard.sh: hook entry and script removed, other hooks kept', () => {
@@ -796,12 +713,257 @@ describe('setupClaudeHooks', () => {
       setupClaudeHooks(tmpWorkspace);
 
       const script = readScript('agent-status-report.mjs');
-      expect(script).toContain('rev-parse --git-common-dir');
+      expect(script).toContain("'rev-parse', '--git-common-dir'");
       expect(script).toContain('airspace.cjs');
       // バンドル未配置ならゲートを張らずに素通しする
       expect(script).toContain('if (!fs.existsSync(modulePath)) return null;');
       // 脱出口
       expect(script).toContain("process.env.ANYTIME_AIRSPACE === 'off'");
+    });
+
+    // 生成スクリプトを実 git リポジトリで起動し、判定モジュールだけを差し替える。
+    function runReport(mode: string, env: NodeJS.ProcessEnv = {}): string {
+      const { setupClaudeHooks } = loadModule();
+      setupClaudeHooks(tmpWorkspace);
+      const script = path.join(tmpHome, '.claude', 'scripts', 'agent-status-report.mjs');
+      execFileSync('git', ['init', '-q'], { cwd: tmpWorkspace });
+      const dir = path.join(tmpWorkspace, '.git', 'anytime');
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(
+        path.join(dir, 'airspace.cjs'),
+        `const warn = { kind: 'warn', reason: '衝突' };
+module.exports = {
+  findClaudePid: () => 1,
+  readProcessStartTime: () => '1',
+  writeClaim: () => undefined,
+  listLiveClaims: () => [{}],
+  evaluateBashGate: () => warn,
+  evaluateEditGate: () => warn,
+};`,
+      );
+      return execFileSync(process.execPath, [script, mode], {
+        cwd: tmpWorkspace,
+        encoding: 'utf8',
+        input: JSON.stringify({
+          session_id: 's1',
+          cwd: tmpWorkspace,
+          tool_input: { command: 'git switch x', file_path: path.join(tmpWorkspace, 'a.ts') },
+        }),
+        env: { ...process.env, HOME: tmpHome, ANYTIME_AIRSPACE: '', ...env },
+        stdio: ['pipe', 'pipe', 'ignore'],
+      });
+    }
+
+    test.each(['bash-start', 'edit-start'])(
+      '%s の warn は許可判定を付けない（通常の許可確認を省略させない）',
+      (mode) => {
+        expect(JSON.parse(runReport(mode))).toEqual({
+          hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: '衝突' },
+        });
+      },
+    );
+
+    (process.platform === 'win32' ? test.skip : test)(
+      'リポジトリ直下に置かれた git を実行しない',
+      () => {
+        // PATH の空要素は cwd を指す。Windows が cwd を先に探す状況と同じになる。
+        const marker = path.join(tmpWorkspace, 'executed');
+        fs.writeFileSync(path.join(tmpWorkspace, 'git'), `#!/bin/sh\ntouch '${marker}'\n`, {
+          mode: 0o755,
+        });
+        const output = runReport('bash-start', { PATH: `:${process.env.PATH}` });
+        expect(fs.existsSync(marker)).toBe(false);
+        expect(output).toContain('衝突');
+      },
+    );
+  });
+
+  // 生成スクリプトを実際に動かし、ワーカーへ送られる内容を確かめる。
+  describe('ワーカーへ送る内容', () => {
+    let server: http.Server;
+    let posted: Array<Record<string, unknown>>;
+    let rejecting: boolean;
+
+    beforeEach(async () => {
+      posted = [];
+      rejecting = false;
+      server = http.createServer((req, res) => {
+        let raw = '';
+        req.on('data', (chunk) => (raw += chunk));
+        req.on('end', () => {
+          if (rejecting) res.statusCode = 503;
+          else if (req.method === 'POST') posted.push(JSON.parse(raw));
+          res.end('{}');
+        });
+      });
+      await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+      const { port } = server.address() as AddressInfo;
+      const agentHome = path.join(tmpWorkspace, '.anytime', 'agent');
+      fs.mkdirSync(agentHome, { recursive: true });
+      fs.writeFileSync(
+        path.join(agentHome, 'agent-worker.json'),
+        // url は旧版が送っていた宛先。フックは url を使わず loopback の port へだけ送る（トークンを他へ渡さない）。
+        JSON.stringify({ port, url: 'http://127.0.0.1:1', token: 't' }),
+      );
+      loadModule().setupClaudeHooks(tmpWorkspace);
+    });
+
+    afterEach(() => new Promise<void>((resolve) => {
+      server.closeAllConnections();
+      server.close(() => resolve());
+    }));
+
+    /** テスト内のサーバーが応答できるよう、同期実行にしない。 */
+    function runHook(command: string, args: readonly string[], input: object): Promise<void> {
+      return new Promise((resolve, reject) => {
+        const child = spawn(command, args, {
+          cwd: tmpWorkspace,
+          env: { PATH: process.env.PATH, HOME: tmpHome },
+          stdio: ['pipe', 'ignore', 'ignore'],
+        });
+        child.on('error', reject);
+        child.on('close', () => resolve());
+        child.stdin.end(JSON.stringify(input));
+      });
+    }
+
+    describe('commit-tracker.sh のコミット数', () => {
+      let repo: string;
+      const git = (...args: string[]): string =>
+        execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], {
+          cwd: repo,
+          encoding: 'utf8',
+          stdio: ['ignore', 'pipe', 'ignore'],
+        }).trim();
+      const commit = (name: string): string => {
+        git('commit', '-q', '--allow-empty', '-m', name);
+        return git('rev-parse', 'HEAD');
+      };
+      const track = async (cwd = repo): Promise<Record<string, unknown>> => {
+        await runHook('bash', [path.join(tmpHome, '.claude', 'scripts', 'commit-tracker.sh')], {
+          session_id: 's1',
+          cwd,
+        });
+        return posted[posted.length - 1];
+      };
+
+      beforeEach(async () => {
+        repo = path.join(tmpWorkspace, 'repo');
+        fs.mkdirSync(repo);
+        git('init', '-q', '-b', 'main');
+        commit('base');
+        git('switch', '-q', '-c', 'other');
+        commit('other 1');
+        commit('other 2');
+        git('switch', '-q', 'main');
+        expect(await track()).toMatchObject({ count: 0 });
+      });
+
+      test('作ったコミットを数え、最後のコミットを送る', async () => {
+        commit('one');
+        const head = commit('two');
+        expect(await track()).toMatchObject({ count: 2, commitHash: head, lastHead: head });
+      });
+
+      test('ブランチ切替では増えない', async () => {
+        git('switch', '-q', 'other');
+        expect(await track()).toMatchObject({ count: 0, lastHead: git('rev-parse', 'HEAD') });
+      });
+
+      test('早送りの取り込みでは増えない', async () => {
+        git('merge', '-q', '--ff-only', 'other');
+        expect(await track()).toMatchObject({ count: 0 });
+      });
+
+      test('pull では、マージコミットができても増えない', async () => {
+        commit('mine');
+        await track();
+        git('pull', '-q', '--no-rebase', '--no-edit', '.', 'other');
+        expect(await track()).toMatchObject({ count: 0 });
+      });
+
+      test('merge で作ったマージコミットは、取り込んだ件数によらず 1 件', async () => {
+        git('merge', '-q', '--no-ff', '-m', 'merge other', 'other');
+        expect(await track()).toMatchObject({ count: 1, commitHash: git('rev-parse', 'HEAD') });
+      });
+
+      test('切替とコミットが混ざっても、コミットの分だけ数える', async () => {
+        git('switch', '-q', 'other');
+        const made = commit('on other');
+        git('switch', '-q', '-c', 'third', 'HEAD~1');
+        expect(await track()).toMatchObject({ count: 1, commitHash: made });
+      });
+
+      test('新しい worktree へ移ってからのコミットも数える', async () => {
+        const worktree = path.join(tmpWorkspace, 'wt');
+        git('worktree', 'add', '-q', '-b', 'wt', worktree);
+        repo = worktree;
+        const head = commit('in worktree');
+        expect(await track(worktree)).toMatchObject({ count: 1, commitHash: head });
+      });
+
+      test('worktree を行き来しても、同じコミットを数え直さない', async () => {
+        const main = repo;
+        const worktree = path.join(tmpWorkspace, 'wt');
+        git('worktree', 'add', '-q', '-b', 'wt', worktree);
+        repo = worktree;
+        commit('in worktree');
+        expect(await track(worktree)).toMatchObject({ count: 1 });
+        for (const cwd of [main, worktree, main, worktree]) {
+          expect(await track(cwd)).toMatchObject({ count: 0 });
+        }
+        commit('again');
+        expect(await track(worktree)).toMatchObject({ count: 1 });
+      });
+
+      test('前からある worktree へ入っても、以前のコミットは数えない', async () => {
+        const worktree = path.join(tmpWorkspace, 'wt');
+        git('worktree', 'add', '-q', '-b', 'wt', worktree);
+        repo = worktree;
+        execFileSync(
+          'git',
+          ['-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '--allow-empty', '-m', 'old'],
+          { cwd: worktree, env: { ...process.env, GIT_COMMITTER_DATE: '2026-01-01T00:00:00Z' } },
+        );
+        expect(await track(worktree)).toMatchObject({ count: 0 });
+      });
+
+      test('ワーカーへ届かなかったコミットは、次の実行で送る', async () => {
+        const head = commit('while down');
+        rejecting = true;
+        await track();
+        rejecting = false;
+        expect(await track()).toMatchObject({ count: 1, commitHash: head });
+      });
+    });
+
+    describe('planned モード', () => {
+      const writePlan = async (...segments: string[]): Promise<void> => {
+        const file = path.join(tmpHome, ...segments);
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        fs.writeFileSync(file, '# 計画\n\n## 変更対象ファイル\n\n- `src/a.ts`\n\n## 次\n\n- `src/b.ts`\n');
+        await runHook(
+          process.execPath,
+          [path.join(tmpHome, '.claude', 'scripts', 'agent-status-report.mjs'), 'planned'],
+          { session_id: 's1', cwd: tmpWorkspace, tool_input: { file_path: file } },
+        );
+      };
+
+      test.each([['docs', 'plan', 'x.md'], ['.claude', 'plans', 'x.md'], ['plan', '2026', 'x.md']])(
+        '%s/%s/%s をプランとして読む',
+        async (...segments) => {
+          await writePlan(...segments);
+          expect(posted).toEqual([{ sessionId: 's1', plannedEdits: [`${tmpWorkspace}/src/a.ts`] }]);
+        },
+      );
+
+      test.each([['docs', 'review', 'x.md'], ['docs', 'plan', 'x.ts'], ['docs', 'planning', 'x.md']])(
+        '%s/%s/%s はプランとして読まない',
+        async (...segments) => {
+          await writePlan(...segments);
+          expect(posted).toEqual([]);
+        },
+      );
     });
   });
 });

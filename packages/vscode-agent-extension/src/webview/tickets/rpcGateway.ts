@@ -19,6 +19,14 @@ interface PendingEntry {
   reject: (error: unknown) => void;
 }
 
+/**
+ * 一覧を取り直させるための、同じ経路の新しい gateway を返す。useTickets はインスタンスが替わると
+ * 取り直す。createRpcTicketsGateway を呼び直すと、RPC の id が重なり応答を取り違える。
+ */
+export function renewGateway(gateway: TicketsGateway): TicketsGateway {
+  return { ...gateway };
+}
+
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }

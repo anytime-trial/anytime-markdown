@@ -1,8 +1,8 @@
-// AgentStatusWorkerHost.ts — agent-status ワーカープロセスの spawn / kill を管理する。
+// AgentStatusWorkerHost.ts — agent-status ワーカープロセスの起動・監視・停止を管理する。
 //
-// owner（起動責任）は agent 拡張のみ。起動前に agent-worker.json の生存確認を行い、
-// 既に生きていれば spawn せず接続だけする（複数ウィンドウでの二重起動防止）。
-// deactivate 時に確実に kill する（常駐ワーカーを孤児化させない）。
+// ワーカーはワークスペースに 1 つで、複数のウィンドウが共有する。稼働中のワーカーがあれば
+// 起動せずに使い、居なくなれば（異常終了・起動元ウィンドウの終了）このウィンドウで起動し直す。
+// deactivate 時は、自分が起動したワーカーを必ず止める（常駐ワーカーを孤児化させない）。
 
 import * as cp from 'node:child_process';
 import * as path from 'node:path';
@@ -16,69 +16,142 @@ import type { AgentLogger } from '../utils/AgentLogger';
 
 type Logger = Pick<typeof AgentLogger, 'info' | 'warn' | 'error'>;
 
+const DEFAULT_CHECK_INTERVAL_MS = 10_000;
+const DEFAULT_INITIAL_BACKOFF_MS = 1000;
+const DEFAULT_MAX_BACKOFF_MS = 60_000;
+/** これより長く動いたワーカーの終了は、起動の失敗の連続に数えない。 */
+const STABLE_UPTIME_MS = 60_000;
+
+export interface AgentStatusWorkerHostOptions {
+  readonly workspaceRoot: string;
+  readonly workerScriptPath: string;
+  readonly logger: Logger;
+  readonly sessionRetentionDays?: number;
+  readonly gitActivityRetentionDays?: number;
+  /** ワーカーの生存を確かめる間隔。 */
+  readonly checkIntervalMs?: number;
+  /** 終了後に起動し直すまでの待ち時間。失敗が続くと倍に延ばし、maxBackoffMs で止める。 */
+  readonly initialBackoffMs?: number;
+  readonly maxBackoffMs?: number;
+}
+
+const errorText = (err: unknown): string => (err instanceof Error ? (err.stack ?? err.message) : String(err));
+
 export class AgentStatusWorkerHost {
   private child: cp.ChildProcess | undefined;
+  private timer: NodeJS.Timeout | undefined;
+  private disposed = false;
+  private consecutiveFailures = 0;
+  private attachedPid: number | undefined;
   private readonly jsonPath: string;
 
-  constructor(
-    private readonly workspaceRoot: string,
-    private readonly workerScriptPath: string,
-    private readonly logger: Logger,
-    private readonly sessionRetentionDays: number = 7,
-    private readonly gitActivityRetentionDays: number = 90,
-  ) {
-    this.jsonPath = agentWorkerJsonPath(workspaceRoot);
+  constructor(private readonly options: AgentStatusWorkerHostOptions) {
+    this.jsonPath = agentWorkerJsonPath(options.workspaceRoot);
   }
 
-  /**
-   * ワーカーを起動する。
-   * - 既存ワーカーが生存していれば spawn せず接続のみ（owner 一元化のため二重起動を防ぐ）。
-   * - stale な agent-worker.json は掃除してから spawn する。
-   */
+  /** ワーカーの監視を始める。稼働中のワーカーが無ければ起動する。 */
   start(): void {
-    if (isWorkerAlive(this.jsonPath)) {
+    void this.check();
+  }
+
+  private async check(): Promise<void> {
+    try {
+      if (this.child === undefined) await this.ensureWorker();
+    } catch (err) {
+      this.options.logger.error(`[agent-status] worker check failed: ${errorText(err)}`);
+    }
+    // 起動した子の終了が先に予約していれば、その待ち時間を優先する。
+    if (this.timer === undefined) this.schedule(this.options.checkIntervalMs ?? DEFAULT_CHECK_INTERVAL_MS);
+  }
+
+  private schedule(delayMs: number): void {
+    clearTimeout(this.timer);
+    this.timer = undefined;
+    if (this.disposed) return;
+    this.timer = setTimeout(() => {
+      this.timer = undefined;
+      void this.check();
+    }, delayMs);
+    this.timer.unref();
+  }
+
+  private async ensureWorker(): Promise<void> {
+    if (await isWorkerAlive(this.jsonPath)) {
       const info = readWorkerInfo(this.jsonPath);
-      this.logger.info(
-        `[agent-status] worker already running (pid=${info?.pid}, ${info?.url}); attaching as consumer`,
-      );
+      if (info !== undefined && info.pid !== this.attachedPid) {
+        this.attachedPid = info.pid;
+        this.options.logger.info(
+          `[agent-status] worker already running (pid=${info.pid}, ${info.url}); attaching as consumer`,
+        );
+      }
       return;
     }
-    // stale なファイルが残っていれば掃除（pid 死亡 or 異常終了の痕跡）
+    if (this.disposed) return;
+    this.attachedPid = undefined;
+    // 死んだワーカーの記録が残っていれば消す。
     removeWorkerInfo(this.jsonPath);
+    this.spawnWorker();
+  }
 
+  private spawnWorker(): void {
+    const { logger, workerScriptPath, workspaceRoot } = this.options;
     const child = cp.spawn(
       process.execPath,
-      ['--disable-warning=ExperimentalWarning', this.workerScriptPath, this.workspaceRoot],
+      ['--disable-warning=ExperimentalWarning', workerScriptPath, workspaceRoot],
       {
         stdio: 'ignore',
         env: {
           ...process.env,
-          ANYTIME_AGENT_SESSION_RETENTION_DAYS: String(this.sessionRetentionDays),
-          ANYTIME_GIT_ACTIVITY_RETENTION_DAYS: String(this.gitActivityRetentionDays),
+          // execPath がデスクトップ版の Electron でも、ウィンドウではなく Node として動かす。
+          ELECTRON_RUN_AS_NODE: '1',
+          ANYTIME_AGENT_SESSION_RETENTION_DAYS: String(this.options.sessionRetentionDays ?? 7),
+          ANYTIME_GIT_ACTIVITY_RETENTION_DAYS: String(this.options.gitActivityRetentionDays ?? 90),
         },
       },
     );
     this.child = child;
+    const startedAt = Date.now();
     child.on('error', (err) => {
-      this.logger.error(`[agent-status] worker spawn error: ${err.stack ?? String(err)}`);
+      logger.error(`[agent-status] worker process error: ${errorText(err)}`);
+      // 起動できなかった場合は exit が発生しない。
+      if (child.pid === undefined) this.onWorkerEnded(child, startedAt, 'spawn failed');
     });
     child.on('exit', (code, signal) => {
-      this.logger.info(`[agent-status] worker exited (code=${code}, signal=${signal})`);
-      if (this.child === child) this.child = undefined;
+      this.onWorkerEnded(child, startedAt, `code=${code}, signal=${signal}`);
     });
-    this.logger.info(`[agent-status] worker spawned (pid=${child.pid})`);
+    if (child.pid !== undefined) logger.info(`[agent-status] worker spawned (pid=${child.pid})`);
   }
 
-  /** ワーカーを停止する。SIGTERM で agent-worker.json を消させ、DB を閉じさせる。 */
-  dispose(): void {
-    if (this.child && this.child.exitCode === null) {
-      try {
-        this.child.kill('SIGTERM');
-      } catch (err) {
-        this.logger.warn(`[agent-status] failed to kill worker: ${String(err)}`);
-      }
+  private onWorkerEnded(child: cp.ChildProcess, startedAt: number, reason: string): void {
+    const { logger } = this.options;
+    if (this.child !== child) {
+      logger.info(`[agent-status] worker exited (${reason})`);
+      return;
     }
     this.child = undefined;
+    if (Date.now() - startedAt >= STABLE_UPTIME_MS) this.consecutiveFailures = 0;
+    const delayMs = Math.min(
+      (this.options.initialBackoffMs ?? DEFAULT_INITIAL_BACKOFF_MS) * 2 ** this.consecutiveFailures,
+      this.options.maxBackoffMs ?? DEFAULT_MAX_BACKOFF_MS,
+    );
+    this.consecutiveFailures += 1;
+    logger.warn(`[agent-status] worker exited unexpectedly (${reason}); checking again in ${delayMs}ms`);
+    this.schedule(delayMs);
+  }
+
+  /** 監視をやめ、自分が起動したワーカーを止める。SIGTERM で agent-worker.json を消させ、DB を閉じさせる。 */
+  dispose(): void {
+    this.disposed = true;
+    clearTimeout(this.timer);
+    this.timer = undefined;
+    const { child } = this;
+    this.child = undefined;
+    if (child === undefined || child.exitCode !== null) return;
+    try {
+      child.kill('SIGTERM');
+    } catch (err) {
+      this.options.logger.warn(`[agent-status] failed to kill worker: ${String(err)}`);
+    }
   }
 }
 

@@ -98,7 +98,9 @@ export class ClaudeUsageCoordinator {
         cacheWarning: warning,
       };
     }
-    if (cached && nowMs - Date.parse(cached.fetchedAt) < this.ttlMs) {
+    // backoffUntil が残るのは、直前の取得がレート制限で終わったときだけ。その記録は取得した値ではない
+    // （初回なら rows は空）ので、待機が明けたら期限内でも取り直す。
+    if (cached?.backoffUntil === null && nowMs - Date.parse(cached.fetchedAt) < this.ttlMs) {
       return {
         kind: 'fresh',
         rows: cached.rows,

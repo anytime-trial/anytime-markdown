@@ -20,6 +20,7 @@ Anytime Agent は、すべての Claude Code セッションを一覧するア�
 - **Git 活動の追跡** — AI が実行した git 操作を記録し、破壊的操作だけを絞り込んで復元コマンドを取り出す
 - **Worktree 所有状況** — どの worktree をどのセッションが使っているかを一覧し、並行作業の衝突を防ぐ
 - **作業スナップショット** — 未コミットの作業を定期的に `refs/anytime/snapshots/` へ非破壊で退避
+- **記憶の保護** — Claude Code の長期記憶を履歴管理し、会話の圧縮で決定事項が失われるのを防ぐ
 - **AI ノート** — 画像・表・メモを AI ツールに共有し、視覚情報をもとに作業させる
 
 
@@ -27,7 +28,7 @@ Anytime Agent は、すべての Claude Code セッションを一覧するア�
 
 アクティビティバーの **Anytime Agent** アイコンを開きます。パネルには **AI ノート**・**Agent マッピング**・**Git 活動**・**Worktree 所有状況**・**チケット** の 5 つのビューがあります。
 
-本拡張は有効化時に Claude Code のフックを `~/.claude/settings.json` へ自動登録し、スクリプトを `~/.claude/scripts/` へ配置します。フックはセッションの活動（編集・Bash 実行・コミット・トークン消費）を拡張同梱の agent-status ワーカーへ報告し、各ビューがそれを読み取って表示します。他の拡張は不要です。
+本拡張は有効化時に Claude Code のフックを `~/.claude/settings.json` へ自動登録し、スクリプトを `~/.claude/scripts/` へ配置します。フックはセッションの活動（編集・Bash 実行・コミット）を拡張同梱の agent-status ワーカーへ報告し、各ビューがそれを読み取って表示します。他の拡張は不要です。
 
 **自動登録されるフック:**
 
@@ -39,10 +40,9 @@ Anytime Agent は、すべての Claude Code セッションを一覧するア�
 | `PreToolUse` | 全ツール | Kill Switch 発動中はツール実行を遮断する |
 | `PostToolUse` | 全ツール | ループ（同一操作の反復）を検知して警告する |
 | `PostToolUse` | `Bash` | `commit-tracker.sh` が git commit を検出して記録する |
-| `UserPromptSubmit` | — | `handoff-inject.sh`（引き継ぎ注入）・`user-feedback.sh`（事後修正指示の記録） |
-| `Stop` | — | `token-budget.sh`（トークン消費集計）・`safe-point.sh`（セーフポイント記録）・`flight-review.sh`（デブリーフ集計） |
+| `UserPromptSubmit` | — | `handoff-inject.sh`（引き継ぎ注入） |
 
-> `token-budget.sh`・`safe-point.sh`・`flight-review.sh`・`user-feedback.sh` は Anytime Trail 拡張のためのフックです。2.1.0 以降は Trail 拡張が自分で登録するため、本拡張からの登録は今後の版で外します。
+> トークン消費・セーフポイント・デブリーフ・事後修正指示を記録するフックと、予算の設定 `anytimeTrail.budget.*` は、Anytime Trail 拡張（2.1.0 以降）が持ちます。
 
 > Claude Code がインストールされていない場合（`~/.claude/` 不在時）は登録をスキップします。
 
@@ -103,6 +103,14 @@ AI が実行した git 操作の履歴を表示します。
 - 保持日数は `anytimeAgent.workSnapshotRetentionDays`（既定 7 日）
 - コマンドパレットの `Anytime Agent: 作業スナップショットを表示` から一覧・復元
 
+### 記憶の保護
+
+Claude Code の長期記憶（`~/.claude/projects/*/memory/`）と、タスクの記録（`records/tasks/<タスク ID>/log.md`）を守ります。
+
+- **履歴** — VS Code を開いている間、記憶の変更を 1 分ごとにローカル Git へ保存します。外部へは送りません。コマンドパレットの `Anytime Agent: 記憶の履歴を表示` から、前の版へ戻すコマンドをコピーできます
+- **秘密情報の検査** — API キーなどを書く操作を拒否します。シェル経由で書かれた場合は、その記憶を履歴に入れずに警告します。検知するのは既知の形式だけです
+- **圧縮への備え** — 文脈量がしきい値を超えると、未記録の決定を `log.md` へ書くよう Claude に促します。圧縮の直前には要点を `.anytime/agent/precompact/` へ残し、14 日後に削除します。促すのは、`CLAUDE.md` に `- docsRoot:` の行があるか、`docs/records/tasks/` があるプロジェクトだけです
+
 
 ## 6. AI ノート
 
@@ -141,25 +149,17 @@ AI が実行した git 操作の履歴を表示します。
 | `anytimeAgent.showUsage` | `true` | Claude Code グループにサブスクリプション使用量を表示する |
 | `anytimeAgent.usageRefreshSeconds` | `600` | 使用量の再取得間隔（秒）。300 秒未満は 300 秒に丸められる。レート制限回避のため 10 分間の共有キャッシュを使う |
 
-### 8.2 トークンバジェット
-
-Anytime Trail 2.1.0 以降では `anytimeTrail.budget.*` へ移りました。そちらで未設定の項目には、以下の値を引き続き使います。
-
-| 設定 | デフォルト | 説明 |
-| --- | --- | --- |
-| `anytimeAgent.budget.dailyLimitTokens` | `null` | 日次トークン上限。`null` で無効 |
-| `anytimeAgent.budget.sessionLimitTokens` | `null` | セッションあたりのトークン上限。`null` で無効 |
-| `anytimeAgent.budget.alertThresholdPct` | `80` | 上限に対する警告閾値（%） |
-
-### 8.3 作業の保護
+### 8.2 作業の保護
 
 | 設定 | デフォルト | 説明 |
 | --- | --- | --- |
 | `anytimeAgent.gitActivityRetentionDays` | `90` | git 活動の記録を agent-status DB に保持する日数 |
 | `anytimeAgent.workSnapshotIntervalMinutes` | `15` | 未コミット作業を `refs/anytime/snapshots/` へ退避する間隔（分）。`0` で無効。1〜4 は 5 として扱う |
 | `anytimeAgent.workSnapshotRetentionDays` | `7` | スナップショットの ref を保持する日数 |
+| `anytimeAgent.memory.enabled` | `true` | 記憶の保護を有効にする。変更はウィンドウの再読み込み後に有効 |
+| `anytimeAgent.memory.flushThresholdTokens` | `240000` | 未記録の決定を書くよう促す文脈量（トークン）。`0` で無効。文脈の上限が小さいモデルでは下げる |
 
-### 8.4 スキル・チケット連携
+### 8.3 スキル・チケット連携
 
 | 設定 | デフォルト | 説明 |
 | --- | --- | --- |

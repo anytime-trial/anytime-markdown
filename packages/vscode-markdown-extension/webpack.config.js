@@ -35,7 +35,11 @@ const extensionConfig = {
         exclude: /node_modules/,
         use: [
           {
-            loader: 'ts-loader'
+            loader: 'ts-loader',
+            options: {
+              // 共有パッケージ（markdown-catalog）のソースも取り込むため、rootDir を packages/ へ広げる。
+              compilerOptions: { rootDir: path.resolve(__dirname, '..'), composite: false },
+            },
           }
         ]
       }
@@ -160,8 +164,6 @@ const mcpMarkdownServerConfig = {
     canvas: 'commonjs canvas',
     bufferutil: 'commonjs bufferutil',
     'utf-8-validate': 'commonjs utf-8-validate',
-    // markdown-catalog 検索が使う Node 組み込み SQLite。実行時 require する。
-    'node:sqlite': 'commonjs node:sqlite',
   },
   resolve: {
     extensions: ['.ts', '.js'],
@@ -172,7 +174,6 @@ const mcpMarkdownServerConfig = {
       // 当該 worktree の src を直接解決する。
       ...buildWebpackAlias(),
       '@anytime-markdown/markdown-engine': path.resolve(__dirname, '../markdown-engine/src/index.ts'),
-      '@anytime-markdown/markdown-catalog': path.resolve(__dirname, '../markdown-catalog/src/index.ts'),
       // get_image_annotations が注記の保存形式を markdown-editor と共有する（exports の internal/* は拡張子を補えない）
       '@anytime-markdown/markdown-editor/internal': path.resolve(__dirname, '../markdown-editor/src'),
     },
@@ -204,29 +205,22 @@ const mcpMarkdownServerConfig = {
   devtool: 'nosources-source-map',
 };
 
-/**
- * markdown-catalog ingest を行う node 子プロセス（拡張ホストから spawn）。`dist/doc-ingest.js` を生成。
- * markdown-catalog（node:sqlite 利用）を取り込むのはこのバンドルのみ。native module 不要。
+/** フォルダ索引生成用の node 子プロセス。
  * @type WebpackConfig
  */
-const docIngestServerConfig = {
+const docIndexConfig = {
   target: 'node',
   mode: 'none',
-  entry: './src/docCore/ingestEntry.ts',
+  entry: './src/docCore/docIndexEntry.ts',
   output: {
     path: path.resolve(__dirname, 'dist'),
-    filename: 'doc-ingest.js',
+    filename: 'doc-index.js',
     libraryTarget: 'commonjs2',
-  },
-  externals: {
-    // Node 組み込み SQLite。バンドルに取り込まず実行時 require する。
-    'node:sqlite': 'commonjs node:sqlite',
   },
   resolve: {
     extensions: ['.ts', '.js'],
     extensionAlias: { '.js': ['.ts', '.js'] },
     alias: {
-      // worktree の node_modules symlink 経由を避け、当該 worktree の markdown-catalog src を直接解決。
       '@anytime-markdown/markdown-catalog': path.resolve(__dirname, '../markdown-catalog/src/index.ts'),
     },
   },
@@ -239,8 +233,7 @@ const docIngestServerConfig = {
           {
             loader: 'ts-loader',
             options: {
-              // markdown-catalog（rootDir 制約のない tsconfig）を取り込むため markdown-catalog 側 tsconfig を使い、
-              // 型診断はスキップ（型は markdown-catalog / 拡張の tsc が担保）。
+              // 共有パッケージのソースを取り込むため、その tsconfig を使う。
               configFile: path.resolve(__dirname, '../markdown-catalog/tsconfig.json'),
               transpileOnly: true,
             },
@@ -256,4 +249,4 @@ const docIngestServerConfig = {
   devtool: 'nosources-source-map',
 };
 
-module.exports = [extensionConfig, webviewConfig, mcpMarkdownServerConfig, docIngestServerConfig];
+module.exports = [extensionConfig, webviewConfig, mcpMarkdownServerConfig, docIndexConfig];

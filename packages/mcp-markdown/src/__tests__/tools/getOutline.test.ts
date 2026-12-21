@@ -56,6 +56,27 @@ describe('extractHeadingsFromText', () => {
       { level: 1, text: 'After', line: 7 },
     ]);
   });
+
+  it.each([
+    ['tilde fence', '~~~\n# Hidden\n~~~\n# Visible\n'],
+    ['long opening fence', '````\n```\n# Hidden\n````\n# Visible\n'],
+    ['short closing fence', '`````\n````\n# Hidden\n`````\n# Visible\n'],
+    ['closing fence with text', '```ts\n```js\n# Hidden\n```\n# Visible\n'],
+    ['indented fence', '   ~~~\n# Hidden\n   ~~~\n# Visible\n'],
+    ['unclosed fence', '~~~\n# Hidden\n# Still hidden\n'],
+    ['backtick info with backtick', '```bad`info\n# Visible\n'],
+  ])('should respect %s', (_name, md) => {
+    expect(extractHeadingsFromText(md)).toEqual(
+      md.includes('# Visible') ? [{ level: 1, text: 'Visible', line: md.split('\n').findIndex((line) => line === '# Visible') + 1 }] : [],
+    );
+  });
+
+  it('should remove CR from CRLF headings and recognize CRLF fences', () => {
+    expect(extractHeadingsFromText('# Before\r\n~~~\r\n# Hidden\r\n~~~\r\n# After\r\n')).toEqual([
+      { level: 1, text: 'Before', line: 1 },
+      { level: 1, text: 'After', line: 5 },
+    ]);
+  });
 });
 
 describe('getOutline', () => {

@@ -113,6 +113,24 @@ function assertTicketPath(relativePath: string): void {
   }
 }
 
+/** リポジトリごとの、最後に受け付けた書き込み。プロバイダは操作のたびに作られるため、外に置く。 */
+const lastWrites = new Map<string, Promise<void>>();
+
+/**
+ * 同じリポジトリへの書き込みを 1 件ずつ実行する。
+ * 重なると git の `index.lock` を取り合って失敗し、採番では同じ ID を使ってしまう。
+ */
+function runExclusive<T>(root: string, task: () => Promise<T>): Promise<T> {
+  const result = (lastWrites.get(root) ?? Promise.resolve()).then(task);
+  // 失敗は呼び出し元へ返す。後続の書き込みは止めない。
+  const settled = result.then(
+    () => undefined,
+    () => undefined,
+  );
+  lastWrites.set(root, settled);
+  return result;
+}
+
 function joinPath(...parts: string[]): string {
   return parts.filter((p) => p !== '').join('/');
 }
@@ -241,6 +259,32 @@ export class LocalGitProvider implements TicketProvider {
   }
 
   /**
+   * 未コミットの内容があれば、消す・動かす前に commit しておく。
+   *
+   * 未追跡のまま消すと git の履歴に何も残らず、続く `git add` も pathspec エラーになる
+   * （ファイルは消えたのに失敗と表示される）。ここで失敗した場合はファイルに触れずに終わる。
+   * `--ignored` と `--untracked-files=all` は、除外されたチケットや、利用者の設定
+   * （`status.showUntrackedFiles=no`）で隠れた未追跡を「変更なし」と誤認して消さないために付ける。
+   */
+  private async commitPending(relativePath: string): Promise<void> {
+    const isClean = async (): Promise<boolean> => {
+      const args = ['status', '--porcelain', '--untracked-files=all', '--ignored', '--', relativePath];
+      return (await this.io.git(args)).trim() === '';
+    };
+    try {
+      if (await isClean()) return;
+      await this.io.git(['add', '--', relativePath]);
+      // インデックスだけに差分があった場合は、add で HEAD と一致して commit するものが無くなる。
+      if (await isClean()) return;
+      await this.io.git(['commit', '-m', `ticket: save ${relativePath}`, '--', relativePath]);
+    } catch (error) {
+      throw new Error(
+        `${relativePath} の未コミットの内容を保存できないため、操作を中止しました（ファイルは変更していません）: ${describeError(error)}`,
+      );
+    }
+  }
+
+  /**
    * commit 済みの変更を push する。
    *
    * push の失敗を一律で競合にしない。非 fast-forward だけが「他者が先に進めた」＝競合であり、
@@ -273,7 +317,23 @@ export class LocalGitProvider implements TicketProvider {
     await this.push();
   }
 
-  async create(input: CreateTicketInput): Promise<TicketRecord> {
+  create(input: CreateTicketInput): Promise<TicketRecord> {
+    return runExclusive(this.root, () => this.createNow(input));
+  }
+
+  update(input: UpdateTicketRecordInput): Promise<{ path: string; version: string }> {
+    return runExclusive(this.root, () => this.updateNow(input));
+  }
+
+  remove(input: DeleteTicketRecordInput): Promise<void> {
+    return runExclusive(this.root, () => this.removeNow(input));
+  }
+
+  archive(input: ArchiveTicketRecordInput): Promise<{ newPath: string }> {
+    return runExclusive(this.root, () => this.archiveNow(input));
+  }
+
+  private async createNow(input: CreateTicketInput): Promise<TicketRecord> {
     const [active, archived] = await Promise.all([
       this.io.listFiles(this.abs(TICKETS_DIR)),
       this.io.listFiles(this.abs(ARCHIVE_DIR)),
@@ -317,24 +377,26 @@ export class LocalGitProvider implements TicketProvider {
     return { path: relativePath, version: this.io.hash(text), frontmatter, extras: {}, body, archived: false };
   }
 
-  async update(input: UpdateTicketRecordInput): Promise<{ path: string; version: string }> {
+  private async updateNow(input: UpdateTicketRecordInput): Promise<{ path: string; version: string }> {
     await this.assertUnchanged(input.path, input.version);
     await this.io.writeFile(this.abs(input.path), input.content);
     await this.commitAndPush([input.path], input.message);
     return { path: input.path, version: this.io.hash(input.content) };
   }
 
-  async remove(input: DeleteTicketRecordInput): Promise<void> {
+  private async removeNow(input: DeleteTicketRecordInput): Promise<void> {
     await this.assertUnchanged(input.path, input.version);
+    await this.commitPending(input.path);
     await this.io.deleteFile(this.abs(input.path));
     await this.commitAndPush([input.path], input.message ?? `ticket: delete ${input.path}`);
   }
 
-  async archive(input: ArchiveTicketRecordInput): Promise<{ newPath: string }> {
+  private async archiveNow(input: ArchiveTicketRecordInput): Promise<{ newPath: string }> {
     await this.assertUnchanged(input.path, input.version);
     const name = input.path.slice(input.path.lastIndexOf('/') + 1);
     const newPath = joinPath(ARCHIVE_DIR, name);
     assertTicketPath(newPath);
+    await this.commitPending(input.path);
     await this.io.rename(this.abs(input.path), this.abs(newPath));
     await this.commitAndPush([input.path, newPath], input.message ?? `ticket: archive ${name}`);
     return { newPath };

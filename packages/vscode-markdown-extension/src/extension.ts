@@ -5,12 +5,11 @@ import { LinkValidationProvider } from './providers/LinkValidationProvider';
 import { ClaudeStatusWatcher, TimelineProvider, TimelineItem } from '@anytime-markdown/vscode-common';
 import { WorkerStatusSource } from './claude/WorkerStatusSource';
 import { McpMarkdownServerProvider } from './providers/McpMarkdownServerProvider';
-import { registerMcpRegistrationCommand, reconcileMcpServerRegistration } from './commands/mcpRegistrationCommand';
+import { registerMcpRegistrationCommand } from './commands/mcpRegistrationCommand';
 import { MarkdownLogger } from './utils/MarkdownLogger';
-import { DocIngestRunner } from './docCore/DocIngestRunner';
-import { resolveDocDbPath } from './docCore/docDbPath';
-import { installSkills } from './claude/skillInstaller';
-import { reconcileDocCheckHook } from './claude/docCheckHookSetup';
+import { DocIndexRunner } from './docCore/DocIndexRunner';
+import { DocIndexScheduler } from './docCore/docIndexScheduler';
+import { registerWorkspaceIntegration } from './claude/workspaceIntegration';
 import { registerSelectPlantUmlJarCommand } from './plantuml/plantUmlHost';
 
 export function activate(context: vscode.ExtensionContext) {
@@ -31,104 +30,35 @@ export function activate(context: vscode.ExtensionContext) {
 		),
 	);
 	registerMcpRegistrationCommand(context, extensionDistPath);
-	// Claude Code 向け .mcp.json への登録も activate 時に自動実施する（エントリ不在時のみ追加。
-	// 既存エントリ・パース不能ファイルには触れない。スキル自動配置と同じ「インストールで完結」方針）。
-	reconcileMcpServerRegistration(extensionDistPath);
-
-	// 編集した Markdown の点検を求める Stop フックを .claude/settings.local.json へ登録・削除する。
-	// 未信頼ワークスペースでは、リポジトリ由来のスクリプトをフックに載せないため登録しない（既存の登録は外す）。
-	const reconcileDocCheckHookForWorkspace = (wsRoot: string): void => {
-		reconcileDocCheckHook({
-			workspaceFsPath: wsRoot,
-			enabled:
-				vscode.workspace.isTrusted &&
-				vscode.workspace.getConfiguration('anytimeMarkdown').get<boolean>('claudeDocCheckHook', true),
-			log: (level, message) =>
-				level === 'error' ? MarkdownLogger.error(message) : MarkdownLogger.info(message),
-		});
-	};
-	// 同梱した Claude Code スキル（anytime-markdown-*・anytime-mermaid）を
-	// ワークスペースの .claude/skills/ へ配置する（manifest のバージョン差分で上書き）。
-	const installSkillsForWorkspace = (force: boolean): void => {
-		const wsRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
-		if (!wsRoot) {
-			MarkdownLogger.info('スキル配置スキップ: ワークスペース未オープン');
-			return;
-		}
-		const result = installSkills({
-			extensionFsPath: context.extensionUri.fsPath,
-			workspaceFsPath: wsRoot,
-			force,
-			log: (level, message) =>
-				level === 'error' ? MarkdownLogger.error(message) : MarkdownLogger.info(message),
-		});
-		if (result.removedOld.length > 0) {
-			MarkdownLogger.info(`廃止スキルを削除しました: ${result.removedOld.join(', ')}`);
-		}
-		reconcileDocCheckHookForWorkspace(wsRoot);
-	};
-	installSkillsForWorkspace(false);
-	const reconcileDocCheckHookForOpenWorkspace = (): void => {
-		const wsRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
-		if (wsRoot) {
-			reconcileDocCheckHookForWorkspace(wsRoot);
-		}
-	};
-	context.subscriptions.push(
-		vscode.workspace.onDidChangeConfiguration((event) => {
-			if (event.affectsConfiguration('anytimeMarkdown.claudeDocCheckHook')) {
-				reconcileDocCheckHookForOpenWorkspace();
-			}
-		}),
-		vscode.workspace.onDidGrantWorkspaceTrust(reconcileDocCheckHookForOpenWorkspace),
-	);
+	// .mcp.json・スキル・点検フックの自動配置（信頼済みワークスペースのみ）
+	registerWorkspaceIntegration(context, extensionDistPath);
 	context.subscriptions.push(registerSelectPlantUmlJarCommand());
-	context.subscriptions.push(
-		vscode.commands.registerCommand('anytime-markdown.reinstallSkills', () => {
-			installSkillsForWorkspace(true);
-			vscode.window.showInformationMessage('Anytime Markdown: スキルを再配置しました（.claude/skills/）。');
-		}),
+
+	// docsRoot 配下のフォルダ索引（index.<lang>.md）を、起動時と一定間隔で生成する。docsRoot 未設定なら無効。
+	// 未信頼ワークスペースでは起動しない: 悪意ある `.vscode/settings.json` が docsRoot を任意パスへ向けると、
+	// フォルダを開いただけでワークスペース外の再帰読取と索引ファイルの書込が成立するため。
+	const DOC_INDEX_INTERVAL_MS = 30 * 60 * 1000;
+	const readDocsRoot = (): string => (vscode.workspace.getConfiguration('anytimeMarkdown').get<string>('docsRoot') ?? '').trim();
+	const docIndexScheduler = new DocIndexScheduler(
+		(docsRoot) => new DocIndexRunner(path.join(extensionDistPath, 'doc-index.js'), docsRoot),
+		DOC_INDEX_INTERVAL_MS,
 	);
-
-	// markdown-catalog: markdown 拡張専用 catalog.db を ingest（検索は mcp-markdown が読む）。
-	// docsRoot 未設定なら無効（既定オフ）。DB ドライバは node:sqlite（native 不要）。
-	// 未信頼ワークスペースでは起動しない: 悪意ある `.vscode/settings.json` が docsRoot/dbPath を
-	// 任意パスへ向けると、フォルダを開いただけでワークスペース外の再帰読取 + DB 書込が成立するため。
-	const docCfg = vscode.workspace.getConfiguration('anytimeMarkdown.docSearch');
-	const docsRoot = (vscode.workspace.getConfiguration('anytimeMarkdown').get<string>('docsRoot') ?? '').trim();
-	const docWsRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
-	let docIngestRunner: DocIngestRunner | undefined;
-
-	// initialRun: 生成直後に ingest を 1 回流すか。コマンドハンドラから呼ぶ場合は false にする
-	// （ハンドラ自身が直後に runOnce するため。初回実行を流すと running ガードに当たり
-	// ハンドラ側の runOnce が空振りする）。
-	const startDocIngest = (initialRun = true): void => {
-		if (docIngestRunner) return; // 既に起動済み（trust 付与での再評価による二重起動を防止）
-		if (!docsRoot || !docWsRoot) return;
-		const dbPath = resolveDocDbPath(docWsRoot, docCfg.get<string>('dbPath'), (msg) => MarkdownLogger.warn(msg));
-		const ingestScriptPath = path.join(extensionDistPath, 'doc-ingest.js');
-		docIngestRunner = new DocIngestRunner(ingestScriptPath, docsRoot, dbPath);
-		context.subscriptions.push(docIngestRunner);
-		if (initialRun) { void docIngestRunner.runOnce(); }
-		const intervalMin = docCfg.get<number>('intervalMinutes') ?? 30;
-		if (intervalMin > 0) {
-			const docIngestInterval = setInterval(() => void docIngestRunner?.runOnce(), intervalMin * 60 * 1000);
-			context.subscriptions.push({ dispose: () => clearInterval(docIngestInterval) });
-		}
+	context.subscriptions.push(docIndexScheduler);
+	// initialRun: 生成直後に 1 回流すか。コマンドハンドラは自分で runOnce するので false にする
+	// （初回実行を流すと running ガードに当たり、ハンドラ側の runOnce が空振りする）。
+	const startDocIndex = (initialRun = true): DocIndexRunner | undefined => {
+		return docIndexScheduler.update({
+			docsRoot: readDocsRoot(),
+			trusted: vscode.workspace.isTrusted,
+			workspaceRoot: vscode.workspace.workspaceFolders?.[0]?.uri.fsPath,
+		}, initialRun);
 	};
-
-	if (vscode.workspace.isTrusted) {
-		startDocIngest();
-	} else if (docsRoot && docWsRoot) {
-		MarkdownLogger.info('markdown-catalog ingest スキップ: ワークスペース未信頼（信頼付与後に再評価）');
-	}
-
-	// 信頼が後から付与された場合（例: 「常に信頼する」を選択）に ingest を開始する。
-	context.subscriptions.push(
-		vscode.workspace.onDidGrantWorkspaceTrust(() => {
-			startDocIngest();
-		}),
-	);
+	if (vscode.workspace.isTrusted) startDocIndex();
+	else if (readDocsRoot() && vscode.workspace.workspaceFolders?.[0]?.uri.fsPath) MarkdownLogger.info('doc-index スキップ: ワークスペース未信頼（信頼付与後に再評価）');
+	context.subscriptions.push(vscode.workspace.onDidGrantWorkspaceTrust(() => startDocIndex()));
+	context.subscriptions.push(vscode.workspace.onDidChangeConfiguration((event) => {
+		if (event.affectsConfiguration('anytimeMarkdown.docsRoot')) startDocIndex();
+	}));
 
 	/** doc 系コマンド共通の前提確認（信頼済みワークスペース + docsRoot 設定済み）。 */
 	const ensureDocPreconditions = (): boolean => {
@@ -138,7 +68,7 @@ export function activate(context: vscode.ExtensionContext) {
 			);
 			return false;
 		}
-		if (!docsRoot || !docWsRoot) {
+		if (!readDocsRoot() || !vscode.workspace.workspaceFolders?.[0]?.uri.fsPath) {
 			vscode.window.showWarningMessage(
 				'Anytime Markdown: anytimeMarkdown.docsRoot が未設定です。設定後に再実行してください。',
 			);
@@ -148,30 +78,17 @@ export function activate(context: vscode.ExtensionContext) {
 	};
 
 	context.subscriptions.push(
-		vscode.commands.registerCommand('anytime-markdown.rebuildDocIndex', () => {
-			if (!ensureDocPreconditions()) { return; }
-			startDocIngest(false);
-			void docIngestRunner?.runOnce();
-		}),
-		// フォルダ索引（index.<lang>.md）の再生成のみ。検索 DB（rebuildDocIndex）とは別物。
 		vscode.commands.registerCommand('anytime-markdown.regenerateDocIndexes', async () => {
 			if (!ensureDocPreconditions()) { return; }
-			startDocIngest(false);
-			const result = await docIngestRunner?.runOnce('index-only');
+			const result = await startDocIndex(false)?.runOnce();
 			if (!result) {
 				vscode.window.showWarningMessage(
-					'Anytime Markdown: 索引再生成を開始できませんでした（実行中の可能性）。ログ（出力: Anytime Markdown）を確認してください。',
-				);
-				return;
-			}
-			if (result.docIndexesError || !result.docIndexes) {
-				vscode.window.showErrorMessage(
-					`Anytime Markdown: 索引再生成に失敗しました: ${result.docIndexesError ?? '結果不明'}`,
+					'Anytime Markdown: フォルダ索引を再生成できませんでした（別の生成を実行中か、生成に失敗）。ログ（出力: Anytime Markdown）を確認してください。',
 				);
 				return;
 			}
 			vscode.window.showInformationMessage(
-				`Anytime Markdown: フォルダ索引を再生成しました（更新 ${result.docIndexes.written} 件 / 変更なし ${result.docIndexes.unchanged} 件）。`,
+				`Anytime Markdown: フォルダ索引を再生成しました（更新 ${result.docIndexes.written} 件 / 変更なし ${result.docIndexes.unchanged} 件 / 手書きのため据え置き ${result.docIndexes.skipped} 件）。`,
 			);
 		}),
 	);
@@ -318,7 +235,10 @@ export function activate(context: vscode.ExtensionContext) {
 			const p = MarkdownEditorProvider.getInstance();
 			if (!p) { return; }
 			const content = new TextDecoder().decode(await vscode.workspace.fs.readFile(fileUri));
-			p.compareFileUri = fileUri;
+			// 比較は今表示しているタブで始まる（loadCompareFile はアクティブなパネルへ送る）
+			const activeUri = p.activeDocumentUri;
+			if (!activeUri) { return; }
+			p.compareTargets.for(activeUri.toString()).startWithFile(fileUri);
 			p.postMessageToActivePanel({
 				type: 'loadCompareFile',
 				content,
@@ -333,12 +253,12 @@ export function activate(context: vscode.ExtensionContext) {
 			const p = MarkdownEditorProvider.getInstance();
 			if (p) {
 				p.skipDiffDetection = true;
-				p.pendingCompareContent = originalContent;
+				// コミットの内容は保存先を持たない。前回のファイル比較の保存先を残すと、右側の保存がそれを上書きする
+				p.compareTargets.for(uri.toString()).startWithContent(originalContent);
 			}
 			await vscode.commands.executeCommand('vscode.openWith', uri, MarkdownEditorProvider.viewType);
-			// 既に開いているタブの場合、pendingCompareContent が消費されていない → 直接送信
-			if (p && p.pendingCompareContent !== null) {
-				p.pendingCompareContent = null;
+			// 既に開いているタブの場合、初回の setContent で渡されていない → 直接送信
+			if (p?.compareTargets.for(uri.toString()).takePendingContent() != null) {
 				await p.waitForReady(uri);
 				p.postMessageToPanel(uri, { type: 'loadCompareFile', content: originalContent });
 			}

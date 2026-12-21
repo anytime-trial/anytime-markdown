@@ -1,5 +1,4 @@
 import * as fs from 'node:fs';
-import * as os from 'node:os';
 import * as path from 'node:path';
 
 import type { WorkSnapshot } from '@anytime-markdown/agent-core';
@@ -26,6 +25,11 @@ import { registerHandoffSessionCommand } from './commands/handoffSession';
 import { SessionTreeItem } from './providers/AgentMappingItem';
 import { AgentMappingProvider } from './providers/AgentMappingProvider';
 import { AiNoteItem, AiNoteProvider } from './providers/AiNoteProvider';
+import {
+  type DestructiveOpWatermark,
+  selectUnwarned,
+  toWatermark,
+} from './providers/destructiveOpWatermark';
 import { GitActivityItem } from './providers/GitActivityItem';
 import { recoveryCommand } from './providers/gitActivityModel';
 import { buildSnapshotPickItems } from './providers/workSnapshotPickModel';
@@ -34,9 +38,10 @@ import {
   WorktreeOwnershipItem,
   WorktreeOwnershipProvider,
 } from './providers/WorktreeOwnershipProvider';
+import { registerMemoryLayer } from './memory/registerMemoryLayer';
 import { buildNotePageContent } from './notes/noteTemplate';
 import { installClaudeMdGuidance } from './skills/claudeMdGuidance';
-import { installWorkspaceSkills } from './skills/installWorkspaceSkills';
+import { aiNoteSkillPath, installWorkspaceSkills } from './skills/installWorkspaceSkills';
 import { registerTicketsFeature } from './tickets/registerTickets';
 import { AgentLogger } from './utils/AgentLogger';
 import {
@@ -58,7 +63,9 @@ export interface AddAiNotePageArgs {
 
 let agentStatusWorkerHost: AgentStatusWorkerHost | undefined;
 
-const SEEN_GIT_ACTIVITY_KEY = 'anytimeAgent.lastWarnedGitActivityId';
+const WARNED_GIT_OP_KEY = 'anytimeAgent.lastWarnedGitOp';
+/** ID だけを覚えていた旧版のキー。新しいキーに記録が無いときだけ読む。 */
+const LEGACY_WARNED_GIT_OP_KEY = 'anytimeAgent.lastWarnedGitActivityId';
 const GIT_ACTIVITY_POLL_INTERVAL_MS = 3000;
 
 /**
@@ -95,8 +102,10 @@ async function warnOnDestructiveGitOps(
   snapshotRepoRoot: string | null,
 ): Promise<boolean> {
   const rows = await client.getGitActivity();
-  const lastWarned = context.workspaceState.get<number>(SEEN_GIT_ACTIVITY_KEY) ?? 0;
-  const fresh = rows.filter((r) => r.destructive && r.id > lastWarned);
+  const lastWarned =
+    context.workspaceState.get<DestructiveOpWatermark>(WARNED_GIT_OP_KEY) ??
+    context.workspaceState.get<number>(LEGACY_WARNED_GIT_OP_KEY);
+  const fresh = selectUnwarned(rows, lastWarned);
   if (fresh.length === 0) return false;
 
   // 添え書きはループ不変。ループ内で引くと、未通知の破壊的操作が N 件あるたびに同期の
@@ -132,8 +141,7 @@ async function warnOnDestructiveGitOps(
     void vscode.window.showWarningMessage(`${msg}${hint}`);
   }
 
-  const maxId = Math.max(...fresh.map((r) => r.id), lastWarned);
-  await context.workspaceState.update(SEEN_GIT_ACTIVITY_KEY, maxId);
+  await context.workspaceState.update(WARNED_GIT_OP_KEY, toWatermark(fresh));
   return true;
 }
 
@@ -213,9 +221,15 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const openAiNoteSkill = vscode.commands.registerCommand(
     'anytime-agent.openAiNoteSkill',
     async () => {
-      const skillPath = path.join(os.homedir(), '.claude', 'skills', 'anytime-note', 'SKILL.md');
+      if (!workspaceRootForNotes) {
+        void vscode.window.showWarningMessage('AI ノートのスキルは、フォルダを開くと使えます。');
+        return;
+      }
+      const skillPath = aiNoteSkillPath(workspaceRootForNotes);
       if (!fs.existsSync(skillPath)) {
-        void vscode.window.showWarningMessage('スキルファイルが見つかりません。先にノートを作成してください。');
+        void vscode.window.showWarningMessage(
+          `AI ノートのスキルが見つかりません。ウィンドウを再読み込みすると配置されます: ${skillPath}`,
+        );
         return;
       }
       await openNoteFile(skillPath);
@@ -342,18 +356,15 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const workspacePath = workspaceFolder?.uri.fsPath ?? process.cwd();
 
   // Claude Code hook を ~/.claude/settings.json に自動登録
-  // trail サーバ宛 POST (token-budget / message-commits) は trail 拡張側の port 設定を参照する。
-  // trail 拡張未インストール時は default port を使い、サーバ未起動なら silent fail する。
-  const trailPortForHooks = vscode.workspace
-    .getConfiguration('anytimeTrail.viewer')
-    .get<number>('port', 19841);
   if (workspaceFolder) {
-    const registered = setupClaudeHooks(workspacePath, trailPortForHooks);
+    const registered = setupClaudeHooks(workspacePath);
     AgentLogger.info(
       `Claude hooks setup: ${registered ? 'registered' : 'skipped (already registered or .claude not found)'}`,
     );
     installAirspaceBundle(workspacePath, context.extensionPath, (message) => AgentLogger.info(message));
   }
+
+  registerMemoryLayer(context);
 
   // セッション保持期間（Claude worker prune と Codex スキャンの recency 絞り込みで共有）。
   const sessionRetentionDays = vscode.workspace
@@ -366,13 +377,13 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   // agent-status ワーカーを起動（owner は agent 拡張のみ）。既存ワーカーがいれば接続のみ。
   // SQLite を import するのはこのワーカーバンドルだけ。拡張ホストは HTTP クライアント経由で読む。
   if (workspaceFolder) {
-    agentStatusWorkerHost = new AgentStatusWorkerHost(
-      workspacePath,
-      resolveWorkerScriptPath(context.extensionPath),
-      AgentLogger,
+    agentStatusWorkerHost = new AgentStatusWorkerHost({
+      workspaceRoot: workspacePath,
+      workerScriptPath: resolveWorkerScriptPath(context.extensionPath),
+      logger: AgentLogger,
       sessionRetentionDays,
       gitActivityRetentionDays,
-    );
+    });
     agentStatusWorkerHost.start();
   }
 

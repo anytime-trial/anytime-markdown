@@ -6,6 +6,38 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [2.1.1] - 2026-12-21
+
+### Changed
+
+- Bundled skill `anytime-dev-retro`: the metrics read from the document search database (`docCore`) were removed, because Anytime Markdown no longer provides document search.
+
+### Security
+
+- JavaScript written in the frontmatter of a review or spec document (`---js`) is no longer executed during import.
+- Requests that change data or start analysis are now rejected when they come from an external web page. Previously any page open in your browser could start an analysis or pause the scheduled import.
+- The extension no longer starts in a workspace you have not trusted. Previously, opening an untrusted folder in Restricted Mode still wrote files to it, ran Git, and started the Trail server using settings from that folder. Trust the workspace to use Anytime Trail.
+- The Claude Code hook that finds the Trail server now runs Git by its absolute path. Previously it ran `git` by name, so on Windows a `git.exe` in the current folder could run instead.
+
+### Fixed
+
+- The daily token limit is now measured the same way whether or not the day's sessions have been imported. Before an import, it used to add up the context size of each session, including cache, instead of the input and output tokens of the day, so warnings could appear at the wrong time. Codex sessions still count only after they are imported.
+- The `anytimeTrail.analyzeAll.enabled` setting now takes effect whenever the window is reloaded, not only on first start. Previously it was used only when `lep.json` was first created, so turning it off later did not stop imports, and turning it on later did nothing. If you left the setting off and relied on `stage` in `lep.json`, imports now stop until you turn the setting on; a notification offers to do so. An external daemon still follows `stage` only.
+- The Trail daemon no longer stops when the viewer port is already in use. It moves on to the next port, so a second VS Code window works.
+- A malformed URL, a broken JSON body or an invalid WebSocket frame no longer stops the Trail daemon. The server answers with an error instead.
+- If the Trail daemon stops unexpectedly, it is now restarted automatically, up to three times in a row. If it keeps stopping, a notification offers to reload the window.
+- Updating `~/.claude/settings.json` on activation no longer deletes hooks you added yourself. This affected hooks in the same entry as one of this extension's hooks, commands that chain your own steps onto one of its scripts, and hooks with a similar name such as `my-safe-point.sh`. A chained command is kept and this extension's own hook is registered as well, so the script can run twice.
+- Rollback to Safe Point said that the working tree would not be modified, but it switched the branch and files. The behavior is unchanged; the confirmation now states what switches and that uncommitted changes are kept.
+- With several windows open, Kill Switch, safe-point and debrief records could be written to another window's database. The MCP server now also connects to the server that has the target workspace open.
+- Closing a window while records were being sent no longer loses unsent safe points, debriefs and detection events.
+- With several windows open, token consumption notices and post-hoc correction records sent by the Claude Code hooks could reach another window. When the open folder is a git repository, corrections made while the Trail server is stopped are now kept and recorded on the next connection.
+- Safe points and debriefs could go unrecorded when Claude Code ran in a separate git repository or submodule inside the open folder.
+
+### Trail Core (trail-activity / trail-db / trail-server)
+
+- Tokens and cost of one response are counted once, instead of once per line of the response.
+- The daily token total uses the same definition for the database and for JSONL that has not been imported yet.
+
 ## [2.1.0] - 2026-12-19
 
 ### Added

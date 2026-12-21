@@ -17,6 +17,8 @@ jest.mock("../lib/s3Client", () => ({
   DOCS_PREFIX: "docs/",
 }));
 
+jest.mock("../lib/reportClient", () => ({ REPORTS_PREFIX: "reports/" }));
+
 jest.mock("next/server", () => {
   class MockNextResponse {
     body: unknown;
@@ -154,6 +156,45 @@ describe("GET /api/docs/image", () => {
     const req = createRequest({ key });
     const res = (await callGET(req)) as unknown as { headers: Record<string, string> };
     expect(res.headers["Content-Type"]).toBe(expectedType);
+  });
+});
+
+
+describe("GET /api/docs/image: レビュー指摘 #2・#12", () => {
+  async function callGET(key: string) {
+    const { NextRequest } = jest.requireMock("next/server");
+    const url = new URL("http://localhost:3000/api/docs/image");
+    url.searchParams.set("key", key);
+    const mod = await import("../app/api/docs/image/route");
+    return mod.GET(new NextRequest(url.toString()) as import("next/server").NextRequest);
+  }
+
+  it("画像の応答にスクリプトを止める CSP と nosniff を付ける", async () => {
+    mockSend.mockResolvedValue({ Body: { transformToByteArray: async () => new Uint8Array([60]) } });
+    const res = await callGET("docs/x.svg");
+    expect(res.status).toBe(200);
+    // next/server はモックで、headers はコンストラクタに渡した Record のまま
+    const headers = res.headers as unknown as Record<string, string>;
+    expect(headers["Content-Security-Policy"]).toContain("sandbox");
+    expect(headers["Content-Security-Policy"]).toContain("default-src 'none'");
+    expect(headers["X-Content-Type-Options"]).toBe("nosniff");
+  });
+
+  it("レポートの画像（reports/ 配下）を返す", async () => {
+    mockSend.mockResolvedValue({ Body: { transformToByteArray: async () => new Uint8Array([1]) } });
+    const res = await callGET("reports/img/a.png");
+    expect(res.status).toBe(200);
+  });
+
+  it(".. を含むファイル名でもセグメントが .. でなければ返す", async () => {
+    mockSend.mockResolvedValue({ Body: { transformToByteArray: async () => new Uint8Array([1]) } });
+    const res = await callGET("docs/a..b.png");
+    expect(res.status).toBe(200);
+  });
+
+  it(". や .. のセグメントは拒否する", async () => {
+    expect((await callGET("docs/../secret.png")).status).toBe(400);
+    expect((await callGET("docs/./a.png")).status).toBe(400);
   });
 });
 

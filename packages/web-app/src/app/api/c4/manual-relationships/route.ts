@@ -2,15 +2,15 @@ import { createClient } from '@supabase/supabase-js';
 import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
 
+import { guardC4ManualWrite } from '../../../../lib/c4ManualWriteGuard';
 import { resolveSupabaseServiceEnv } from '../../../../lib/supabase-env';
 import { resolveRepoId } from '../../../../lib/api-helpers';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
-  if (process.env.NEXT_PUBLIC_SHOW_UNLIMITED !== '1') {
-    return new NextResponse('Forbidden', { status: 403 });
-  }
+  const denied = guardC4ManualWrite(request);
+  if (denied) return denied;
   const repoName = request.nextUrl.searchParams.get('repoName');
   if (!repoName) return new NextResponse('repoName required', { status: 400 });
 

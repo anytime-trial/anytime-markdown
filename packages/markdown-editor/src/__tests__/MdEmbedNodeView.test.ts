@@ -30,12 +30,12 @@ function makeProvider(): LinkedMdProvider & {
   save: jest.MockedFunction<LinkedMdProvider["save"]>;
 } {
   return {
-    fetch: jest.fn(async () => ({
+    fetch: jest.fn<ReturnType<LinkedMdProvider["fetch"]>, Parameters<LinkedMdProvider["fetch"]>>(async () => ({
       content: "# Linked\n",
       resolvedPath: "/docs/linked.md",
       token: tokenA,
     })),
-    save: jest.fn(async (): Promise<LinkedMdSaveResult> => ({
+    save: jest.fn<ReturnType<LinkedMdProvider["save"]>, Parameters<LinkedMdProvider["save"]>>(async (): Promise<LinkedMdSaveResult> => ({
       token: tokenB,
       conflict: false,
     })),
@@ -369,8 +369,8 @@ describe("createMdEmbedNodeView", () => {
       fetch: jest.MockedFunction<LinkedMdProvider["fetch"]>;
       save: jest.MockedFunction<LinkedMdProvider["save"]>;
     } = {
-      fetch: jest.fn(() => provider1Fetch.promise),
-      save: jest.fn(async (): Promise<LinkedMdSaveResult> => ({
+      fetch: jest.fn<ReturnType<LinkedMdProvider["fetch"]>, Parameters<LinkedMdProvider["fetch"]>>(() => provider1Fetch.promise),
+      save: jest.fn<ReturnType<LinkedMdProvider["save"]>, Parameters<LinkedMdProvider["save"]>>(async (): Promise<LinkedMdSaveResult> => ({
         token: tokenA,
         conflict: false,
       })),

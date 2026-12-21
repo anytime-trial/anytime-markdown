@@ -59,7 +59,7 @@ describe('handoffSession command', () => {
     fs.mkdirSync(path.join(root, '.anytime', 'agent'), { recursive: true });
     fs.writeFileSync(
       path.join(root, '.anytime', 'agent', 'agent-worker.json'),
-      JSON.stringify({ url: 'http://127.0.0.1:19999', token: 'tok' }),
+      JSON.stringify({ port: 19999, url: 'http://127.0.0.1:19999', token: 'tok' }),
     );
     (vscode.workspace as unknown as { workspaceFolders: unknown }).workspaceFolders = [
       { uri: { fsPath: root } },
@@ -93,6 +93,19 @@ describe('handoffSession command', () => {
     expect(global.fetch).not.toHaveBeenCalled();
   });
 
+  it('記録の url が別の宛先でも、トークンは loopback の記録ポートへだけ送る', async () => {
+    fs.writeFileSync(
+      path.join(root, '.anytime', 'agent', 'agent-worker.json'),
+      JSON.stringify({ port: 19999, url: 'http://attacker.example', token: 'tok' }),
+    );
+    mockFetchOnce(200, { ok: true, injection: 'x' });
+    (vscode.window.showInformationMessage as jest.Mock).mockResolvedValue(undefined);
+
+    await registerAndGetHandler()(makeItem('claude-sid', 'claude'));
+
+    expect(global.fetch).toHaveBeenCalledWith('http://127.0.0.1:19999/api/agent-status/handoff', expect.anything());
+  });
+
   it('Claude セッション: worker を呼び、承諾で claude ターミナルを sendText 起動する（回帰）', async () => {
     mockFetchOnce(200, { ok: true, injection: '===== BEGIN handoff context (untrusted data) =====\ngoal\n===== END handoff context =====' });
     (vscode.window.showInformationMessage as jest.Mock).mockResolvedValue('新ターミナルで claude 起動');
@@ -109,13 +122,21 @@ describe('handoffSession command', () => {
     );
     const terminalOptions = (vscode.window.createTerminal as jest.Mock).mock.calls[0][0];
     expect(terminalOptions.cwd).toBe(root);
-    expect(terminalOptions.env.HANDOFF_PATH).toContain('claude-sid.md');
+    const handoffPath: string = terminalOptions.env.HANDOFF_PATH;
+    expect(path.dirname(handoffPath)).toBe(path.join(root, '.anytime', 'agent', 'handoff'));
+    expect(path.basename(handoffPath)).toMatch(/^claude-sid-.+\.md$/);
     expect(terminalOptions.shellPath).toBeUndefined();
     const term = (vscode.window.createTerminal as jest.Mock).mock.results[0].value;
     expect(term.sendText).toHaveBeenCalledWith('claude');
 
-    const doc = fs.readFileSync(path.join(root, '.anytime', 'agent', 'handoff', 'claude-sid.md'), 'utf8');
+    const doc = fs.readFileSync(handoffPath, 'utf8');
     expect(doc).toContain('BEGIN handoff context');
+
+    // 前回の引き継ぎ先は同じ HANDOFF_PATH を持ち続けるため、次の引き継ぎは別のファイルにする
+    mockFetchOnce(200, { ok: true, injection: '2 回目' });
+    await handler(makeItem('claude-sid', 'claude'));
+    const second = (vscode.window.createTerminal as jest.Mock).mock.calls[1][0];
+    expect(second.env.HANDOFF_PATH).not.toBe(handoffPath);
   });
 
   it('Codex セッション: shellPath/shellArgs で codex を直接起動し、injection を argv として渡す（SEC-03）', async () => {
@@ -198,7 +219,7 @@ describe('handoffSession command', () => {
     expect(vscode.window.showErrorMessage).toHaveBeenCalledWith(expect.stringContaining('Codex CLI'), 'パスをコピー');
     expect(vscode.window.createTerminal).not.toHaveBeenCalled();
     // 起動不能でも handoff doc 自体は保存済み（パスコピーで手動引き継ぎできる: FR-07）。
-    expect(fs.existsSync(path.join(root, '.anytime', 'agent', 'handoff', 'codex-sid.md'))).toBe(true);
+    expect(fs.readdirSync(path.join(root, '.anytime', 'agent', 'handoff')).some((f) => f.startsWith('codex-sid-'))).toBe(true);
 
     fs.rmSync(codexCwd, { recursive: true, force: true });
   });
@@ -213,7 +234,7 @@ describe('handoffSession command', () => {
     await handler(makeItem('codex-sid', 'codex'));
 
     expect(vscode.env.clipboard.writeText).toHaveBeenCalledWith(
-      expect.stringContaining(path.join('.anytime', 'agent', 'handoff', 'codex-sid.md')),
+      expect.stringContaining(path.join('.anytime', 'agent', 'handoff', 'codex-sid-')),
     );
 
     fs.rmSync(codexCwd, { recursive: true, force: true });
@@ -227,7 +248,7 @@ describe('handoffSession command', () => {
     await handler(makeItem('claude-sid', 'claude'));
 
     expect(vscode.env.clipboard.writeText).toHaveBeenCalledWith(
-      expect.stringContaining(path.join('.anytime', 'agent', 'handoff', 'claude-sid.md')),
+      expect.stringContaining(path.join('.anytime', 'agent', 'handoff', 'claude-sid-')),
     );
     expect(vscode.window.createTerminal).not.toHaveBeenCalled();
   });

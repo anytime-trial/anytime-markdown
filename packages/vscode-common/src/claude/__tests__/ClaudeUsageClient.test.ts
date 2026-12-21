@@ -1,4 +1,6 @@
 import * as fs from 'node:fs';
+import * as http from 'node:http';
+import type { AddressInfo } from 'node:net';
 import * as path from 'node:path';
 import * as os from 'node:os';
 import { ClaudeUsageClient, type ClaudeUsageFetch } from '../ClaudeUsageClient';
@@ -112,6 +114,7 @@ describe('ClaudeUsageClient', () => {
           Authorization: 'Bearer secret-token',
           'anthropic-beta': 'oauth-2025-04-20',
         },
+        signal: expect.any(AbortSignal),
       },
     );
   });
@@ -138,6 +141,34 @@ describe('ClaudeUsageClient', () => {
     expect(result.rows.map(row => row.key)).toEqual(['session']);
     expect(result.unknownKinds).toEqual(['monthly']);
   });
+
+  // 偽の fetch では打ち切りが実際の通信へ届くかを確かめられないため、応答を止めるサーバーへ本物の fetch でつなぐ。
+  it.each([
+    ['応答が始まらない', (_res: http.ServerResponse) => undefined],
+    ['本文の途中で止まる', (res: http.ServerResponse) => {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.write('{"limits":[');
+    }],
+  ])('gives up after the time limit: %s', async (_name, respond) => {
+    const server = http.createServer((_req, res) => { respond(res); });
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+    try {
+      const { port } = server.address() as AddressInfo;
+      const credentialsPath = makeCredentialsPath();
+      writeCredentials(credentialsPath, {
+        claudeAiOauth: { accessToken: 'secret-token', expiresAt: Date.now() + 60_000 },
+      });
+
+      await expect(new ClaudeUsageClient({
+        credentialsPath,
+        timeoutMs: 100,
+        fetch: (_input, init) => fetch(`http://127.0.0.1:${port}/`, init),
+      }).fetchUsage()).resolves.toEqual({ kind: 'error', message: 'Claude usage request timed out' });
+    } finally {
+      server.closeAllConnections();
+      await new Promise(resolve => server.close(resolve));
+    }
+  }, 3_000);
 
   it('classifies HTTP and network failures without exposing the token', async () => {
     const credentialsPath = makeCredentialsPath();

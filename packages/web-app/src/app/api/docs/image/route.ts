@@ -1,6 +1,8 @@
 import { GetObjectCommand } from '@aws-sdk/client-s3';
 import { NextRequest, NextResponse } from 'next/server';
 
+import { isKeyUnderPrefixes } from '../../../../lib/objectKey';
+import { REPORTS_PREFIX } from '../../../../lib/reportClient';
 import { DOCS_BUCKET, DOCS_PREFIX, s3Client } from '../../../../lib/s3Client';
 
 export const dynamic = 'force-dynamic';
@@ -14,6 +16,16 @@ const ALLOWED_EXTENSIONS: Record<string, string> = {
   '.svg': 'image/svg+xml',
 };
 
+/**
+ * 画像はアプリと同じ origin から返るため、SVG を直接開かれてもスクリプトを動かさない。
+ * proxy の matcher は /api を除外しており、サイト全体の CSP はここに掛からない。
+ * SVG を受け付けない案は、既存文書の図を壊すため採らない。
+ */
+const IMAGE_SECURITY_HEADERS: Record<string, string> = {
+  'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox",
+  'X-Content-Type-Options': 'nosniff',
+};
+
 export async function GET(request: NextRequest) {
   const key = request.nextUrl.searchParams.get('key');
 
@@ -21,16 +33,11 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'key parameter is required' }, { status: 400 });
   }
 
-  if (!key.startsWith(DOCS_PREFIX)) {
+  // 文書（docs/）とレポート（reports/）の画像だけを返す。パストラバーサルもここで止める
+  if (!isKeyUnderPrefixes(key, [DOCS_PREFIX, REPORTS_PREFIX])) {
     return NextResponse.json({ error: 'Invalid key' }, { status: 400 });
   }
 
-  // パストラバーサル防止
-  if (key.includes('..')) {
-    return NextResponse.json({ error: 'Invalid key' }, { status: 400 });
-  }
-
-  // 拡張子チェック
   const ext = key.slice(key.lastIndexOf('.')).toLowerCase();
   const contentType = ALLOWED_EXTENSIONS[ext];
   if (!contentType) {
@@ -62,6 +69,7 @@ export async function GET(request: NextRequest) {
         'Content-Type': contentType,
         'Cache-Control': 'public, max-age=86400, stale-while-revalidate=604800',
         'CDN-Cache-Control': 'public, max-age=86400',
+        ...IMAGE_SECURITY_HEADERS,
       },
     });
   } catch (e: unknown) {

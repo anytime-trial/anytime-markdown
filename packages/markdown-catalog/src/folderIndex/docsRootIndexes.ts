@@ -1,5 +1,5 @@
 /**
- * docsRoot 全体のフォルダ索引再生成と、ingest 後に索引を続けて生成するオーケストレーション。
+ * docsRoot 全体のフォルダ索引再生成。
  *
  * 対象スコープ（type フォルダとタイトル表示名）はルート package.json の
  * spec:index / tech:index / proposal:index / review:index / report:index と同じ集合。
@@ -42,46 +42,14 @@ export function generateDocsRootIndexes(
   }
   let written = 0;
   let unchanged = 0;
+  let skipped = 0;
   for (const scope of DOC_INDEX_SCOPES) {
     const dir = path.join(docsRoot, scope.dir);
     if (!fs.existsSync(dir)) continue;
     const r = generateDocIndexes({ docDir: dir, scopeLabel: scope.label, lang, onWarn });
     written += r.written;
     unchanged += r.unchanged;
+    skipped += r.skipped;
   }
-  return { written, unchanged, folders: written + unchanged };
-}
-
-export interface IngestThenIndexResult<T> {
-  /** ingest の結果（runIngest の返り値そのまま） */
-  readonly ingest: T;
-  /** 索引再生成の結果。失敗時は undefined で error 側に理由が入る */
-  readonly docIndexes?: GenerateDocIndexesResult;
-  /** 索引再生成の失敗理由。ingest の成功は取り消さない */
-  readonly docIndexesError?: string;
-}
-
-/**
- * ingest 成功後に索引を再生成する。
- *
- * - ingest が失敗（throw）したら索引再生成は行わない（不完全な入力で索引を上書きしない）
- * - 索引再生成の失敗は ingest の成功を取り消さず、`docIndexesError` として返す
- */
-export async function ingestThenIndex<T>(options: {
-  readonly runIngest: () => Promise<T>;
-  readonly docsRoot: string;
-  readonly lang?: string;
-  readonly onWarn?: (message: string) => void;
-}): Promise<IngestThenIndexResult<T>> {
-  const ingest = await options.runIngest();
-  try {
-    const docIndexes = generateDocsRootIndexes({
-      docsRoot: options.docsRoot,
-      lang: options.lang,
-      onWarn: options.onWarn,
-    });
-    return { ingest, docIndexes };
-  } catch (err) {
-    return { ingest, docIndexesError: err instanceof Error ? err.message : String(err) };
-  }
+  return { written, unchanged, skipped, folders: written + unchanged + skipped };
 }

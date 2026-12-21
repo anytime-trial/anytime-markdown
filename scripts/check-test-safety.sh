@@ -128,15 +128,18 @@ while IFS= read -r FILE; do
 
   CODE=$(scannable "$FILE")
 
+  # 以下の判定は `printf | grep -q` にしない。grep が一致した時点で先に終わると printf が
+  # SIGPIPE で落ち、pipefail により「一致」が「不一致」に化ける（見逃し・誤検知の両方が起きる）。
+
   # 危険パターン: 本番パスへのフォールバックを誘発する new TrailDatabase 呼び出し
   # （第2引数が ITrailStorage でも storageDir でも許可）
-  if printf '%s' "$CODE" | grep -Pq 'new\s+TrailDatabase\s*\('; then
+  if grep -Pq 'new\s+TrailDatabase\s*\(' <<< "$CODE"; then
     REASONS+=("[$FILE] new TrailDatabase(...) を直接呼び出しています。createTestTrailDatabase() を使ってください。")
     FAILED=1
   fi
 
   # 危険パターン: 保護領域リテラル
-  if printf '%s' "$CODE" | grep -Pq '(~/\.claude|~/\.vscode-server|os\.homedir\s*\(\s*\))'; then
+  if grep -Pq '(~/\.claude|~/\.vscode-server|os\.homedir\s*\(\s*\))' <<< "$CODE"; then
     REASONS+=("[$FILE] 保護領域リテラル (~/.claude, ~/.vscode-server, os.homedir()) が含まれます。一時ディレクトリ (os.tmpdir() + fs.mkdtempSync) を使ってください。")
     FAILED=1
   fi
@@ -144,9 +147,9 @@ while IFS= read -r FILE; do
   # 危険パターン: テスト内で直接 fs.writeFileSync を呼ぶ。
   # ただし、同ファイルの**コード**で `os.tmpdir()` + `fs.mkdtempSync` を使っている場合は
   # 一時ディレクトリ利用と判断し許可する（コメントでの言及は許可条件にならない）。
-  if printf '%s' "$CODE" | grep -Pq 'fs\.(writeFileSync|promises\.writeFile|appendFileSync)'; then
-    if printf '%s' "$CODE" | grep -q 'os\.tmpdir\s*(' \
-      && printf '%s' "$CODE" | grep -q 'fs\.mkdtempSync\s*('; then
+  if grep -Pq 'fs\.(writeFileSync|promises\.writeFile|appendFileSync)' <<< "$CODE"; then
+    if grep -q 'os\.tmpdir\s*(' <<< "$CODE" \
+      && grep -q 'fs\.mkdtempSync\s*(' <<< "$CODE"; then
       :
     else
       REASONS+=("[$FILE] テストで fs.writeFileSync / appendFileSync を直接呼んでいます。os.tmpdir() + fs.mkdtempSync のパターンで一時ディレクトリに限定するか、ファクトリ経由にしてください。")

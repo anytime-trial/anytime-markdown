@@ -6,9 +6,11 @@
 import fs from 'node:fs/promises';
 import { appendAgentEdit } from '../utils/agentEditLedger';
 import { randomUUID } from 'node:crypto';
-import matter from 'gray-matter';
+import { isDeepStrictEqual } from 'node:util';
+import { parseMatter, stringifyMatter } from '@anytime-markdown/markdown-catalog';
 import { resolveSecurePath, validateFileExtension } from '../utils/securePath';
 import { assertNoLockViolation } from '../utils/sectionLockGuard';
+import { applyFrontmatterEdits } from './frontmatterText';
 
 const ALLOWED_EXTENSIONS = ['.md', '.markdown'];
 
@@ -32,7 +34,7 @@ export async function getFrontmatter(
   validateFileExtension(input.path, ALLOWED_EXTENSIONS);
   const filePath = resolveSecurePath(rootDir, input.path);
   const content = await fs.readFile(filePath, 'utf-8');
-  return matter(content).data as Record<string, unknown>;
+  return parseMatter(content).data as Record<string, unknown>;
 }
 
 /** update_frontmatter の実施サマリ（何を set/削除したかを本文なしで検証できるようにする）。 */
@@ -44,6 +46,8 @@ export interface UpdateFrontmatterSummary {
   removedKeys: string[];
   /** frontmatter が無く新規付与した場合 true。 */
   createdFrontmatter: boolean;
+  /** 対象キーの行だけを書き換えた場合 true。false は frontmatter 全体を再生成した。 */
+  preservedFormatting: boolean;
 }
 
 /**
@@ -68,8 +72,8 @@ export async function updateFrontmatter(
   }
   const filePath = resolveSecurePath(rootDir, input.path);
   const content = await fs.readFile(filePath, 'utf-8');
-  const parsed = matter(content);
-  const hadFrontmatter = matter.test(content);
+  const parsed = parseMatter(content);
+  const hadFrontmatter = content.startsWith('---');
   const data: Record<string, unknown> = { ...(parsed.data as Record<string, unknown>) };
 
   const setKeys: string[] = [];
@@ -89,7 +93,22 @@ export async function updateFrontmatter(
     }
   }
 
-  const next = matter.stringify(parsed.content, data);
+  const edited = applyFrontmatterEdits(content, { set: input.set ?? {}, removeKeys: input.removeKeys ?? [] });
+  let preservedFormatting = false;
+  if (edited !== null) {
+    try {
+      const candidate = parseMatter(edited);
+      preservedFormatting = candidate.content === parsed.content && isDeepStrictEqual(
+        JSON.parse(JSON.stringify(candidate.data)),
+        JSON.parse(JSON.stringify(data)),
+      );
+    } catch (error) {
+      // 行編集が YAML として読めない形を作ることは想定内（複数行フロー等）。全体再生成へ戻るので理由だけを残す
+      const reason = error instanceof Error ? error.message.split('\n')[0] : String(error);
+      console.error(`[mcp-markdown] frontmatter line edit could not be verified, falling back to full serialization: ${input.path}: ${reason}`);
+    }
+  }
+  const next = preservedFormatting && edited !== null ? edited : stringifyMatter(parsed.content, data);
   assertNoLockViolation(content, next, input.path);
   // atomic write: 同一ディレクトリの tmp に書いて rename（部分書込みでの破損を防ぐ）。
   // tmp 名は UUID で一意化（単一プロセス内の同一ファイル並行更新でも衝突しない）。
@@ -102,5 +121,5 @@ export async function updateFrontmatter(
     tool: 'update_frontmatter',
     heading: null,
   });
-  return { path: input.path, setKeys, removedKeys, createdFrontmatter: !hadFrontmatter };
+  return { path: input.path, setKeys, removedKeys, createdFrontmatter: !hadFrontmatter, preservedFormatting };
 }

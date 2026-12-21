@@ -1,4 +1,4 @@
-import { assertSafeUrl, isPrivateAddress, safeFetch } from "../lib/ssrfGuard";
+import { assertSafeUrl, guardedLookup, isPrivateAddress, safeFetch } from "../lib/ssrfGuard";
 
 jest.mock("node:dns/promises", () => ({
     lookup: jest.fn(),
@@ -59,32 +59,36 @@ describe("assertSafeUrl", () => {
 });
 
 describe("safeFetch", () => {
-    const mockFetch = jest.fn();
+    const mockTransport = jest.fn();
 
     beforeEach(() => {
         jest.clearAllMocks();
-        global.fetch = mockFetch as unknown as typeof fetch;
     });
 
     function redirectTo(location: string): Response {
         return {
             status: 302,
+            body: null,
             headers: { get: (name: string) => (name.toLowerCase() === "location" ? location : null) },
         } as unknown as Response;
     }
 
     function ok(): Response {
-        return { status: 200, ok: true, headers: { get: () => null } } as unknown as Response;
+        return { status: 200, ok: true, body: null, headers: { get: () => null } } as unknown as Response;
     }
 
-    test("resolves the final response and never follows redirects implicitly", async () => {
+    test("returns the final response and URL, connecting through the guarded lookup", async () => {
         mockLookup.mockResolvedValue([{ address: "8.8.8.8", family: 4 }] as never);
-        mockFetch.mockResolvedValue(ok());
+        mockTransport.mockResolvedValue(ok());
 
-        const res = await safeFetch("https://example.com/feed");
+        const { response, url } = await safeFetch("https://example.com/feed", {}, mockTransport);
 
-        expect(res.status).toBe(200);
-        expect(mockFetch).toHaveBeenCalledWith("https://example.com/feed", expect.objectContaining({ redirect: "manual" }));
+        expect(response.status).toBe(200);
+        expect(url).toBe("https://example.com/feed");
+        expect(mockTransport).toHaveBeenCalledWith(
+            new URL("https://example.com/feed"),
+            expect.objectContaining({ lookup: guardedLookup }),
+        );
     });
 
     test("rejects a redirect that points at a private address", async () => {
@@ -93,33 +97,34 @@ describe("safeFetch", () => {
                 ? [{ address: "8.8.8.8", family: 4 }]
                 : [{ address: "169.254.169.254", family: 4 }]) as never,
         );
-        mockFetch.mockResolvedValueOnce(redirectTo("http://metadata.internal/latest/meta-data/"));
+        mockTransport.mockResolvedValueOnce(redirectTo("http://metadata.internal/latest/meta-data/"));
 
-        await expect(safeFetch("https://example.com/feed")).rejects.toThrow("private-address");
-        expect(mockFetch).toHaveBeenCalledTimes(1);
+        await expect(safeFetch("https://example.com/feed", {}, mockTransport)).rejects.toThrow("private-address");
+        expect(mockTransport).toHaveBeenCalledTimes(1);
     });
 
-    test("validates every hop of an allowed redirect chain", async () => {
+    test("validates every hop of an allowed redirect chain and reports the last URL", async () => {
         mockLookup.mockResolvedValue([{ address: "8.8.8.8", family: 4 }] as never);
-        mockFetch.mockResolvedValueOnce(redirectTo("https://cdn.example.com/feed")).mockResolvedValueOnce(ok());
+        mockTransport.mockResolvedValueOnce(redirectTo("https://cdn.example.com/feed")).mockResolvedValueOnce(ok());
 
-        const res = await safeFetch("https://example.com/feed");
+        const { response, url } = await safeFetch("https://example.com/feed", {}, mockTransport);
 
-        expect(res.status).toBe(200);
+        expect(response.status).toBe(200);
+        expect(url).toBe("https://cdn.example.com/feed");
         expect(mockLookup).toHaveBeenCalledTimes(2);
     });
 
     test("rejects redirect loops beyond the hop limit", async () => {
         mockLookup.mockResolvedValue([{ address: "8.8.8.8", family: 4 }] as never);
-        mockFetch.mockResolvedValue(redirectTo("https://example.com/feed"));
+        mockTransport.mockResolvedValue(redirectTo("https://example.com/feed"));
 
-        await expect(safeFetch("https://example.com/feed")).rejects.toThrow("too-many-redirects");
+        await expect(safeFetch("https://example.com/feed", {}, mockTransport)).rejects.toThrow("too-many-redirects");
     });
 
     test("rejects a redirect without a Location header", async () => {
         mockLookup.mockResolvedValue([{ address: "8.8.8.8", family: 4 }] as never);
-        mockFetch.mockResolvedValue({ status: 302, headers: { get: () => null } } as unknown as Response);
+        mockTransport.mockResolvedValue({ status: 302, body: null, headers: { get: () => null } } as unknown as Response);
 
-        await expect(safeFetch("https://example.com/feed")).rejects.toThrow("redirect-without-location");
+        await expect(safeFetch("https://example.com/feed", {}, mockTransport)).rejects.toThrow("redirect-without-location");
     });
 });

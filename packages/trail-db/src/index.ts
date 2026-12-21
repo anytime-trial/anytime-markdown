@@ -50,7 +50,7 @@ export { PostgresTrailStore } from './PostgresTrailStore';
 export type { IRemoteTrailStore } from './IRemoteTrailStore';
 export type { ITrailStorage } from './ITrailStorage';
 export { SqliteSessionRepository } from './SqliteSessionRepository';
-export { DatabaseIntegrityMonitor } from './DatabaseIntegrityMonitor';
+export { DatabaseIntegrityMonitor, type IntegrityAlert } from './DatabaseIntegrityMonitor';
 export { FileKnowledgeBaseSnapshotter, KB_SNAPSHOT_DEBOUNCE_MINUTES, KB_SNAPSHOT_GENERATIONS } from './KnowledgeBaseSnapshotter';
 export { ExecFileGitService } from './ExecFileGitService';
 export {
@@ -63,6 +63,7 @@ export {
 } from './sessionMeta';
 export type { CodexCwdResult } from './sessionMeta';
 export { toUTC } from './dateUtils';
+export { type ClaudeSessionFiles, listClaudeSessionFiles } from './sessionDirs';
 export { MetricsThresholdsLoader } from './MetricsThresholdsLoader';
 export type { DbLogger } from './DbLogger';
 export { noopDbLogger } from './DbLogger';

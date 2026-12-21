@@ -58,6 +58,29 @@ describe('createWorkSnapshot', () => {
     expect(git(repo, ['diff', '--cached', '--name-only'])).toBe(beforeStaged);
   });
 
+  it.each(['.claude', '..hidden', 'a..b'])('フォルダ名が %s でも作成・一覧できる', (name) => {
+    repo = makeRepo();
+    const nested = join(repo, name);
+    mkdirSync(nested);
+    git(nested, ['init', '-q', '-b', 'main']);
+    writeFileSync(join(nested, 'a.txt'), 'a\n');
+
+    const { snapshot } = createWorkSnapshot(nested, '2026-07-13T05:00:00.000Z');
+
+    expect(snapshot).not.toBeNull();
+    expect(listWorkSnapshots(nested).map((s) => s.sha)).toEqual([snapshot?.sha]);
+  });
+
+  it('未追跡ファイルの一覧が 1MB を超えても作成できる', () => {
+    repo = makeRepo();
+    const count = 6000;
+    const dir = join(repo, 'd'.repeat(200));
+    mkdirSync(dir);
+    for (let i = 0; i < count; i += 1) writeFileSync(join(dir, `${i}.txt`), '');
+
+    expect(createWorkSnapshot(repo, '2026-07-13T05:00:00.000Z').snapshot?.fileCount).toBe(count);
+  });
+
   it('untracked ファイルとサブディレクトリを含むスナップショットを作る', () => {
     repo = makeRepo();
     writeFileSync(join(repo, 'tracked.txt'), 'base\nmodified\n');

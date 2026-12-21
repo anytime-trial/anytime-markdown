@@ -56,7 +56,12 @@ export class TrailPanel {
       return;
     }
     // 従来のローカルサーバーモード
-    if (!TrailPanel.dataServer?.isRunning) return;
+    if (!TrailPanel.dataServer?.isRunning) {
+      if (force) {
+        void vscode.window.showWarningMessage('Anytime Trail: the Trail server is not running yet. Try again in a moment.');
+      }
+      return;
+    }
     if ((TrailPanel.dataServer.clientCount ?? 0) > 0) return;
     if (!force && TrailPanel.viewerOpened) return;
     TrailPanel.viewerOpened = true;

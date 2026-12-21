@@ -154,3 +154,24 @@ describe("/report/[slug] metadata", () => {
     expect(meta.robots).toEqual({ index: false, follow: true });
   });
 });
+
+describe("/report/[slug] JSON-LD の脱出（レビュー指摘 #7）", () => {
+  it("frontmatter の </script> で JSON-LD の script 要素を閉じさせない", async () => {
+    const title = '</script><meta http-equiv="refresh" content="0;url=https://evil">';
+    mockGetReportBySlug.mockResolvedValue({ ...REPORT, meta: { ...REPORT.meta, title } });
+    mockListReports.mockResolvedValue([{ ...REPORT.meta, title }]);
+
+    // DOM へ描画すると script の中身は HTML として解釈されないため、SSR の HTML 文字列で確かめる
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const element = await ReportDetailPage({ params: Promise.resolve({ locale: "ja", slug: "my-post" }) });
+    const html = renderToStaticMarkup(element);
+
+    expect(html).not.toContain("</script><meta");
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    expect(doc.querySelector('meta[http-equiv="refresh"]')).toBeNull();
+    const article = Array.from(doc.querySelectorAll('script[type="application/ld+json"]'))
+      .map((sc) => JSON.parse(sc.textContent ?? "{}") as Record<string, unknown>)
+      .find((d) => d["@type"] === "Article");
+    expect(article?.headline).toBe(title);
+  });
+});

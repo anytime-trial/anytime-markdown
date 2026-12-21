@@ -6,6 +6,52 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-21
+
+### Added
+
+- Protection for Claude Code's long-term memory (`~/.claude/projects/*/memory/`). Turn it off with `anytimeAgent.memory.enabled`.
+  - Saves memory changes every minute to a local Git history that stays on this PC. `Anytime Agent: Show Memory History` copies a command that restores an earlier version.
+  - Rejects writes of API keys and other secrets to memory and to task records (`records/tasks/<task ID>/log.md`).
+  - Warns at session start when `MEMORY.md` reaches 80% of its load limit.
+  - Asks Claude to write unrecorded decisions to `log.md` before the conversation is compacted. Change the threshold with `anytimeAgent.memory.flushThresholdTokens`.
+
+### Changed
+
+- Bundled skill `anytime-dev-audit`: check D6 (document search index) was removed, because Anytime Markdown no longer provides document search. The other check numbers are unchanged.
+
+### Fixed
+
+- Updating `~/.claude/settings.json` on activation no longer deletes hooks you added yourself. This affected hooks in the same entry as one of this extension's hooks, commands that chain your own steps onto one of its scripts, and hooks with a similar name such as `my-commit-tracker.sh`. A chained command is kept and this extension's own hook is registered as well, so the script can run twice.
+- Fetching Claude usage now gives up after 15 seconds without a complete response. It shows the previous values as stale, or an error if there are none. Previously, usage stopped updating while the request hung.
+- The status worker now restarts by itself when it stops, including when the window that started it is closed. After a reboot, another process that reuses the old process ID is no longer mistaken for the worker.
+- A handoff is now given only to the session started with **Start claude in a new terminal**. Previously, the first session to send a prompt received it. To hand off to any other session, copy the handoff path and paste it.
+- `claude -p` runs are no longer asked to write unrecorded decisions at the end. The request replaced their final report.
+- Work snapshots now work in folders whose name starts with a dot, such as `.claude`, and in repositories with many untracked files.
+- `Anytime Agent: Show Memory History` now lists projects whose whole memory folder was lost, so you can restore it.
+- Warnings about destructive Git operations no longer stop after the status database is recreated. The Git Activity view now keeps showing destructive operations after 200 newer operations.
+- Saving several tickets in quick succession no longer fails on a Git lock or assigns the same ID twice. A push that does not finish within 60 seconds is stopped and reported.
+- The ticket board now tells you once when the ticket repository has no push destination and changes stay on this PC.
+- The commit count of a session no longer grows when you switch branches or pull. It now counts only commits made there.
+- **Planned** files now appear in any environment. Plans are Markdown files in a folder named `plan` or `plans`. Previously, only one fixed path on the developer's machine worked.
+- The delete menu now appears for stale sessions marked with ⚠️.
+- **Open AI Note Skill** now opens the skill installed in the workspace. Previously, it looked in your home folder and reported that the file was missing.
+- The ticket board now reloads its tickets when you run the reload command or sign in to GitHub.
+- Handing off a Codex session no longer fails when there are more than 2,000 sessions.
+- Claude usage no longer appears empty after the first request is rate limited. It is fetched again when the wait ends.
+- The token count and ⚠️ no longer disappear after a large tool result, and session titles appear without reloading the window.
+
+### Security
+
+- A collision warning no longer auto-approves the command; the usual permission prompt is shown.
+- Git is now run by its absolute path instead of by name, so a `git` placed at the repository root is not run. If no absolute `git` is found on `PATH`, set `ANYTIME_GIT_PATH`.
+- Requests to the status worker from the extension and from its Claude Code hooks, including the token for writes, are now sent only to the worker's port on `127.0.0.1`. Previously they went to the URL recorded in `agent-worker.json`, so editing that file could send them to another host.
+
+### Removed
+
+- **Breaking:** This extension no longer registers the four hooks that only Anytime Trail uses (`token-budget.sh`, `safe-point.sh`, `flight-review.sh`, `user-feedback.sh`). If you use Anytime Trail, update it to 2.1.0 or later, which registers them itself. Entries already in `~/.claude/settings.json` are left as they are. If you do not use Anytime Trail, you can delete them by hand.
+- Removed the `anytimeAgent.budget.*` settings. Use `anytimeTrail.budget.*` in Anytime Trail. Anytime Trail still reads values left in your settings for items not set there.
+
 ## [2.0.0] - 2026-12-19
 
 ### Fixed

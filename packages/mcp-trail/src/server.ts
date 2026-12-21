@@ -10,6 +10,7 @@ import {
 
 import { analyzeCurrentCodeWithProgress } from './client.js';
 import { probeServerAlive } from './probe.js';
+import { resolveServerUrl } from './serverUrl.js';
 import type { RouteOpts } from './router.js';
 import { httpOnlyUnavailableError, route } from './router.js';
 import { applyToolAnnotations } from './toolAnnotations.js';
@@ -82,7 +83,7 @@ export interface McpTrailOptions {
 
 const commonParams = {
   repoName: z.string().optional().describe('Repository name (default: basename of cwd)'),
-  serverUrl: z.string().optional().describe('TrailDataServer URL (default: http://localhost:19841)'),
+  serverUrl: z.string().optional().describe('TrailDataServer URL (default: the server that has this workspace open, then TRAIL_SERVER_URL, then http://localhost:19841)'),
 };
 
 /** 永続データへ書くツール用。repo 名を推測しない（FR-10）ため、既定値の説明を持たない */
@@ -96,7 +97,11 @@ const writeParams = {
 
 function buildRouteOpts(args: { repoName?: string; serverUrl?: string }, options: McpTrailOptions): RouteOpts {
   return {
-    serverUrl: args.serverUrl ?? options.serverUrl ?? 'http://localhost:19841',
+    serverUrl: resolveServerUrl({
+      argument: args.serverUrl,
+      configured: options.serverUrl,
+      workspacePath: process.env['TRAIL_WORKSPACE_PATH'],
+    }),
     repoName: args.repoName ?? options.repoName,
     workspacePath: process.env['TRAIL_WORKSPACE_PATH'],
     forceDirect: process.env['MCP_TRAIL_FORCE_DIRECT'] === '1',

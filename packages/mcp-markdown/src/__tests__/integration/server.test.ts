@@ -23,7 +23,7 @@ describe('mcp-markdown integration', () => {
     await fs.rm(tmpDir, { recursive: true });
   });
 
-  it('should list all 11 tools', async () => {
+  it('should list the seven remaining tools', async () => {
     const { tools } = await client.listTools();
     const names = tools.map((t) => t.name);
     // editor tools
@@ -31,16 +31,15 @@ describe('mcp-markdown integration', () => {
     expect(names).toContain('get_section');
     expect(names).toContain('update_section');
     expect(names).toContain('format_markdown');
-    // markdown-catalog search tools
-    expect(names).toContain('search_docs');
-    expect(names).toContain('search_sections');
-    expect(names).toContain('doc_backlinks');
-    expect(names).toContain('doc_neighbors');
+    expect(names).not.toContain('search_docs');
+    expect(names).not.toContain('search_sections');
+    expect(names).not.toContain('doc_backlinks');
+    expect(names).not.toContain('doc_neighbors');
     // markdown helper tools (Phase 2)
     expect(names).toContain('get_frontmatter');
     expect(names).toContain('update_frontmatter');
     expect(names).toContain('get_image_annotations');
-    expect(tools).toHaveLength(11);
+    expect(tools).toHaveLength(7);
   });
 
   it('should get and update frontmatter without touching the body', async () => {

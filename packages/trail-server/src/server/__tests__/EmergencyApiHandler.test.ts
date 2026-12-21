@@ -267,7 +267,7 @@ describe('EmergencyApiHandler', () => {
   });
 
   describe('POST /api/trail/emergency/rollback', () => {
-    it('recover-<shortSha> ブランチを作り作業ツリーを変更しない', async () => {
+    it('recover-<shortSha> ブランチを作って切り替え、未コミットの差分を生まない', async () => {
       const captured: CapturedResponse = { status: 0, body: undefined };
       await handler.handleRollback(createPostRequest({ commitHash: headCommit }), createResponse(captured));
       await settle();

@@ -12,6 +12,9 @@
 [**オンラインビューアで試す**](https://www.anytime-trial.com/trail)
 
 
+> 本拡張は、VS Code で信頼したワークスペースでのみ動作します。制限モードでは起動せず、Trail Viewer は使えません。スキルの配置・フックの登録・サーバーの起動も行いません。登録済みのフックは動き続けます。Git リポジトリでは、セーフポイント・デブリーフ・事後修正指示の記録が 2,000 件まで残り、ワークスペースを信頼した後に取り込まれます。
+
+
 ## 1. 行動の可視化（Trail Viewer）
 
 **最終ビジョン:** 全エージェントの操作履歴・意思決定・コスト・品質結果を完全記録し、いつでも振り返り・監査できる状態を作る。
@@ -77,7 +80,7 @@ Marketplace から導入すれば従来通り利用できます。\
 | スキル | 用途 |
 | --- | --- |
 | `anytime-reverse-codegraph` | コードグラフのコミュニティに AI で名前・要約を付与し、C4 要素の role を判定する |
-| `anytime-dev-retro` | Trail の 3 DB を横断分析し、開発健全性レポートと改善提案を生成する。doctrine 抽出モード（旧 `anytime-reverse-doctrine`）で暗黙知の doctrine 4 文書も抽出する |
+| `anytime-dev-retro` | Trail の 2 つの DB を横断分析し、開発健全性レポートと改善提案を生成する。doctrine 抽出モード（旧 `anytime-reverse-doctrine`）で暗黙知の doctrine 4 文書も抽出する |
 | `anytime-trail-review` | レビュー指摘を trail-caravan-book が取り込める書式で出力する |
 
 > 配置し直す場合はコマンドパレットで `Anytime Trail: スキル再インストール` を実行します。
@@ -139,19 +142,19 @@ Marketplace から導入すれば従来通り利用できます。\
 | --- | --- | --- |
 | `anytimeTrail.workspace.path` | `""` | 解析対象ワークスペースの絶対パス。Code Graph と C4 Model 両方の解析で使用される。空欄の場合は現在 VS Code で開いているワークスペースを使用する |
 | `anytimeTrail.viewer.port` | `19841` | Trail Viewer サーバーのポート番号 |
-| `anytimeTrail.budget.dailyLimitTokens` | `null` | 日次トークン上限。`null` で無効 |
+| `anytimeTrail.budget.dailyLimitTokens` | `null` | 日次トークン上限。当日（JST）の入力と出力の合計で判定し、キャッシュは含めない。`null` で無効 |
 | `anytimeTrail.budget.sessionLimitTokens` | `null` | セッションあたりのトークン上限。`null` で無効 |
 | `anytimeTrail.budget.alertThresholdPct` | `80` | 上限に対する警告閾値（%） |
 | `anytimeTrail.daemon.useExternalDaemon` | `false` | 外部で起動済みの trail-server デーモンを利用する。先に `npx anytime-trail-server start` を起動しておく必要がある |
-| `anytimeTrail.analyzeAll.enabled` | `false` | AnalyzeAll パイプライン（importAll + trail-caravan-book runOnce）を有効化する。OFF のときパイプラインツリービューは非表示になり、自動実行・手動実行ともに行われない |
+| `anytimeTrail.analyzeAll.enabled` | `false` | AnalyzeAll パイプライン（importAll + trail-caravan-book runOnce）を有効化する。OFF のときパイプラインツリービューは非表示になり、自動実行・手動実行ともに行われない。ON のときの実行範囲は `lep.json` の `stage` で決まる（`disabled` なら `primary+memory`）。外部デーモンはこの設定を参照せず、`stage` だけに従う。反映には Reload Window が必要 |
 | `anytimeTrail.lep.configPath` | `""` | `lep.json` の代替パス。指定時はこのファイルのみを読み込む（標準の `.anytime/trail/lep.json` 探索はスキップ）。反映には Reload Window が必要 |
 
 > **DB の保存先について**: `activity.db` ほか各 DB の保存先は VS Code 設定ではなく `lep.json` の
 > `database.storagePath`（既定 `.anytime/trail/db`）で決まります。既定構成での実体は
 > `<ワークスペース>/.anytime/trail/db/activity.db` です。
 
-> **旧バジェット設定について**: `anytimeTrail.budget.*` が未設定の項目には、Anytime Agent 拡張の
-> `anytimeAgent.budget.*` の値を引き続き使います。
+> **旧バジェット設定について**: `anytimeTrail.budget.*` が未設定の項目には、設定ファイルに残っている
+> `anytimeAgent.budget.*`（旧 Anytime Agent 拡張の設定）の値を引き続き使います。
 
 
 ## 9. ライセンス

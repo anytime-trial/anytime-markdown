@@ -24,12 +24,26 @@ export class AnalyzeAllRunnerClient {
 
   /** BaseRunner.start は同期 (void)。クライアント側も同期 API を保つため fire-and-forget。 */
   start(intervalMs: number, options: { runOnStart?: boolean; startupDelayMs?: number } = {}): void {
-    void this.host.call('start', { intervalMs, options });
+    this.fireAndForget('start', { intervalMs, options });
   }
 
   /** BaseRunner.stop と同様に同期 void。 */
   stop(): void {
-    void this.host.call('stop');
+    this.fireAndForget('stop');
+  }
+
+  /**
+   * daemon の停止中は host.call が throw / reject する。start / stop は host が記録しており
+   * 復帰時に反映されるため、呼び出し元 (activate の初期化処理) を巻き込んで失敗させない。
+   */
+  private fireAndForget(method: 'start' | 'stop', params?: unknown): void {
+    const run = async (): Promise<void> => {
+      await (params === undefined ? this.host.call(method) : this.host.call(method, params));
+    };
+    run().catch((err: unknown) => {
+      // eslint-disable-next-line no-console
+      console.error(`[AnalyzeAllRunnerClient] ${method} failed`, err);
+    });
   }
 
   async pause(by: string): Promise<RunnerStatus> {

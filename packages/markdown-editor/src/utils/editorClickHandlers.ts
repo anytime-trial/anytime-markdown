@@ -50,24 +50,29 @@ export function handleReviewCheckboxClick(
   return true;
 }
 
-/** Ctrl/Cmd+Click 時に対応する見出しへジャンプ */
-export function jumpToAnchorHeading(editor: Editor, anchorEl: HTMLAnchorElement): void {
-  const slug = decodeURIComponent((anchorEl.getAttribute("href") ?? "").slice(1));
+export function findHeadingPosBySlug(editor: Editor, slug: string): number | null {
   const headings = extractHeadings(editor).filter((h) => h.kind === "heading");
   const usedSlugs = new Map<string, number>();
   for (const h of headings) {
     const s = toGitHubSlug(h.text, usedSlugs);
-    if (s !== slug) continue;
-    editor.chain().setTextSelection(h.pos + 1).run();
-    const domAtPos = editor.view.domAtPos(h.pos + 1);
-    const node = domAtPos.node instanceof HTMLElement
-      ? domAtPos.node : domAtPos.node.parentElement;
-    if (node) {
-      const dom = editor.view.dom;
-      const nodeTop = node.offsetTop - dom.offsetTop;
-      dom.scrollTo({ top: nodeTop, behavior: "smooth" });
-    }
-    break;
+    if (s === slug) return h.pos + 1;
+  }
+  return null;
+}
+
+/** Ctrl/Cmd+Click 時に対応する見出しへジャンプ */
+export function jumpToAnchorHeading(editor: Editor, anchorEl: HTMLAnchorElement): void {
+  const slug = decodeURIComponent((anchorEl.getAttribute("href") ?? "").slice(1));
+  const pos = findHeadingPosBySlug(editor, slug);
+  if (pos === null) return;
+  editor.chain().setTextSelection(pos).run();
+  const domAtPos = editor.view.domAtPos(pos);
+  const node = domAtPos.node instanceof HTMLElement
+    ? domAtPos.node : domAtPos.node.parentElement;
+  if (node) {
+    const dom = editor.view.dom;
+    const nodeTop = node.offsetTop - dom.offsetTop;
+    dom.scrollTo({ top: nodeTop, behavior: "smooth" });
   }
 }
 

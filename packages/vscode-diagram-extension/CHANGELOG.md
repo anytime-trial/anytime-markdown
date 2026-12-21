@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.5.3] - 2026-12-21
+
+### Fixed
+
+- The MCP server entry written to `.mcp.json` now sets `ELECTRON_RUN_AS_NODE`, so the bundled MCP server starts in the desktop version of VS Code.
+
 ## [0.5.2] - 2026-10-25
 
 ### Security

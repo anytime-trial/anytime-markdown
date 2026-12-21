@@ -6,7 +6,7 @@ import {
   STOP_HOOK_SPOOL_MAX,
   appendStopHookSpool,
   consolidateStopHookSpoolEvents,
-  drainStopHookSpool,
+  claimStopHookSpool,
   stopHookSpoolPath,
 } from '../stopHookSpool';
 import type { StopHookSpoolEvent } from '../stopHookSpool';
@@ -40,6 +40,20 @@ function safePoint(overrides: Partial<Extract<StopHookSpoolEvent, { kind: 'safe_
   };
 }
 
+function userFeedback(overrides: Partial<Extract<StopHookSpoolEvent, { kind: 'user_feedback' }>['payload']> = {}): StopHookSpoolEvent {
+  return {
+    kind: 'user_feedback',
+    payload: { sessionId: 'sess-1', occurredAt: '2026-08-02T10:00:00.000Z', prompt: 'やり直して', ...overrides },
+  };
+}
+
+/** 引き取って、全件を送信済みとして確定する。 */
+function drainStopHookSpool(dir: string, onError?: (m: string) => void): readonly StopHookSpoolEvent[] {
+  const claim = claimStopHookSpool(dir, onError);
+  claim.settle([]);
+  return claim.events;
+}
+
 describe('stopHookSpool', () => {
   let dir: string;
 
@@ -55,10 +69,10 @@ describe('stopHookSpool', () => {
     appendStopHookSpool(dir, flightReview());
     appendStopHookSpool(dir, safePoint());
 
-    const drained = drainStopHookSpool(stopHookSpoolPath(dir));
+    const drained = drainStopHookSpool(dir);
     expect(drained.map((e) => e.kind)).toEqual(['flight_review', 'safe_point']);
     expect(existsSync(stopHookSpoolPath(dir))).toBe(false);
-    expect(drainStopHookSpool(stopHookSpoolPath(dir))).toEqual([]);
+    expect(drainStopHookSpool(dir)).toEqual([]);
   });
 
   it('accepts lines appended by the bash hook (plain JSONL, trailing newline)', () => {
@@ -66,9 +80,19 @@ describe('stopHookSpool', () => {
     const line = JSON.stringify(safePoint({ sessionId: null }));
     writeFileSync(stopHookSpoolPath(dir), `${line}\n`, 'utf8');
 
-    const drained = drainStopHookSpool(stopHookSpoolPath(dir));
+    const drained = drainStopHookSpool(dir);
     expect(drained).toHaveLength(1);
     expect(drained[0]?.kind).toBe('safe_point');
+  });
+
+  it('accepts user_feedback and rejects payloads the server would refuse', () => {
+    appendStopHookSpool(dir, userFeedback());
+    appendStopHookSpool(dir, userFeedback({ sessionId: '' }));
+    appendStopHookSpool(dir, userFeedback({ occurredAt: '' }));
+
+    const errors: string[] = [];
+    expect(drainStopHookSpool(dir, (m) => errors.push(m))).toEqual([userFeedback()]);
+    expect(errors).toHaveLength(2);
   });
 
   it('skips corrupted or mistyped lines but keeps healthy ones, reporting via onError', () => {
@@ -79,7 +103,7 @@ describe('stopHookSpool', () => {
     appendFileSync(spool, `${JSON.stringify({ kind: 'unknown', payload: {} })}\n`, 'utf8');
 
     const errors: string[] = [];
-    const drained = drainStopHookSpool(spool, (m) => errors.push(m));
+    const drained = drainStopHookSpool(dir, (m) => errors.push(m));
     expect(drained).toHaveLength(1);
     expect(errors.length).toBe(3);
   });
@@ -92,7 +116,7 @@ describe('stopHookSpool', () => {
     appendStopHookSpool(dir, flightReview({ sessionId: 'overflow' }), (m) => errors.push(m));
     expect(errors.length).toBe(1);
 
-    const drained = drainStopHookSpool(stopHookSpoolPath(dir));
+    const drained = drainStopHookSpool(dir);
     expect(drained.length).toBe(STOP_HOOK_SPOOL_MAX);
   });
 
@@ -101,7 +125,7 @@ describe('stopHookSpool', () => {
     writeFileSync(`${spool}.draining-orphan1`, `${JSON.stringify(flightReview({ sessionId: 'orphan' }))}\n`, 'utf8');
     appendStopHookSpool(dir, flightReview({ sessionId: 'current' }));
 
-    const drained = drainStopHookSpool(spool);
+    const drained = drainStopHookSpool(dir);
     const ids = drained.map((e) => (e.kind === 'flight_review' ? e.payload.sessionId : ''));
     expect(ids.sort()).toEqual(['current', 'orphan']);
     expect(existsSync(`${spool}.draining-orphan1`)).toBe(false);
@@ -148,6 +172,11 @@ describe('consolidateStopHookSpoolEvents', () => {
     ];
     const out = consolidateStopHookSpoolEvents(events);
     expect(out.filter((e) => e.kind === 'safe_point')).toHaveLength(2);
+  });
+
+  it('keeps every user_feedback in one session (each is a separate correction)', () => {
+    const events = [userFeedback(), userFeedback({ occurredAt: '2026-08-02T10:01:00.000Z' })];
+    expect(consolidateStopHookSpoolEvents(events)).toEqual(events);
   });
 
   it('preserves mixed kinds', () => {

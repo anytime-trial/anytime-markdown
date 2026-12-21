@@ -1,4 +1,4 @@
-import matter from 'gray-matter';
+import { parseMatter } from '@anytime-markdown/markdown-catalog';
 import {
   type ParsedFinding,
   resolveFindingCategory,
@@ -174,9 +174,9 @@ export function parseReviewDoc(input: {
   content: string;
 }): ParsedReviewDoc | null {
   // 1. Parse frontmatter
-  let fm: matter.GrayMatterFile<string>;
+  let fm: ReturnType<typeof parseMatter>;
   try {
-    fm = matter(input.content);
+    fm = parseMatter(input.content);
   } catch {
     return null;
   }

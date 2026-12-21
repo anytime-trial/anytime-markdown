@@ -2,7 +2,7 @@
   "name": "anytime-trail",
   "displayName": "%displayName%",
   "description": "%description%",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "license": "MIT",
   "publisher": "anytime-trial",
   "repository": {
@@ -254,9 +254,8 @@
   },
   "capabilities": {
     "untrustedWorkspaces": {
-      "supported": "limited",
-      "description": "Git operations and file system access require workspace trust.",
-      "restrictedConfigurations": []
+      "supported": false,
+      "description": "%capabilities.untrustedWorkspaces.description%"
     }
   },
   "scripts": {

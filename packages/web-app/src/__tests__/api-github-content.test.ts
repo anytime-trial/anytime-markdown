@@ -265,3 +265,61 @@ describe("PUT /api/github/content", () => {
     expect(JSON.parse(res.body)).toEqual({ error: "Validation Failed" });
   });
 });
+
+describe("/api/github/content: 別の GitHub API への誘導を防ぐ（レビュー指摘 #5）", () => {
+  async function load() {
+    return import("../app/api/github/content/route");
+  }
+  function makeReq(url: string, init?: { method?: string; body?: string }) {
+    const { NextRequest } = jest.requireMock("next/server");
+    return new NextRequest(url, init);
+  }
+
+  test.each(["../collaborators/attacker", "a/../../hooks", "./x", "a//b"])(
+    "PUT で path=%s を拒否し GitHub を呼ばない",
+    async (path) => {
+      mockGetGitHubToken.mockResolvedValue("tok");
+      const { PUT } = await load();
+      const res = await PUT(makeReq("http://localhost/api/github/content", {
+        method: "PUT",
+        body: JSON.stringify({ repo: "o/r", path, content: "x" }),
+      }));
+      expect(res.status).toBe(400);
+      expect(mockFetchWithRetry).not.toHaveBeenCalled();
+    },
+  );
+
+  test("GET で path の .. を拒否する", async () => {
+    mockGetGitHubToken.mockResolvedValue("tok");
+    const { GET } = await load();
+    const res = await GET(makeReq("http://localhost/api/github/content?repo=o/r&path=../hooks&ref=main"));
+    expect(res.status).toBe(400);
+    expect(mockFetchWithRetry).not.toHaveBeenCalled();
+  });
+
+  test("GET の ref はクエリ値として符号化し、パラメータを足させない", async () => {
+    mockGetGitHubToken.mockResolvedValue("tok");
+    mockFetchWithRetry.mockResolvedValue({ ok: true, json: async () => ({ content: "" }) });
+    const { GET } = await load();
+    await GET(makeReq(`http://localhost/api/github/content?repo=o/r&path=a.md&ref=${encodeURIComponent("main&per_page=1")}`));
+    const calledUrl = new URL(String(mockFetchWithRetry.mock.calls[0][0]));
+    expect(calledUrl.pathname).toBe("/repos/o/r/contents/a.md");
+    expect(calledUrl.searchParams.get("ref")).toBe("main&per_page=1");
+    expect(calledUrl.searchParams.get("per_page")).toBeNull();
+  });
+
+  test("PUT の sha 取得で branch をクエリ値として符号化する", async () => {
+    mockGetGitHubToken.mockResolvedValue("tok");
+    mockFetchWithRetry
+      .mockResolvedValueOnce({ ok: false, json: async () => ({}) })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({}) });
+    const { PUT } = await load();
+    await PUT(makeReq("http://localhost/api/github/content", {
+      method: "PUT",
+      body: JSON.stringify({ repo: "o/r", path: "a.md", content: "x", branch: "dev&x=1" }),
+    }));
+    const calledUrl = new URL(String(mockFetchWithRetry.mock.calls[0][0]));
+    expect(calledUrl.searchParams.get("ref")).toBe("dev&x=1");
+    expect(calledUrl.searchParams.get("x")).toBeNull();
+  });
+});

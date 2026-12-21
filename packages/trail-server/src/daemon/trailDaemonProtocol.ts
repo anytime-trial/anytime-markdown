@@ -6,7 +6,8 @@
 // extension (host) <-> trail-daemon (child) 間で fork + process.send で送受信される。
 // すべて JSON シリアライズ可能であること (関数 / class instance / DB handle は含めない)。
 
-import type { ImportAllPhaseEvent } from '@anytime-markdown/trail-db';
+import type { KbShrinkAlert } from '@anytime-markdown/trail-activity';
+import type { ImportAllPhaseEvent, IntegrityAlert } from '@anytime-markdown/trail-db';
 import type { RunnerStatus } from '@anytime-markdown/trail-caravan-book';
 
 /** BaseRunner.runOnce の reason 引数 (trail-caravan-book の RunReason と一致)。 */
@@ -27,18 +28,17 @@ export interface SerializableCaravanBookConfig {
   readonly backupIntervalDays?: number;
 }
 
-/** daemon が GitHubReviewClient + gitRemoteReader を構築するのに必要な設定。 */
+/** daemon が GitHubReviewClient を構築するのに必要な設定。対象リポジトリは gitRoots の remote から決まる。 */
 export interface SerializableGitHubPrReviewConfig {
+  /** null でも取込は登録され、トークンが無いことをログに残して skip する。 */
   readonly token: string | null;
-  readonly owner: string;
-  readonly repo: string;
   readonly since?: string;
   readonly maxPrs?: number;
 }
 
 /** daemon が AnalyzeAllRunner を構築するのに必要なシリアライズ設定全部。
  * 非シリアライズ要素 (logSink / trailDb handle / caravanBookService instance /
- * callbacks / analyzeReleaseFn / githubPrReview.{client, gitRemoteReader})
+ * callbacks / analyzeReleaseFn / githubPrReview.client)
  * は daemon 側で構築 or イベントで bridge する。 */
 export interface SerializableAnalyzeAllConfig {
   readonly trailDbPath: string;
@@ -329,6 +329,16 @@ export type DaemonEvent =
       readonly type: 'event';
       readonly channel: 'tokenBudgetExceeded';
       readonly payload: SerializableTokenBudgetExceededPayload;
+    }
+  | {
+      readonly type: 'event';
+      readonly channel: 'kbShrink';
+      readonly payload: KbShrinkAlert;
+    }
+  | {
+      readonly type: 'event';
+      readonly channel: 'integrityAlert';
+      readonly payload: { readonly alerts: readonly IntegrityAlert[] };
     }
   | {
       readonly type: 'event';

@@ -7,6 +7,7 @@ export interface MockWorkspaceFolder {
 }
 
 export const workspace = {
+  isTrusted: true,
   workspaceFolders: undefined as MockWorkspaceFolder[] | undefined,
   openTextDocument: jest.fn(async (path: string) => ({ path })),
 };
@@ -24,6 +25,7 @@ export const commands = {
 
 /** テスト間で状態を持ち越さないためのリセット。 */
 export function __resetVscodeMock(): void {
+  workspace.isTrusted = true;
   workspace.workspaceFolders = undefined;
   workspace.openTextDocument.mockClear();
   window.showInformationMessage.mockClear();

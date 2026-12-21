@@ -8,7 +8,7 @@
 
 - プライマリリポジトリ: 本リポジトリ（`/anytime-markdown/`）。
 - docs リポジトリ（`<docsRoot>`）: ドキュメント出力先。実パスは `CLAUDE.md` の `- docsRoot: <path>` 行が単一の正で、本ファイル・各スキル内の `<docsRoot>` はその値に読み替える。独立 Git リポジトリのため完了時に `git status` で確認する。Git ルールは両リポジトリに適用。
-- 知識の正本は `<docsRoot>/` 配下の Markdown。Trail DB（`activity.db` / `caravan-book.db` / `catalog.db`）・各種 memory はそこから導出される検索インデックス。知識をチャットや DB に閉じ込めず、可搬な Markdown へ外部化する。
+- 知識の正本は `<docsRoot>/` 配下の Markdown。Trail DB（`activity.db` / `caravan-book.db`）・各種 memory はそこから導出される検索インデックス。知識をチャットや DB に閉じ込めず、可搬な Markdown へ外部化する。
 
 ## 設計原則
 

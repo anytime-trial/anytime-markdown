@@ -19,7 +19,7 @@ export async function GET(req: Request): Promise<Response> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
     try {
-        const res = await safeFetch(url, {
+        const { response: res } = await safeFetch(url, {
             signal: controller.signal,
             headers: { "User-Agent": "anytime-markdown-rss/1.0" },
         });

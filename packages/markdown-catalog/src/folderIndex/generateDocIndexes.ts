@@ -11,7 +11,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import matter from 'gray-matter';
+import { parseMatter } from '../parseMatter';
 import { coerceRelationType, type RelationType } from '../relations';
 import {
   buildFolderIndexMarkdown,
@@ -49,8 +49,19 @@ export interface GenerateDocIndexesResult {
   readonly written: number;
   /** 内容不変のため据え置いた索引の件数 */
   readonly unchanged: number;
-  /** 走査したフォルダ数（written + unchanged） */
+  /** 手書き索引のため書き込まなかった件数 */
+  readonly skipped: number;
+  /** 走査したフォルダ数（written + unchanged + skipped） */
   readonly folders: number;
+}
+
+/**
+ * 既存の索引が本処理の生成物か。buildFolderIndex の title（「… 索引（自動生成）」）を印にする。
+ * 印の無い索引は人が書いたものなので上書きしない。
+ */
+export function isGeneratedIndex(content: string): boolean {
+  const frontmatter = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(content);
+  return frontmatter !== null && /^title: ".*索引（自動生成）"\r?$/m.test(frontmatter[1]);
 }
 
 /** 生成済み索引ファイル名（index.<lang>.md / index.md）。文書エントリから除外する。 */
@@ -103,7 +114,7 @@ function toEntry(
 ): FolderIndexEntry | null {
   let data: Record<string, unknown>;
   try {
-    data = (matter(fs.readFileSync(absPath, 'utf8')).data ?? {}) as Record<string, unknown>;
+    data = (parseMatter(fs.readFileSync(absPath, 'utf8')).data ?? {}) as Record<string, unknown>;
   } catch (err) {
     onWarn(`[doc-index] parse skip: ${absPath} ${String(err)}`);
     return null;
@@ -169,6 +180,7 @@ interface WalkContext {
 interface WalkCounts {
   written: number;
   unchanged: number;
+  skipped: number;
 }
 
 function walk(dir: string, rel: string, ctx: WalkContext, counts: WalkCounts): void {
@@ -190,7 +202,10 @@ function walk(dir: string, rel: string, ctx: WalkContext, counts: WalkCounts): v
 
   const target = path.join(dir, `index.${ctx.lang}.md`);
   const existing = fs.existsSync(target) ? fs.readFileSync(target, 'utf8') : undefined;
-  if (existing !== undefined && isSameIgnoringDate(existing, md)) {
+  if (existing !== undefined && !isGeneratedIndex(existing)) {
+    ctx.onWarn(`[doc-index] skipped hand-written index: ${target}`);
+    counts.skipped += 1;
+  } else if (existing !== undefined && isSameIgnoringDate(existing, md)) {
     // 内容不変。既存の date を保つため書き込まない（冪等性の要）。
     counts.unchanged += 1;
   } else {
@@ -225,7 +240,12 @@ export function generateDocIndexes(options: GenerateDocIndexesOptions): Generate
     throw new Error(`[doc-index] dir not found: ${resolved}`);
   }
 
-  const counts: WalkCounts = { written: 0, unchanged: 0 };
+  const counts: WalkCounts = { written: 0, unchanged: 0, skipped: 0 };
   walk(resolved, '', { scopeLabel, lang, date, onWarn }, counts);
-  return { written: counts.written, unchanged: counts.unchanged, folders: counts.written + counts.unchanged };
+  return {
+    written: counts.written,
+    unchanged: counts.unchanged,
+    skipped: counts.skipped,
+    folders: counts.written + counts.unchanged + counts.skipped,
+  };
 }

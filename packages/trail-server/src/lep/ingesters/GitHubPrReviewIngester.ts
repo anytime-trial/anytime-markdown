@@ -110,9 +110,8 @@ export class GitHubPrReviewIngester implements Analyzer {
       const ref = parseGitHubRemote(url);
       if (!ref) {
         if (url) {
-          ctx.logger.info(
-            `[GitHubPrReviewIngester] ${gitRoot}: remote "${url}" is not a GitHub repo, skipping`,
-          );
+          // remote の URL には認証情報が埋め込まれ得るため、ログへ出さない。
+          ctx.logger.info(`[GitHubPrReviewIngester] ${gitRoot}: remote is not a GitHub repo, skipping`);
         }
         continue;
       }

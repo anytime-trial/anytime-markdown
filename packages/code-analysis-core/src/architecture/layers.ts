@@ -14,7 +14,6 @@ const CONFIDENCE_FALLBACK = 0.3;
 
 /** 永続化層として扱う *-core パッケージ（名前ベースの補強）。 */
 const DATA_CORE_NAMES: ReadonlySet<string> = new Set([
-  'markdown-catalog',
   'trail-caravan-book',
   'database-core',
   'trail-activity',
@@ -24,6 +23,7 @@ const DATA_CORE_NAMES: ReadonlySet<string> = new Set([
 /** ドメイン/AI サービス層のモジュール名（名前ベースの補強）。 */
 const DOMAIN_NAMES: ReadonlySet<string> = new Set([
   'agent-core',
+  'markdown-catalog',
   'markdown-engine',
   'markdown-eval-core',
 ]);

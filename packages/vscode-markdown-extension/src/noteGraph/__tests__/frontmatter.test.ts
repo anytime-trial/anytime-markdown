@@ -94,6 +94,35 @@ describe('extractNoteDoc', () => {
 });
 
 describe('addRelatedEntry', () => {
+  it('appends to an unindented list and preserves the following key', () => {
+    const before = FM('title: A\nrelated:\n- a.md\nstatus: draft');
+    const after = addRelatedEntry(before, 'c.md', noopWarn);
+    expect(matter(after).data.related).toEqual(['a.md', 'c.md']);
+    expect(matter(after).data.status).toBe('draft');
+    expect(after).toContain('related:\n- a.md\n- "c.md"\nstatus: draft');
+  });
+
+  it('appends after an unindented typed list item', () => {
+    const before = FM('related:\n- a.md\n- to: b.md\n  type: depends-on\nstatus: draft');
+    const after = addRelatedEntry(before, 'c.md', noopWarn, 'implements');
+    expect(matter(after).data.related).toEqual(['a.md', { to: 'b.md', type: 'depends-on' }, { to: 'c.md', type: 'implements' }]);
+    expect(matter(after).data.status).toBe('draft');
+  });
+
+  it('keeps two-space indentation for an indented list', () => {
+    const after = addRelatedEntry(FM('related:\n  - a.md\nstatus: draft'), 'c.md', noopWarn);
+    expect(after).toContain('related:\n  - a.md\n  - "c.md"\nstatus: draft');
+    expect(matter(after).data.related).toEqual(['a.md', 'c.md']);
+  });
+
+  it('appends to an unindented list with CRLF line endings', () => {
+    const before = '---\r\nrelated:\r\n- a.md\r\nstatus: draft\r\n---\r\n';
+    const after = addRelatedEntry(before, 'c.md', noopWarn);
+    expect(/[^\r]\n/.test(after)).toBe(false);
+    expect(matter(after).data.related).toEqual(['a.md', 'c.md']);
+    expect(matter(after).data.status).toBe('draft');
+  });
+
   it('appends a references entry as a bare string (backward compatible)', () => {
     const before = FM('title: A\nrelated:\n  - "spec/b.md"');
     const after = addRelatedEntry(before, 'spec/c.md', noopWarn);
@@ -181,5 +210,13 @@ describe('addRelatedEntry', () => {
   it('reads a scalar related value as a single reference', () => {
     const doc = extractNoteDoc('spec/a.md', '---\ntitle: A\nrelated: spec/b.md\n---\n\n# Body\n', noopWarn);
     expect(doc?.related).toEqual([{ to: 'spec/b.md', type: 'references' }]);
+  });
+
+  it('---js の frontmatter を実行しない', () => {
+    const content = '---js\n{ title: (globalThis.__executed = true, "x") }\n---\n本文\n';
+    expect(extractNoteDoc('spec/a.md', content, noopWarn)).toBeNull();
+    addRelatedEntry(content, 'spec/b.md', noopWarn);
+    addRelatedEntry('---js\nrelated: (globalThis.__executed = true)\n---\n', 'spec/b.md', noopWarn);
+    expect(globalThis).not.toHaveProperty('__executed');
   });
 });

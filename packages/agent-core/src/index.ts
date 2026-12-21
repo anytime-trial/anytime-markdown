@@ -34,6 +34,7 @@ export {
   writeWorkerInfo,
   removeWorkerInfo,
   isWorkerAlive,
+  workerBaseUrl,
   AGENT_WORKER_SCHEMA_VERSION,
 } from './status/agentWorkerInfo';
 export { gitActivityDDL } from './status/agentStatusSchema';
@@ -83,15 +84,16 @@ export type { LoopState, LoopVerdict } from './status/loopDetector';
 export {
   EMERGENCY_SPOOL_MAX,
   appendEmergencySpool,
-  drainEmergencySpool,
+  claimEmergencySpool,
   emergencySpoolPath,
 } from './status/emergencySpool';
 export type { EmergencySpoolEvent } from './status/emergencySpool';
+export type { JsonlSpoolClaim } from './status/jsonlSpool';
 export {
   STOP_HOOK_SPOOL_MAX,
   appendStopHookSpool,
   consolidateStopHookSpoolEvents,
-  drainStopHookSpool,
+  claimStopHookSpool,
   isStopHookSpoolEvent,
   stopHookSpoolPath,
 } from './status/stopHookSpool';
@@ -161,3 +163,12 @@ export {
   worktreeSlug,
 } from './status/workSnapshot';
 export type { WorkSnapshot, CreateWorkSnapshotResult } from './status/workSnapshot';
+export {
+  commitMemoryChanges,
+  listMemoryStores,
+  listMemoryVersions,
+  memoryRestoreCommand,
+  prepareMemoryRestore,
+} from './memory/memoryHistory';
+export type { MemorySnapshotResult, MemoryStore, MemoryVersion } from './memory/memoryHistory';
+export { claudeProjectsDir } from './memory/memoryPaths';

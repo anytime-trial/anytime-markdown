@@ -54,6 +54,7 @@ export class EventEmitter<T> {
 }
 
 export const workspace = {
+	isTrusted: true,
 	workspaceFolders: undefined as unknown[] | undefined,
 	findFiles: jest.fn(),
 	asRelativePath: jest.fn(),

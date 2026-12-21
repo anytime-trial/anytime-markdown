@@ -57,12 +57,29 @@ describe('frontmatter tools', () => {
 
   it('updateFrontmatter adds frontmatter when absent', async () => {
     await fs.writeFile(path.join(tmpDir, 'plain.md'), '# Just a body\n\nno frontmatter here\n');
-    await updateFrontmatter({ path: 'plain.md', set: { title: 'Added' } }, tmpDir);
+    const summary = await updateFrontmatter({ path: 'plain.md', set: { title: 'Added' } }, tmpDir);
+    expect(summary).toMatchObject({ createdFrontmatter: true, preservedFormatting: false });
     const content = await fs.readFile(path.join(tmpDir, 'plain.md'), 'utf-8');
     expect(content.startsWith('---')).toBe(true);
     const data = await getFrontmatter({ path: 'plain.md' }, tmpDir);
     expect(data.title).toBe('Added');
     expect(content).toContain('no frontmatter here');
+  });
+
+  it('preserves unquoted dates and comments when setting status', async () => {
+    const content = '---\ndate: 2026-01-01\n# comment\nstatus: draft\n---\n\nBody\n';
+    await fs.writeFile(path.join(tmpDir, 'a.md'), content);
+    const summary = await updateFrontmatter({ path: 'a.md', set: { status: 'published' } }, tmpDir);
+    expect(await fs.readFile(path.join(tmpDir, 'a.md'), 'utf-8'))
+      .toBe(content.replace('status: draft', 'status: published'));
+    expect(summary).toMatchObject({ preservedFormatting: true, createdFrontmatter: false });
+  });
+
+  it('falls back when replacing an anchor would change an untouched alias value', async () => {
+    await fs.writeFile(path.join(tmpDir, 'a.md'), '---\nsource: &value old\ncopy: *value\n---\nBody\n');
+    const summary = await updateFrontmatter({ path: 'a.md', set: { source: 'new' } }, tmpDir);
+    expect(await getFrontmatter({ path: 'a.md' }, tmpDir)).toEqual({ source: 'new', copy: 'old' });
+    expect(summary).toMatchObject({ preservedFormatting: false });
   });
 
   it('updateFrontmatter returns a summary of set/removed keys', async () => {
@@ -85,6 +102,32 @@ describe('frontmatter tools', () => {
   it('rejects paths outside root and bad extensions', async () => {
     await expect(getFrontmatter({ path: '../escape.md' }, tmpDir)).rejects.toThrow();
     await expect(getFrontmatter({ path: 'a.txt' }, tmpDir)).rejects.toThrow('File type not allowed');
+  });
+
+  it('---js の frontmatter を実行せず、ファイルも書き換えない', async () => {
+    const content = '---js\n{ title: (globalThis.__executed = true, "x") }\n---\n本文\n';
+    await fs.writeFile(path.join(tmpDir, 'a.md'), content);
+    await expect(getFrontmatter({ path: 'a.md' }, tmpDir)).rejects.toThrow('JavaScript frontmatter is not allowed');
+    await expect(updateFrontmatter({ path: 'a.md', set: { x: 1 } }, tmpDir)).rejects.toThrow();
+    expect(await fs.readFile(path.join(tmpDir, 'a.md'), 'utf-8')).toBe(content);
+    expect(globalThis).not.toHaveProperty('__executed');
+  });
+
+  it('本文が ---js で始まっていても実行せず、本文を保つ', async () => {
+    const body = '---js\n{ title: (globalThis.__executed = true, "x") }\n---\n本文\n';
+    await fs.writeFile(path.join(tmpDir, 'a.md'), '---\ntitle: A\n---\n' + body);
+    await updateFrontmatter({ path: 'a.md', set: { x: 1 } }, tmpDir);
+    expect(await fs.readFile(path.join(tmpDir, 'a.md'), 'utf-8')).toBe('---\ntitle: A\nx: 1\n---\n' + body);
+    expect(globalThis).not.toHaveProperty('__executed');
+  });
+
+  it('壊れた YAML への再試行も失敗し、frontmatter を二重にしない', async () => {
+    const content = '---\na: [\n---\n本文\n';
+    await fs.writeFile(path.join(tmpDir, 'a.md'), content);
+    for (let i = 0; i < 2; i++) {
+      await expect(updateFrontmatter({ path: 'a.md', set: { x: 1 } }, tmpDir)).rejects.toThrow();
+    }
+    expect(await fs.readFile(path.join(tmpDir, 'a.md'), 'utf-8')).toBe(content);
   });
 });
 
