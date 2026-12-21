@@ -17,7 +17,7 @@ describe('AnalyzeAllRunner — memory analyzers (LEP Step 3)', () => {
   });
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-  it('runs all 4 memory scopes in dependsOn order via Wave 3, then closes the session once', async () => {
+  it('runs all 5 memory scopes in dependsOn order via Wave 3, then closes the session once', async () => {
     const fake = makeFakeScopeSession();
     const runner = new AnalyzeAllRunner({
       logSink: makeLogSink(),
@@ -33,6 +33,7 @@ describe('AnalyzeAllRunner — memory analyzers (LEP Step 3)', () => {
       'runBugHistory',
       'runReview',
       'runDrift',
+      'runJudgmentLog',
     ]);
     expect(fake.closed).toBe(1);
   });

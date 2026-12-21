@@ -8,6 +8,7 @@
  *   createEmergencyStore(serverUrl, options?) → EmergencyStore
  *   store.getState()   → EmergencyViewState
  *   store.subscribe(listener) → unsubscribe fn
+ *   store.fetchSafePoints() / store.fetchEmergencyEvents() → 一覧（失敗は空配列）
  *   store.dispose()    → ポーリング停止・in-flight fetch の中断
  *
  * 状態は 3 値（active / inactive / unknown）。**サーバーへ到達できない場合は unknown** とし、
@@ -36,6 +37,23 @@ export interface SafePointDto {
   readonly sessionId: string | null;
 }
 
+/**
+ * 緊急イベント（GET /api/trail/emergency-log の 1 行。trail-server emergencyReasons.ts とミラー）。
+ * 理由はサーバーが log.md の `緊急操作` から突き合わせ済み（spec 31.trail/24 FR-JL-11）。
+ * reasonSource が null の行は理由が無い（「理由未記入」と表示する）。
+ */
+export interface EmergencyEventDto {
+  readonly id: number;
+  readonly occurredAt: string;
+  readonly event: string;
+  readonly reason: string;
+  readonly actor: string;
+  readonly sessionId: string | null;
+  readonly detailJson: string;
+  readonly reasonSource: 'judgment_log' | 'event' | null;
+  readonly reasonSourcePath: string | null;
+}
+
 export interface EmergencyStoreOptions {
   /**
    * 状態ポーリングを行うか。既定 false。
@@ -53,10 +71,13 @@ export interface EmergencyStore {
   /** 即時に状態を取り直す。 */
   refresh(): Promise<void>;
   fetchSafePoints(): Promise<readonly SafePointDto[]>;
+  fetchEmergencyEvents(): Promise<readonly EmergencyEventDto[]>;
   dispose(): void;
 }
 
 const DEFAULT_POLL_INTERVAL_MS = 10_000;
+/** パネルに出す緊急イベントの件数。セーフポイント一覧と同じく直近の数十件で足りる。 */
+const EMERGENCY_EVENTS_LIMIT = 30;
 
 function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
@@ -165,6 +186,17 @@ export function createEmergencyStore(
         return json.safePoints ?? [];
       } catch (err) {
         console.warn(`[emergency] failed to list safe points: ${errorMessage(err)}`);
+        return [];
+      }
+    },
+    async fetchEmergencyEvents() {
+      try {
+        const res = await request(`/api/trail/emergency-log?limit=${EMERGENCY_EVENTS_LIMIT}`);
+        if (!res.ok) return [];
+        const json = (await res.json()) as { events?: EmergencyEventDto[] };
+        return json.events ?? [];
+      } catch (err) {
+        console.warn(`[emergency] failed to list emergency events: ${errorMessage(err)}`);
         return [];
       }
     },

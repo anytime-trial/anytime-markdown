@@ -94,6 +94,17 @@ describe('/api/trail/safe-points and /api/trail/emergency-log', () => {
     expect(body.events[0]?.['reason']).toBe('manual stop');
   });
 
+  it('GET emergency-log marks an event without a reason as reasonSource null (viewer shows 理由未記入)', async () => {
+    await fetch(`http://127.0.0.1:${port}/api/trail/emergency-log`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...EVENT, event: 'rollback_executed', reason: '' }),
+    });
+    const res = await fetch(`http://127.0.0.1:${port}/api/trail/emergency-log`);
+    const body = (await res.json()) as { events: Array<Record<string, unknown>> };
+    expect(body.events[0]).toMatchObject({ event: 'rollback_executed', reason: '', reasonSource: null });
+  });
+
   it('POST emergency-log returns 400 for an unknown event kind', async () => {
     const res = await fetch(`http://127.0.0.1:${port}/api/trail/emergency-log`, {
       method: 'POST',

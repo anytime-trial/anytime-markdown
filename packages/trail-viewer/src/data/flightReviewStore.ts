@@ -1,5 +1,8 @@
 /**
- * flightReviewStore — Phase 6 S3。Flight Review 一覧・詳細・手動訂正の状態管理（vanilla store）。
+ * flightReviewStore — Phase 6 S3。Flight Review 一覧・詳細・Rationale 監査の状態管理（vanilla store）。
+ *
+ * 成否・タグ・メモの手動訂正はここから書かない。訂正はタスクの log.md の `振り返り訂正` が正本で、
+ * 取り込みが outcome_source='manual' として反映する（spec 31.trail/24 FR-JL-12）。
  *
  * API surface:
  *   createFlightReviewStore(serverUrl, options?) → FlightReviewStore
@@ -9,7 +12,7 @@
  *
  * 設計の要点:
  *   - サーバー不達（loadFailed）と 0 件（空配列）を区別する（emergencyStore の unknown 原則）。
- *   - 編集中（editing=true）はポーリング結果を反映しない — 再取得が訂正フォームの入力を
+ *   - 編集中（editing=true）はポーリング結果を反映しない — 再取得が監査 select の未保存の値を
  *     消さないため（要件 §17 pre-mortem「ポーリングと編集の競合」）。
  */
 
@@ -72,14 +75,6 @@ export interface FlightReviewFilterState {
   readonly tag?: string;
 }
 
-export interface FlightReviewManualPatchDto {
-  readonly outcome?: Exclude<FlightReviewOutcome, 'unknown'>;
-  readonly tags?: readonly string[];
-  readonly notes?: string;
-  /** Rationale Audit（S4）。サーバー側で outcome 系と分離適用され outcome_source を変えない。 */
-  readonly rationaleAuditStatus?: RationaleAuditStatusDto;
-}
-
 export interface FlightReviewSaveResult {
   readonly ok: boolean;
   readonly error?: string;
@@ -103,7 +98,7 @@ export interface FlightReviewViewState {
   /** 選択セッションのコミットに紐付く Rationale ノード（S4。未取得・0 件は空配列）。 */
   readonly selectedRationale: readonly RationaleNodeDto[];
   readonly saving: boolean;
-  /** 訂正フォーム編集中（ポーリング反映を保留する）。 */
+  /** 監査 select の編集中（ポーリング反映を保留する）。 */
   readonly editing: boolean;
 }
 
@@ -123,7 +118,8 @@ export interface FlightReviewStore {
   /** 行選択。選択時に当該セッションの user feedback も取得する。null で解除。 */
   select(sessionId: string | null): Promise<void>;
   setEditing(editing: boolean): void;
-  saveManual(sessionId: string, patch: FlightReviewManualPatchDto): Promise<FlightReviewSaveResult>;
+  /** Rationale 監査ステータスの保存。outcome_source は変えない（サーバー側で分離適用）。 */
+  saveRationaleAudit(sessionId: string, status: RationaleAuditStatusDto): Promise<FlightReviewSaveResult>;
   dispose(): void;
 }
 
@@ -289,13 +285,13 @@ export function createFlightReviewStore(
       setState({ editing });
       if (!editing) void refresh();
     },
-    async saveManual(sessionId, patch) {
+    async saveRationaleAudit(sessionId, status) {
       setState({ saving: true });
       try {
         const res = await request(`/api/trail/flight-reviews/${encodeURIComponent(sessionId)}`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(patch),
+          body: JSON.stringify({ rationaleAuditStatus: status }),
         });
         const json = (await res.json().catch(() => ({}))) as { error?: string };
         if (!res.ok) {

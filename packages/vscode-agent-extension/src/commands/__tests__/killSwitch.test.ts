@@ -64,15 +64,14 @@ describe('Kill Switch commands (Agent extension)', () => {
     expect(ids).toEqual(['anytime-agent.killSwitch', 'anytime-agent.releaseKillSwitch']);
   });
 
-  it('activates: writes the ledger and spools a human kill_switch_on event', async () => {
+  it('activates without asking for a reason: writes the ledger and spools a human kill_switch_on event with an empty reason', async () => {
     showWarningMessage.mockResolvedValueOnce('Activate');
-    showInputBox.mockResolvedValueOnce('runaway loop');
 
     await activateKillSwitch(deps());
 
     expect(readEmergencyState(airspaceDir)).toEqual({
       active: true,
-      reason: 'runaway loop',
+      reason: '',
       triggeredBy: 'human',
       triggeredAt: NOW,
     });
@@ -80,18 +79,18 @@ describe('Kill Switch commands (Agent extension)', () => {
     expect(events).toHaveLength(1);
     expect(events[0]).toMatchObject({
       event: 'kill_switch_on',
-      reason: 'runaway loop',
+      reason: '',
       actor: 'human',
       sessionId: null,
       occurredAt: NOW,
     });
+    expect(showInputBox).not.toHaveBeenCalled();
   });
 
   it('activates even when the record cannot be spooled, and says the record is missing', async () => {
     // spool のパスをディレクトリにして追記を失敗させる
     mkdirSync(emergencySpoolPath(airspaceDir), { recursive: true });
     showWarningMessage.mockResolvedValueOnce('Activate');
-    showInputBox.mockResolvedValueOnce('runaway loop');
 
     await activateKillSwitch(deps());
 
@@ -102,19 +101,14 @@ describe('Kill Switch commands (Agent extension)', () => {
 
   it('does not warn about the record when spooling succeeds', async () => {
     showWarningMessage.mockResolvedValueOnce('Activate');
-    showInputBox.mockResolvedValueOnce('runaway loop');
 
     await activateKillSwitch(deps());
 
     expect(showWarningMessage).toHaveBeenCalledTimes(1); // 確認ダイアログだけ
   });
 
-  it.each([
-    ['confirmation dismissed', undefined, 'unused'],
-    ['reason input escaped', 'Activate', undefined],
-  ])('activation %s: changes nothing and says so', async (_case, confirm, reason) => {
-    showWarningMessage.mockResolvedValueOnce(confirm);
-    showInputBox.mockResolvedValueOnce(reason);
+  it('activation confirmation dismissed: changes nothing and says so', async () => {
+    showWarningMessage.mockResolvedValueOnce(undefined);
 
     await activateKillSwitch(deps());
 

@@ -374,6 +374,7 @@ export function mountTrailViewerApp(
       t: createTrailI18n(props.locale),
       state: store.getState(),
       fetchSafePoints: () => store.fetchSafePoints(),
+      fetchEmergencyEvents: () => store.fetchEmergencyEvents(),
     };
   }
 

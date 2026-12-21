@@ -20,7 +20,7 @@ export const GetAcceptanceReviewInputSchema = z.object({
     .string()
     .min(1)
     .optional()
-    .describe('Session ID whose doctrine judgments are presented (same key as record_doctrine_judgment). Without it, judgments are not read (judgmentsScope = no_session)'),
+    .describe('Session ID whose doctrine judgments are presented (the session ID of the judgment-log block that holds the 承認 entries). Without it, judgments are not read (judgmentsScope = no_session)'),
   commit: z
     .string()
     .min(1)

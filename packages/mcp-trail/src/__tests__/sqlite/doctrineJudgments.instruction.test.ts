@@ -1,11 +1,8 @@
 // 行動範囲検証（共用 UI 優先 3・FR-04/05）: 判断行の指示連結と、既存 DB への列追加。
 import BetterSqlite3, { type Database } from 'better-sqlite3';
-import {
-  ensureDoctrineJudgmentsTable,
-  recordDelegatedApprovalDirect,
-  recordDoctrineJudgmentDirect,
-} from '../../sqlite/doctrineJudgments';
-import { findInstructionIdForSession, openInstructionDirect, continueInstructionDirect } from '../../sqlite/instructions';
+import { ensureDoctrineJudgmentsTable } from '../../sqlite/doctrineJudgments';
+import { findInstructionIdForSession } from '../../sqlite/instructions';
+import { insertInstructionRow } from '../helpers/judgmentFixtures';
 
 describe('doctrine judgments × instruction linkage', () => {
   let db: Database;
@@ -52,35 +49,11 @@ describe('doctrine judgments × instruction linkage', () => {
     expect(tables).toEqual([]);
   });
 
-  it('指示に紐づかない delegable 判断は代行を拒否し、紐づく判断は代行できる（レビュー #2）', () => {
-    ensureDoctrineJudgmentsTable(db);
-    const citation = {
-      docPath: '/docs/x.md', section: 's', quote: 'q', resolved: true, reason: 'ok', approval: 'canon',
-    } as const;
-    const gate = { verdict: 'delegable', reasons: [] } as const;
-    recordDoctrineJudgmentDirect(db, {
-      sessionId: 'legacy', subject: 'pre-migration', judgment: 'approve', coverage: 'covered', citations: [citation], gate,
-    });
-    expect(() => recordDelegatedApprovalDirect(db, { sessionId: 'legacy', subject: 'pre-migration' })).toThrow(
-      /not linked to a Flight Record instruction/,
-    );
-    recordDoctrineJudgmentDirect(db, {
-      sessionId: 'linked', subject: 'ok', judgment: 'approve', coverage: 'covered', citations: [citation], gate,
-      instructionId: 'i-1',
-    });
-    expect(recordDelegatedApprovalDirect(db, { sessionId: 'linked', subject: 'ok' }).alreadyDelegated).toBe(false);
-  });
-
-  it('宣言済みセッションは指示 ID を返し、未宣言セッションは null', () => {
-    const opened = openInstructionDirect(db, {
-      sessionId: 'session-origin',
-      workspacePath: '/ws',
-      summary: '優先 3 に着手',
-      originPrompt: '優先 3 に着手して',
-    });
-    continueInstructionDirect(db, { sessionId: 'session-cont', instructionId: opened.instructionId });
-    expect(findInstructionIdForSession(db, 'session-origin')).toBe(opened.instructionId);
-    expect(findInstructionIdForSession(db, 'session-cont')).toBe(opened.instructionId);
+  it('log.md の取り込みが結んだセッションは指示（タスク）ID を返し、結ばれていないセッションは null', () => {
+    const instructionId = 'TASK-20261221-priority3';
+    insertInstructionRow(db, { id: instructionId, sessionIds: ['session-origin', 'session-cont'], summary: '優先 3 に着手', workspacePath: '/ws' });
+    expect(findInstructionIdForSession(db, 'session-origin')).toBe(instructionId);
+    expect(findInstructionIdForSession(db, 'session-cont')).toBe(instructionId);
     expect(findInstructionIdForSession(db, 'session-none')).toBeNull();
   });
 });

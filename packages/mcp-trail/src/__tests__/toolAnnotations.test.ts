@@ -39,11 +39,11 @@ describe('tool annotations', () => {
   test.each([
     ['get_code_dependencies', { readOnlyHint: true }],
     ['detect_drift', { readOnlyHint: true }],
-    ['resolve_drift', { readOnlyHint: false, destructiveHint: false }],
+    ['evaluate_doctrine_gate', { readOnlyHint: true }],
     ['record_plan_snapshot', { readOnlyHint: false, destructiveHint: false }],
     // 検索履歴（caravan_search_events）の記録を廃止したので読み取り
     ['search_caravan_book', { readOnlyHint: true }],
-    ['record_doctrine_judgment', { readOnlyHint: false, destructiveHint: true }],
+    ['upsert_caravan_community_summaries', { readOnlyHint: false, destructiveHint: true }],
     ['upsert_community_summaries', { readOnlyHint: false, destructiveHint: true }],
     ['analyze_release_code', { readOnlyHint: false, destructiveHint: true }],
     ['list_caravan_communities', { readOnlyHint: true }],

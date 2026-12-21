@@ -541,7 +541,7 @@ const snapshot = { generatedAt: new Date().toISOString(), dbDir: DB_DIR, errors:
     });
     // ゲート理由分布（DCT-19 観測・proposal 20260815-ai-review-approval-intake）。
     // doctrine_silent / no_canon_citation の比率は canon 補完で削れる母集団、
-    // underspecified_instruction は解消経路(resolve_underspecified_points)の利用状況を映す。
+    // underspecified_instruction は論点の回答（log.md の承認の子項目「論点: <論点> → <回答>」）が書かれているかを映す。
     // 全期間で数える（分布の前回比デルタを取るため。SINCE で切ると母数が薄く比率が暴れる）
     let gateVerdicts = null;
     let escalateReasons = null;

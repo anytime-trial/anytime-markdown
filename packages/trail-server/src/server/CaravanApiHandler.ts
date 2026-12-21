@@ -1,15 +1,15 @@
 import {
   BetterSqlite3CaravanDb,
   attachTrailDbReadOnly,
-  resolveDrift,
   tokenizeForFts5,
   isLowInformationEntity,
+  listJudgmentLogEmergencyReasons,
   packagePathCondition,
 } from '@anytime-markdown/trail-caravan-book';
 import type {
   CaravanDbConnection,
   CaravanDbSqlValue as SqlValue,
-  DriftResolutionKind,
+  JudgmentLogEmergencyReason,
 } from '@anytime-markdown/trail-caravan-book';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -602,22 +602,6 @@ export class CaravanApiHandler {
     }
   }
 
-  private openReadWrite(): CaravanDbConnection | null {
-    if (!this.dbPath || !fs.existsSync(this.dbPath)) return null;
-    try {
-      const db = new BetterSqlite3CaravanDb({
-        filePath: this.dbPath,
-        readOnly: false,
-        ...(this.nativeBinding ? { nativeBinding: this.nativeBinding } : {}),
-      });
-      db.run('PRAGMA foreign_keys = ON');
-      return db;
-    } catch (err) {
-      this.logger.error(`[CaravanApiHandler.openReadWrite] ${String(err)}, Stack: ${err instanceof Error ? err.stack : ''}`);
-      return null;
-    }
-  }
-
   /**
    * read-only 共有接続は close しない (dispose 時に一括 close)。
    * read-write 接続のみ close する。両者を区別してミスを防ぐためのヘルパー。
@@ -787,24 +771,6 @@ export class CaravanApiHandler {
       return null;
     } finally {
       this.close(db);
-    }
-  }
-
-  async resolveDriftEvent(
-    eventId: string,
-    resolutionNote: string,
-    kind: DriftResolutionKind | null,
-  ): Promise<{ ok: boolean }> {
-    const db = this.openReadWrite();
-    if (!db) return { ok: false };
-    try {
-      const result = resolveDrift({ db, event_id: eventId, resolution_note: resolutionNote, kind, logger: this.logger });
-      this.close(db);
-      return { ok: result.resolved };
-    } catch (err) {
-      this.logger.error(`[CaravanApiHandler.resolveDriftEvent] ${String(err)}, Stack: ${err instanceof Error ? err.stack : ''}`);
-      this.close(db);
-      return { ok: false };
     }
   }
 
@@ -1759,6 +1725,25 @@ export class CaravanApiHandler {
       });
     } catch (err) {
       this.logger.error(`[CaravanApiHandler.listRationaleNodes] ${String(err)}, Stack: ${err instanceof Error ? err.stack : ''}`);
+      return [];
+    } finally {
+      this.close(db);
+    }
+  }
+
+  // ---- judgment log: emergency reasons ----
+
+  /**
+   * log.md の `緊急操作` から取り込んだ理由（spec 31.trail/24 FR-JL-11）。緊急パネルの一覧で
+   * activity_emergency_log の行と突き合わせる。DB が無い・読めないときは空（理由未記入として出る）。
+   */
+  async listJudgmentLogEmergencyReasons(): Promise<JudgmentLogEmergencyReason[]> {
+    const db = this.openReadOnly();
+    if (!db) return [];
+    try {
+      return listJudgmentLogEmergencyReasons(db, this.logger);
+    } catch (err) {
+      this.logger.error(`[CaravanApiHandler.listJudgmentLogEmergencyReasons] ${String(err)}, Stack: ${err instanceof Error ? err.stack : ''}`);
       return [];
     } finally {
       this.close(db);

@@ -149,7 +149,7 @@ describe('emergencyCommands', () => {
       const commitHash = git('rev-parse', 'HEAD');
       fs.writeFileSync(path.join(repoRoot, 'f.txt'), 'new');
       git('commit', '-q', '-a', '-m', 'new');
-      const safePoints = [{ id: 1, createdAt: '2026-12-20T00:00:00.000Z', commitHash, branch: 'b', worktree: '', label: '', source: 'manual', sessionId: null }];
+      const safePoints = [{ id: 1, createdAt: '2026-12-20T00:00:00.000Z', commitHash, branch: 'b', worktree: '', label: 'before risky change', source: 'manual', sessionId: null }];
       globalThis.fetch = (() =>
         Promise.resolve({ ok: true, json: () => Promise.resolve({ safePoints }) } as Response)) as typeof fetch;
       mockedWindow.showQuickPick.mockImplementation(async (items: unknown[]) => items[0]);
@@ -176,6 +176,27 @@ describe('emergencyCommands', () => {
       expect(git('rev-parse', '--abbrev-ref', 'HEAD')).toMatch(/^recover-/);
       expect(fs.readFileSync(path.join(repoRoot, 'f.txt'), 'utf8')).toBe('old');
       expect(fs.readFileSync(path.join(repoRoot, 'wip.txt'), 'utf8')).toBe('wip');
+    });
+
+    // 理由の正本はタスクの log.md の `緊急操作`（spec 31.trail/24 FR-JL-11）。コマンドは理由を聞かず、
+    // セーフポイントのラベルを理由へ流用もしない（流用すると log.md の理由が「記入済み」に隠れる）
+    it('理由を尋ねず、理由を空にしてイベントだけを記録する', async () => {
+      const posted: Array<Record<string, unknown>> = [];
+      const listFetch = globalThis.fetch;
+      globalThis.fetch = ((url: string, init?: RequestInit) => {
+        if (init?.method === 'POST') {
+          posted.push(JSON.parse(String(init.body)) as Record<string, unknown>);
+          return Promise.resolve({ ok: true } as Response);
+        }
+        return listFetch(url, init);
+      }) as typeof fetch;
+      mockedWindow.showWarningMessage.mockResolvedValue('Create and Switch');
+
+      await commands.get('anytime-trail.rollbackToSafePoint')?.();
+
+      expect(mockedWindow.showInputBox).not.toHaveBeenCalled();
+      expect(posted).toHaveLength(1);
+      expect(posted[0]).toMatchObject({ event: 'rollback_executed', reason: '', actor: 'human' });
     });
   });
 });

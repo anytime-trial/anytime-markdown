@@ -7,6 +7,13 @@ import * as path from 'node:path';
 import { createTestFlightRecordDatabase } from './support/createTestFlightRecordDb';
 import type { FlightRecordTestContext } from './support/createTestFlightRecordDb';
 import type { FlightRecordDatabase } from '../FlightRecordDatabase';
+import {
+  seedInstruction,
+  seedInstructionClosed,
+  seedInstructionSession,
+  seedManualCorrection,
+  type SeedInstructionInput,
+} from './support/seedFlightRecord';
 
 // セッション由来テーブル（sessions / repos / activity_session_costs / activity_session_commits / activity_commit_files /
 // messages）は activity.db 側に残るため、生 SQL は ctx.trailRun で流す。
@@ -38,7 +45,7 @@ function openInput(id: string, sessionId: string, overrides: Record<string, unkn
     originPrompt: 'Flight Review を指示単位にして',
     startedAt: '2026-08-05T00:00:00.000Z',
     ...overrides,
-  } as Parameters<FlightRecordDatabase['openInstruction']>[0];
+  } as SeedInstructionInput;
 }
 
 describe('FlightRecordDatabase instructions (Flight Record)', () => {
@@ -54,9 +61,10 @@ describe('FlightRecordDatabase instructions (Flight Record)', () => {
     ctx.cleanup();
   });
 
-  describe('宣言の記録', () => {
-    it('新規指示は起点セッションを sequence=1 で紐付ける', () => {
-      db.openInstruction(openInput('inst-1', 's1'));
+  // 書き手（取り込み）の規則は trail-caravan-book 側で検証する。ここは取り込み後の行の読み方だけを見る
+  describe('所属セッションの読み取り', () => {
+    it('起点セッションを sequence=1 で返す', () => {
+      seedInstruction(ctx.caravanRun, openInput('inst-1', 's1'));
 
       const sessions = db.listInstructionSessions('inst-1');
       expect(sessions).toHaveLength(1);
@@ -64,82 +72,43 @@ describe('FlightRecordDatabase instructions (Flight Record)', () => {
       expect(sessions[0]?.sequence).toBe(1);
     });
 
-    it('継続宣言はセッションを既存指示へ追番で足す', () => {
-      db.openInstruction(openInput('inst-1', 's1'));
+    it('所属セッションを sequence 順に返す', () => {
+      seedInstruction(ctx.caravanRun, openInput('inst-1', 's1'));
+      seedInstructionSession(ctx.caravanRun, { instructionId: 'inst-1', sessionId: 's2', declaredAt: '2026-08-05T02:00:00.000Z' });
 
-      const ok = db.continueInstruction({
-        instructionId: 'inst-1',
-        sessionId: 's2',
-        declaredAt: '2026-08-05T02:00:00.000Z',
-      });
-
-      expect(ok).toBe(true);
       expect(db.listInstructionSessions('inst-1').map((s) => s.sessionId)).toEqual(['s1', 's2']);
     });
 
-    it('存在しない指示への継続宣言は false を返し、何も書かない', () => {
-      const ok = db.continueInstruction({
-        instructionId: 'missing',
-        sessionId: 's2',
-        declaredAt: '2026-08-05T02:00:00.000Z',
-      });
-
-      expect(ok).toBe(false);
+    it('存在しない指示は空', () => {
       expect(db.listInstructionSessions('missing')).toHaveLength(0);
     });
 
-    it('ワークスペースをまたぐ継続宣言は拒否する', () => {
-      db.openInstruction(openInput('inst-other', 's1', { workspacePath: '/anytime-trade' }));
+    it('所属を移したセッションは移り先にだけ出る（1 セッション 1 指示）', () => {
+      seedInstruction(ctx.caravanRun, openInput('inst-1', 's1'));
+      seedInstruction(ctx.caravanRun, openInput('inst-2', 's2', { summary: '別の指示' }));
 
-      const ok = db.continueInstruction({
-        instructionId: 'inst-other',
-        sessionId: 's2',
-        declaredAt: '2026-08-05T02:00:00.000Z',
-        workspacePath: '/anytime-markdown',
-      });
-
-      expect(ok).toBe(false);
-      expect(db.listInstructionSessions('inst-other').map((s) => s.sessionId)).toEqual(['s1']);
-    });
-
-    it('1 セッションは 1 指示にしか属さない（所属替えは上書き）', () => {
-      db.openInstruction(openInput('inst-1', 's1'));
-      db.openInstruction(openInput('inst-2', 's2', { summary: '別の指示' }));
-
-      db.continueInstruction({ instructionId: 'inst-2', sessionId: 's1', declaredAt: '2026-08-05T03:00:00.000Z' });
+      seedInstructionSession(ctx.caravanRun, { instructionId: 'inst-2', sessionId: 's1', declaredAt: '2026-08-05T03:00:00.000Z' });
 
       expect(db.listInstructionSessions('inst-1')).toHaveLength(0);
       expect(db.listInstructionSessions('inst-2').map((s) => s.sessionId)).toEqual(['s2', 's1']);
     });
-
-    it('同一 id の再宣言は既存の指示を上書きしない', () => {
-      db.openInstruction(openInput('inst-1', 's1'));
-      db.openInstruction(openInput('inst-1', 's1', { summary: '書き換えられた概要' }));
-
-      const records = db.listInstructionRecords();
-      expect(records.find((r) => r.instructionId === 'inst-1')?.summary).toBe('Flight Record を作る');
-    });
   });
 
-  describe('未完了指示（継続宣言の候補）', () => {
+  describe('未完了指示', () => {
     it('closed_at が未設定の指示だけを返す', () => {
-      db.openInstruction(openInput('inst-open', 's1'));
-      db.openInstruction(openInput('inst-done', 's2'));
-      db.closeInstruction('inst-done', '2026-08-05T05:00:00.000Z');
+      seedInstruction(ctx.caravanRun, openInput('inst-open', 's1'));
+      seedInstruction(ctx.caravanRun, openInput('inst-done', 's2'));
+      seedInstructionClosed(ctx.caravanRun, 'inst-done', '2026-08-05T05:00:00.000Z');
 
       const open = db.listOpenInstructions('/anytime-markdown');
       expect(open.map((i) => i.id)).toEqual(['inst-open']);
     });
 
     it('ワークスペースが違う指示は候補に出ない', () => {
-      db.openInstruction(openInput('inst-a', 's1'));
-      db.openInstruction(openInput('inst-b', 's2', { workspacePath: '/anytime-trade' }));
+      seedInstruction(ctx.caravanRun, openInput('inst-a', 's1'));
+      seedInstruction(ctx.caravanRun, openInput('inst-b', 's2', { workspacePath: '/anytime-trade' }));
 
       expect(db.listOpenInstructions('/anytime-trade').map((i) => i.id)).toEqual(['inst-b']);
-    });
-
-    it('存在しない指示の完了宣言は false', () => {
-      expect(db.closeInstruction('missing', '2026-08-05T05:00:00.000Z')).toBe(false);
     });
   });
 
@@ -147,8 +116,8 @@ describe('FlightRecordDatabase instructions (Flight Record)', () => {
     it('複数セッションを 1 行へ畳み、時間と件数を合算する', () => {
       db.upsertFlightReviewFromMachine(machineInput('s1', '2026-08-05T01:00:00.000Z', { durationSeconds: 600, toolFailureCount: 1 }));
       db.upsertFlightReviewFromMachine(machineInput('s2', '2026-08-05T04:00:00.000Z', { durationSeconds: 1200, toolFailureCount: 2 }));
-      db.openInstruction(openInput('inst-1', 's1'));
-      db.continueInstruction({ instructionId: 'inst-1', sessionId: 's2', declaredAt: '2026-08-05T02:00:00.000Z' });
+      seedInstruction(ctx.caravanRun, openInput('inst-1', 's1'));
+      seedInstructionSession(ctx.caravanRun, { instructionId: 'inst-1', sessionId: 's2', declaredAt: '2026-08-05T02:00:00.000Z' });
 
       const records = db.listInstructionRecords();
       expect(records).toHaveLength(1);
@@ -201,7 +170,7 @@ describe('FlightRecordDatabase instructions (Flight Record)', () => {
         db.upsertFlightReviewFromMachine(
           machineInput('s1', '2026-08-05T01:00:00.000Z', { workspacePath: wsRoot }),
         );
-        db.openInstruction(
+        seedInstruction(ctx.caravanRun, 
           openInput('inst-1', 's1', {
             workspacePath: path.join(wsRoot, 'packages', 'trail-viewer'),
             workspaceName: 'trail-viewer',
@@ -352,7 +321,7 @@ describe('FlightRecordDatabase instructions (Flight Record)', () => {
         db.upsertFlightReviewFromMachine(
           machineInput('sa', '2026-08-05T01:00:00.000Z', { workspacePath: wsA }),
         );
-        db.openInstruction(
+        seedInstruction(ctx.caravanRun, 
           openInput('inst-b', 'sa', {
             workspacePath: path.join(wsB, 'packages', 'app'),
             workspaceName: 'app',
@@ -398,8 +367,8 @@ describe('FlightRecordDatabase instructions (Flight Record)', () => {
     it('宣言済みセッションは暗黙グループとして二重に出ない', () => {
       db.upsertFlightReviewFromMachine(machineInput('s1', '2026-08-05T01:00:00.000Z'));
       db.upsertFlightReviewFromMachine(machineInput('s2', '2026-08-05T04:00:00.000Z'));
-      db.openInstruction(openInput('inst-1', 's1'));
-      db.continueInstruction({ instructionId: 'inst-1', sessionId: 's2', declaredAt: '2026-08-05T02:00:00.000Z' });
+      seedInstruction(ctx.caravanRun, openInput('inst-1', 's1'));
+      seedInstructionSession(ctx.caravanRun, { instructionId: 'inst-1', sessionId: 's2', declaredAt: '2026-08-05T02:00:00.000Z' });
 
       expect(db.listInstructionRecords()).toHaveLength(1);
     });
@@ -407,10 +376,10 @@ describe('FlightRecordDatabase instructions (Flight Record)', () => {
     it('成否で絞り込むと指示単位の成否で判定する', () => {
       db.upsertFlightReviewFromMachine(machineInput('s1', '2026-08-05T01:00:00.000Z'));
       db.upsertFlightReviewFromMachine(machineInput('s2', '2026-08-05T04:00:00.000Z'));
-      db.openInstruction(openInput('inst-1', 's1'));
-      db.continueInstruction({ instructionId: 'inst-1', sessionId: 's2', declaredAt: '2026-08-05T02:00:00.000Z' });
+      seedInstruction(ctx.caravanRun, openInput('inst-1', 's1'));
+      seedInstructionSession(ctx.caravanRun, { instructionId: 'inst-1', sessionId: 's2', declaredAt: '2026-08-05T02:00:00.000Z' });
       // 最終セッションだけ達成にすると、指示としては achieved になる
-      db.updateFlightReviewManual('s2', { outcome: 'achieved' });
+      seedManualCorrection(ctx.caravanRun, 's2', { outcome: 'achieved' });
 
       expect(db.listInstructionRecords({ outcome: 'achieved' })).toHaveLength(1);
       expect(db.listInstructionRecords({ outcome: 'unachieved' })).toHaveLength(0);
@@ -419,7 +388,7 @@ describe('FlightRecordDatabase instructions (Flight Record)', () => {
     it('進行中（記録がまだ無い指示）は末尾に回されず先頭へ出る', () => {
       // 走査窓を 1 件に絞っても、宣言直後の進行中指示が切り落とされないこと
       db.upsertFlightReviewFromMachine(machineInput('done', '2026-08-05T04:00:00.000Z'));
-      db.openInstruction(openInput('inst-running', 'not-yet-recorded', { summary: '進行中の指示' }));
+      seedInstruction(ctx.caravanRun, openInput('inst-running', 'not-yet-recorded', { summary: '進行中の指示' }));
 
       const records = db.listInstructionRecords({ limit: 1 });
       expect(records).toHaveLength(1);
@@ -435,8 +404,8 @@ describe('FlightRecordDatabase instructions (Flight Record)', () => {
         db.upsertFlightReviewFromMachine(machineInput(`noise-${i}`, `2026-07-${String(i + 10).padStart(2, '0')}T00:00:00.000Z`));
       }
       db.upsertFlightReviewFromMachine(machineInput('s-new', '2026-08-05T04:00:00.000Z', { durationSeconds: 1200 }));
-      db.openInstruction(openInput('inst-1', 's-old'));
-      db.continueInstruction({ instructionId: 'inst-1', sessionId: 's-new', declaredAt: '2026-08-05T02:00:00.000Z' });
+      seedInstruction(ctx.caravanRun, openInput('inst-1', 's-old'));
+      seedInstructionSession(ctx.caravanRun, { instructionId: 'inst-1', sessionId: 's-new', declaredAt: '2026-08-05T02:00:00.000Z' });
 
       // limit=1 → scanLimit=10 で s-old は走査窓の外に落ちる
       const record = db.listInstructionRecords({ limit: 1 }).find((r) => r.instructionId === 'inst-1');
@@ -457,8 +426,8 @@ describe('FlightRecordDatabase instructions (Flight Record)', () => {
     it('所属セッションの activity_session_costs をモデル別に合算する', () => {
       db.upsertFlightReviewFromMachine(machineInput('s1', '2026-08-05T01:00:00.000Z'));
       db.upsertFlightReviewFromMachine(machineInput('s2', '2026-08-05T04:00:00.000Z'));
-      db.openInstruction(openInput('inst-1', 's1'));
-      db.continueInstruction({ instructionId: 'inst-1', sessionId: 's2', declaredAt: '2026-08-05T02:00:00.000Z' });
+      seedInstruction(ctx.caravanRun, openInput('inst-1', 's1'));
+      seedInstructionSession(ctx.caravanRun, { instructionId: 'inst-1', sessionId: 's2', declaredAt: '2026-08-05T02:00:00.000Z' });
       rawRun(ctx, `INSERT INTO activity_sessions (id) VALUES ('s1'), ('s2')`);
       rawRun(
         ctx,

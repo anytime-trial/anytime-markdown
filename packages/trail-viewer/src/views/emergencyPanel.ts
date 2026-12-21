@@ -13,7 +13,7 @@
 import { createFocusTrap } from '@anytime-markdown/ui-core';
 
 import type { VanillaViewHandle } from '../shared/vanillaIsland';
-import type { EmergencyViewState, SafePointDto } from '../data/emergencyStore';
+import type { EmergencyEventDto, EmergencyViewState, SafePointDto } from '../data/emergencyStore';
 import type { TrailThemeTokens } from '../theme/designTokens';
 
 export interface EmergencyPanelProps {
@@ -22,6 +22,8 @@ export interface EmergencyPanelProps {
   readonly t: (key: string) => string;
   readonly state: EmergencyViewState;
   readonly fetchSafePoints: () => Promise<readonly SafePointDto[]>;
+  /** 緊急イベント（理由はサーバーが log.md から突き合わせ済み）。パネルを開いたときに 1 回取る。 */
+  readonly fetchEmergencyEvents: () => Promise<readonly EmergencyEventDto[]>;
 }
 
 const STYLE_ID = 'am-emergency-panel-style';
@@ -92,7 +94,20 @@ function ensureStyle(doc: Document, tokens: TrailThemeTokens): void {
   background: ${c.sectionBg}; color: ${c.textPrimary};
   font-size: 12px; font-family: ui-monospace, monospace; overflow-wrap: anywhere;
 }
-[data-am-safe-points-empty] { font-size: 13px; color: ${c.textSecondary}; }
+[data-am-safe-points-empty], [data-am-emergency-events-empty] { font-size: 13px; color: ${c.textSecondary}; }
+[data-am-emergency-events] { list-style: none; margin: 0; padding: 0; }
+[data-am-emergency-event] {
+  margin-bottom: 6px; padding: 6px 10px; border-radius: 4px;
+  background: ${c.sectionBg}; color: ${c.textPrimary}; font-size: 12px; overflow-wrap: anywhere;
+}
+[data-am-emergency-event-meta] { font-family: ui-monospace, monospace; }
+[data-am-emergency-event-reason] { display: block; margin-top: 2px; }
+[data-am-emergency-reason-missing] {
+  display: inline-flex; align-items: center; gap: 4px; margin-top: 4px;
+  padding: 1px 8px; border-radius: 4px; font-weight: 600;
+  background: ${c.warningBg}; color: ${c.warning}; border: 1px solid ${c.warning};
+}
+[data-am-emergency-events-hint] { font-size: 12px; color: ${c.textSecondary}; margin: 6px 0 0; }
 `;
   doc.head.appendChild(style);
 }
@@ -106,6 +121,8 @@ export function mountEmergencyPanel(
 
   let panelOpen = false;
   let safePoints: readonly SafePointDto[] = [];
+  let events: readonly EmergencyEventDto[] = [];
+  /** セーフポイントと緊急イベントは同時に取る。どちらも取得済みかを 1 つで表す。 */
   let safePointsLoaded = false;
 
   // 再 render のたびに DOM を作り直すため、trap も張り直す。release を保持して二重付与を防ぐ。
@@ -126,7 +143,7 @@ export function mountEmergencyPanel(
     panelOpen = true;
     render();
     if (!safePointsLoaded) {
-      safePoints = await props.fetchSafePoints();
+      [safePoints, events] = await Promise.all([props.fetchSafePoints(), props.fetchEmergencyEvents()]);
       safePointsLoaded = true;
       if (destroyed) return;
       render();
@@ -196,6 +213,62 @@ export function mountEmergencyPanel(
     return wrap;
   }
 
+  /**
+   * 理由の無い行は「理由未記入」を色・記号・文言の三重で目立たせる（spec 31.trail/24 §6.2）。
+   * 手動の Rollback / Kill Switch は理由を聞かないため、log.md に書かれない限りここに残る。
+   */
+  function renderEventReason(e: EmergencyEventDto): HTMLElement {
+    const reason = doc.createElement('span');
+    reason.setAttribute('data-am-emergency-event-reason', '');
+    if (e.reasonSource === null) {
+      const missing = doc.createElement('span');
+      missing.setAttribute('data-am-emergency-reason-missing', '');
+      missing.textContent = `⚠ ${props.t('emergency.events.reasonMissing')}`;
+      reason.appendChild(missing);
+    } else {
+      reason.textContent = e.reason;
+      if (e.reasonSourcePath !== null) reason.title = e.reasonSourcePath;
+    }
+    return reason;
+  }
+
+  function renderEmergencyEvents(): HTMLElement {
+    const wrap = doc.createElement('div');
+    const heading = doc.createElement('h3');
+    heading.textContent = props.t('emergency.events.title');
+    wrap.appendChild(heading);
+
+    if (events.length === 0) {
+      const empty = doc.createElement('div');
+      empty.setAttribute('data-am-emergency-events-empty', '');
+      empty.textContent = props.t('emergency.events.empty');
+      wrap.appendChild(empty);
+      return wrap;
+    }
+
+    const list = doc.createElement('ul');
+    list.setAttribute('data-am-emergency-events', '');
+    for (const e of events) {
+      const li = doc.createElement('li');
+      li.setAttribute('data-am-emergency-event', '');
+      const meta = doc.createElement('span');
+      meta.setAttribute('data-am-emergency-event-meta', '');
+      meta.textContent = `${e.occurredAt}  ${e.event}  ${e.actor}`;
+      li.appendChild(meta);
+      li.appendChild(renderEventReason(e));
+      list.appendChild(li);
+    }
+    wrap.appendChild(list);
+
+    if (events.some((e) => e.reasonSource === null)) {
+      const hint = doc.createElement('p');
+      hint.setAttribute('data-am-emergency-events-hint', '');
+      hint.textContent = props.t('emergency.events.reasonHint');
+      wrap.appendChild(hint);
+    }
+    return wrap;
+  }
+
   function renderPanel(): HTMLElement {
     const backdrop = doc.createElement('div');
     backdrop.setAttribute('data-am-emergency-backdrop', '');
@@ -236,6 +309,7 @@ export function mountEmergencyPanel(
     actions.appendChild(button(props.t('emergency.panel.close'), 'data-am-emergency-close', closePanel));
     panel.appendChild(actions);
 
+    panel.appendChild(renderEmergencyEvents());
     panel.appendChild(renderSafePoints());
     backdrop.appendChild(panel);
     return backdrop;

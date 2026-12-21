@@ -2,10 +2,8 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { randomUUID } from 'node:crypto';
 
-import { DRIFT_RESOLUTION_KINDS, parseDriftResolutionKind } from '@anytime-markdown/trail-caravan-book';
-import { type AcceptanceDecidedBy, type AcceptanceRoute, type AcceptanceVerdict, computeBusFactor, computeFlightOutcome, type CurrentCoverageRow, detectUserFeedback, extractLessonCandidates, extractSelfAssessment, type FlightOutcome, type FlightReviewManualPatch, type RationaleAuditStatus, type ReleaseCoverageRow, type TrailGraph } from '@anytime-markdown/trail-activity';
+import { type AcceptanceDecidedBy, type AcceptanceRoute, type AcceptanceVerdict, computeBusFactor, computeFlightOutcome, type CurrentCoverageRow, detectUserFeedback, extractLessonCandidates, extractSelfAssessment, type FlightOutcome, type RationaleAuditStatus, type ReleaseCoverageRow, type TrailGraph } from '@anytime-markdown/trail-activity';
 import type { C4Model, C4ModelPayload, DsmMatrix, FeatureMatrix,MessageInput } from '@anytime-markdown/trail-activity/c4';
 import {
   aggregateCoverageFromDb,
@@ -84,6 +82,7 @@ import { DocsApiHandler } from './DocsApiHandler';
 import { sendServerError } from './errorResponse';
 import { handlePostLogs } from './logsApi';
 import { CaravanApiHandler } from './CaravanApiHandler';
+import { withJudgmentLogReasons } from './emergencyReasons';
 import { PromptsApiHandler } from './PromptsApiHandler';
 import { badRequestMessage, isForbiddenMutation, isLocalhostOrigin, parseRequestUrl } from './requestGuards';
 import { ANY_METHOD, createRouteContext, type RouteDescriptor, RouteTable } from './routing';
@@ -881,7 +880,7 @@ export class TrailDataServer {
     t.exact('POST', '/api/trail/flight-reviews', ({ req, res }) => this.handleRecordFlightReview(req, res));
     t.exact('GET', '/api/trail/flight-reviews', ({ res, url }) => this.handleListFlightReviews(res, url.searchParams));
     t.pattern('PATCH', /^\/api\/trail\/flight-reviews\/([^/]+)$/, ({ req, res, params }) =>
-      this.handleUpdateFlightReviewManual(req, res, decodeURIComponent(params[0] ?? '')));
+      this.handleUpdateFlightReviewAudit(req, res, decodeURIComponent(params[0] ?? '')));
     // Flight Record: 指示単位の実行記録。/open は :id パターンより先に登録する
     // （後だと 'open' が指示 ID として食われる）。
     // Flight Record のワークスペース選択肢。activity.db（指示・実行記録）と trail-caravan-book
@@ -889,7 +888,6 @@ export class TrailDataServer {
     t.exact('GET', '/api/trail/workspaces', ({ res }) => this.handleListWorkspaces(res));
     t.exact('GET', '/api/trail/instructions/open', ({ res, url }) => this.handleListOpenInstructions(res, url.searchParams));
     t.exact('GET', '/api/trail/instructions', ({ res, url }) => this.handleListInstructionRecords(res, url.searchParams));
-    t.exact('POST', '/api/trail/instructions', ({ req, res }) => this.handleDeclareInstruction(req, res));
     t.pattern('GET', /^\/api\/trail\/instructions\/([^/]+)\/sessions$/, ({ res, params }) =>
       this.handleListInstructionSessions(res, decodeURIComponent(params[0] ?? '')));
     t.exact('POST', '/api/trail/user-feedback', ({ req, res }) => this.handleRecordUserFeedback(req, res));
@@ -1132,28 +1130,6 @@ export class TrailDataServer {
       });
     });
 
-    t.prefix('POST', '/api/caravan/drift/events/', (ctx) => {
-      if (!this.requireJsonContentType(ctx.req, ctx.res)) return;
-      const eventId = decodePathParam(ctx.pathname, '/api/caravan/drift/events/', '/resolve');
-      return this.readJsonBody(ctx.req).then(async (body) => {
-        const note = typeof (body as Record<string, unknown>)['resolutionNote'] === 'string'
-          ? (body as Record<string, string>)['resolutionNote']
-          : '';
-        // FR-50: 区分は任意。省略は null（区分不明）で記録し、未知の値は黙って null にせず 400 にする。
-        const kind = parseDriftResolutionKind((body as Record<string, unknown>)['kind']);
-        if (kind === 'invalid') {
-          ctx.res.writeHead(400, JSON_HEADERS);
-          ctx.res.end(JSON.stringify({ error: `kind must be one of: ${DRIFT_RESOLUTION_KINDS.join(', ')}` }));
-          return;
-        }
-        const data = await this.caravanApi.resolveDriftEvent(eventId, note, kind);
-        ctx.res.writeHead(200, JSON_HEADERS);
-        ctx.res.end(JSON.stringify(data));
-      }).catch((err: unknown) => {
-        this.logger.error(`[/api/caravan/drift/events/:id POST] ${String(err)}`);
-        ctx.res.writeHead(500); ctx.res.end();
-      });
-    });
   }
 
   /** Caravan API: 不具合・レビュー・パイプライン・エンティティ。 */
@@ -2861,10 +2837,16 @@ export class TrailDataServer {
     });
   }
 
-  private handleListEmergencyEvents(res: http.ServerResponse, params: URLSearchParams): void {
+  /**
+   * 緊急イベントの一覧。理由は log.md の `緊急操作` から突き合わせる（spec 31.trail/24 FR-JL-11）。
+   * 手動の Rollback / Kill Switch は理由を記録しないため、突き合わせが無い行は reasonSource: null
+   * （viewer が「理由未記入」と出す）。log.md 側が読めなくても一覧そのものは返す。
+   */
+  private async handleListEmergencyEvents(res: http.ServerResponse, params: URLSearchParams): Promise<void> {
     try {
       const limit = Number.parseInt(params.get('limit') ?? '100', 10);
-      const events = this.trailDb.listEmergencyEvents(Number.isNaN(limit) ? 100 : limit);
+      const recorded = this.trailDb.listEmergencyEvents(Number.isNaN(limit) ? 100 : limit);
+      const events = withJudgmentLogReasons(recorded, await this.caravanApi.listJudgmentLogEmergencyReasons());
       res.writeHead(200, JSON_HEADERS);
       res.end(JSON.stringify({ events }));
     } catch (e) {
@@ -3184,10 +3166,6 @@ export class TrailDataServer {
   //  Flight Record: 指示（instructions）
   // ---------------------------------------------------------------------------
 
-  private static readonly INSTRUCTION_SUMMARY_MAX_CHARS = 500;
-
-  private static readonly INSTRUCTION_PROMPT_MAX_CHARS = 2000;
-
   /**
    * Flight Record のワークスペース選択肢（4 サブタブ共通）。
    *
@@ -3268,162 +3246,6 @@ export class TrailDataServer {
     }
   }
 
-  /**
-   * 指示の宣言（mode=new / continue / close）。
-   * 検証はサーバー側が正 — MCP ツールの zod スキーマを境界と見なさない（flight-reviews と同方針）。
-   */
-  private handleDeclareInstruction(req: http.IncomingMessage, res: http.ServerResponse): void {
-    if (!this.requireJsonContentType(req, res)) {
-      return;
-    }
-    let body = '';
-    req.on('data', (chunk: Buffer) => { body += chunk.toString(); });
-    req.on('end', () => {
-      try {
-        const declaration = this.parseInstructionDeclaration(body, res);
-        if (!declaration) return;
-        const { parsed, mode } = declaration;
-        const now = new Date().toISOString();
-
-        const flightDb = this.requireFlightRecordDb();
-        if (mode === 'close') {
-          this.declareInstructionClose(res, parsed, { now, flightDb });
-          return;
-        }
-
-        const sessionId = parsed['sessionId'];
-        if (typeof sessionId !== 'string' || sessionId === '') {
-          res.writeHead(400, JSON_HEADERS);
-          res.end(JSON.stringify({ error: 'sessionId required' }));
-          return;
-        }
-
-        if (mode === 'continue') {
-          this.declareInstructionContinue(res, parsed, { now, flightDb, sessionId });
-          return;
-        }
-
-        this.declareInstructionNew(res, parsed, { now, flightDb, sessionId });
-      } catch (e) {
-        this.logger.error('handleDeclareInstruction failed', e);
-        sendServerError(res, 'Failed to declare instruction');
-      }
-    });
-  }
-
-  /**
-   * 宣言 API の本文をパースし mode を検証する。不正なら 400 を返して null を返す
-   * （呼び出し側はそのまま return する）。
-   */
-  private parseInstructionDeclaration(
-    body: string,
-    res: http.ServerResponse,
-  ): { parsed: Record<string, unknown>; mode: 'new' | 'continue' | 'close' } | null {
-    let parsed: Record<string, unknown>;
-    try {
-      parsed = JSON.parse(body) as Record<string, unknown>;
-    } catch {
-      res.writeHead(400, JSON_HEADERS);
-      res.end(JSON.stringify({ error: 'invalid JSON body' }));
-      return null;
-    }
-    const mode = parsed['mode'];
-    if (mode !== 'new' && mode !== 'continue' && mode !== 'close') {
-      res.writeHead(400, JSON_HEADERS);
-      res.end(JSON.stringify({ error: 'mode must be one of new|continue|close' }));
-      return null;
-    }
-    return { parsed, mode };
-  }
-
-  /** mode=close: 既存の指示を終了する。 */
-  private declareInstructionClose(
-    res: http.ServerResponse,
-    parsed: Record<string, unknown>,
-    ctx: { readonly now: string; readonly flightDb: FlightRecordDatabase },
-  ): void {
-    const instructionId = parsed['instructionId'];
-    if (typeof instructionId !== 'string' || instructionId === '') {
-      res.writeHead(400, JSON_HEADERS);
-      res.end(JSON.stringify({ error: 'instructionId required' }));
-      return;
-    }
-    if (!ctx.flightDb.closeInstruction(instructionId, ctx.now)) {
-      res.writeHead(404, JSON_HEADERS);
-      res.end(JSON.stringify({ error: 'instruction not found' }));
-      return;
-    }
-    ctx.flightDb.save();
-    res.writeHead(200, JSON_HEADERS);
-    res.end(JSON.stringify({ ok: true, instructionId }));
-  }
-
-  /** mode=continue: 既存の指示へセッションを紐づける。 */
-  private declareInstructionContinue(
-    res: http.ServerResponse,
-    parsed: Record<string, unknown>,
-    ctx: { readonly now: string; readonly flightDb: FlightRecordDatabase; readonly sessionId: string },
-  ): void {
-    const instructionId = parsed['instructionId'];
-    if (typeof instructionId !== 'string' || instructionId === '') {
-      res.writeHead(400, JSON_HEADERS);
-      res.end(JSON.stringify({ error: 'instructionId required' }));
-      return;
-    }
-    const declaredWorkspace = typeof parsed['workspacePath'] === 'string' ? parsed['workspacePath'] : '';
-    if (!ctx.flightDb.continueInstruction({
-      instructionId,
-      sessionId: ctx.sessionId,
-      declaredAt: ctx.now,
-      ...(declaredWorkspace === '' ? {} : { workspacePath: declaredWorkspace }),
-    })) {
-      // 存在しない指示・別ワークスペースの指示を黙って受け入れない
-      // （取り違えた ID がそのまま台帳に増え、混入行は絞り込みでも落とせない）
-      res.writeHead(404, JSON_HEADERS);
-      res.end(JSON.stringify({ error: 'instruction not found in this workspace' }));
-      return;
-    }
-    ctx.flightDb.save();
-    res.writeHead(200, JSON_HEADERS);
-    res.end(JSON.stringify({ ok: true, instructionId }));
-  }
-
-  /** mode=new: 指示を新規に開く。instructionId 未指定なら採番する。 */
-  private declareInstructionNew(
-    res: http.ServerResponse,
-    parsed: Record<string, unknown>,
-    ctx: { readonly now: string; readonly flightDb: FlightRecordDatabase; readonly sessionId: string },
-  ): void {
-    const summary = parsed['summary'];
-    if (typeof summary !== 'string' || summary.trim() === '') {
-      res.writeHead(400, JSON_HEADERS);
-      res.end(JSON.stringify({ error: 'summary required' }));
-      return;
-    }
-    const workspacePath = typeof parsed['workspacePath'] === 'string' ? parsed['workspacePath'] : '';
-    const providedId = parsed['instructionId'];
-    const instructionId =
-      typeof providedId === 'string' && providedId !== '' ? providedId : randomUUID();
-    ctx.flightDb.openInstruction({
-      id: instructionId,
-      sessionId: ctx.sessionId,
-      workspacePath,
-      workspaceName:
-        typeof parsed['workspaceName'] === 'string' && parsed['workspaceName'] !== ''
-          ? parsed['workspaceName']
-          : path.basename(workspacePath),
-      summary: summary.slice(0, TrailDataServer.INSTRUCTION_SUMMARY_MAX_CHARS),
-      originPrompt:
-        typeof parsed['originPrompt'] === 'string'
-          ? parsed['originPrompt'].slice(0, TrailDataServer.INSTRUCTION_PROMPT_MAX_CHARS)
-          : '',
-      startedAt: ctx.now,
-    });
-    ctx.flightDb.save();
-    res.writeHead(200, JSON_HEADERS);
-    res.end(JSON.stringify({ ok: true, instructionId }));
-  }
-
   /** GET フィルタで受け付ける outcome（unknown を含む全 enum。手動訂正の入力とは別物）。 */
   private static readonly FLIGHT_REVIEW_FILTER_OUTCOMES: string[] = [
     'achieved',
@@ -3432,23 +3254,21 @@ export class TrailDataServer {
     'unknown',
   ];
 
-  /** 手動訂正（PATCH）で受け付ける outcome。unknown へ戻す操作は提供しない（FlightReviewManualPatch と同期）。 */
-  private static readonly FLIGHT_REVIEW_MANUAL_OUTCOMES: string[] = ['achieved', 'partial', 'unachieved'];
-
   /** Rationale Audit（S4）で受け付ける監査ステータス（RationaleAuditStatus と同期）。 */
   private static readonly FLIGHT_REVIEW_AUDIT_STATUSES: string[] = ['unaudited', 'valid', 'needs_fix', 'rejected'];
 
-  private static readonly FLIGHT_REVIEW_NOTES_MAX_CHARS = 2000;
-
-  private static readonly FLIGHT_REVIEW_TAGS_MAX_COUNT = 50;
-
-  private static readonly FLIGHT_REVIEW_TAG_MAX_CHARS = 200;
+  /**
+   * 成否・タグ・メモの手動訂正は受け付けない。訂正の書き込み口はタスクの log.md の `振り返り訂正`
+   * だけで、取り込みが outcome_source='manual' として反映する（spec 31.trail/24 FR-JL-12）。
+   * 黙って無視せず 400 で理由を返す（旧クライアントが「保存できた」と誤認しないため）。
+   */
+  private static readonly FLIGHT_REVIEW_LOG_ONLY_FIELDS = ['outcome', 'tags', 'notes'] as const;
 
   /**
-   * Phase 6 S3: 手動訂正（Manual Outcome Tagging）。
+   * Phase 6 S4: Rationale Audit の監査ステータスを更新する（outcome_source は変えない）。
    * 検証はサーバー側が正 — UI の select 制約を境界と見なさない（localhost バインドは根拠にならない）。
    */
-  private handleUpdateFlightReviewManual(
+  private handleUpdateFlightReviewAudit(
     req: http.IncomingMessage,
     res: http.ServerResponse,
     sessionId: string,
@@ -3468,76 +3288,37 @@ export class TrailDataServer {
           res.end(JSON.stringify({ error: 'invalid JSON body' }));
           return;
         }
-        const patchResult = TrailDataServer.buildFlightReviewManualPatch(parsed);
-        if (patchResult.kind === 'invalid') {
+        const logOnly = TrailDataServer.FLIGHT_REVIEW_LOG_ONLY_FIELDS.filter((k) => parsed[k] !== undefined);
+        if (logOnly.length > 0) {
           res.writeHead(400, JSON_HEADERS);
-          res.end(JSON.stringify({ error: patchResult.error }));
+          res.end(JSON.stringify({
+            error: `${logOnly.join(' / ')} cannot be updated here; record the correction in the task log.md as "- 振り返り訂正: <session ID> 結果=<success | partial | failed>"`,
+          }));
           return;
         }
-        // Rationale Audit（S4）: outcome 系とは別経路で適用する（outcome_source を manual 化しない）
         const audit = TrailDataServer.parseRationaleAuditStatus(parsed['rationaleAuditStatus']);
+        if (audit.kind === 'absent') {
+          res.writeHead(400, JSON_HEADERS);
+          res.end(JSON.stringify({ error: 'no updatable field (rationaleAuditStatus)' }));
+          return;
+        }
         if (audit.kind === 'invalid') {
           res.writeHead(400, JSON_HEADERS);
           res.end(JSON.stringify({ error: 'invalid rationaleAuditStatus' }));
           return;
         }
-        const failure = this.applyFlightReviewManualUpdate({
-          sessionId,
-          patch: patchResult.patch,
-          auditStatus: audit.kind === 'ok' ? audit.value : undefined,
-        });
-        if (failure) {
-          res.writeHead(failure.status, JSON_HEADERS);
-          res.end(JSON.stringify({ error: failure.error }));
+        if (!this.requireFlightRecordDb().markRationaleAudit(sessionId, audit.value)) {
+          res.writeHead(404, JSON_HEADERS);
+          res.end(JSON.stringify({ error: 'flight review not found' }));
           return;
         }
         res.writeHead(200, JSON_HEADERS);
         res.end(JSON.stringify({ ok: true }));
       } catch (e) {
-        this.logger.error('handleUpdateFlightReviewManual failed', e);
+        this.logger.error('handleUpdateFlightReviewAudit failed', e);
         sendServerError(res, 'Failed to update flight review');
       }
     });
-  }
-
-  /**
-   * 手動訂正（PATCH）の outcome / tags / notes を検証して patch を組む。
-   * 検証はサーバー側が正 — UI の select 制約を境界と見なさない。
-   */
-  private static buildFlightReviewManualPatch(
-    parsed: Record<string, unknown>,
-  ):
-    | { readonly kind: 'ok'; readonly patch: FlightReviewManualPatch }
-    | { readonly kind: 'invalid'; readonly error: string } {
-    const patch: FlightReviewManualPatch = {};
-    const outcome = parsed['outcome'];
-    if (outcome !== undefined) {
-      if (typeof outcome !== 'string' || !TrailDataServer.FLIGHT_REVIEW_MANUAL_OUTCOMES.includes(outcome)) {
-        return { kind: 'invalid', error: 'invalid outcome' };
-      }
-      patch.outcome = outcome as FlightReviewManualPatch['outcome'];
-    }
-    const tags = parsed['tags'];
-    if (tags !== undefined) {
-      const valid =
-        Array.isArray(tags) &&
-        tags.length <= TrailDataServer.FLIGHT_REVIEW_TAGS_MAX_COUNT &&
-        tags.every(
-          (t) => typeof t === 'string' && t.length > 0 && t.length <= TrailDataServer.FLIGHT_REVIEW_TAG_MAX_CHARS,
-        );
-      if (!valid) {
-        return { kind: 'invalid', error: 'invalid tags' };
-      }
-      patch.tags = tags as string[];
-    }
-    const notes = parsed['notes'];
-    if (notes !== undefined) {
-      if (typeof notes !== 'string' || notes.length > TrailDataServer.FLIGHT_REVIEW_NOTES_MAX_CHARS) {
-        return { kind: 'invalid', error: 'invalid notes' };
-      }
-      patch.notes = notes;
-    }
-    return { kind: 'ok', patch };
   }
 
   /** rationaleAuditStatus の検証。未指定は 'absent'、許可外の値は 'invalid'。 */
@@ -3552,31 +3333,6 @@ export class TrailDataServer {
       return { kind: 'invalid' };
     }
     return { kind: 'ok', value: raw as RationaleAuditStatus };
-  }
-
-  /**
-   * 手動訂正と Rationale Audit を適用する。更新対象が 1 つも無い場合と、対象レコードが
-   * 見つからない場合はエラー（status + message）を返す。成功時は null。
-   */
-  private applyFlightReviewManualUpdate(args: {
-    readonly sessionId: string;
-    readonly patch: FlightReviewManualPatch;
-    readonly auditStatus: RationaleAuditStatus | undefined;
-  }): { readonly status: number; readonly error: string } | null {
-    const { sessionId, patch, auditStatus } = args;
-    const hasManualField = patch.outcome !== undefined || patch.tags !== undefined || patch.notes !== undefined;
-    if (!hasManualField && auditStatus === undefined) {
-      return { status: 400, error: 'no updatable field (outcome / tags / notes / rationaleAuditStatus)' };
-    }
-    const flightDb = this.requireFlightRecordDb();
-    const manualOk = hasManualField ? flightDb.updateFlightReviewManual(sessionId, patch) : true;
-    const auditOk = auditStatus !== undefined
-      ? flightDb.markRationaleAudit(sessionId, auditStatus)
-      : true;
-    if (!manualOk || !auditOk) {
-      return { status: 404, error: 'flight review not found' };
-    }
-    return null;
   }
 
   // -------------------------------------------------------------------------

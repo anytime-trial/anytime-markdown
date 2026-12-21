@@ -37,7 +37,7 @@ function nowIso(deps: KillSwitchDeps): string {
 
 /**
  * キャンセルを明示する。緊急停止は「効いていないのに効いたと思う」のが最悪の失敗で、
- * 理由入力を Esc で閉じて何も残らない空振りが実機で起きたため、どの段のキャンセルも通知する。
+ * 入力を Esc で閉じて何も残らない空振りが実機で起きたため、どの段のキャンセルも通知する。
  */
 function notifyCancelled(operation: string): void {
   AgentLogger.info(`[emergency] ${operation} cancelled by user`);
@@ -98,15 +98,9 @@ export async function activateKillSwitch(deps: KillSwitchDeps): Promise<void> {
     return;
   }
 
-  const reason = await vscode.window.showInputBox({
-    prompt: 'Reason for activating the Kill Switch',
-    placeHolder: 'e.g. runaway loop, destructive operation in progress',
-  });
-  if (reason === undefined) {
-    notifyCancelled('Kill Switch activation');
-    return;
-  }
-
+  // 理由は聞かない。理由の正本はタスクの log.md の `緊急操作` で、緊急パネルが発生時刻で
+  // 突き合わせる（spec 31.trail/24 FR-JL-11）。ここでも入力させると同じ情報の入口が 2 つになる。
+  const reason = '';
   const triggeredAt = nowIso(deps);
   try {
     writeEmergencyState(dir, { active: true, reason, triggeredBy: 'human', triggeredAt });
@@ -117,7 +111,7 @@ export async function activateKillSwitch(deps: KillSwitchDeps): Promise<void> {
     );
     return;
   }
-  AgentLogger.info(`[emergency] kill switch ON: ${reason}`);
+  AgentLogger.info('[emergency] kill switch ON');
   recordEvent(dir, 'kill_switch_on', reason, triggeredAt);
   void vscode.window.showInformationMessage('Kill Switch activated. Claude tool execution is now blocked.');
 }
@@ -132,7 +126,7 @@ export async function releaseKillSwitch(deps: KillSwitchDeps): Promise<void> {
     return;
   }
   const confirm = await vscode.window.showWarningMessage(
-    `Release Kill Switch? (activated: ${state.triggeredAt}, reason: ${state.reason})`,
+    `Release Kill Switch? (activated: ${state.triggeredAt}${state.reason ? `, reason: ${state.reason}` : ''})`,
     { modal: true },
     RELEASE_LABEL,
   );

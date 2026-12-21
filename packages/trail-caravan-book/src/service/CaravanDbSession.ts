@@ -11,7 +11,10 @@ import { runCodeReconciliation } from '../pipeline/runCodeReconciliation';
 import { runBugHistoryIncremental } from '../pipeline/runBugHistoryIncremental';
 import { runReviewIncremental } from '../pipeline/runReviewIncremental';
 import { runReviewBackfill } from '../pipeline/runReviewBackfill';
+import { JUDGMENT_LOG_SCOPE, runJudgmentLogIncremental } from '../pipeline/runJudgmentLogIncremental';
 import { runDriftDetection } from '../pipeline/runDriftDetection';
+import { resolveJudgmentLogTasksDir } from '../ingest/judgment-log/resolveTasksDir';
+import { resolveMainWorktreeRoot } from '../ingest/judgment-log/mainWorktreeRoot';
 import { PipelineRunLedger } from '../pipeline/PipelineRunLedger';
 import type { PipelineStatusWriter } from '../status/PipelineStatusWriter';
 import type { PipelineLogger } from './types';
@@ -35,12 +38,14 @@ export interface ScopeResult {
  * - `runBugHistory`:   bug history incremental
  * - `runReview`:       review incremental
  * - `runDrift`:        多源 drift detection
+ * - `runJudgmentLog`:  判断ログ（log.md）の取り込み（drift の解決・レビュー対処を書くので review / drift の後）
  */
 export interface CaravanBookScopeRunner {
   runCode(): Promise<ScopeResult>;
   runBugHistory(): Promise<ScopeResult>;
   runReview(): Promise<ScopeResult>;
   runDrift(): Promise<ScopeResult>;
+  runJudgmentLog(): Promise<ScopeResult>;
 }
 
 export interface CaravanDbSessionDeps {
@@ -124,6 +129,22 @@ export class CaravanDbSession implements CaravanBookScopeRunner {
     const docsRoot = this.deps.docsRoot?.trim();
     if (docsRoot) return path.join(docsRoot, subdir);
     return path.join(this.deps.gitRoot, 'docs', subdir);
+  }
+
+  /**
+   * 判断ログの置き場所 `<docsRoot>/records/tasks`。
+   *
+   * 優先順は env > lep.json の docsRoot（review と同じ値）> `<gitRoot>/CLAUDE.md` の `- docsRoot:` 行
+   * （spec 31.trail/24 FR-JL-1。anytime-dev-cycle の preflight・agent-core の findTaskRecordsDir と同じ行）>
+   * `<gitRoot>/docs`。CLAUDE.md を読むのは、lep.json に docsRoot を書いていない環境でも log.md が
+   * 取り込めるようにするため（log.md の置き場所は CLAUDE.md の docsRoot が正）。
+   */
+  private resolveTasksDir(): string {
+    return resolveJudgmentLogTasksDir({
+      gitRoot: this.deps.gitRoot,
+      docsRoot: this.deps.docsRoot,
+      onError: (claudeMd, err) => this.logger.error(`[judgment-log] failed to read docsRoot from ${claudeMd}`, err),
+    });
   }
 
   private save(): void {
@@ -339,6 +360,34 @@ export class CaravanDbSession implements CaravanBookScopeRunner {
       const msg = err instanceof Error ? err.message : String(err);
       this.status?.finish('drift_detection', 'error', 0, 0, msg);
       return { scope: 'drift_detection', status: 'error', itemsProcessed: 0, itemsFailed: 0, error: msg };
+    }
+  }
+
+  // ── judgment log (log.md → 判断・指示・drift の解決・レビュー対処・振り返りの訂正) ──────────
+  async runJudgmentLog(): Promise<ScopeResult> {
+    const { memDb } = this.deps;
+    const tasksDir = this.resolveTasksDir();
+    this.status?.start(JUDGMENT_LOG_SCOPE);
+    try {
+      const result = await runJudgmentLogIncremental({
+        db: memDb.db,
+        tasksDir,
+        // worktree の daemon でも main checkout のパスで記録する（読み手 list_open_instructions と同じ正規化）
+        workspacePath: resolveMainWorktreeRoot(this.deps.gitRoot),
+        logger: this.logger,
+      });
+      this.status?.finish(JUDGMENT_LOG_SCOPE, result.status, result.items_processed, result.items_failed);
+      this.save();
+      return {
+        scope: JUDGMENT_LOG_SCOPE,
+        status: result.status,
+        itemsProcessed: result.items_processed,
+        itemsFailed: result.items_failed,
+      };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      this.status?.finish(JUDGMENT_LOG_SCOPE, 'error', 0, 0, msg);
+      return { scope: JUDGMENT_LOG_SCOPE, status: 'error', itemsProcessed: 0, itemsFailed: 0, error: msg };
     }
   }
 }

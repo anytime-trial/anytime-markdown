@@ -1,17 +1,17 @@
 // DCT-14「指示から一意に定まらない論点」の事前申告。
 // 一致率が「較正の失敗」と「指示の不足」を畳んでいた問題の是正なので、検査するのは
-// (1) 申告が保存されること (2) 申告ありの判断が一致率の分母から外れること
+// (1) 申告が一覧に出ること (2) 申告ありの判断が一致率の分母から外れること
 // (3) 列を持たない旧 DB が ALTER で「空の申告」へ確定すること の 3 点。
+// 申告のラチェット（DCT-19）は log.md の導出（trail-caravan-book deriveJudgmentLog）と
+// evaluate_doctrine_gate が担う。
 
 import BetterSqlite3, { type Database } from 'better-sqlite3';
 import {
   ensureDoctrineJudgmentsTable,
-  recordDoctrineJudgmentDirect,
-  recordHumanDecisionDirect,
   getDoctrineAgreementDirect,
   listDoctrineJudgmentsBySession,
-  type DoctrineJudgmentInput,
 } from '../../sqlite/doctrineJudgments';
+import { insertJudgmentRow, setHumanDecision, type JudgmentRowInput } from '../helpers/judgmentFixtures';
 import type { ResolvedCitation } from '../../doctrine/resolveCitations';
 
 function citation(): ResolvedCitation {
@@ -25,7 +25,7 @@ function citation(): ResolvedCitation {
   };
 }
 
-function judgment(overrides: Partial<DoctrineJudgmentInput> = {}): DoctrineJudgmentInput {
+function judgment(overrides: Partial<JudgmentRowInput> = {}): JudgmentRowInput {
   return {
     sessionId: 'session-1',
     subject: '何かの What 承認',
@@ -79,12 +79,12 @@ describe('doctrine judgments: underspecified_points (DCT-14)', () => {
   }
 
   it('申告を省略した記録は空配列として保存される（NULL にはならない）', () => {
-    recordDoctrineJudgmentDirect(db, judgment());
+    insertJudgmentRow(db, judgment());
     expect(read('session-1', '何かの What 承認')).toBe('[]');
   });
 
   it('申告した論点はそのまま保存され、一覧にも出る', () => {
-    recordDoctrineJudgmentDirect(
+    insertJudgmentRow(
       db,
       judgment({ underspecifiedPoints: ['workspace 列を持たないタブの扱い'] }),
     );
@@ -96,46 +96,13 @@ describe('doctrine judgments: underspecified_points (DCT-14)', () => {
     expect(view?.parseError).toBeNull();
   });
 
-  describe('再記録（申告はラチェット）', () => {
-    it('非空の申告は空で上書きできない（escalate を空で塗り潰して代行するのを塞ぐ）', () => {
-      recordDoctrineJudgmentDirect(db, judgment({ underspecifiedPoints: ['最初の論点'] }));
-      recordDoctrineJudgmentDirect(db, judgment({ underspecifiedPoints: [] }));
-      expect(read('session-1', '何かの What 承認')).toBe(JSON.stringify(['最初の論点']));
-    });
-
-    it('申告の省略でも消えない（未申告は保存側で空配列に落ちるため同じ経路）', () => {
-      recordDoctrineJudgmentDirect(db, judgment({ underspecifiedPoints: ['最初の論点'] }));
-      recordDoctrineJudgmentDirect(db, judgment());
-      expect(read('session-1', '何かの What 承認')).toBe(JSON.stringify(['最初の論点']));
-    });
-
-    it('論点の追記は通る', () => {
-      recordDoctrineJudgmentDirect(db, judgment({ underspecifiedPoints: ['最初の論点'] }));
-      recordDoctrineJudgmentDirect(
-        db,
-        judgment({ underspecifiedPoints: ['最初の論点', '2 つ目の論点'] }),
-      );
-      expect(read('session-1', '何かの What 承認')).toBe(
-        JSON.stringify(['最初の論点', '2 つ目の論点']),
-      );
-    });
-
-    it('空 → 非空は通る（後から不足に気づいた場合）', () => {
-      recordDoctrineJudgmentDirect(db, judgment({ underspecifiedPoints: [] }));
-      recordDoctrineJudgmentDirect(db, judgment({ underspecifiedPoints: ['後から気づいた論点'] }));
-      expect(read('session-1', '何かの What 承認')).toBe(
-        JSON.stringify(['後から気づいた論点']),
-      );
-    });
-  });
-
   describe('一致率の分母', () => {
     function decided(sessionId: string, points: string[], decision: 'approve' | 'modified'): void {
-      recordDoctrineJudgmentDirect(
+      insertJudgmentRow(
         db,
         judgment({ sessionId, subject: `${sessionId} の承認`, underspecifiedPoints: points }),
       );
-      recordHumanDecisionDirect(db, { sessionId, subject: `${sessionId} の承認`, decision });
+      setHumanDecision(db, { sessionId, subject: `${sessionId} の承認` }, decision);
     }
 
     it('申告ありの不一致は分母に入らない（指示の不足を較正の失敗として数えない）', () => {

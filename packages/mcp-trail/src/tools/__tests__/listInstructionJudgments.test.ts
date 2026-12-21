@@ -2,8 +2,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import BetterSqlite3 from 'better-sqlite3';
-import { openInstructionDirect } from '../../sqlite/instructions';
-import { recordDoctrineJudgmentDirect } from '../../sqlite/doctrineJudgments';
+import { insertInstructionRow, insertJudgmentRow } from '../../__tests__/helpers/judgmentFixtures';
 import { handleListInstructionJudgments } from '../listInstructionJudgments';
 describe('handleListInstructionJudgments', () => {
   let root: string;
@@ -16,8 +15,9 @@ describe('handleListInstructionJudgments', () => {
   afterEach(() => { fs.rmSync(root, { recursive: true, force: true }); });
   it('returns summary and judgments without writing', async () => {
     const db = new BetterSqlite3(dbPath);
-    const { instructionId } = openInstructionDirect(db, { sessionId: 's', summary: 'Requested work', originPrompt: 'Do work', workspacePath: root });
-    recordDoctrineJudgmentDirect(db, { sessionId: 's', subject: 'scope', instructionId, judgment: 'approve', coverage: 'silent', citations: [], toolName: 'upload_doc', actionScope: 'Requested work' });
+    const instructionId = 'TASK-20261221-work';
+    insertInstructionRow(db, { id: instructionId, sessionIds: ['s'], summary: 'Requested work', workspacePath: root });
+    insertJudgmentRow(db, { sessionId: 's', subject: 'scope', instructionId, judgment: 'approve', coverage: 'silent', citations: [], toolName: 'upload_doc', actionScope: 'Requested work' });
     db.close();
     const before = fs.readFileSync(dbPath);
     const result = await handleListInstructionJudgments({ instruction_id: instructionId, workspacePath: root });

@@ -1,7 +1,8 @@
 /**
  * DriftDetailDialog の vanilla 版（`components/caravan/DriftDetailDialog.tsx` の素 DOM 等価）。
  *
- * イベント詳細を Dialog でロード・表示し、未解決なら resolve アクションを提供する。
+ * イベント詳細を Dialog でロード・表示する。未解決なら、タスクの log.md に `drift 解決` を書く方法を
+ * event id 付きで案内する。解決の書き込み口は log.md だけで、解決 API は削除した（spec 31.trail/24）。
  * useEffect/useState 等の hooks は mountDriftDetailDialog の内部変数に置き換える。
  */
 import {
@@ -12,7 +13,6 @@ import {
   createDialogContent,
   createDialogTitle,
   createSpinner,
-  createTextField,
 } from '@anytime-markdown/ui-core';
 import type { CaravanDriftEventDetail } from '../../data/types';
 import type { VanillaViewHandle } from '../../shared/vanillaIsland';
@@ -28,7 +28,6 @@ export interface DriftDetailDialogProps {
   readonly t: (key: string) => string;
   readonly eventId: string;
   readonly onClose: () => void;
-  readonly onResolve: (id: string, note: string) => Promise<void>;
   readonly onLoadDetail: (id: string) => Promise<unknown>;
 }
 
@@ -70,8 +69,6 @@ export function mountDriftDetailDialog(
   let props = initial;
   let detail: CaravanDriftEventDetail | null = null;
   let loading = true;
-  let note = '';
-  let resolving = false;
 
   // --- Dialog scaffold ---
   const titleEl = createDialogTitle({ children: props.t('flightRecord.drift.detail') });
@@ -87,43 +84,31 @@ export function mountDriftDetailDialog(
   // Detail body container (shown when loaded)
   const detailBody = document.createElement('div');
 
-  // Note field (shown when unresolved)
-  const noteField = createTextField({
-    fullWidth: true,
-    size: 'small',
-    label: props.t('flightRecord.drift.resolutionNote'),
-    value: note,
-    multiline: true,
-    minRows: 2,
-    onChange: (e) => {
-      note = (e.target as HTMLInputElement).value;
-    },
-  });
-  noteField.el.style.marginTop = '12px';
+  // 解決の書き方の案内（未解決のときだけ出す）。書式は判断ログ定義書 §4 の `drift 解決`
+  const resolveHint = document.createElement('div');
+  resolveHint.setAttribute('data-am-drift-resolve-hint', '');
+  resolveHint.style.cssText =
+    'margin-top:12px;padding:8px;border-radius:4px;border:1px dashed var(--am-color-divider);' +
+    'font-size:0.75rem;color:var(--am-color-text-secondary);';
+  const resolveHintText = document.createElement('span');
+  const resolveHintExample = document.createElement('code');
+  resolveHintExample.style.cssText =
+    'display:block;margin-top:4px;color:var(--am-color-text-primary);word-break:break-all;';
+  resolveHint.append(resolveHintText, resolveHintExample);
 
   // Resolved box (shown when resolved)
   const resolvedBox = document.createElement('div');
   resolvedBox.style.cssText =
     'margin-top:12px;padding:8px;border-radius:4px;border:1px solid var(--am-color-divider);';
 
-  // Close / Cancel button
   const closeBtn = createButton({
     size: 'small',
-    label: props.t('flightRecord.drift.detail'),
+    label: 'Close',
     onClick: () => props.onClose(),
   });
   closeBtn.el.style.fontSize = '0.75rem';
 
-  // Resolve button
-  const resolveBtn = createButton({
-    size: 'small',
-    variant: 'contained',
-    label: props.t('flightRecord.drift.resolve'),
-    onClick: () => void handleResolve(),
-  });
-  resolveBtn.el.style.cssText += ';font-size:0.75rem;background-color:var(--am-color-primary-main);';
-
-  actionsEl.el.append(closeBtn.el, resolveBtn.el);
+  actionsEl.el.append(closeBtn.el);
 
   const dialog = createDialog({
     maxWidth: 'sm',
@@ -131,19 +116,6 @@ export function mountDriftDetailDialog(
     onClose: () => props.onClose(),
     children: [titleEl.el, contentEl.el, actionsEl.el],
   });
-
-  async function handleResolve(): Promise<void> {
-    if (resolving) return;
-    resolving = true;
-    renderActions();
-    try {
-      await props.onResolve(props.eventId, note);
-      props.onClose();
-    } finally {
-      resolving = false;
-      renderActions();
-    }
-  }
 
   function renderTitle(): void {
     titleEl.el.textContent = detail
@@ -209,34 +181,18 @@ export function mountDriftDetailDialog(
       }
       detailBody.appendChild(resolvedBox);
     } else {
-      noteField.update({ value: note, label: props.t('flightRecord.drift.resolutionNote') });
-      detailBody.appendChild(noteField.el);
+      resolveHintText.textContent = props.t('flightRecord.drift.resolveHint');
+      resolveHintExample.textContent = `- drift 解決: #${detail.id} <是正 | 逸脱受容>。理由: <理由>`;
+      detailBody.appendChild(resolveHint);
     }
 
     contentEl.el.appendChild(detailBody);
   }
 
-  function renderActions(): void {
-    const isResolved = detail?.resolvedAt != null;
-    closeBtn.update({ label: isResolved ? 'Close' : 'Cancel' });
-
-    const showResolveBtn = !loading && !isResolved && detail != null;
-    resolveBtn.el.style.display = showResolveBtn ? '' : 'none';
-    if (showResolveBtn) {
-      if (resolving) {
-        const sp = createSpinner({ size: 14, color: 'inherit' });
-        resolveBtn.el.replaceChildren(sp.el);
-      } else {
-        resolveBtn.update({ label: props.t('flightRecord.drift.resolve') });
-      }
-      (resolveBtn.el as HTMLButtonElement).disabled = resolving;
-    }
-  }
 
   function render(): void {
     renderTitle();
     renderContent();
-    renderActions();
   }
   render();
 
@@ -256,9 +212,7 @@ export function mountDriftDetailDialog(
     },
     destroy() {
       cancelled = true;
-      noteField.destroy();
       closeBtn.destroy();
-      resolveBtn.destroy();
       dialog.destroy();
     },
   };

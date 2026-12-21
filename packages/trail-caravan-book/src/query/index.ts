@@ -63,8 +63,6 @@ export type { UnaddressedReviewFinding } from '../retrieve/listUnaddressedReview
 export { getReviewHistory, getReviewHistoryPage } from '../retrieve/getReviewHistory';
 export { packagePathCondition } from '../retrieve/packagePathSql';
 export type { ReviewHistoryEntry, ReviewFindingSummary } from '../retrieve/getReviewHistory';
-export { linkReviewToCommit } from '../retrieve/linkReviewToCommit';
-export type { LinkReviewToCommitResult } from '../retrieve/linkReviewToCommit';
 export { listReviewTargetHints, listReviewTargetHintsPage } from '../retrieve/listReviewTargetHints';
 export type { ReviewTargetHint } from '../retrieve/listReviewTargetHints';
 
@@ -73,6 +71,3 @@ export { detectDrift } from '../retrieve/detectDrift';
 export type { DriftEventSummary, DetectDriftInput } from '../retrieve/detectDrift';
 export { explainDrift } from '../retrieve/explainDrift';
 export type { ExplainDriftResult, DriftSourceEvidence } from '../retrieve/explainDrift';
-export { resolveDrift } from '../retrieve/resolveDrift';
-export { DRIFT_RESOLUTION_KINDS, parseDriftResolutionKind } from '../retrieve/resolveDrift';
-export type { ResolveDriftResult, DriftResolutionKind } from '../retrieve/resolveDrift';

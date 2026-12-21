@@ -62,18 +62,6 @@ describe('Caravan API error paths', () => {
     expect([200, 404, 500]).toContain(res.status);
   });
 
-  it('POST /api/caravan/drift/events/:id/resolve returns 500 when handler throws', async () => {
-    const memApi = getCaravanApi(server);
-    jest.spyOn(memApi, 'resolveDriftEvent').mockRejectedValue(new Error('resolve error'));
-    const res = await fetch(`http://127.0.0.1:${port}/api/caravan/drift/events/some-event-id/resolve`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ resolutionNote: 'fixed' }),
-    });
-    await new Promise<void>((r) => setTimeout(r, 50));
-    expect([200, 500]).toContain(res.status);
-  });
-
   it('GET /api/caravan/bugs/recurring returns 500 when handler throws', async () => {
     const memApi = getCaravanApi(server);
     jest.spyOn(memApi, 'listRecurringBugs').mockRejectedValue(new Error('bugs error'));
