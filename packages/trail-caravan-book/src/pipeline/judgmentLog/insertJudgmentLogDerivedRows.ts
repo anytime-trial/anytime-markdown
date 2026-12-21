@@ -181,8 +181,8 @@ function insertJudgment(
        session_id, subject, agent_judgment, coverage, citations_json, citation_count, resolved_count,
        human_decision, judged_at, decided_at, created_at, updated_at, gate_verdict, gate_reasons_json,
        delegated_at, underspecified_points_json, instruction_id, gate_inputs_json, doctrine_versions_json,
-       human_reason, source_path
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       human_reason, source_path, model_id
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(session_id, subject) DO UPDATE SET
        agent_judgment = excluded.agent_judgment, coverage = excluded.coverage,
        citations_json = excluded.citations_json, citation_count = excluded.citation_count,
@@ -191,7 +191,7 @@ function insertJudgment(
        gate_verdict = excluded.gate_verdict, gate_reasons_json = excluded.gate_reasons_json,
        delegated_at = excluded.delegated_at, underspecified_points_json = excluded.underspecified_points_json,
        instruction_id = excluded.instruction_id, tool_name = NULL, action_scope = NULL,
-       gate_inputs_json = excluded.gate_inputs_json, model_id = NULL,
+       gate_inputs_json = excluded.gate_inputs_json, model_id = excluded.model_id,
        doctrine_versions_json = excluded.doctrine_versions_json, human_reason = excluded.human_reason,
        human_premises_json = NULL, source_path = excluded.source_path
      WHERE caravan_doctrine_judgments.source_path IS NULL`,
@@ -200,7 +200,7 @@ function insertJudgment(
       citations.filter((c) => c.resolved).length, dec.humanDecision, j.judgedAt, dec.decidedAt, ctx.now, ctx.now,
       j.gate?.verdict ?? null, j.gate === null ? null : JSON.stringify(j.gate.reasons), dec.delegatedAt,
       JSON.stringify(j.points.map((p) => p.point)), taskId, JSON.stringify(gateInputs),
-      doctrineVersions.length > 0 ? JSON.stringify(doctrineVersions) : null, dec.humanReason, ctx.sourcePath,
+      doctrineVersions.length > 0 ? JSON.stringify(doctrineVersions) : null, dec.humanReason, ctx.sourcePath, j.modelId,
     ],
   );
   if (changes(ctx.db) === 0) {

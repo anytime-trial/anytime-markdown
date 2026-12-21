@@ -10,6 +10,7 @@
     - 判断（approve / reject / escalate）とカバレッジ（covered / silent / conflict / odd_out）
     - 承認済みドクトリンからの引用（絶対パス + 節 + 逐語引用）
     - `task_id`（`TASK-YYYYMMDD-<slug>`）
+    - `model_id`（自分のモデル ID。例: `claude-opus-5-5`）。`howToRecord` の雛形に `モデル` の子項目として入るので、そのまま log.md に書く。判断を後から同じモデルで再現するためである。
     - **`severity` / `target_paths` / `operation_kind` / `underspecified_points` の 4 つ（必須）**。前の 3 つのどれかが欠けると、ゲートは fail-closed で `escalate` に倒すので、代行は成立しない。
     - タスクの log.md が無いと `task_log_missing` で `escalate` になるので、先に判断ログの見出しとセッション ID の行を書いておく。
     - **`underspecified_points` には、指示から一意に定まらない論点を書く**。指示に無い設計の分岐、扱いの書かれていないケース、指示が触れていないスコープ境界のように、ユーザーの代わりに自分で決めようとしている点がこれに当たる。**空配列は「この指示だけで結論は一意に定まる」という宣言になる**。省略はできない。論点が 1 つでもあれば、ゲートは `underspecified_instruction` で `escalate` する。

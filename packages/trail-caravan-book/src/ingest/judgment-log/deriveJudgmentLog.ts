@@ -74,6 +74,7 @@ export interface DerivedJudgment {
   readonly points: readonly DerivedPoint[];
   readonly citations: readonly ApprovalCitation[];
   readonly doctrineVersions: readonly DoctrineVersion[];
+  readonly modelId: string | null;
   readonly lineNo: number;
 }
 
@@ -297,6 +298,7 @@ function finishJudgment(draft: JudgmentDraft, warnings: JudgmentLogWarning[]): D
     points,
     citations: detail.citations,
     doctrineVersions: detail.doctrineVersions,
+    modelId: detail.modelId,
     lineNo: entry.lineNo,
   };
 }

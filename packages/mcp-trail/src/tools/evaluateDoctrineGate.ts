@@ -77,7 +77,7 @@ export const EvaluateDoctrineGateInputSchema = z.object({
     .min(1)
     .optional()
     .describe('One line: what will be done to which target (informational; not stored)'),
-  model_id: z.string().min(1).optional().describe('Model making the judgment (informational; not stored)'),
+  model_id: z.string().min(1).optional().describe('Model making the judgment. Not stored by this tool; it is echoed into howToRecord as the モデル child so the log.md entry records it'),
   workspacePath: workspacePathParam,
 });
 
@@ -238,6 +238,7 @@ function buildHowToRecord(h: HowToRecordInput): string {
     }),
     ...input.citations.map((c) => `  - 引用: ${c.doc_path} §${c.section} 「${c.quote}」`),
     ...(canDelegate ? ['  - 規範版: <文書>@<その文書を含むリポジトリの HEAD のコミット SHA>'] : []),
+    ...(input.model_id === undefined ? [] : [`  - モデル: ${input.model_id}`]),
   ];
   const where = h.logPath ?? '<docsRoot>/records/tasks/<task_id>/log.md';
   const lead = canDelegate

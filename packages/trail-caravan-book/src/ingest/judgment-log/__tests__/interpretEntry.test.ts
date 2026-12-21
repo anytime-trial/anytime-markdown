@@ -27,6 +27,13 @@ describe('interpretEntry: 承認', () => {
     });
   });
 
+  it('モデルは省ける。2 回目は警告して最初の値を使う', () => {
+    expect(run('承認', '主題（人: 承認）').detail).toMatchObject({ modelId: null });
+    const r = run('承認', '主題（人: 承認）', [child('モデル', 'claude-opus-5-5'), child('モデル', 'other', 11)]);
+    expect(r.detail).toMatchObject({ modelId: 'claude-opus-5-5' });
+    expect(r.warnings.map((w) => w.kind)).toEqual(['duplicate_child']);
+  });
+
   it('理由は省ける', () => {
     const r = run('承認', '主題（人: 承認）');
     expect(r.detail).toMatchObject({ kind: 'approval', subject: '主題', reason: '' });
@@ -53,6 +60,7 @@ describe('interpretEntry: 承認', () => {
       child('引用', '/docs/norm.ja.md §2.1 「逐語の 引用」'),
       child('引用', '/docs/other.ja.md §3 「別」'),
       child('規範版', 'norm.ja.md@0123abcd'),
+      child('モデル', 'claude-opus-5-5'),
     ]);
     expect(r.detail).toEqual({
       kind: 'approval',
@@ -74,6 +82,7 @@ describe('interpretEntry: 承認', () => {
         { path: '/docs/other.ja.md', section: '3', quote: '別' },
       ],
       doctrineVersions: [{ document: 'norm.ja.md', commitSha: '0123abcd' }],
+      modelId: 'claude-opus-5-5',
     });
     expect(r.warnings.map((w) => w.kind)).toEqual(['invalid_delegation']);
   });

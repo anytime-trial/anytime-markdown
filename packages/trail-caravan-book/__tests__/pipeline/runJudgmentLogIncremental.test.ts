@@ -149,6 +149,7 @@ describe('runJudgmentLogIncremental', () => {
         '  - ゲート: delegable',
         `  - 引用: ${NORM} §DCT-1 「逐語の文」`,
         '  - 規範版: p.ja.md@abcdef1',
+        '  - モデル: claude-opus-5-5',
         '- 承認: 欠けた代行（代行: 承認）。引用なし',
         '- drift 解決: #d1 是正。理由: 直した',
         '- レビュー対処: #f1 → abcdef1234',
@@ -181,7 +182,7 @@ describe('runJudgmentLogIncremental', () => {
 
     const judgments = rows(
       `SELECT subject, agent_judgment, coverage, human_decision, decided_at, delegated_at, gate_verdict,
-              citation_count, resolved_count, citations_json, underspecified_points_json, instruction_id
+              citation_count, resolved_count, citations_json, underspecified_points_json, instruction_id, model_id
          FROM caravan_doctrine_judgments ORDER BY id`,
     );
     expect(judgments.map((j) => [j['subject'], j['human_decision'], j['delegated_at']])).toEqual([
@@ -190,6 +191,8 @@ describe('runJudgmentLogIncremental', () => {
       // 条件を欠いた代行は代行にも人の判断にも数えない（判断待ち）
       ['欠けた代行', null, null],
     ]);
+    // モデルは書いた判断だけに入り、書かない判断は NULL のまま
+    expect(judgments.map((j) => j['model_id'])).toEqual([null, 'claude-opus-5-5', null]);
     expect(judgments[0]).toMatchObject({
       agent_judgment: 'approve',
       coverage: 'covered',
