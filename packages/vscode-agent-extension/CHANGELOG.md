@@ -45,6 +45,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 - A collision warning no longer auto-approves the command; the usual permission prompt is shown.
 - Git is now run by its absolute path instead of by name, so a `git` placed at the repository root is not run. If no absolute `git` is found on `PATH`, set `ANYTIME_GIT_PATH`.
+- Requests to the status worker, including the token for writes, are now sent only to the worker's port on `127.0.0.1`. Previously they went to the URL recorded in `agent-worker.json`, so editing that file could send them to another host.
 
 ### Removed
 
