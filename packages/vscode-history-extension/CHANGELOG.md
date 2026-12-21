@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.3.5] - 2026-12-21
+
 ### Security
 
 - The extension no longer starts in a workspace you have not trusted. Previously it also started in Restricted Mode and ran Git in the untrusted folder, where the repository's Git configuration can run commands. Trust the workspace to use Anytime History.

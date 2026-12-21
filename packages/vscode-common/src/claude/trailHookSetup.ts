@@ -26,11 +26,38 @@ const TRAIL_SERVER_URL_LIB = `// trail-server-url.cjs — print the URL of the T
 // usage: node trail-server-url.cjs <cwd>          prints nothing when that server is not running
 //        node trail-server-url.cjs --root <cwd>   prints the workspace folder instead
 const { execFileSync } = require('node:child_process');
-const { existsSync, readFileSync } = require('node:fs');
+const { accessSync, constants, existsSync, readFileSync, statSync } = require('node:fs');
 const { homedir } = require('node:os');
-const { dirname, join, resolve } = require('node:path');
+const { delimiter, dirname, isAbsolute, join, resolve } = require('node:path');
 
 const DEFAULT_STORAGE_PATH = '.anytime/trail/db';
+
+// Resolve git to an absolute path. Run by name, Windows searches the current folder before PATH
+// and would run a git.exe placed in the repository. Same rule as trail-activity's
+// resolveGitExecutable; this script runs on its own and cannot import it.
+function resolveGit() {
+  const override = process.env.ANYTIME_GIT_PATH;
+  if (override) {
+    if (!isAbsolute(override)) throw new Error('ANYTIME_GIT_PATH must be an absolute path');
+    return override;
+  }
+  const names = process.platform === 'win32' ? ['git.com', 'git.exe'] : ['git'];
+  for (const entry of (process.env.PATH || '').split(delimiter)) {
+    const dir = entry.trim().replace(/^"(.*)"$/, '$1');
+    // Empty and relative entries point at the current folder.
+    if (!isAbsolute(dir)) continue;
+    for (const name of names) {
+      const candidate = join(dir, name);
+      try {
+        accessSync(candidate, constants.X_OK);
+        if (statSync(candidate).isFile()) return candidate;
+      } catch {
+        // not in this entry: try the next one
+      }
+    }
+  }
+  throw new Error('git executable not found in PATH (absolute entries only)');
+}
 
 function readJson(file) {
   try {
@@ -97,7 +124,7 @@ function* candidateRoots(cwd) {
   }
   try {
     const args = ['-C', cwd, 'rev-parse', '--path-format=absolute', '--git-common-dir'];
-    yield dirname(execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim());
+    yield dirname(execFileSync(resolveGit(), args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim());
   } catch {
     // not a git repository: the folders above are the only candidates
   }

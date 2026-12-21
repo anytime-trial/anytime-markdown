@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-21
+
 ### Added
 
 - Protection for Claude Code's long-term memory (`~/.claude/projects/*/memory/`). Turn it off with `anytimeAgent.memory.enabled`.
@@ -38,6 +40,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - Handing off a Codex session no longer fails when there are more than 2,000 sessions.
 - Claude usage no longer appears empty after the first request is rate limited. It is fetched again when the wait ends.
 - The token count and ⚠️ no longer disappear after a large tool result, and session titles appear without reloading the window.
+
+### Security
+
+- A collision warning no longer auto-approves the command; the usual permission prompt is shown.
+- Git is now run by its absolute path instead of by name, so a `git` placed at the repository root is not run. If no absolute `git` is found on `PATH`, set `ANYTIME_GIT_PATH`.
 
 ### Removed
 

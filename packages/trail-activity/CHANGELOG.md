@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.1.1] - 2026-12-21
+
+### Fixed
+
+- Tokens and cost of one response are counted once. Claude Code writes the same usage on each line of a multi-line response, so totals used to be about two to three times too high. This also applies to the quality metrics.
+
 ## [2.1.0] - 2026-12-19
 
 ### Changed
