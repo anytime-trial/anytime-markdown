@@ -55,7 +55,7 @@ describe('purgeLlmGeneratedMemory', () => {
     // 会話だけが作った実体
     entity('conv-person', 'Person');
     entity('conv-task', 'Task');
-    // 仕様の主張だけが作った実体（辺は 040 が消したので孤立している）
+    // 仕様の主張だけが作った実体（辺は 041 が消したので孤立している）
     entity('claim-a', 'Concept', { source: 'spec_claim', spec_doc_id: 'sd' });
     entity('claim-b', 'Concept', { source: 'spec_claim', spec_doc_id: 'sd' });
     // 会話からも参照されるが、ほかの取り込みが持つ実体

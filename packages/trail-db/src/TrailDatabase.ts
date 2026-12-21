@@ -3305,7 +3305,7 @@ export class TrailDatabase {
     // それらより先に走らせないと旧名側のデータと分裂する（split-brain）。
     this.migrateLegacyTableNames(db);
     // 廃止した機能のテーブルを除去する（台帳なしで毎回走る冪等手順）。
-    this.dropRetiredTables(db);
+    this.destructiveDropRetiredTables(db);
     this.createRepoSessionAndAnalysisTables(db);
     this.createC4AndReviewTables(db);
     this.createOperationsTables(db);
@@ -3349,8 +3349,10 @@ export class TrailDatabase {
 
   /** 廃止した機能のテーブル（RETIRED_ACTIVITY_TABLES。新名・旧名の両方）を DROP する。
    * activity.db にはマイグレーション台帳が無いため、存在しなければ no-op の
-   * DROP TABLE IF EXISTS を毎回の初期化で流す。インデックスはテーブルと一緒に消える。 */
-  private dropRetiredTables(db: Database): void {
+   * DROP TABLE IF EXISTS を毎回の初期化で流す。インデックスはテーブルと一緒に消える。
+   * 旧拡張と DB を共有していても、DROP は新版の拡張が activity.db を開くまで走らない
+   * （mcp-trail は TrailDatabase を初期化しない）ので、caravan-book の 041 と違い登録を遅らせない。 */
+  private destructiveDropRetiredTables(db: Database): void {
     for (const table of RETIRED_ACTIVITY_TABLES) {
       db.run(`DROP TABLE IF EXISTS "${table}"`);
     }
