@@ -8,6 +8,7 @@ import { formatStaleReason, reconcileMcpServerEntry } from './mcpJsonMerge';
 import type { McpServerEntry } from './mcpJsonMerge';
 
 const MCP_JSON_FILENAME = '.mcp.json';
+const ELECTRON_RUN_AS_NODE = 'ELECTRON_RUN_AS_NODE';
 
 interface McpJsonShape {
   mcpServers?: Record<string, McpServerEntry>;
@@ -56,6 +57,10 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+function withElectronNodeEnv(entry: McpServerEntry): McpServerEntry {
+  return { ...entry, env: { ...entry.env, [ELECTRON_RUN_AS_NODE]: '1' } };
+}
+
 /**
  * activate 時に `.mcp.json` のエントリを追加し、拡張更新等で陳腐化していれば更新する。
  *
@@ -81,8 +86,8 @@ export function reconcileMcpServerRegistration(options: McpJsonRegistrationOptio
     if (fs.existsSync(mcpJsonPath)) {
       raw = fs.readFileSync(mcpJsonPath, 'utf-8');
     }
-    const entry = buildEntry(workspaceRoot);
-    const policy = { pathExists: fs.existsSync, managedEnvKeys, obsoleteEnvKeys };
+    const entry = withElectronNodeEnv(buildEntry(workspaceRoot));
+    const policy = { pathExists: fs.existsSync, managedEnvKeys: [...(managedEnvKeys ?? []), ELECTRON_RUN_AS_NODE], obsoleteEnvKeys };
     let result = reconcileMcpServerEntry(raw, serverName, entry, policy);
     if (result.action === 'skip') {
       const message = `[mcp-register] auto: skip (${result.reason}) ${mcpJsonPath}`;
@@ -157,7 +162,7 @@ export async function registerMcpServerToJson(options: McpJsonRegistrationOption
     return;
   }
   const mcpJsonPath = path.join(workspaceRoot, MCP_JSON_FILENAME);
-  const entry = buildEntry(workspaceRoot);
+  const entry = withElectronNodeEnv(buildEntry(workspaceRoot));
 
   let existing: McpJsonShape = {};
   let preexistedEntry: McpServerEntry | undefined;
