@@ -1,3 +1,4 @@
+import { hasUnansweredPoint } from './interpretEntry';
 import type {
   AgentJudgment,
   ApprovalCitation,
@@ -7,6 +8,7 @@ import type {
   JudgmentCoverage,
   JudgmentLogBlock,
   JudgmentLogEntry,
+  JudgmentLogWarning,
   ParsedJudgmentLog,
 } from './types';
 
@@ -109,6 +111,8 @@ export interface JudgmentLogDerivation {
   readonly driftResolutions: readonly DerivedDriftResolution[];
   readonly reviewAddresses: readonly DerivedReviewAddress[];
   readonly flightCorrections: readonly DerivedFlightCorrection[];
+  /** ブロックをまたいで初めて分かる問題（引き継いだ未回答の論点による代行の不成立）。項目単位の警告は parsed 側 */
+  readonly warnings: readonly JudgmentLogWarning[];
 }
 
 export interface DeriveJudgmentLogOptions {
@@ -124,15 +128,18 @@ export function deriveJudgmentLog(
   if (parsed.taskId === null) return null;
   const acc = new DerivationAccumulator();
   for (const block of parsed.blocks) acc.addBlock(block);
+  const warnings: JudgmentLogWarning[] = [];
+  const judgments = [...acc.judgments.values()].map((draft) => finishJudgment(draft, warnings));
   return {
     taskId: parsed.taskId,
     entries: acc.entries,
     instruction: acc.instruction(parsed.taskId, options.indexSummary),
     sessions: acc.sessions(),
-    judgments: [...acc.judgments.values()].map(finishJudgment),
+    judgments,
     driftResolutions: [...acc.drifts.values()],
     reviewAddresses: [...acc.reviews.values()],
     flightCorrections: [...acc.flights.values()],
+    warnings,
   };
 }
 
@@ -257,22 +264,37 @@ class DerivationAccumulator {
   }
 }
 
-function finishJudgment(draft: JudgmentDraft): DerivedJudgment {
+/**
+ * 最新の承認から判断の行を作る。代行の可否は最新の項目だけでなく、引き継いだ論点の和集合でも確かめる。
+ * 前のブロックの未回答の論点を最新の項目が書き落としても、曖昧点は解消していないため（fail-closed）。
+ */
+function finishJudgment(draft: JudgmentDraft, warnings: JudgmentLogWarning[]): DerivedJudgment {
   const { block, entry, detail } = draft.latest;
+  const points = [...draft.points.entries()].map(([point, v]) => ({ point, answer: v.answer, answeredAt: v.answeredAt }));
+  let decision = toDecision(detail, block.headingAt);
+  if (decision.kind === 'delegated' && hasUnansweredPoint(points)) {
+    decision = { kind: 'invalid_delegation' };
+    const open = points.filter((p) => p.answer === null).map((p) => p.point);
+    warnings.push({
+      lineNo: entry.lineNo,
+      kind: 'invalid_delegation',
+      message: `代行の条件を満たしません（前の記入の論点に回答がありません: ${open.join('、')}）。代行として数えません`,
+    });
+  }
   return {
     sessionId: block.sessionId,
     subject: detail.subject,
     agentJudgment: detail.agentJudgment ?? 'escalate',
     coverage: detail.coverage ?? 'silent',
     agentJudgmentStated: detail.agentJudgment !== null,
-    decision: toDecision(detail, block.headingAt),
+    decision,
     reason: detail.reason,
     judgedAt: block.headingAt,
     gate: detail.gate,
     severity: detail.severity,
     operationKind: detail.operationKind,
     targetPaths: detail.targetPaths,
-    points: [...draft.points.entries()].map(([point, v]) => ({ point, answer: v.answer, answeredAt: v.answeredAt })),
+    points,
     citations: detail.citations,
     doctrineVersions: detail.doctrineVersions,
     lineNo: entry.lineNo,

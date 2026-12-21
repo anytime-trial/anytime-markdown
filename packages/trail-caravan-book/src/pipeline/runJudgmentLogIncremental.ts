@@ -13,6 +13,7 @@ import {
   existingTables,
   JUDGMENT_LOG_FAILED_SCOPE,
 } from './judgmentLog/clearJudgmentLogDerivedRows';
+import { ensureJudgmentLogTargetTables } from './judgmentLog/ensureJudgmentLogTargetTables';
 import { type DerivationIssue,insertJudgmentLogDerivedRows } from './judgmentLog/insertJudgmentLogDerivedRows';
 import { PipelineRunLedger } from './PipelineRunLedger';
 
@@ -86,6 +87,7 @@ export async function runJudgmentLogIncremental(input: RunJudgmentLogIncremental
 
   let dirMissing = false;
   try {
+    ensureJudgmentLogTargetTables(db, logger);
     ensureJudgmentLogSourceColumns(db);
     if (fs.existsSync(tasksDir)) {
       const states = readSourceStates(db);
@@ -212,8 +214,11 @@ function processFile(args: ProcessFileArgs): void {
     return;
   }
 
-  db.run('BEGIN IMMEDIATE');
+  let begun = false;
   try {
+    // BEGIN の失敗（SQLITE_BUSY など）も 1 ファイルの失敗として扱い、残りのファイルを止めない
+    db.run('BEGIN IMMEDIATE');
+    begun = true;
     const tables = existingTables(db);
     clearJudgmentLogDerivedRows(db, file, tables, now);
     const parsed = parseJudgmentLog(content, file);
@@ -222,10 +227,10 @@ function processFile(args: ProcessFileArgs): void {
       derivation === null
         ? { entriesInserted: 0, issues: [], missingTargets: 0 }
         : insertJudgmentLogDerivedRows(
-            { db, sourcePath: file, tables, now, workspacePath: args.input.workspacePath, readDoc: args.readDoc },
+            { db, sourcePath: file, tables, now, workspacePath: args.input.workspacePath, readDoc: args.readDoc, logger },
             derivation,
           );
-    const warnings = recordWarnings(db, file, parsed.warnings, inserted.issues, now);
+    const warnings = recordWarnings(db, file, [...parsed.warnings, ...(derivation?.warnings ?? [])], inserted.issues, now);
     const pendingRefs = inserted.issues.filter((i) => i.retry).length + inserted.missingTargets;
     db.run(
       `INSERT INTO caravan_judgment_log_sources (source_path, content_hash, pending_refs, ingested_at)
@@ -242,9 +247,10 @@ function processFile(args: ProcessFileArgs): void {
       logger.info(`[judgment-log] ${file}: ${inserted.missingTargets} derivation(s) waiting for target tables`);
     }
   } catch (err) {
-    rollback(db, file, logger);
-    logger.error(`[judgment-log] failed to ingest ${file}`, err);
-    recordFailure(db, `${file}#ingest`, 'ingest_error', errorDetail(err), now, logger);
+    // BEGIN が失敗したならトランザクションは無い。ROLLBACK すると別の接続の状態に触れずに投げるだけになる
+    if (begun) rollback(db, file, logger);
+    logger.error(`[judgment-log] failed to ${begun ? 'ingest' : 'begin transaction for'} ${file}`, err);
+    recordFailure(db, `${file}#ingest`, begun ? 'ingest_error' : 'begin_error', errorDetail(err), now, logger);
     totals.failed += 1;
   }
 }
@@ -322,17 +328,19 @@ function removeVanishedSources(
   const prefix = tasksDir.endsWith(path.sep) ? tasksDir : tasksDir + path.sep;
   for (const sourcePath of states.keys()) {
     if (!sourcePath.startsWith(prefix) || present.has(sourcePath)) continue;
-    db.run('BEGIN IMMEDIATE');
+    let begun = false;
     try {
+      db.run('BEGIN IMMEDIATE');
+      begun = true;
       clearJudgmentLogDerivedRows(db, sourcePath, existingTables(db), now);
       db.run(`DELETE FROM caravan_judgment_log_sources WHERE source_path = ?`, [sourcePath]);
       db.run('COMMIT');
       totals.removed += 1;
       logger.info(`[judgment-log] removed derived rows of vanished ${sourcePath}`);
     } catch (err) {
-      rollback(db, sourcePath, logger);
+      if (begun) rollback(db, sourcePath, logger);
       logger.error(`[judgment-log] failed to remove derived rows of ${sourcePath}`, err);
-      recordFailure(db, `${sourcePath}#remove`, 'remove_error', errorDetail(err), now, logger);
+      recordFailure(db, `${sourcePath}#remove`, begun ? 'remove_error' : 'begin_error', errorDetail(err), now, logger);
       totals.failed += 1;
     }
   }

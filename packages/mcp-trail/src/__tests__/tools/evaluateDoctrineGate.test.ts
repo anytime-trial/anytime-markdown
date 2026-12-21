@@ -2,6 +2,8 @@ import { mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { deriveJudgmentLog, parseJudgmentLog } from '@anytime-markdown/trail-caravan-book';
+
 import {
   EvaluateDoctrineGateInputSchema,
   handleEvaluateDoctrineGate,
@@ -142,6 +144,43 @@ describe('handleEvaluateDoctrineGate', () => {
 
     expect(result.effectiveUnderspecifiedPoints).toEqual([]);
     expect(result.gate.verdict).toBe('delegable');
+    // 主題の書き違いに気づけるよう、log.md に在る主題を返す
+    expect(result.knownSubjects).toEqual(['別の主題']);
+  });
+
+  it('主題の前後の空白は除いて照合し、一致すれば knownSubjects は空', async () => {
+    writeLog(block('10:00', `- 承認: ${SUBJECT}（人: 差し戻し）。x\n  - 論点: 置き場所`));
+
+    const result = await handleEvaluateDoctrineGate(input({ subject: `  ${SUBJECT} `, underspecified_points: [] }));
+
+    expect(result.effectiveUnderspecifiedPoints).toEqual(['置き場所']);
+    expect(result.knownSubjects).toEqual([]);
+    expect(result.howToRecord).toContain(`- 承認: ${SUBJECT}（`);
+  });
+
+  it('引用先を読めない理由が不在以外なら、パスと理由をログに残す', async () => {
+    writeLog(block('10:00', '- 目的: x'));
+    const spy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const dir = join(root, 'a-directory');
+      mkdirSync(dir);
+      await handleEvaluateDoctrineGate(input({ citations: [{ doc_path: dir, section: 's', quote: 'q' }] }));
+      await handleEvaluateDoctrineGate(input({ citations: [{ doc_path: join(root, 'missing.md'), section: 's', quote: 'q' }] }));
+      const messages = spy.mock.calls.map((c) => String(c[0]));
+      expect(messages.filter((m) => m.includes('failed to read cited document'))).toEqual([
+        expect.stringContaining(dir),
+      ]);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('log.md に承認が無ければ knownSubjects は空', async () => {
+    writeLog(block('10:00', '- 目的: x'));
+
+    const result = await handleEvaluateDoctrineGate(input());
+
+    expect(result.knownSubjects).toEqual([]);
   });
 
   it('論点を申告しなければ underspecified_unknown（省略を空の宣言にしない）', async () => {
@@ -173,6 +212,30 @@ describe('handleEvaluateDoctrineGate', () => {
     expect(result.howToRecord).toContain(`  - 引用: ${join(workspace, 'CLAUDE.md')} §docsRoot 「判断の規範」`);
     expect(result.howToRecord).toContain('  - 規範版: ');
     expect(result.howToRecord).toContain(result.logPath ?? '');
+  });
+
+  it('howToRecord の雛形は、節名とパスに空白があっても取り込みで引用が残り代行になる', async () => {
+    const normDir = join(root, 'my docs', 'spec', '92.doctrine');
+    mkdirSync(normDir, { recursive: true });
+    const normPath = join(normDir, 'norm.ja.md');
+    writeFileSync(normPath, '# 規範\n\n### 1. Scope\n\n判断の規範はここに書く。\n- 承認: canon\n');
+    const logPath = writeLog(block('10:00', '- 目的: x'));
+
+    const result = await handleEvaluateDoctrineGate(
+      input({ citations: [{ doc_path: normPath, section: '1. Scope', quote: '判断の規範' }] }),
+    );
+    expect(result.canDelegate).toBe(true);
+
+    const entry = result.howToRecord
+      .slice(result.howToRecord.indexOf('\n') + 1)
+      .replace(/ {2}- 規範版: .*/, '  - 規範版: norm.ja.md@abcdef1')
+      .replace('<理由>', '条項どおり');
+    const text = block('10:00', '- 目的: x') + block('10:05', entry);
+    const derivation = deriveJudgmentLog(parseJudgmentLog(text, logPath), { indexSummary: null });
+
+    const judgment = derivation?.judgments.find((j) => j.subject === SUBJECT);
+    expect(judgment?.citations).toEqual([{ path: normPath, section: '1. Scope', quote: '判断の規範' }]);
+    expect(judgment?.decision).toEqual({ kind: 'delegated', delegatedAt: '2026-12-21T10:05:00.000Z' });
   });
 
   it('入力スキーマは書式外の task_id を拒否する（tasksDir の外を読ませない）', () => {

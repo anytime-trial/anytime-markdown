@@ -223,6 +223,32 @@ describe('applyDestructivePurgeLegacyJudgmentRecords（044・未登録）', () =
     expect(count(db, 'SELECT COUNT(*) FROM caravan_instructions')).toBe(2);
     expect(count(db, `SELECT COUNT(*) FROM caravan_drift_events WHERE resolved_at IS NOT NULL`)).toBe(3);
   });
+
+  it('ROLLBACK も失敗したら、それをログに残して元の例外を投げる', () => {
+    db.run(
+      `CREATE TRIGGER fail_on_instruction_delete BEFORE DELETE ON caravan_instructions
+       BEGIN SELECT RAISE(ABORT, 'boom'); END`,
+    );
+    const conn = new Proxy(db, {
+      get(target, prop, receiver) {
+        if (prop !== 'execMany') return Reflect.get(target, prop, receiver);
+        return (sql: string) => {
+          if (sql === 'ROLLBACK') {
+            target.execMany('ROLLBACK');
+            throw new Error('rollback failed');
+          }
+          target.execMany(sql);
+        };
+      },
+    });
+    const spy = jest.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      expect(() => applyDestructivePurgeLegacyJudgmentRecords(conn)).toThrow(/boom/);
+      expect(spy.mock.calls.map((c) => String(c[0]))).toEqual([expect.stringContaining('044 rollback failed')]);
+    } finally {
+      spy.mockRestore();
+    }
+  });
 });
 
 describe('applyDestructivePurgeLegacyJudgmentRecords: テーブル・列の欠け', () => {

@@ -119,7 +119,8 @@ const COVERAGE_WORDS: Readonly<Record<string, JudgmentCoverage>> = {
 
 const SEVERITIES: readonly GateSeverity[] = ['low', 'medium', 'high'];
 const GATE_VALUE = /^(delegable|escalate)(?:（(.*)）)?$/;
-const CITATION_VALUE = /^(\/\S*) §(\S+) 「(.+)」$/;
+/** パスと節名は空白を含み得る（`1. Scope` など）。区切りは最初の ` §` と、その後の最初の ` 「`。 */
+const CITATION_VALUE = /^(\/.*?) §(.+?) 「(.+)」$/;
 const DOCTRINE_VERSION_VALUE = /^(.+)@([0-9a-fA-F]{7,40})$/;
 const POINT_ARROW = ' → ';
 
@@ -179,15 +180,29 @@ function decideApproval(delegated: boolean, result: string, c: ApprovalChildren)
     if (result === '差し戻し') return { kind: 'human', outcome: 'reject' };
     return { kind: 'human', outcome: 'approve' };
   }
-  // 必須は引用と規範版（判断ログ定義書 §4）。ゲート・重大度・論点は書かれていれば条件を検査する
-  // （書かれた値が代行の条件に反するのに代行として数えると、fail-closed が崩れるため）。
-  const missing: DelegationDefect[] = [];
-  if (c.citations.length === 0) missing.push('引用');
-  if (c.doctrineVersions.length === 0) missing.push('規範版');
-  if (c.points.some((p) => p.answer === null)) missing.push('論点の回答');
-  if (c.gate !== null && c.gate.verdict !== 'delegable') missing.push('ゲート');
-  if (c.severity === 'high') missing.push('重大度');
+  const missing = DELEGATION_RULES.filter(([, violated]) => violated(c)).map(([defect]) => defect);
   return missing.length === 0 ? { kind: 'delegated' } : { kind: 'invalid_delegation', missing };
+}
+
+/**
+ * 代行の条件。必須は引用と規範版（判断ログ定義書 §4）。ほかの子項目は書かれていれば条件を検査する
+ * （書かれた値が代行の条件に反するのに代行として数えると、fail-closed が崩れるため）。
+ * 代行できる操作はコード変更だけ（それ以外は ODD 外で、ゲートが escalate にする）。
+ */
+const DELEGATION_RULES: readonly (readonly [DelegationDefect, (c: ApprovalChildren) => boolean])[] = [
+  ['引用', (c) => c.citations.length === 0],
+  ['規範版', (c) => c.doctrineVersions.length === 0],
+  ['論点の回答', (c) => hasUnansweredPoint(c.points)],
+  ['ゲート', (c) => c.gate !== null && c.gate.verdict !== 'delegable'],
+  ['重大度', (c) => c.severity === 'high'],
+  ['操作', (c) => c.operationKind !== null && c.operationKind !== 'code_change'],
+  ['エージェント判断', (c) => c.agentJudgment !== null && c.agentJudgment !== 'approve'],
+  ['カバレッジ', (c) => c.coverage === 'conflict' || c.coverage === 'odd_out'],
+];
+
+/** 回答の無い論点があるか。代行の条件「曖昧点が解消済み」に反する（導出側でも使う）。 */
+export function hasUnansweredPoint(points: readonly { readonly answer: string | null }[]): boolean {
+  return points.some((p) => p.answer === null);
 }
 
 function readApprovalChildren(children: readonly JudgmentLogChild[], warnings: JudgmentLogWarning[]): ApprovalChildren {

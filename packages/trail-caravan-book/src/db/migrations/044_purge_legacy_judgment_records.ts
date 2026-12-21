@@ -38,7 +38,14 @@ export function applyDestructivePurgeLegacyJudgmentRecords(conn: CaravanDbConnec
     for (const sql of purgeStatements(present)) conn.execMany(sql);
     conn.execMany('COMMIT');
   } catch (err) {
-    conn.execMany('ROLLBACK');
+    // SQLite が先に巻き戻していると ROLLBACK 自体が投げる。原因は元の例外なので、そちらを投げる
+    try {
+      conn.execMany('ROLLBACK');
+    } catch (rollbackErr) {
+      const reason = rollbackErr instanceof Error ? (rollbackErr.stack ?? rollbackErr.message) : String(rollbackErr);
+      // migration は logger を受け取らない（runner と同じく console へ出す）
+      console.error(`[${new Date().toISOString()}] [ERROR] trail-caravan-book: migration 044 rollback failed: ${reason}`);
+    }
     throw err;
   }
 }

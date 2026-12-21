@@ -126,3 +126,41 @@ describe('parseTaskIndex', () => {
     expect([...map.entries()]).toEqual([['TASK-20261220-a', '説明 A']]);
   });
 });
+
+describe('deriveJudgmentLog: 引き継いだ論点と代行', () => {
+  const delegatedLater = (pointsInLater: string[]) =>
+    [
+      '## 2026-12-21 12:11 判断ログ',
+      '',
+      `セッション ID: ${S1}`,
+      '',
+      '- 承認: 主題（人: 差し戻し）。曖昧',
+      '  - 論点: 粒度',
+      '',
+      '## 2026-12-21 13:00 判断ログ',
+      '',
+      `セッション ID: ${S1}`,
+      '',
+      '- 承認: 主題（代行: 承認）。条項どおり',
+      '  - 引用: /n.md §1 「a」',
+      '  - 規範版: n.md@abcdef1',
+      ...pointsInLater,
+      '',
+    ].join('\n');
+
+  it('前のブロックの未回答の論点が残る代行は invalid_delegation にし、警告を出す', () => {
+    const d = derive(delegatedLater([]));
+    expect(d.judgments).toHaveLength(1);
+    expect(d.judgments[0].decision).toEqual({ kind: 'invalid_delegation' });
+    expect(d.judgments[0].points).toEqual([{ point: '粒度', answer: null, answeredAt: null }]);
+    expect(d.warnings).toEqual([
+      { lineNo: 12, kind: 'invalid_delegation', message: expect.stringContaining('粒度') },
+    ]);
+  });
+
+  it('後のブロックで論点に回答した代行は代行として数える', () => {
+    const d = derive(delegatedLater(['  - 論点: 粒度 → ファイル単位']));
+    expect(d.judgments[0].decision).toEqual({ kind: 'delegated', delegatedAt: '2026-12-21T13:00:00.000Z' });
+    expect(d.warnings).toEqual([]);
+  });
+});

@@ -121,7 +121,15 @@ export type GateSeverity = 'low' | 'medium' | 'high';
 export type HumanOutcome = 'approve' | 'modified' | 'reject';
 
 /** 代行の承認を不成立にした理由（欠けた子項目か、反した条件）。 */
-export type DelegationDefect = '引用' | '規範版' | '論点の回答' | 'ゲート' | '重大度';
+export type DelegationDefect =
+  | '引用'
+  | '規範版'
+  | '論点の回答'
+  | 'ゲート'
+  | '重大度'
+  | '操作'
+  | 'エージェント判断'
+  | 'カバレッジ';
 
 export type ApprovalDecision =
   | { readonly kind: 'human'; readonly outcome: HumanOutcome }

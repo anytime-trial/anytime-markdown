@@ -1,6 +1,7 @@
 import type { CaravanDbConnection } from '../db/connection/types';
 import { interpretEntry } from '../ingest/judgment-log/interpretEntry';
 import type { EmergencyEventKind, JudgmentLogChild } from '../ingest/judgment-log/types';
+import { type CaravanLogger, noopLogger } from '../logger';
 
 /**
  * 判断ログの `緊急操作` から、緊急イベントの理由を引く読み手（spec 31.trail/24 §1 の 4 群・FR-JL-11）。
@@ -20,8 +21,11 @@ export interface JudgmentLogEmergencyReason {
   readonly lineNo: number;
 }
 
-/** 取り込み済みの `緊急操作` を全件返す。テーブルが無ければ空。 */
-export function listJudgmentLogEmergencyReasons(db: CaravanDbConnection): JudgmentLogEmergencyReason[] {
+/** 取り込み済みの `緊急操作` を全件返す。テーブルが無ければ空。子項目の JSON が読めない行はログに残して子項目なしで読む。 */
+export function listJudgmentLogEmergencyReasons(
+  db: CaravanDbConnection,
+  logger: CaravanLogger = noopLogger,
+): JudgmentLogEmergencyReason[] {
   const exists = db.exec(
     `SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'caravan_judgment_log_entries'`,
   )[0]?.values.length;
@@ -36,7 +40,7 @@ export function listJudgmentLogEmergencyReasons(db: CaravanDbConnection): Judgme
     const { detail } = interpretEntry({
       label: '緊急操作',
       body: String(r[0]),
-      children: parseChildren(String(r[1])),
+      children: parseChildren(String(r[1]), `${String(r[4])}:${lineNo}`, logger),
       lineNo,
     });
     if (detail.kind !== 'emergency') continue;
@@ -52,12 +56,13 @@ export function listJudgmentLogEmergencyReasons(db: CaravanDbConnection): Judgme
   return out;
 }
 
-function parseChildren(json: string): JudgmentLogChild[] {
+function parseChildren(json: string, where: string, logger: CaravanLogger): JudgmentLogChild[] {
   try {
     const parsed: unknown = JSON.parse(json);
     return Array.isArray(parsed) ? (parsed as JudgmentLogChild[]) : [];
-  } catch {
+  } catch (err) {
     // CHECK (json_valid) があるので通常は来ない。緊急操作は子項目を取らないので空で読む
+    logger.error(`[judgment-log] unreadable children_json of 緊急操作 at ${where}; read without children`, err);
     return [];
   }
 }

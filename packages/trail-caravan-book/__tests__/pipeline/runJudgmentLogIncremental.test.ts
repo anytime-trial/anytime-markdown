@@ -12,6 +12,7 @@ import {
 
 import { entityId } from '../../src/canonical/entityId';
 import { BetterSqlite3CaravanDb } from '../../src/db/connection/BetterSqlite3CaravanDb';
+import type { CaravanDbConnection, SqlValue } from '../../src/db/connection/types';
 import { runMigrations } from '../../src/db/migrations/runner';
 import { runJudgmentLogIncremental } from '../../src/pipeline/runJudgmentLogIncremental';
 import { listJudgmentLogEmergencyReasons, matchEmergencyReason } from '../../src/retrieve/judgmentLogEmergencyReasons';
@@ -346,6 +347,25 @@ describe('runJudgmentLogIncremental', () => {
     expect(rows(`SELECT pending_refs FROM caravan_judgment_log_sources`)).toEqual([{ pending_refs: 0 }]);
   });
 
+  it('log.md 以外の手動訂正は引き取らずに警告し、ファイルが消えても残す', async () => {
+    db.run(
+      `INSERT INTO caravan_flight_reviews (session_id, ended_at, outcome, outcome_source, tags, notes, created_at, updated_at)
+       VALUES (?, ?, 'partial', 'manual', '["legacy"]', '人が直した', ?, ?)`,
+      [S1, T0, T0, T0],
+    );
+    writeLog(block('2026-12-21 12:11', S1, [`- 振り返り訂正: ${S1} 結果=success`]));
+    await run();
+
+    expect(rows(`SELECT reason FROM caravan_failed_items WHERE scope = 'judgment_log'`)).toEqual([{ reason: 'owned_by_other_log' }]);
+    // 参照先は在るので読み直しを待たない
+    expect(rows(`SELECT pending_refs FROM caravan_judgment_log_sources`)).toEqual([{ pending_refs: 0 }]);
+    fs.rmSync(path.dirname(logPath()), { recursive: true });
+    await run();
+    expect(rows(`SELECT outcome, outcome_source, tags, notes, correction_source_path FROM caravan_flight_reviews`)).toEqual([
+      { outcome: 'partial', outcome_source: 'manual', tags: '["legacy"]', notes: '人が直した', correction_source_path: null },
+    ]);
+  });
+
   it('別のコミットへ対処済みの指摘は付け替えずに警告する', async () => {
     insertFinding('f1', 'fedcba9876');
     writeLog(block('2026-12-21 12:11', S1, ['- レビュー対処: #f1 → abcdef1']));
@@ -373,6 +393,56 @@ describe('runJudgmentLogIncremental', () => {
     expect(other.some((r) => String(r['item_key']).startsWith(logPath('TASK-20261221-other')))).toBe(true);
   });
 
+  /** BEGIN IMMEDIATE を最初の 1 回だけ失敗させ、ROLLBACK の呼び出しを数える接続 */
+  function failingBeginDb(): { conn: CaravanDbConnection; rollbacks: () => number } {
+    let failed = false;
+    let rollbacks = 0;
+    const conn = new Proxy(db, {
+      get(target, prop, receiver) {
+        if (prop !== 'run') return Reflect.get(target, prop, receiver);
+        return (sql: string, params?: ReadonlyArray<SqlValue>) => {
+          if (sql === 'BEGIN IMMEDIATE' && !failed) {
+            failed = true;
+            throw new Error('SQLITE_BUSY: database is locked');
+          }
+          if (sql === 'ROLLBACK') rollbacks += 1;
+          return target.run(sql, params);
+        };
+      },
+    });
+    return { conn, rollbacks: () => rollbacks };
+  }
+
+  it('BEGIN が失敗したファイルは begin_error を記録して次のファイルへ進み、ROLLBACK しない', async () => {
+    writeLog(block('2026-12-21 12:11', S1, ['- 目的: a']), 'TASK-20261221-a');
+    writeLog(block('2026-12-21 12:11', S2, ['- 目的: b']), 'TASK-20261221-b');
+    const { conn, rollbacks } = failingBeginDb();
+
+    const result = await runJudgmentLogIncremental({ db: conn, tasksDir, workspacePath: '/ws/x', now: () => NOW, readDoc: () => null });
+
+    expect(result).toMatchObject({ status: 'partial', items_processed: 1, items_failed: 1 });
+    expect(rows(`SELECT id FROM caravan_instructions`)).toEqual([{ id: 'TASK-20261221-b' }]);
+    expect(rows(`SELECT reason, item_key FROM caravan_failed_items WHERE scope = 'judgment_log'`)).toEqual([
+      { reason: 'begin_error', item_key: `${logPath('TASK-20261221-a')}#ingest` },
+    ]);
+    expect(rollbacks()).toBe(0);
+  });
+
+  it('消えたファイルの削除で BEGIN が失敗しても、次のファイルへ進み ROLLBACK しない', async () => {
+    writeLog(block('2026-12-21 12:11', S1, ['- 目的: a']), 'TASK-20261221-a');
+    writeLog(block('2026-12-21 12:11', S2, ['- 目的: b']), 'TASK-20261221-b');
+    await run();
+    fs.rmSync(path.dirname(logPath('TASK-20261221-a')), { recursive: true });
+    fs.rmSync(path.dirname(logPath('TASK-20261221-b')), { recursive: true });
+    const { conn, rollbacks } = failingBeginDb();
+
+    const result = await runJudgmentLogIncremental({ db: conn, tasksDir, workspacePath: '/ws/x', now: () => NOW, readDoc: () => null });
+
+    expect(result).toMatchObject({ files_removed: 1, items_failed: 1 });
+    expect(rows(`SELECT reason FROM caravan_failed_items WHERE scope = 'judgment_log'`)).toEqual([{ reason: 'begin_error' }]);
+    expect(rollbacks()).toBe(0);
+  });
+
   it('1 ファイルの失敗は他のファイルを止めない', async () => {
     writeLog(block('2026-12-21 12:11', S1, ['- 目的: a']));
     writeLog(block('2026-12-21 12:11', S2, ['- 目的: b']), 'TASK-20261221-bad');
@@ -384,13 +454,14 @@ describe('runJudgmentLogIncremental', () => {
     expect(rows(`SELECT id FROM caravan_instructions`)).toEqual([{ id: TASK }]);
   });
 
-  it('書き込み先のテーブルが無ければ項目表だけ入れ、テーブルができたら入れる', async () => {
+  it('旧名のテーブルが改名を待つ間は項目表だけ入れ、改名されたら入れる', async () => {
+    // 旧名の instructions が在る DB（FlightRecordDatabase が後で caravan_instructions へ改名する）
     db.execMany('DROP TABLE caravan_instruction_sessions; DROP TABLE caravan_instructions');
+    db.execMany(CREATE_INSTRUCTIONS.replace('caravan_instructions', 'instructions'));
     writeLog(block('2026-12-21 12:11', S1, ['- 目的: a']));
     await run();
     expect(rows(`SELECT pending_refs FROM caravan_judgment_log_sources`)).toEqual([{ pending_refs: 1 }]);
-    db.execMany(CREATE_INSTRUCTIONS);
-    db.execMany(CREATE_INSTRUCTION_SESSIONS);
+    db.execMany('ALTER TABLE instructions RENAME TO caravan_instructions');
     await run();
     expect(rows(`SELECT id FROM caravan_instructions`)).toEqual([{ id: TASK }]);
   });

@@ -15,15 +15,16 @@ import type { CaravanDbConnection } from '../connection/types';
  *    - `addressed_source_path`: caravan_review_findings（同上。対処のリンクだけを log.md から入れる）
  *    - `correction_source_path`: caravan_flight_reviews（同上。手動訂正だけを log.md から入れる）
  *
- * ## 他所が作るテーブルへの ALTER
+ * ## runner の外で作るテーブルへの ALTER
  * 上の 4 テーブルと caravan_flight_reviews は caravan-book.db に在るが、この runner では作らない。
- * 作るのは trail-db の FlightRecordDatabase と mcp-trail の遅延作成（DDL の正本は trail-activity の
- * tables.ts）。そのため次のようにする。
+ * 作るのは取り込み（pipeline/judgmentLog/ensureJudgmentLogTargetTables）と trail-db の
+ * FlightRecordDatabase（DDL の正本は trail-activity の tables.ts）。そのため次のようにする。
  *
  * - テーブルが在れば列を足し、無ければ何もしない。後から作られるテーブルは trail-activity の DDL が
  *   列を持つ（CREATE と ALTER は同じ列定義の定数を参照する）。
  * - ここで CREATE IF NOT EXISTS はしない。FlightRecordDatabase の旧名（instructions 等）からの改名は
- *   「新名が無いとき」だけ行うので、新名の空テーブルを先に作ると旧名側のデータと分裂する。
+ *   「新名が無いとき」だけ行うので、旧名を確かめずに新名の空テーブルを作ると旧名側のデータと分裂する。
+ *   旧名を確かめてから作るのは取り込み側の責務。
  * - 043 を当てた後に旧 DDL の書き手（リリース前の拡張）がテーブルを新規に作ると、列が欠ける。
  *   取り込み（runJudgmentLogIncremental）は書く前に {@link ensureJudgmentLogSourceColumns} を呼んで
  *   補うこと（冪等）。

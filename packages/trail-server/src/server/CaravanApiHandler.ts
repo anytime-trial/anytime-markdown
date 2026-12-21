@@ -1741,7 +1741,7 @@ export class CaravanApiHandler {
     const db = this.openReadOnly();
     if (!db) return [];
     try {
-      return listJudgmentLogEmergencyReasons(db);
+      return listJudgmentLogEmergencyReasons(db, this.logger);
     } catch (err) {
       this.logger.error(`[CaravanApiHandler.listJudgmentLogEmergencyReasons] ${String(err)}, Stack: ${err instanceof Error ? err.stack : ''}`);
       return [];

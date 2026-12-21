@@ -32,6 +32,7 @@ export const EvaluateDoctrineGateInputSchema = z.object({
     .describe('Task ID (TASK-YYYYMMDD-<slug>) whose judgment log <docsRoot>/records/tasks/<task_id>/log.md this approval belongs to'),
   subject: z
     .string()
+    .trim()
     .min(1)
     .describe('What approval this is for. Use the same subject you will write in the log.md 承認 entry: earlier 承認 entries with this subject drive the underspecified-points ratchet'),
   judgment: z.enum(['approve', 'reject', 'escalate']).describe('Agent judgment grounded in approved doctrine'),
@@ -93,6 +94,11 @@ export interface EvaluateDoctrineGateResult {
   readonly resolvedPoints: readonly string[];
   /** 今回の申告から落ちていたため和集合へ戻した論点（ラチェット） */
   readonly droppedPoints: readonly string[];
+  /**
+   * log.md に承認が在るのに、この主題の承認が 1 件も無いときの既存の主題。主題の書き違いでラチェットが
+   * 効いていないことに気づくためのもの。一致する承認があるか、承認が無ければ空
+   */
+  readonly knownSubjects: readonly string[];
   readonly logPath: string | null;
   readonly logFound: boolean;
   /** log.md を読めなかった理由（不在以外）。読めたか不在なら null */
@@ -114,18 +120,28 @@ function readLog(logPath: string): LogRead {
   }
 }
 
+/** 引用先の文書を読む。読めなければ null（引用の「解決不能」として結果に出る）。不在以外は原因をログに残す。 */
 function readTextFile(path: string): string | null {
   try {
     return fs.readFileSync(path, 'utf8');
-  } catch {
-    // 不在・権限エラーは引用の「解決不能」（file_not_found）として結果に出る
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
+      const reason = err instanceof Error ? err.message : String(err);
+      console.error(`[${new Date().toISOString()}] [WARN] [mcp-trail] evaluate_doctrine_gate: failed to read cited document ${path}: ${reason}`);
+    }
     return null;
   }
 }
 
-function previousJudgment(text: string, logPath: string, subject: string): DerivedJudgment | undefined {
-  const derivation = deriveJudgmentLog(parseJudgmentLog(text, logPath), { indexSummary: null });
-  return derivation?.judgments.find((j) => j.subject === subject);
+interface PreviousApprovals {
+  readonly judgment: DerivedJudgment | undefined;
+  readonly knownSubjects: readonly string[];
+}
+
+function previousApprovals(text: string, logPath: string, subject: string): PreviousApprovals {
+  const judgments = deriveJudgmentLog(parseJudgmentLog(text, logPath), { indexSummary: null })?.judgments ?? [];
+  const judgment = judgments.find((j) => j.subject === subject);
+  return { judgment, knownSubjects: judgment === undefined ? judgments.map((j) => j.subject) : [] };
 }
 
 interface PointState {
@@ -157,7 +173,11 @@ export async function handleEvaluateDoctrineGate(input: EvaluateDoctrineGateInpu
   });
   const logPath = judgmentLogPathForTask(tasksDir, input.task_id);
   const log: LogRead = logPath === null ? { kind: 'missing' } : readLog(logPath);
-  const previous = log.kind === 'ok' && logPath !== null ? previousJudgment(log.text, logPath, input.subject) : undefined;
+  const approvals: PreviousApprovals =
+    log.kind === 'ok' && logPath !== null
+      ? previousApprovals(log.text, logPath, input.subject)
+      : { judgment: undefined, knownSubjects: [] };
+  const previous = approvals.judgment;
   const points = ratchetPoints(input.underspecified_points, previous);
   const odd = resolveOddConfig({ workspacePath, homeDir: os.homedir(), readFile: readFileTyped });
   const gate = evaluateCoverageGate({
@@ -179,6 +199,7 @@ export async function handleEvaluateDoctrineGate(input: EvaluateDoctrineGateInpu
     effectiveUnderspecifiedPoints: points.effective,
     resolvedPoints: points.resolved,
     droppedPoints: points.dropped,
+    knownSubjects: approvals.knownSubjects,
     logPath,
     logFound: log.kind === 'ok',
     logError: log.kind === 'error' ? log.reason : null,

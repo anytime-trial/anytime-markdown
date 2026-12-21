@@ -25,9 +25,11 @@ Anytime Trail は Stop フック経由でセッションの transcript を集計
 | `unresolvedItems` | 文字列配列（省略可） | 未解決事項・残タスク（各 500 文字以内） |
 | `nextConcerns` | 文字列配列（省略可） | 次回セッションへの懸念点・注意事項（各 500 文字以内） |
 
-## 指示の close（Flight Record）
+## 指示の完了（Flight Record）
 
-デブリーフを出す前に、このセッションが属する指示が完了していれば mcp-trail `record_instruction({ mode: "close", instruction_id })` で閉じる（instruction_id はセッション冒頭の宣言で得たもの。不明なら `list_open_instructions` で探す）。開始は SessionStart フックが促すが終了を促す機構は無く、1 セッションで完了した作業が open のまま残り続けた（2026-09-26 時点で 7 日超 open が 37 件・T-32）。継続予定の指示は閉じない。
+デブリーフを出す前に、このセッションが属する指示（タスク）が完了していれば、タスクの log.md（`<docsRoot>/records/tasks/<タスク ID>/log.md`）に `- 完了: <完了した内容>` を追記する。Trail はこの行を取り込んで指示を閉じる。タスク ID が不明なら mcp-trail `list_open_instructions` で探す。終了を促す機構は無いので、書き忘れると指示は開いたまま残る。継続予定の指示には書かない。
+
+追記は `## YYYY-MM-DD HH:MM 判断ログ`（UTC）の見出しと `セッション ID: <uuid>` の行の下に置く。書式の正本は `<docsRoot>/guideline/agent-dev-process/document-definition/judgment-log.ja.md` §4。
 
 ## ルール
 

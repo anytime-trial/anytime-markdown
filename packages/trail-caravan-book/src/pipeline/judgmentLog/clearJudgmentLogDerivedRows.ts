@@ -4,7 +4,7 @@ import type { CaravanDbConnection } from '../../db/connection/types';
 /** 判断ログの取り込みの警告・失敗を積む caravan_failed_items.scope（FR-JL-5）。 */
 export const JUDGMENT_LOG_FAILED_SCOPE = 'judgment_log';
 
-/** 導出先のうち、他所（FlightRecordDatabase・mcp-trail）が作るため無いことがあるテーブル。 */
+/** 導出先のうち、旧名からの改名待ち・振り返りの未作成で無いことがあるテーブル。 */
 export const EXTERNAL_TARGET_TABLES = [
   'caravan_instructions',
   'caravan_instruction_sessions',

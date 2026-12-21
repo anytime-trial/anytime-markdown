@@ -95,13 +95,39 @@ describe('interpretEntry: 承認', () => {
   it.each([
     [[child('ゲート', 'escalate')], ['ゲート']],
     [[child('重大度', 'high')], ['重大度']],
-  ])('代行の条件に反する子項目は invalid_delegation', (extra, missing) => {
+    [[child('操作', 'dependency_change')], ['操作']],
+    [[child('操作', 'destructive_git')], ['操作']],
+    [[child('エージェント判断', '承認 / 矛盾')], ['カバレッジ']],
+    [[child('エージェント判断', '承認 / ODD 外')], ['カバレッジ']],
+    [[child('エージェント判断', '差し戻し / 網羅')], ['エージェント判断']],
+    [[child('エージェント判断', 'エスカレート / 沈黙')], ['エージェント判断']],
+  ])('代行の条件に反する子項目は invalid_delegation: %j', (extra, missing) => {
     const r = run('承認', '主題（代行: 承認）', [
       child('引用', '/n.md §1 「a」'),
       child('規範版', 'n.md@abcdef1'),
       ...extra,
     ]);
     expect(r.detail).toMatchObject({ decision: { kind: 'invalid_delegation', missing } });
+  });
+
+  it.each([
+    [[child('操作', 'code_change')]],
+    [[child('エージェント判断', '承認 / 網羅')]],
+  ])('代行の条件どおりの子項目は代行として数える: %j', (extra) => {
+    const r = run('承認', '主題（代行: 承認）', [child('引用', '/n.md §1 「a」'), child('規範版', 'n.md@abcdef1'), ...extra]);
+    expect(r.detail).toMatchObject({ decision: { kind: 'delegated' } });
+  });
+
+  it('引用の節名とパスは空白を含められる', () => {
+    const r = run('承認', '主題（代行: 承認）', [
+      child('引用', '/my docs/norm.ja.md §1. Scope 「逐語 の 引用」'),
+      child('規範版', 'norm.ja.md@abcdef1'),
+    ]);
+    expect(r.warnings).toEqual([]);
+    expect(r.detail).toMatchObject({
+      citations: [{ path: '/my docs/norm.ja.md', section: '1. Scope', quote: '逐語 の 引用' }],
+      decision: { kind: 'delegated' },
+    });
   });
 
   it('値の崩れた子項目は警告して捨てる（引用が全部崩れた代行は不成立）', () => {
