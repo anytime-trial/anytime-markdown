@@ -32,10 +32,17 @@ export async function fetchFromCdn(key: string): Promise<string | null> {
   const timerId = setTimeout(() => controller.abort(), 10_000);
   // バリデーション済みのオリジンとパスから URL を再構築（SSRF 対策）
   const safeUrl = `${base.origin}${target.pathname}`;
-  const res = await fetch(safeUrl, { cache: 'no-store', signal: controller.signal });
-  clearTimeout(timerId);
-  if (!res.ok) return null;
-  return res.text();
+  try {
+    const res = await fetch(safeUrl, { cache: 'no-store', signal: controller.signal });
+    if (!res.ok) return null;
+    return await res.text();
+  } catch (e: unknown) {
+    // CDN の障害は S3 で代替できるので、例外で文書の取得全体を失敗させない
+    console.warn(`[${new Date().toISOString()}] [WARN] CDN fetch failed, falling back to S3 (key=${key}):`, e);
+    return null;
+  } finally {
+    clearTimeout(timerId);
+  }
 }
 
 export async function fetchLayoutData(): Promise<LayoutData> {
