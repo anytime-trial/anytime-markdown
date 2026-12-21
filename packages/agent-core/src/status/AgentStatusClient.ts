@@ -3,7 +3,7 @@
 // SQLite を一切 import しない。agent / markdown / 将来の任意拡張が import 一行で利用できる公開 API。
 // agent-worker.json から URL を解決し、未起動（ファイル無し / 接続失敗）なら空を返す（自分では spawn しない）。
 
-import { agentWorkerJsonPath, readWorkerInfo } from './agentWorkerInfo';
+import { agentWorkerJsonPath, readWorkerInfo, workerBaseUrl } from './agentWorkerInfo';
 import type {
   AgentSessionRow,
   AgentWorkerInfo,
@@ -43,7 +43,8 @@ export class AgentStatusClient {
     fallback: T,
   ): Promise<T> {
     const info = this.resolveWorkerInfo();
-    if (!info) return fallback;
+    const base = info === undefined ? undefined : workerBaseUrl(info);
+    if (!info || base === undefined) return fallback;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);
     try {
@@ -51,7 +52,7 @@ export class AgentStatusClient {
       if (info.token && (init?.method === 'POST' || init?.method === 'DELETE')) {
         headers.set('Authorization', `Bearer ${info.token}`);
       }
-      const res = await fetch(`${info.url}${path}`, { ...init, headers, signal: controller.signal });
+      const res = await fetch(`${base}${path}`, { ...init, headers, signal: controller.signal });
       if (!res.ok) return fallback;
       return (await res.json()) as T;
     } catch (err) {

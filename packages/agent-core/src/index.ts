@@ -34,6 +34,7 @@ export {
   writeWorkerInfo,
   removeWorkerInfo,
   isWorkerAlive,
+  workerBaseUrl,
   AGENT_WORKER_SCHEMA_VERSION,
 } from './status/agentWorkerInfo';
 export { gitActivityDDL } from './status/agentStatusSchema';
