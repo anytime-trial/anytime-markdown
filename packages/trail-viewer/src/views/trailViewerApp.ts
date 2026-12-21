@@ -25,7 +25,6 @@ import { DEFAULT_TOOL_CATEGORIES, DEFAULT_TOOL_CATEGORY_LABELS, resolveToolCateg
 import { DEFAULT_SKILL_CATEGORIES, DEFAULT_SKILL_CATEGORY_LABELS, resolveSkillCategory } from '@anytime-markdown/trail-activity/skillCategories';
 
 import type { TrailFilter } from '../domain/parser/types';
-import type { ElementFormData, RelationshipFormData } from '../c4/components/dialogs/C4EditDialogs';
 import { mountTrailViewer } from './trailViewer';
 import type { TrailViewerViewProps } from './trailViewer';
 import { isC4RelatedTab } from '../components/trailTabs';
@@ -42,7 +41,6 @@ export interface TrailViewerAppViewProps {
   readonly isDark?: boolean;
   readonly locale?: TrailLocale;
   readonly containerHeight?: string;
-  readonly editable?: boolean;
   readonly onDocLinkClick?: (doc: DocLink) => void;
   readonly initialTab?: number;
   readonly initialC4Level?: number;
@@ -241,7 +239,6 @@ export function mountTrailViewerApp(
     const skillCategory = buildSkillCategoryContext(skillCategories, skillCategoryLabels, tokens.skillCategoryColors, isDark);
     const commitCategory = buildCommitCategoryContext(commitCategories, commitCategoryLabels, tokens.commitCategoryColors, isDark);
 
-    const effectiveEditable = (props.editable ?? false) && !!c4.selectedRepo;
 
     const handleDocLinkClick = (doc: DocLink) => {
       if (props.onDocLinkClick) {
@@ -273,18 +270,6 @@ export function mountTrailViewerApp(
       onReleaseSelect: c4.setSelectedRelease,
       selectedRepo: c4.selectedRepo,
       onRepoSelect: c4.setSelectedRepo,
-      onAddElement: effectiveEditable
-        ? (data: ElementFormData) => void c4.addElement({ type: data.type, name: data.name, description: data.description || undefined, external: data.external, parentId: data.parentId ?? null, serviceType: data.serviceType })
-        : undefined,
-      onUpdateElement: effectiveEditable
-        ? (id: string, data: ElementFormData) => void c4.updateElement(id, { name: data.name, description: data.description || undefined, external: data.external })
-        : undefined,
-      onAddRelationship: effectiveEditable
-        ? (data: RelationshipFormData) => void c4.addRelationship({ fromId: data.from, toId: data.to, label: data.label || undefined, technology: data.technology || undefined })
-        : undefined,
-      onRemoveElement: effectiveEditable
-        ? (id: string) => void c4.removeElement(id)
-        : undefined,
       onDocLinkClick: handleDocLinkClick,
       onOpenFile: (filePath: string) => { c4.sendCommand('open-file', { filePath }); },
       // Web 単体モード（WebSocket 無効）では未配線にしてメニュー項目を出さない
@@ -295,7 +280,6 @@ export function mountTrailViewerApp(
       claudeActivity: c4.claudeActivity,
       multiAgentActivity: c4.multiAgentActivity,
       onResetClaudeActivity: () => { c4.sendCommand('reset-claude-activity'); },
-      manualGroups: c4.manualGroups,
       initialLevel: props.initialC4Level,
     };
 

@@ -128,7 +128,7 @@ describe('PipelineRunLedger', () => {
   it('finish() は status と集計と duration_ms を確定する', () => {
     const ledger = new PipelineRunLedger({
       db,
-      scope: 'spec_incremental',
+      scope: 'bug_history_incremental',
       wave: 'memory',
       tier: 3,
       logger: silentLogger,
@@ -409,7 +409,7 @@ describe('PipelineRunLedger.skip', () => {
   it('detail 省略時は理由コードだけを残す', () => {
     const ledger = new PipelineRunLedger({
       db,
-      scope: 'spec_incremental',
+      scope: 'bug_history_incremental',
       wave: 'memory',
       tier: 3,
       logger: silentLogger,

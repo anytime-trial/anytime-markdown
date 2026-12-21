@@ -426,12 +426,9 @@ describe('mountKnowledgeGraphPanel 検索（設計書 §3.5）', () => {
     truncated: false,
   };
 
-  /** URL で分岐する fetch モック。graph は SAMPLE、search は HITS、events は ok。 */
+  /** URL で分岐する fetch モック。graph は SAMPLE、search は HITS。 */
   function routeFetch(): void {
     fetchMock.mockImplementation((url: string) => {
-      if (url.includes('/knowledge-graph/search-events')) {
-        return Promise.resolve({ ok: true, json: async () => ({ ok: true }) });
-      }
       if (url.includes('/knowledge-graph/search?')) {
         return Promise.resolve({ ok: true, json: async () => HITS });
       }
@@ -458,7 +455,7 @@ describe('mountKnowledgeGraphPanel 検索（設計書 §3.5）', () => {
     container.querySelector<HTMLButtonElement>('[data-am-kg-search-run]')?.click();
   }
 
-  it('検索実行で /search を呼び結果リストを描画し、search イベントを送る', async () => {
+  it('検索実行で /search を呼び結果リストを描画する', async () => {
     routeFetch();
     const handle = mountKnowledgeGraphPanel(container, makeProps());
     await flush();
@@ -474,21 +471,11 @@ describe('mountKnowledgeGraphPanel 検索（設計書 §3.5）', () => {
     expect(hitButtons).toHaveLength(2);
     expect(hitButtons[0]?.textContent).toContain('useBlockAlignment.ts');
 
-    const eventCall = fetchMock.mock.calls.find(
-      (c) => typeof c[0] === 'string' && (c[0] as string).includes('/search-events'),
-    );
-    expect(eventCall).toBeDefined();
-    expect(JSON.parse((eventCall?.[1] as RequestInit).body as string)).toMatchObject({
-      kind: 'search',
-      query: 'blockAlignment',
-      resultCount: 2,
-    });
     handle.destroy();
   });
 
   it('0 件は「一致なし」を表示する', async () => {
     fetchMock.mockImplementation((url: string) => {
-      if (url.includes('/search-events')) return Promise.resolve({ ok: true, json: async () => ({ ok: true }) });
       if (url.includes('/knowledge-graph/search?')) {
         return Promise.resolve({ ok: true, json: async () => ({ hits: [], truncated: false }) });
       }
@@ -518,14 +505,6 @@ describe('mountKnowledgeGraphPanel 検索（設計書 §3.5）', () => {
       (c) => typeof c[0] === 'string' && (c[0] as string).includes('seed='),
     );
     expect(seedCall?.[0]).toBe(`${SERVER_URL}/api/caravan/knowledge-graph?limit=150&seed=f1`);
-    const egoEvent = fetchMock.mock.calls.find(
-      (c) => typeof c[0] === 'string' && (c[0] as string).includes('/search-events')
-        && JSON.parse((c[1] as RequestInit).body as string).kind === 'ego_open',
-    );
-    expect(JSON.parse((egoEvent?.[1] as RequestInit).body as string)).toMatchObject({
-      kind: 'ego_open',
-      entityId: 'f1',
-    });
     // ego 表示中はクリアボタンが見え、件数表示が「周辺 N 件」になる
     const clearBtn = container.querySelector<HTMLButtonElement>('[data-am-kg-ego-clear]');
     expect(clearBtn?.hidden).toBe(false);
@@ -537,39 +516,31 @@ describe('mountKnowledgeGraphPanel 検索（設計書 §3.5）', () => {
       (c) => typeof c[0] === 'string' && (c[0] as string).includes('/knowledge-graph?'),
     );
     expect(lastGraphCall?.[0]).toBe(`${SERVER_URL}/api/caravan/knowledge-graph?limit=150`);
-    const clearEvent = fetchMock.mock.calls.find(
-      (c) => typeof c[0] === 'string' && (c[0] as string).includes('/search-events')
-        && JSON.parse((c[1] as RequestInit).body as string).kind === 'clear',
-    );
-    expect(clearEvent).toBeDefined();
     expect(container.querySelector<HTMLButtonElement>('[data-am-kg-ego-clear]')?.hidden).toBe(true);
     handle.destroy();
   });
 
-  it('計測 POST の失敗で検索・表示は止まらない', async () => {
-    fetchMock.mockImplementation((url: string) => {
-      if (url.includes('/search-events')) return Promise.reject(new Error('events down'));
-      if (url.includes('/knowledge-graph/search?')) {
-        return Promise.resolve({ ok: true, json: async () => HITS });
-      }
-      return Promise.resolve(okResponse(SAMPLE));
-    });
-    const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+  // 検索履歴（caravan_search_events）の廃止: 検索・ego・クリアのどれも記録 API を呼ばず、照会リストも出さない
+  it('検索〜ego〜クリアで検索履歴 API を呼ばず、エージェント照会ボタンを出さない', async () => {
+    routeFetch();
     const handle = mountKnowledgeGraphPanel(container, makeProps());
     await flush();
 
+    expect(container.querySelector('[data-am-kg-agent-btn]')).toBeNull();
     runSearch('blockAlignment');
     await flush();
+    container.querySelector<HTMLButtonElement>('[data-am-kg-search-hit]')?.click();
+    await flush();
+    container.querySelector<HTMLButtonElement>('[data-am-kg-ego-clear]')?.click();
     await flush();
 
-    expect(container.querySelectorAll('[data-am-kg-search-hit]')).toHaveLength(2);
-    expect(warnSpy).toHaveBeenCalled();
-    warnSpy.mockRestore();
+    const urls = fetchMock.mock.calls.map((c) => String(c[0]));
+    expect(urls.some((u) => u.includes('/search-events') || u.includes('/agent-searches'))).toBe(false);
     handle.destroy();
   });
 });
 
-describe('mountKnowledgeGraphPanel エージェント照会ハイライト（設計書 §3.6）', () => {
+describe('mountKnowledgeGraphPanel ego の中心選択と実体不在（設計書 §3.6）', () => {
   let container: HTMLElement;
   let fetchMock: jest.Mock;
 
@@ -585,23 +556,13 @@ describe('mountKnowledgeGraphPanel エージェント照会ハイライト（設
     availableTypes: ['Concept', 'File'],
   };
 
-  const AGENT_SEARCHES = {
-    queries: [
-      {
-        id: 'q1',
-        query: 'blockAlignment',
-        occurredAt: '2026-08-10T01:00:00.000Z',
-        hits: [{ id: 'e9', label: 'Seed 実体', type: 'Concept' }],
-      },
-      { id: 'q0', query: '空振り', occurredAt: '2026-08-10T00:00:00.000Z', hits: [] },
-    ],
-  };
-
   function routeFetch(over?: { egoBody?: KnowledgeGraphResponse }): void {
     fetchMock.mockImplementation((url: string) => {
-      if (url.includes('/search-events')) return Promise.resolve({ ok: true, json: async () => ({ ok: true }) });
-      if (url.includes('/agent-searches')) {
-        return Promise.resolve({ ok: true, json: async () => AGENT_SEARCHES });
+      if (url.includes('/knowledge-graph/search?')) {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({ hits: [{ id: 'e9', label: 'Seed 実体', type: 'Concept', degree: 3 }], truncated: false }),
+        });
       }
       if (url.includes('seed=')) {
         return Promise.resolve(okResponse(over?.egoBody ?? EGO));
@@ -622,75 +583,28 @@ describe('mountKnowledgeGraphPanel エージェント照会ハイライト（設
     container.remove();
   });
 
-  function eventBodies(): Array<Record<string, unknown>> {
-    return fetchMock.mock.calls
-      .filter((c) => typeof c[0] === 'string' && (c[0] as string).includes('/search-events'))
-      .map((c) => JSON.parse((c[1] as RequestInit).body as string) as Record<string, unknown>);
-  }
-
-  it('エージェント照会リストから照会 → ヒット → ego（origin=agent_history）へ辿れる', async () => {
-    routeFetch();
-    const handle = mountKnowledgeGraphPanel(container, makeProps());
-    await flush();
-
-    container.querySelector<HTMLButtonElement>('[data-am-kg-agent-btn]')?.click();
-    await flush();
-
-    const queryRows = container.querySelectorAll('[data-am-kg-agent-query]');
-    expect(queryRows).toHaveLength(2);
-    // 0 ヒットの照会は選べない行
-    expect((queryRows[1] as HTMLButtonElement).disabled).toBe(true);
-
-    (queryRows[0] as HTMLButtonElement).click();
-    const hit = container.querySelector<HTMLButtonElement>('[data-am-kg-search-hit]');
-    expect(hit?.textContent).toContain('Seed 実体');
-    hit?.click();
-    await flush();
-
-    // query は検索欄の値でなく元のエージェント照会語（cross-review 2026-08-10 Codex 指摘 1）
-    expect(eventBodies()).toContainEqual(
-      expect.objectContaining({
-        kind: 'ego_open',
-        entityId: 'e9',
-        origin: 'agent_history',
-        query: 'blockAlignment',
-      }),
-    );
-    expect(viewerHandleMock.selectNode).toHaveBeenCalledWith(0);
-    handle.destroy();
-  });
-
-  it('検索起点の ego は origin=search を記録し、中心ノードを選択する', async () => {
-    fetchMock.mockImplementation((url: string) => {
-      if (url.includes('/search-events')) return Promise.resolve({ ok: true, json: async () => ({ ok: true }) });
-      if (url.includes('/knowledge-graph/search?')) {
-        return Promise.resolve({
-          ok: true,
-          json: async () => ({ hits: [{ id: 'e9', label: 'Seed 実体', type: 'Concept', degree: 3 }], truncated: false }),
-        });
-      }
-      if (url.includes('seed=')) return Promise.resolve(okResponse(EGO));
-      return Promise.resolve(okResponse(SAMPLE));
-    });
-    const handle = mountKnowledgeGraphPanel(container, makeProps());
-    await flush();
-
+  function openSeedFromSearch(): void {
     const input = container.querySelector<HTMLInputElement>('[data-am-kg-search-input]');
     if (!input) throw new Error('search input not found');
     input.value = 'seed';
     container.querySelector<HTMLButtonElement>('[data-am-kg-search-run]')?.click();
+  }
+
+  it('検索結果から開いた ego は中心ノードを選択する', async () => {
+    routeFetch();
+    const handle = mountKnowledgeGraphPanel(container, makeProps());
+    await flush();
+
+    openSeedFromSearch();
     await flush();
     container.querySelector<HTMLButtonElement>('[data-am-kg-search-hit]')?.click();
     await flush();
 
-    expect(eventBodies()).toContainEqual(
-      expect.objectContaining({ kind: 'ego_open', entityId: 'e9', origin: 'search' }),
-    );
     expect(viewerHandleMock.selectNode).toHaveBeenCalledWith(0);
     handle.destroy();
   });
 
-  it('照会した実体が見つからないときは図を維持し entityNotFound を表示する', async () => {
+  it('開いた実体が見つからないときは図を維持し entityNotFound を表示する', async () => {
     routeFetch({
       egoBody: { ...EGO, nodes: [], links: [], clusters: [] },
     });
@@ -698,9 +612,8 @@ describe('mountKnowledgeGraphPanel エージェント照会ハイライト（設
     await flush();
     expect(viewerHandleMock.destroy).not.toHaveBeenCalled();
 
-    container.querySelector<HTMLButtonElement>('[data-am-kg-agent-btn]')?.click();
+    openSeedFromSearch();
     await flush();
-    container.querySelector<HTMLButtonElement>('[data-am-kg-agent-query]')?.click();
     container.querySelector<HTMLButtonElement>('[data-am-kg-search-hit]')?.click();
     await flush();
 

@@ -1,15 +1,11 @@
 
 import { SyncService } from '../SyncService';
 import type { IRemoteTrailStore } from '../IRemoteTrailStore';
-import type { ManualElement, ManualRelationship, ManualGroup } from '@anytime-markdown/trail-activity';
 import { createTestTrailDatabase } from './support/createTestDb';
 
 const createDb = createTestTrailDatabase;
 
 class FakeRemoteStore implements IRemoteTrailStore {
-  elements: ManualElement[] = [];
-  relationships: ManualRelationship[] = [];
-  groups: ManualGroup[] = [];
   commitRows: unknown[] = [];
   messageFailure: Error | null = null;
 
@@ -77,89 +73,10 @@ class FakeRemoteStore implements IRemoteTrailStore {
     this.releaseCodeGraphCommunityRows.push(...(rows as typeof this.releaseCodeGraphCommunityRows));
   }
 
-  async listManualElements(repoId: number): Promise<readonly ManualElement[]> {
-    return this.elements.filter(e => (e as ManualElement & { _repo: number })._repo === repoId);
-  }
-  async upsertManualElement(repoId: number, e: ManualElement): Promise<void> {
-    const idx = this.elements.findIndex(x => x.id === e.id && (x as ManualElement & { _repo: number })._repo === repoId);
-    const entry = { ...e, _repo: repoId } as ManualElement & { _repo: number };
-    if (idx >= 0) this.elements[idx] = entry;
-    else this.elements.push(entry);
-  }
-  async deleteManualElement(repoId: number, elementId: string): Promise<void> {
-    this.elements = this.elements.filter(e => !(e.id === elementId && (e as ManualElement & { _repo: number })._repo === repoId));
-  }
-  async listManualRelationships(repoId: number): Promise<readonly ManualRelationship[]> {
-    return this.relationships.filter(r => (r as ManualRelationship & { _repo: number })._repo === repoId);
-  }
-  async upsertManualRelationship(repoId: number, r: ManualRelationship): Promise<void> {
-    const idx = this.relationships.findIndex(x => x.id === r.id && (x as ManualRelationship & { _repo: number })._repo === repoId);
-    const entry = { ...r, _repo: repoId } as ManualRelationship & { _repo: number };
-    if (idx >= 0) this.relationships[idx] = entry;
-    else this.relationships.push(entry);
-  }
-  async deleteManualRelationship(repoId: number, relId: string): Promise<void> {
-    this.relationships = this.relationships.filter(r => !(r.id === relId && (r as ManualRelationship & { _repo: number })._repo === repoId));
-  }
-  async listManualGroups(repoId: number): Promise<readonly ManualGroup[]> {
-    return this.groups.filter(g => (g as ManualGroup & { _repo: number })._repo === repoId);
-  }
-  async upsertManualGroup(repoId: number, g: ManualGroup): Promise<void> {
-    const idx = this.groups.findIndex(x => x.id === g.id && (x as ManualGroup & { _repo: number })._repo === repoId);
-    const entry = { ...g, _repo: repoId } as ManualGroup & { _repo: number };
-    if (idx >= 0) this.groups[idx] = entry;
-    else this.groups.push(entry);
-  }
-  async deleteManualGroup(repoId: number, groupId: string): Promise<void> {
-    this.groups = this.groups.filter(g => !(g.id === groupId && (g as ManualGroup & { _repo: number })._repo === repoId));
-  }
   async refreshMaterializedViews(): Promise<void> {
     // no-op (test fake)
   }
 }
-
-describe('SyncService.syncManualElements', () => {
-  it('pushes local-only elements to remote', async () => {
-    const localDb = await createDb();
-    const remoteStore = new FakeRemoteStore();
-    const repoId = (localDb as unknown as { repoIdForName(n: string): number }).repoIdForName('repo-a');
-    localDb.saveManualElement('repo-a', { type: 'person', name: 'Local', external: false, parentId: null });
-    const sync = new SyncService(localDb, remoteStore);
-    await sync.syncManualElements(repoId, 'repo-a');
-    const remoteElems = await remoteStore.listManualElements(repoId);
-    expect(remoteElems).toHaveLength(1);
-    localDb.close();
-  });
-
-  it('pulls remote-only elements to local', async () => {
-    const localDb = await createDb();
-    const remoteStore = new FakeRemoteStore();
-    const repoId = (localDb as unknown as { repoIdForName(n: string): number }).repoIdForName('repo-a');
-    await remoteStore.upsertManualElement(repoId, {
-      id: 'person_1', type: 'person', name: 'Remote',
-      external: false, parentId: null, updatedAt: '2026-04-20T00:00:00.000Z',
-    });
-    const sync = new SyncService(localDb, remoteStore);
-    await sync.syncManualElements(repoId, 'repo-a');
-    expect(localDb.getManualElements('repo-a')).toHaveLength(1);
-    localDb.close();
-  });
-
-  it('resolves conflicts with last-write-wins (remote newer)', async () => {
-    const localDb = await createDb();
-    const remoteStore = new FakeRemoteStore();
-    const repoId = (localDb as unknown as { repoIdForName(n: string): number }).repoIdForName('repo-a');
-    localDb.saveManualElement('repo-a', { type: 'person', name: 'Old', external: false, parentId: null });
-    await remoteStore.upsertManualElement(repoId, {
-      id: 'person_1', type: 'person', name: 'New',
-      external: false, parentId: null, updatedAt: '2099-01-01T00:00:00.000Z',
-    });
-    const sync = new SyncService(localDb, remoteStore);
-    await sync.syncManualElements(repoId, 'repo-a');
-    expect(localDb.getManualElements('repo-a')[0].name).toBe('New');
-    localDb.close();
-  });
-});
 
 describe('SyncService.sync commits', () => {
   it('syncs session commits even when message sync fails for that session', async () => {

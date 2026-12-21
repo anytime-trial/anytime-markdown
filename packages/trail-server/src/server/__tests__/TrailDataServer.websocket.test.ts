@@ -576,8 +576,6 @@ describe('TrailDataServer — handleWsMessage: provider 必須コマンド', () 
       handleCluster: jest.fn(),
       handleRefresh: jest.fn(),
       handleResetClaudeActivity: jest.fn(),
-      getManualElements: jest.fn().mockReturnValue([]),
-      getManualRelationships: jest.fn().mockReturnValue([]),
     };
     server.setC4Provider(() => fakeProvider);
 
@@ -602,8 +600,6 @@ describe('TrailDataServer — handleWsMessage: provider 必須コマンド', () 
       handleCluster: jest.fn(),
       handleRefresh: jest.fn(),
       handleResetClaudeActivity: jest.fn(),
-      getManualElements: jest.fn().mockReturnValue([]),
-      getManualRelationships: jest.fn().mockReturnValue([]),
     };
     server.setC4Provider(() => fakeProvider);
 
@@ -628,8 +624,6 @@ describe('TrailDataServer — handleWsMessage: provider 必須コマンド', () 
       handleCluster: jest.fn(),
       handleRefresh: jest.fn(),
       handleResetClaudeActivity: jest.fn(),
-      getManualElements: jest.fn().mockReturnValue([]),
-      getManualRelationships: jest.fn().mockReturnValue([]),
     };
     server.setC4Provider(() => fakeProvider);
 
@@ -654,8 +648,6 @@ describe('TrailDataServer — handleWsMessage: provider 必須コマンド', () 
       handleCluster: jest.fn(),
       handleRefresh: jest.fn(),
       handleResetClaudeActivity: jest.fn(),
-      getManualElements: jest.fn().mockReturnValue([]),
-      getManualRelationships: jest.fn().mockReturnValue([]),
     };
     server.setC4Provider(() => fakeProvider);
 

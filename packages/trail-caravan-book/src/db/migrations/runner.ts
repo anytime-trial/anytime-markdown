@@ -57,7 +57,16 @@ const MIGRATIONS: MigrationDef[] = [
   { version: 37, apply: applyReviewTrust },
   { version: 38, apply: applyCommunitySummaryGeneratedBy },
   { version: 39, apply: applyDriftResolutionKind },
+  { version: 40, file: '040_drop_search_events.sql' },
 ]
+// 未登録の migration（ファイルはあるが、まだ MIGRATIONS に入れない）:
+//   41: 041_drop_spec_sources.ts の applyDestructiveDropSpecSources（設計書のテーブルと派生行の削除）
+//   42: 042_rebuild_contentless_fts.ts の applyRebuildContentlessFts（requiresFts5: true。041 で消したノードを FTS から外す）
+// 理由: mcp-trail は main チェックアウトのソースから起動するため、登録した migration はマージ直後に
+// 既存 DB へ適用される。リリース前の旧拡張は設計書の取り込みで caravan_spec_documents を読むので、
+// 先に消すと取り込みが失敗し、assertOk(runSpec) の throw でドリフト検出まで止まる。
+// 登録条件: 拡張の新版を Marketplace へリリースした後に、41 → 42 の順で登録する
+// （登録時は __tests__/runnerUnregistered.test.ts を書き換えること）。
 
 /**
  * 適用済みになるはずの migration 件数 `[FTS5 非対応環境, FTS5 対応環境]`。

@@ -5,7 +5,6 @@ import type { DoctrineJudgmentView } from '../sqlite/doctrineJudgments';
 import type { GateReason } from './coverageGate';
 import type { DoctrineCatalog } from './doctrineCatalog';
 import type { GitDiffSummary } from './gitDiffSummary';
-import type { VerificationEvidence, VerificationUnavailableReason } from './verificationEvidence';
 
 /**
  * 受け入れ確認インターフェース (DCT-13)。判断記録と差分から、人が判断過程を
@@ -76,7 +75,6 @@ export interface AcceptanceReview {
   readonly judgments: readonly AcceptanceJudgment[];
   readonly escalations: readonly AcceptanceEscalation[];
   readonly diff: GitDiffSummary;
-  readonly verification: VerificationEvidence;
   readonly doctrine: DoctrineCatalog;
   /** 読み取りに失敗した要素（FR-23）。完全な応答では省く */
   readonly incomplete?: readonly MetaIncompleteReason[];
@@ -88,7 +86,6 @@ export interface AcceptanceReviewInput {
   readonly target: AcceptanceTarget;
   readonly judgments: readonly DoctrineJudgmentView[];
   readonly diff: GitDiffSummary;
-  readonly verification: VerificationEvidence;
   readonly doctrine: DoctrineCatalog;
   readonly incomplete?: readonly MetaIncompleteReason[];
 }
@@ -387,7 +384,7 @@ export function renderAcceptanceReviewMarkdown(
   const lines: string[] = [
     '## 受け入れ確認',
     '',
-    `${describeTarget(review.target)} / head で検証済み ${countVerifiedAtHead(review.verification)} 種別 / 接地判断 ${summary.judgmentCount} 件（うち代行 ${summary.delegatedCount} 件） / エスカレーション ${summary.escalationCount} 件 / 変更 ${summary.changedFileCount} ファイル`,
+    `${describeTarget(review.target)} / 接地判断 ${summary.judgmentCount} 件（うち代行 ${summary.delegatedCount} 件） / エスカレーション ${summary.escalationCount} 件 / 変更 ${summary.changedFileCount} ファイル`,
     '',
     ...renderNotice(summary, diff),
     ...renderIncomplete(review.incomplete ?? []),
@@ -403,7 +400,6 @@ export function renderAcceptanceReviewMarkdown(
     '### 4. エスカレーション事項',
     '',
     ...(noSession ? NO_SESSION_LINES : renderEscalations(review.escalations)),
-    ...renderVerification(review.verification),
     ...renderDoctrine(review.doctrine),
   ];
   return lines.join('\n').trimEnd();
@@ -422,7 +418,6 @@ export function buildAcceptanceReview(input: AcceptanceReviewInput): AcceptanceR
     judgments: input.judgments.map((judgment) => ({ ...judgment, trust: 'agent' as const })),
     escalations,
     diff: input.diff,
-    verification: input.verification,
     doctrine: input.doctrine,
     ...(input.incomplete !== undefined && input.incomplete.length > 0 ? { incomplete: input.incomplete } : {}),
   };
@@ -440,10 +435,6 @@ function describeTarget(target: AcceptanceTarget): string {
   return `${TARGET_LABELS[target.kind]} \`${singleLine(target.value)}\``;
 }
 
-function countVerifiedAtHead(verification: VerificationEvidence): number {
-  return verification.runs.filter((run) => run.verifiedAtHead).length;
-}
-
 function renderIncomplete(incomplete: readonly MetaIncompleteReason[]): string[] {
   const lines = incomplete
     .filter((reason) => reason.kind === 'section_failed')
@@ -451,60 +442,8 @@ function renderIncomplete(incomplete: readonly MetaIncompleteReason[]): string[]
   return lines.length === 0 ? [] : ['**読み取りに失敗した要素**（該当部分は空で返している）:', '', ...lines, ''];
 }
 
-const VERIFICATION_REASON_LABELS: Readonly<Record<VerificationUnavailableReason, string>> = {
-  diff_unavailable: '差分を取得できず、対象パッケージを決められない',
-  no_target_packages: '差分に packages/ 配下の変更がない',
-  git_failed: '対象のコミット範囲を git で解決できない',
-  'no-db': '検証台帳（activity.db）がない',
-  'no-table': '検証台帳のテーブルがない',
-  read_failed: '検証台帳の読み取りに失敗した',
-};
-
-function renderVerification(verification: VerificationEvidence): string[] {
-  const lines = ['### 5. 検証結果', ''];
-  if (verification.reason !== null) {
-    lines.push(
-      `取得できませんでした。理由: ${VERIFICATION_REASON_LABELS[verification.reason]}`,
-      '',
-    );
-    if (verification.reason !== 'no_target_packages') {
-      lines.push('**これは検証が通っていないことも、通ったことも意味しません。**', '');
-    }
-    return lines;
-  }
-  lines.push(
-    'merge-base から head までの各コミットに付いた記録のうち、パッケージと種別ごとに最新の 1 件。head のコミットで clean に pass したものだけを「head で検証済み」とする。',
-    '',
-  );
-  if (verification.runs.length > 0) {
-    lines.push(
-      '| パッケージ | 種別 | 結果 | コミット | 作業ツリー | head で検証済み |',
-      '| --- | --- | --- | --- | --- | --- |',
-      ...verification.runs.map((run) => {
-        const cells = [
-          run.package,
-          run.kind,
-          run.status,
-          run.commitHash.slice(0, 8),
-          run.treeState,
-          run.verifiedAtHead ? 'はい' : 'いいえ',
-        ];
-        return `| ${cells.map(escapeTableCell).join(' | ')} |`;
-      }),
-      '',
-    );
-  }
-  if (verification.packagesWithoutRuns.length > 0) {
-    lines.push(
-      `記録なし: ${verification.packagesWithoutRuns.map((name) => `\`${singleLine(name)}\``).join(', ')}`,
-      '',
-    );
-  }
-  return lines;
-}
-
 function renderDoctrine(doctrine: DoctrineCatalog): string[] {
-  const lines = ['### 6. 規範（全条項）', ''];
+  const lines = ['### 5. 規範（全条項）', ''];
   if (doctrine.reason !== null) {
     const reason = doctrine.reason === 'docs_root_unresolved' ? 'docsRoot を解決できない' : '規範文書の読み取りに失敗した';
     lines.push(`取得できませんでした。理由: ${reason}`, '');

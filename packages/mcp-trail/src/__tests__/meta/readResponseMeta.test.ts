@@ -77,7 +77,7 @@ describe('readResponseMeta: R2（取込の時点）', () => {
     writeActivityDb();
     writeCaravanDb([
       ['bug_history_incremental', 'error', '2026-11-23T09:12:18.000Z', 'parse failed'],
-      ['spec_incremental', 'quarantine', '2026-11-29T09:17:54.285Z', 'bad spec'],
+      ['drift_detection', 'quarantine', '2026-11-29T09:17:54.285Z', 'bad drift'],
     ]);
     const meta = await readResponseMeta('get_bug_history', { workspacePath: ws });
     expect(meta.asOf).toBe('2026-11-23T09:12:18.000Z');

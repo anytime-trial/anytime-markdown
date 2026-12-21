@@ -54,7 +54,6 @@ export function TrailViewer({
     <TrailErrorBoundary>
       <TrailViewerApp
         serverUrl=""
-        editable
         isDark={isDark}
         locale={locale}
         containerHeight={containerHeight}

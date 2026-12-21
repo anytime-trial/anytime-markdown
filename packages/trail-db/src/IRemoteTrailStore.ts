@@ -1,5 +1,4 @@
 import type { SessionRow, MessageRow, SessionCommitRow, ReleaseFileRow, ReleaseRow } from './TrailDatabase';
-import type { ManualElement, ManualRelationship, ManualGroup } from '@anytime-markdown/trail-activity';
 
 export interface IRemoteTrailStore {
   connect(): Promise<void>;
@@ -78,15 +77,6 @@ export interface IRemoteTrailStore {
   upsertReleaseGraph(releaseId: number, graphJson: string, version: string): Promise<void>;
   /** [DESTRUCTIVE] 指定した release の graph をリモートから消す。 */
   unsafeDeleteReleaseGraphs(releaseIds: readonly number[]): Promise<void>;
-  listManualElements(repoId: number): Promise<readonly ManualElement[]>;
-  upsertManualElement(repoId: number, element: ManualElement): Promise<void>;
-  deleteManualElement(repoId: number, elementId: string): Promise<void>;
-  listManualRelationships(repoId: number): Promise<readonly ManualRelationship[]>;
-  upsertManualRelationship(repoId: number, rel: ManualRelationship): Promise<void>;
-  deleteManualRelationship(repoId: number, relId: string): Promise<void>;
-  listManualGroups(repoId: number): Promise<readonly ManualGroup[]>;
-  upsertManualGroup(repoId: number, group: ManualGroup): Promise<void>;
-  deleteManualGroup(repoId: number, groupId: string): Promise<void>;
   /** [DESTRUCTIVE] activity_message_tool_calls テーブルを全削除する（洗い替え同期用）。 */
   unsafeClearMessageToolCalls(): Promise<void>;
   upsertMessageToolCalls(rows: readonly {

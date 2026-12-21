@@ -19,7 +19,7 @@ export interface RouteContext {
   readonly method: string;
   /**
    * パターンルートのキャプチャ。**percent-decode しない生の文字列**を渡す。
-   * 復号の有無は経路ごとに異なる（`sessions/:id` は復号するが `c4/manual-*` は生のまま扱う）ため、
+   * 復号の有無は経路ごとに異なる（`sessions/:id` は復号するが、生のまま扱う経路もある）ため、
    * 判断はハンドラ側に残す。
    */
   readonly params: readonly string[];

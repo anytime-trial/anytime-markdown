@@ -90,10 +90,8 @@ describe('TrailDataServer resilience', () => {
 
   describe('不正な JSON 本文', () => {
     const routes: ReadonlyArray<readonly [string, string]> = [
-      ['POST', '/api/c4/manual-elements?repoName=r'],
-      ['POST', '/api/c4/manual-relationships?repoName=r'],
-      ['POST', '/api/c4/manual-groups?repoName=r'],
-      ['PATCH', '/api/c4/manual-groups/g1?repoName=r'],
+      ['POST', '/api/c4/communities/upsert-summaries?repoName=r'],
+      ['POST', '/api/c4/communities/upsert-mappings?repoName=r'],
     ];
     it.each(routes.flatMap(([m, p]) => ['', '{broken', 'null'].map((b) => [m, p, b] as const)))(
       '%s %s に本文 %j を送ると 400',
@@ -101,26 +99,20 @@ describe('TrailDataServer resilience', () => {
         expect((await send(port, method, rawPath, JSON_TYPE, body)).status).toBe(400);
       },
     );
-
-    it('PATCH manual-elements に壊れた本文を送ると 400', async () => {
-      const id = db.saveManualElement('r', { type: 'person', name: 'A', external: false, parentId: null });
-      const res = await send(port, 'PATCH', `/api/c4/manual-elements/${id}?repoName=r`, JSON_TYPE, '{broken');
-      expect(res.status).toBe(400);
-    });
   });
 
   it('非同期ハンドラの想定外エラーは詳細を伏せた 500 になる', async () => {
-    jest.spyOn(db, 'saveManualGroup').mockImplementation(() => { throw new Error('secret detail'); });
+    jest.spyOn(db, 'upsertCurrentCodeGraphCommunitySummaries').mockImplementation(() => { throw new Error('secret detail'); });
     const res = await send(
-      port, 'POST', '/api/c4/manual-groups?repoName=r', JSON_TYPE, JSON.stringify({ memberIds: ['a', 'b'] }),
+      port, 'POST', '/api/c4/communities/upsert-summaries?repoName=r', JSON_TYPE, JSON.stringify({ summaries: [] }),
     );
     expect(res.status).toBe(500);
     expect(res.body).not.toContain('secret detail');
   });
 
   it('同期ハンドラの想定外エラーも 500 になる', async () => {
-    jest.spyOn(db, 'getManualGroups').mockImplementation(() => { throw new Error('boom'); });
-    expect((await send(port, 'GET', '/api/c4/manual-groups?repoName=r')).status).toBe(500);
+    jest.spyOn(db, 'listCurrentCodeGraphCommunities').mockImplementation(() => { throw new Error('boom'); });
+    expect((await send(port, 'GET', '/api/c4/communities?repoName=r')).status).toBe(500);
   });
 
   describe('外部オリジンからの変更系リクエスト', () => {
@@ -131,8 +123,8 @@ describe('TrailDataServer resilience', () => {
       ['POST', '/api/analyze-all/resume'],
       ['POST', '/api/trail/refresh'],
       ['POST', '/api/trail/token-budget'],
-      ['POST', '/api/c4/manual-relationships?repoName=r'],
-      ['DELETE', '/api/c4/manual-groups/g1?repoName=r'],
+      ['POST', '/api/c4/communities/upsert-summaries?repoName=r'],
+      ['POST', '/api/c4/communities/upsert-mappings?repoName=r'],
     ];
     it.each(mutations)('%s %s は 403', async (method, rawPath) => {
       const res = await send(port, method, rawPath, { Origin: 'https://evil.example' }, '{}');
@@ -145,10 +137,10 @@ describe('TrailDataServer resilience', () => {
 
     it('拒否したリクエストは DB を変更しない', async () => {
       await send(
-        port, 'POST', '/api/c4/manual-relationships?repoName=r',
-        { Origin: 'https://evil.example' }, JSON.stringify({ fromId: 'a', toId: 'b' }),
+        port, 'POST', '/api/c4/communities/upsert-summaries?repoName=r',
+        { Origin: 'https://evil.example' }, JSON.stringify({ summaries: [{ communityId: 1, name: 'n', summary: 's' }] }),
       );
-      expect(db.getManualRelationships('r')).toHaveLength(0);
+      expect(db.listCurrentCodeGraphCommunities('r')).toHaveLength(0);
     });
 
     it.each([
@@ -157,10 +149,10 @@ describe('TrailDataServer resilience', () => {
       ['Origin を送らない CLI / フック / MCP', {}],
     ])('%s は従来どおり通る', async (_label, headers) => {
       const res = await send(
-        port, 'POST', '/api/c4/manual-relationships?repoName=r',
-        { ...JSON_TYPE, ...headers }, JSON.stringify({ fromId: 'a', toId: 'b' }),
+        port, 'POST', '/api/c4/communities/upsert-summaries?repoName=r',
+        { ...JSON_TYPE, ...headers }, JSON.stringify({ summaries: [] }),
       );
-      expect(res.status).toBe(201);
+      expect(res.status).toBe(200);
     });
   });
 

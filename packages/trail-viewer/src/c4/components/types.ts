@@ -10,14 +10,11 @@ import type {
   DsmMatrix,
   FeatureMatrix,
   ImportanceMatrix,
-  ManualGroup,
   RoleMatrix,
 } from '@anytime-markdown/trail-activity/c4';
 
 import type { FileAnalysisApiEntry } from '../hooks/fetchFileAnalysisApi';
 import type { FunctionAnalysisApiEntry } from '../hooks/fetchFunctionAnalysisApi';
-
-import type { ElementFormData, RelationshipFormData } from './dialogs/C4EditDialogs';
 
 export interface C4ViewerCoreProps {
   readonly isDark?: boolean;
@@ -37,10 +34,6 @@ export interface C4ViewerCoreProps {
   readonly docLinks?: readonly DocLink[];
   readonly connected?: boolean;
   readonly analysisProgress?: { phase: string; percent: number } | null;
-  readonly onAddElement?: (data: ElementFormData) => void;
-  readonly onUpdateElement?: (id: string, data: ElementFormData) => void;
-  readonly onAddRelationship?: (data: RelationshipFormData) => void;
-  readonly onRemoveElement?: (id: string) => void;
   readonly onPurgeDeleted?: () => void;
   readonly onDocLinkClick?: (doc: DocLink) => void;
   readonly onOpenFile?: (filePath: string) => void;
@@ -63,7 +56,6 @@ export interface C4ViewerCoreProps {
   readonly claudeActivity?: import('../hooks/useC4DataSource').ClaudeActivityState | null;
   readonly multiAgentActivity?: import('../hooks/useC4DataSource').MultiAgentActivityState | null;
   readonly onResetClaudeActivity?: () => void;
-  readonly manualGroups?: readonly ManualGroup[];
   /** 初期表示 C4 レベル（1=L1 Context, 2=L2 Container, 3=L3 Component, 4=L4 Code）*/
   readonly initialLevel?: number;
 }

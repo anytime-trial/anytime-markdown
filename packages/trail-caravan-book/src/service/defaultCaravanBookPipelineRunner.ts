@@ -8,7 +8,7 @@
  * 通せる構造にしてある。
  *
  * Step 3b 以降: scope ごとの実行ロジックは {@link CaravanDbSession} に集約され、
- * このランナーはセッションを open → 5 ドメインを順次実行 → close する薄い
+ * このランナーはセッションを open → 4 ドメインを順次実行 → close する薄い
  * orchestrator になった。LEP の memory analyzer 群と完全に同一の scope ロジックを
  * 共有するため、両経路の出力は一致する。error 時は (legacy 互換の) abort 動作を
  * 保つため、ScopeResult.status==='error' で即 throw する。
@@ -29,11 +29,10 @@ export async function runCaravanBookPipeline(ctx: PipelineRunnerContext): Promis
   };
 
   try {
-    // 実行順は drift の依存に従う: code / bug / review / spec → drift。
+    // 実行順は drift の依存に従う: code / bug / review → drift。
     assertOk(await session.runCode());
     assertOk(await session.runBugHistory());
     assertOk(await session.runReview());
-    assertOk(await session.runSpec());
     assertOk(await session.runDrift());
   } finally {
     session.close();

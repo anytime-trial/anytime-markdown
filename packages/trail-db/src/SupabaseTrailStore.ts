@@ -1,7 +1,6 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { SessionRow, MessageRow, SessionCommitRow, ReleaseFileRow, ReleaseRow } from './TrailDatabase';
 import type { IRemoteTrailStore } from './IRemoteTrailStore';
-import type { ManualElement, ManualRelationship, ManualGroup } from '@anytime-markdown/trail-activity';
 import { type DbLogger, noopDbLogger } from './DbLogger';
 import { isRetryableRemoteError, isStatementTimeout, summarizeRemoteError, type RemoteErrorLike } from './remoteRetry';
 
@@ -776,124 +775,6 @@ export class SupabaseTrailStore implements IRemoteTrailStore {
       { onConflict: 'release_id,community_id', chunkSize: 200 },
     );
     SupabaseTrailStore.throwIfAnyFailed('activity_release_code_graph_communities', failed, rows.length);
-  }
-
-  async listManualElements(repoId: number): Promise<readonly ManualElement[]> {
-    const { data, error } = await this.ensureClient()
-      .from('trail_c4_manual_elements')
-      .select('*')
-      .eq('repo_id', repoId);
-    if (error) throw new Error(`Supabase listManualElements failed: ${error.message}`);
-    return (data ?? []).map(row => ({
-      id: String(row.element_id),
-      type: String(row.type) as ManualElement['type'],
-      name: String(row.name),
-      description: row.description ?? undefined,
-      external: Boolean(row.external),
-      parentId: row.parent_id ?? null,
-      updatedAt: String(row.updated_at),
-    }));
-  }
-
-  async upsertManualElement(repoId: number, e: ManualElement): Promise<void> {
-    const { error } = await this.ensureClient()
-      .from('trail_c4_manual_elements')
-      .upsert({
-        repo_id: repoId,
-        element_id: e.id,
-        type: e.type,
-        name: e.name,
-        description: e.description ?? null,
-        external: e.external,
-        parent_id: e.parentId,
-        updated_at: e.updatedAt,
-      }, { onConflict: 'repo_id,element_id' });
-    if (error) throw new Error(`Supabase upsertManualElement failed: ${error.message}`);
-  }
-
-  async deleteManualElement(repoId: number, elementId: string): Promise<void> {
-    const { error } = await this.ensureClient()
-      .from('trail_c4_manual_elements')
-      .delete()
-      .eq('repo_id', repoId)
-      .eq('element_id', elementId);
-    if (error) throw new Error(`Supabase deleteManualElement failed: ${error.message}`);
-  }
-
-  async listManualRelationships(repoId: number): Promise<readonly ManualRelationship[]> {
-    const { data, error } = await this.ensureClient()
-      .from('trail_c4_manual_relationships')
-      .select('*')
-      .eq('repo_id', repoId);
-    if (error) throw new Error(`Supabase listManualRelationships failed: ${error.message}`);
-    return (data ?? []).map(row => ({
-      id: String(row.rel_id),
-      fromId: String(row.from_id),
-      toId: String(row.to_id),
-      label: row.label ?? undefined,
-      technology: row.technology ?? undefined,
-      updatedAt: String(row.updated_at),
-    }));
-  }
-
-  async upsertManualRelationship(repoId: number, rel: ManualRelationship): Promise<void> {
-    const { error } = await this.ensureClient()
-      .from('trail_c4_manual_relationships')
-      .upsert({
-        repo_id: repoId,
-        rel_id: rel.id,
-        from_id: rel.fromId,
-        to_id: rel.toId,
-        label: rel.label ?? null,
-        technology: rel.technology ?? null,
-        updated_at: rel.updatedAt,
-      }, { onConflict: 'repo_id,rel_id' });
-    if (error) throw new Error(`Supabase upsertManualRelationship failed: ${error.message}`);
-  }
-
-  async deleteManualRelationship(repoId: number, relId: string): Promise<void> {
-    const { error } = await this.ensureClient()
-      .from('trail_c4_manual_relationships')
-      .delete()
-      .eq('repo_id', repoId)
-      .eq('rel_id', relId);
-    if (error) throw new Error(`Supabase deleteManualRelationship failed: ${error.message}`);
-  }
-
-  async listManualGroups(repoId: number): Promise<readonly ManualGroup[]> {
-    const { data, error } = await this.ensureClient()
-      .from('trail_c4_manual_groups')
-      .select('*')
-      .eq('repo_id', repoId);
-    if (error) throw new Error(`Supabase listManualGroups failed: ${error.message}`);
-    return (data ?? []).map(row => ({
-      id: String(row.group_id),
-      memberIds: typeof row.member_ids === 'string' ? JSON.parse(row.member_ids) : (row.member_ids ?? []),
-      label: row.label ?? undefined,
-      updatedAt: String(row.updated_at),
-    }));
-  }
-
-  async upsertManualGroup(repoId: number, g: ManualGroup): Promise<void> {
-    const { error } = await this.ensureClient()
-      .from('trail_c4_manual_groups')
-      .upsert({
-        repo_id: repoId,
-        group_id: g.id,
-        member_ids: JSON.stringify(g.memberIds),
-        label: g.label ?? null,
-        updated_at: g.updatedAt,
-      }, { onConflict: 'repo_id,group_id' });
-    if (error) throw new Error(`Supabase upsertManualGroup failed: ${error.message}`);
-  }
-
-  async deleteManualGroup(repoId: number, groupId: string): Promise<void> {
-    const { error } = await this.ensureClient()
-      .from('trail_c4_manual_groups')
-      .delete()
-      .eq('repo_id', repoId)
-      .eq('group_id', groupId);
-    if (error) throw new Error(`Supabase deleteManualGroup failed: ${error.message}`);
   }
 
   async refreshMaterializedViews(): Promise<void> {

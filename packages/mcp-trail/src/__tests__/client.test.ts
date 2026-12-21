@@ -1,16 +1,6 @@
 import {
   resolveOptions,
   getC4Model,
-  addElement,
-  updateElement,
-  removeElement,
-  listRelationships,
-  addRelationship,
-  removeRelationship,
-  listGroups,
-  addGroup,
-  updateGroup,
-  removeGroup,
   analyzeCurrentCode,
   analyzeCurrentCodeWithProgress,
   analyzeReleaseCode,
@@ -112,12 +102,12 @@ describe('client.ts', () => {
 
     test('204 No Content returns undefined without parsing body', async () => {
       const fetchMock = mockFetch([{ ok: true, status: 204 }]);
-      await expect(removeElement(URL, REPO, 'el-1')).resolves.toBeUndefined();
+      await expect(getC4Model(URL, REPO)).resolves.toBeUndefined();
       expect(fetchMock).toHaveBeenCalledTimes(1);
     });
   });
 
-  describe('C4 manual element endpoints', () => {
+  describe('C4 model endpoint', () => {
     test('getC4Model issues GET with encoded repoName', async () => {
       const fetchMock = mockFetch([{ ok: true, status: 200, body: { ok: true } }]);
       const res = await getC4Model(URL, 'has space');
@@ -126,76 +116,6 @@ describe('client.ts', () => {
         'http://localhost:19841/api/c4/model?repoName=has%20space',
         expect.objectContaining({ method: 'GET' }),
       );
-    });
-
-    test('addElement issues POST with JSON body', async () => {
-      const fetchMock = mockFetch([{ ok: true, status: 200, body: { id: 'el-1' } }]);
-      const body = { type: 'Service', name: 'X', external: false, parentId: null };
-      const res = await addElement(URL, REPO, body);
-      expect(res).toEqual({ id: 'el-1' });
-      const call = fetchMock.mock.calls[0];
-      expect(call[1].method).toBe('POST');
-      expect(call[1].headers).toEqual({ 'Content-Type': 'application/json' });
-      expect(JSON.parse(call[1].body as string)).toEqual(body);
-    });
-
-    test('updateElement issues PATCH at id path', async () => {
-      const fetchMock = mockFetch([{ ok: true, status: 200, body: { id: 'el-1' } }]);
-      await updateElement(URL, REPO, 'el-1', { name: 'X' });
-      expect(fetchMock.mock.calls[0][0]).toContain('/api/c4/manual-elements/el-1');
-      expect(fetchMock.mock.calls[0][1].method).toBe('PATCH');
-    });
-
-    test('removeElement issues DELETE', async () => {
-      const fetchMock = mockFetch([{ ok: true, status: 204 }]);
-      await removeElement(URL, REPO, 'el-2');
-      expect(fetchMock.mock.calls[0][1].method).toBe('DELETE');
-    });
-  });
-
-  describe('relationship endpoints', () => {
-    test('listRelationships GET', async () => {
-      const fetchMock = mockFetch([{ ok: true, status: 200, body: { relationships: [] } }]);
-      await listRelationships(URL, REPO);
-      expect(fetchMock.mock.calls[0][1].method).toBe('GET');
-    });
-
-    test('addRelationship POST with body', async () => {
-      const fetchMock = mockFetch([{ ok: true, status: 200, body: { id: 'r-1' } }]);
-      await addRelationship(URL, REPO, { fromId: 'a', toId: 'b' });
-      expect(JSON.parse(fetchMock.mock.calls[0][1].body as string)).toEqual({ fromId: 'a', toId: 'b' });
-    });
-
-    test('removeRelationship DELETE', async () => {
-      const fetchMock = mockFetch([{ ok: true, status: 204 }]);
-      await removeRelationship(URL, REPO, 'r-2');
-      expect(fetchMock.mock.calls[0][1].method).toBe('DELETE');
-    });
-  });
-
-  describe('group endpoints', () => {
-    test('listGroups GET', async () => {
-      const fetchMock = mockFetch([{ ok: true, status: 200, body: { groups: [] } }]);
-      await listGroups(URL, REPO);
-      expect(fetchMock.mock.calls[0][1].method).toBe('GET');
-    });
-
-    test('addGroup POST', async () => {
-      const fetchMock = mockFetch([{ ok: true, status: 200, body: { id: 'g-1' } }]);
-      await addGroup(URL, REPO, { memberIds: ['x'] });
-      expect(fetchMock.mock.calls[0][1].method).toBe('POST');
-    });
-
-    test('updateGroup PATCH', async () => {
-      const fetchMock = mockFetch([{ ok: true, status: 200, body: { id: 'g-1' } }]);
-      await updateGroup(URL, REPO, 'g-1', { label: 'L' });
-      expect(fetchMock.mock.calls[0][1].method).toBe('PATCH');
-    });
-
-    test('removeGroup DELETE', async () => {
-      const fetchMock = mockFetch([{ ok: true, status: 204 }]);
-      await removeGroup(URL, REPO, 'g-1');
-      expect(fetchMock.mock.calls[0][1].method).toBe('DELETE');
     });
   });
 

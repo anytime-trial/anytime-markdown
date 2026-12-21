@@ -16,7 +16,6 @@ export interface RouteOpts {
 const READ_TOOLS = new Set([
   'get_c4_model',
   'list_elements',
-  'list_groups',
   'list_communities',
   'list_community_nodes',
 ]);
@@ -117,8 +116,6 @@ async function invokeDirectRead(
         return readDirect.getC4ModelDirect(opened.db, repoName);
       case 'list_elements':
         return readDirect.listElementsDirect(opened.db, repoName);
-      case 'list_groups':
-        return readDirect.listGroupsDirect(opened.db, repoName);
       case 'list_communities':
         return readDirect.listCommunitiesDirect(opened.db, repoName);
       case 'list_community_nodes':
@@ -179,18 +176,15 @@ async function invokeHttp(
       return httpClient.getC4Model(serverUrl, repoName);
     case 'list_elements': {
       const payload = (await httpClient.getC4Model(serverUrl, repoName)) as {
-        model?: { elements?: Array<{ id: string; type: string; name: string; external?: boolean; manual?: boolean }> };
+        model?: { elements?: Array<{ id: string; type: string; name: string; external?: boolean }> };
       };
       return (payload?.model?.elements ?? []).map((e) => ({
         id: e.id,
         type: e.type,
         name: e.name,
         ...(e.external ? { external: true } : {}),
-        ...(e.manual ? { manual: true } : {}),
       }));
     }
-    case 'list_groups':
-      return httpClient.listGroups(serverUrl, repoName);
     case 'list_communities':
       return httpClient.listCommunities(serverUrl, repoName);
     case 'upsert_community_summaries':

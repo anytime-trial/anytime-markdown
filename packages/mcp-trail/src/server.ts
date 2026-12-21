@@ -72,7 +72,6 @@ import {
   handleUpsertCaravanCommunitySummaries,
   UpsertCaravanCommunitySummariesInputSchema,
 } from './tools/caravanCommunities.js';
-import { GetVerificationStatusInputSchema, handleGetVerificationStatus } from './tools/verificationStatus.js';
 import { attachMeta, type ResponseMeta } from './meta/responseMeta.js';
 import { readResponseMeta } from './meta/readResponseMeta.js';
 
@@ -143,32 +142,20 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
 
   server.registerTool(
     'list_elements',
-    { description: 'List all C4 elements with their IDs, types, and names. Useful for finding element IDs before adding relationships.' + META_NOTE, inputSchema: { ...commonParams } },
+    { description: 'List all C4 elements with their IDs, types, and names. Useful for finding element IDs (e.g. for community mappings).' + META_NOTE, inputSchema: { ...commonParams } },
     async ({ repoName, serverUrl }) => {
       const opts = buildRouteOpts({ repoName, serverUrl }, options);
       const meta = await readResponseMeta('list_elements', { repoName: opts.repoName, workspacePath: opts.workspacePath });
       const payload = await route('get_c4_model', { repoName }, opts) as { model?: { elements?: unknown[] } };
       const elements = payload?.model?.elements ?? [];
-      const summary = (elements as Array<{ id: string; type: string; name: string; external?: boolean; manual?: boolean }>)
+      const summary = (elements as Array<{ id: string; type: string; name: string; external?: boolean }>)
         .map(e => ({
           id: e.id,
           type: e.type,
           name: e.name,
           ...(e.external ? { external: true } : {}),
-          ...(e.manual ? { manual: true } : {}),
         }));
       return metaContent(summary, meta);
-    },
-  );
-
-  server.registerTool(
-    'list_groups',
-    { description: 'List all manual C4 groups with their IDs and member element IDs.' + META_NOTE, inputSchema: { ...commonParams } },
-    async ({ repoName, serverUrl }) => {
-      const opts = buildRouteOpts({ repoName, serverUrl }, options);
-      const meta = await readResponseMeta('list_groups', { repoName: opts.repoName, workspacePath: opts.workspacePath });
-      const result = await route('list_groups', { repoName }, opts);
-      return metaContent(result, meta);
     },
   );
 
@@ -574,7 +561,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
 
   server.registerTool(
     'get_acceptance_review',
-    { description: 'Assemble acceptance-review material for optional session, commit, branch, or refs (DCT-13): delegated judgments with agent trust, cited clauses, artifact diff, escalations, verification ledger evidence, and all doctrine clauses. Partial read failures are reported in incomplete. Returns both structured data and a Markdown rendering meant to be pasted into the completion report. Read-only. The diff is taken from git directly (not the lagging activity_session_commits import); a git failure degrades to available=false with a reason instead of failing the whole call.', inputSchema: {
+    { description: 'Assemble acceptance-review material for optional session, commit, branch, or refs (DCT-13): delegated judgments with agent trust, cited clauses, artifact diff, escalations, and all doctrine clauses. Partial read failures are reported in incomplete. Returns both structured data and a Markdown rendering meant to be pasted into the completion report. Read-only. The diff is taken from git directly (not the lagging activity_session_commits import); a git failure degrades to available=false with a reason instead of failing the whole call.', inputSchema: {
       session_id: GetAcceptanceReviewInputSchema.shape.session_id,
       commit: GetAcceptanceReviewInputSchema.shape.commit,
       branch: GetAcceptanceReviewInputSchema.shape.branch,
@@ -813,23 +800,6 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
     }, },
     async (args) => {
       const result = await handleUpsertCaravanCommunitySummaries(args);
-      return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
-    },
-  );
-
-  server.registerTool(
-    'get_verification_status',
-    {
-      description:
-        'Check the verification ledger (activity.db, table activity_verification_runs): which verification kinds (unit/build/next-build/typecheck/lint/e2e/manual) already have a pass record for the current clean commit. Ledger answers "what has been run", never "what must run" — missing/dirty/no-db always falls back to needsRun. Records are written by scripts/run-verified.mjs.',
-      inputSchema: {
-        package: GetVerificationStatusInputSchema.shape.package,
-        kinds: GetVerificationStatusInputSchema.shape.kinds,
-        workspacePath: GetVerificationStatusInputSchema.shape.workspacePath,
-      },
-    },
-    async (args) => {
-      const result = await handleGetVerificationStatus(args);
       return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
     },
   );

@@ -571,7 +571,6 @@ describe('migrateReleasesFlip — no-op on fresh DB (flip already done)', () => 
 // ─────────────────────────────────────────────────────────────────────────────
 // Lines 2246-2285: migrateCurrentTablesRepoId — no-op on fresh DB
 // Lines 2388-2396: migrateSessionCommitTablesRepoId — no-op on fresh DB
-// Lines 2545-2562: migrateC4ManualTablesRepoId — no-op on fresh DB
 // ─────────────────────────────────────────────────────────────────────────────
 
 describe('repo normalization migrations — fresh DB (all no-op)', () => {
@@ -584,12 +583,6 @@ describe('repo normalization migrations — fresh DB (all no-op)', () => {
     const cols = (res[0]?.values ?? []).map((r) => r[1] as string);
     expect(cols).toContain('repo_id');
     expect(cols).not.toContain('repo_name');
-  });
-
-  it('fresh DB has activity_c4_manual_elements without repo_name (no flip needed)', () => {
-    const res = inner(db).exec("PRAGMA table_info('activity_c4_manual_elements')");
-    const cols = (res[0]?.values ?? []).map((r) => r[1] as string);
-    expect(cols).toContain('repo_id');
   });
 
   it('fresh DB has activity_current_code_graphs with repo_id as PK (no flip needed)', () => {
@@ -616,12 +609,6 @@ describe('Phase H drop repo_name migrations — all no-op on fresh DB', () => {
 
   it('sessions has no repo_name column (H-4 already applied)', () => {
     const res = inner(db).exec("PRAGMA table_info('activity_sessions')");
-    const cols = (res[0]?.values ?? []).map((r) => r[1] as string);
-    expect(cols).not.toContain('repo_name');
-  });
-
-  it('activity_c4_manual_elements has no repo_name column (H-2 already applied)', () => {
-    const res = inner(db).exec("PRAGMA table_info('activity_c4_manual_elements')");
     const cols = (res[0]?.values ?? []).map((r) => r[1] as string);
     expect(cols).not.toContain('repo_name');
   });

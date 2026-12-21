@@ -1,5 +1,5 @@
-import type { CommunityRow, ManualElement, ManualRelationship } from "@anytime-markdown/trail-activity/c4";
-import { buildFeatureMatrixFromCommunities, fetchC4Model, mergeManualIntoC4Model } from "@anytime-markdown/trail-activity/c4";
+import type { CommunityRow } from "@anytime-markdown/trail-activity/c4";
+import { buildFeatureMatrixFromCommunities, fetchC4Model } from "@anytime-markdown/trail-activity/c4";
 import { createClient } from '@supabase/supabase-js';
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
@@ -37,31 +37,13 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
       const env = resolveSupabaseEnv();
       if (env) {
         const supabase = createClient(env.url, env.anonKey);
-        // 各テーブルは repo_id キー。repo_name → repo_id を解決する (未登録なら merge せず base を返す)。
+        // コミュニティ表は repo_id キー。repo_name → repo_id を解決する (未登録なら featureMatrix を付けず base を返す)。
         const repoId = await resolveRepoId(supabase, repo);
         if (repoId == null) return NextResponse.json(payload, { headers: NO_STORE_HEADERS });
-        const [{ data: elements }, { data: rels }, { data: communities }] = await Promise.all([
-          supabase.from('trail_c4_manual_elements').select('*').eq('repo_id', repoId),
-          supabase.from('trail_c4_manual_relationships').select('*').eq('repo_id', repoId),
-          supabase.from('trail_current_code_graph_communities').select('community_id,name,label,mappings_json').eq('repo_id', repoId),
-        ]);
-        const manualElements: ManualElement[] = (elements ?? []).map((row: Record<string, unknown>) => ({
-          id: String(row.element_id),
-          type: String(row.type) as ManualElement['type'],
-          name: String(row.name),
-          description: row.description == null ? undefined : asText(row.description),
-          external: Boolean(row.external),
-          parentId: row.parent_id == null ? null : asText(row.parent_id),
-          updatedAt: String(row.updated_at),
-        }));
-        const manualRels: ManualRelationship[] = (rels ?? []).map((row: Record<string, unknown>) => ({
-          id: String(row.rel_id),
-          fromId: String(row.from_id),
-          toId: String(row.to_id),
-          label: row.label == null ? undefined : asText(row.label),
-          technology: row.technology == null ? undefined : asText(row.technology),
-          updatedAt: String(row.updated_at),
-        }));
+        const { data: communities } = await supabase
+          .from('trail_current_code_graph_communities')
+          .select('community_id,name,label,mappings_json')
+          .eq('repo_id', repoId);
         const communityRows: CommunityRow[] = (communities ?? []).map((c: Record<string, unknown>) => ({
           community_id: Number(c.community_id ?? 0),
           name: asText(c.name ?? ''),
@@ -69,8 +51,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
           mappings_json: c.mappings_json == null ? null : asText(c.mappings_json),
         }));
         const featureMatrix = buildFeatureMatrixFromCommunities(communityRows);
-        const mergedModel = mergeManualIntoC4Model(payload.model, manualElements, manualRels);
-        const responsePayload: Record<string, unknown> = { ...payload, model: mergedModel };
+        const responsePayload: Record<string, unknown> = { ...payload };
         if (featureMatrix) responsePayload.featureMatrix = featureMatrix;
         return NextResponse.json(responsePayload, { headers: NO_STORE_HEADERS });
       }

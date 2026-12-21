@@ -1,6 +1,5 @@
 import type { IRemoteTrailStore } from '../../IRemoteTrailStore';
 import type { SessionRow, MessageRow } from '../../TrailDatabase';
-import type { ManualElement, ManualRelationship, ManualGroup } from '@anytime-markdown/trail-activity';
 
 type SessionCostRow = {
   session_id: string;
@@ -26,9 +25,6 @@ function settle(fn: () => void): Promise<void> {
  * 参照整合の検証に使うため、`sessionRows` / `messageRows` は「リモートに存在する親」を表す。
  */
 export class FakeRemoteStore implements IRemoteTrailStore {
-  elements: ManualElement[] = [];
-  relationships: ManualRelationship[] = [];
-  groups: ManualGroup[] = [];
   commitRows: unknown[] = [];
 
   sessionRows: SessionRow[] = [];
@@ -151,14 +147,5 @@ export class FakeRemoteStore implements IRemoteTrailStore {
   async upsertReleaseCodeGraphs(): Promise<void> { /* no-op: この fake は検証対象外の行を記録しない */ }
   async upsertReleaseCodeGraphCommunities(): Promise<void> { /* no-op: この fake は検証対象外の行を記録しない */ }
 
-  async listManualElements(): Promise<readonly ManualElement[]> { return this.elements; }
-  async upsertManualElement(_repoId: number, e: ManualElement): Promise<void> { this.elements.push(e); }
-  async deleteManualElement(): Promise<void> { /* no-op: この fake は検証対象外の行を記録しない */ }
-  async listManualRelationships(): Promise<readonly ManualRelationship[]> { return this.relationships; }
-  async upsertManualRelationship(_repoId: number, r: ManualRelationship): Promise<void> { this.relationships.push(r); }
-  async deleteManualRelationship(): Promise<void> { /* no-op: この fake は検証対象外の行を記録しない */ }
-  async listManualGroups(): Promise<readonly ManualGroup[]> { return this.groups; }
-  async upsertManualGroup(_repoId: number, g: ManualGroup): Promise<void> { this.groups.push(g); }
-  async deleteManualGroup(): Promise<void> { /* no-op: この fake は検証対象外の行を記録しない */ }
   async refreshMaterializedViews(): Promise<void> { /* no-op: この fake は検証対象外の行を記録しない */ }
 }

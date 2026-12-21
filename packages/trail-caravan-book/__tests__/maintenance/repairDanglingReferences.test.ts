@@ -87,15 +87,11 @@ describe('countRepairableDanglingReferences', () => {
 
   it('本コマンドが扱わない種別も総件数には現れる（0 件と誤読させない）', async () => {
     const db = await makeDb();
-    // caravan_spec_doc_entities.entity_id は ON DELETE 指定が無く、修復対象外の種別。
+    // caravan_drift_events.subject_entity_id は ON DELETE 指定が無く、修復対象外の種別。
     db.run(
-      `INSERT INTO caravan_spec_documents
-         (id, rel_path, type, title, updated_at, source_hash, recorded_at)
-       VALUES ('spec-1', 'spec/a.md', 'spec', 'A', ?, 'h', ?)`,
-      [TS, TS],
-    );
-    db.run(
-      `INSERT INTO caravan_spec_doc_entities (spec_doc_id, entity_id) VALUES ('spec-1', 'no-such-entity')`,
+      `INSERT INTO caravan_drift_events (id, subject_entity_id, predicate, drift_type, severity, detected_at)
+       VALUES ('d-1', 'no-such-entity', 'p', 'review_unfixed', 'warn', ?)`,
+      [TS],
     );
 
     const counts = countRepairableDanglingReferences(db);
