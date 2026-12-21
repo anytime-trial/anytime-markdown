@@ -277,6 +277,32 @@ describe('setupTrailHooks', () => {
     }
   });
 
+  test('trail-server-url.cjs finds the workspace of a worktree through git resolved to an absolute path', () => {
+    setupTrail();
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const { execFileSync, execSync } = require('node:child_process') as typeof import('node:child_process');
+    const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'trail-url-wt-')));
+    const repo = path.join(base, 'main');
+    const wt = path.join(base, 'wt');
+    try {
+      fs.mkdirSync(path.join(repo, '.anytime', 'trail', 'db'), { recursive: true });
+      fs.writeFileSync(path.join(repo, '.anytime', 'trail', 'db', 'activity.db'), '');
+      execSync(
+        `git init -q && git -c user.email=t@t -c user.name=t commit -q --allow-empty -m init && git worktree add -q ${wt}`,
+        { cwd: repo, shell: '/bin/bash' },
+      );
+      const lib = path.join(home, '.claude', 'scripts', 'lib', 'trail-server-url.cjs');
+      const run = (env: NodeJS.ProcessEnv): string =>
+        execFileSync(process.execPath, [lib, '--root', wt], { env: { ...process.env, ...env }, encoding: 'utf8' }).trim();
+
+      expect(run({})).toBe(repo);
+      // 相対パスの ANYTIME_GIT_PATH は使わない。git を引けなくても落ちずに候補なしとして扱う。
+      expect(run({ ANYTIME_GIT_PATH: 'git' })).toBe('');
+    } finally {
+      fs.rmSync(base, { recursive: true, force: true });
+    }
+  });
+
   test('UserPromptSubmit hook registers user-feedback.sh and writes the script (Phase 6 S2)', () => {
     setupTrail();
 
