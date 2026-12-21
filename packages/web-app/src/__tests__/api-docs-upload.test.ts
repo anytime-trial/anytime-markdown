@@ -167,3 +167,41 @@ describe("POST /api/docs/upload", () => {
 });
 
 export {};
+
+describe("POST /api/docs/upload: サブフォルダの相対パス（レビュー指摘 #11）", () => {
+  function requestWith(fields: Record<string, unknown>) {
+    const { NextRequest } = jest.requireMock("next/server");
+    return new NextRequest("http://localhost:3000/api/docs/upload", {
+      formData: { get: (key: string) => (key in fields ? fields[key] : null) },
+    });
+  }
+
+  it("folder と path から docs/<folder>/<path> に置く", async () => {
+    mockSend.mockResolvedValue({});
+    const res = (await callPOST(requestWith({
+      file: createFile("index.md", "# ja"), folder: "guide", path: "ja/index.md",
+    }))) as unknown as { body: string; status: number };
+
+    expect(res.status).toBe(200);
+    expect(JSON.parse(res.body)).toEqual({ key: "docs/guide/ja/index.md", name: "guide/ja/index.md" });
+    expect(mockSend).toHaveBeenCalledWith(expect.objectContaining({ Key: "docs/guide/ja/index.md" }));
+  });
+
+  it.each(["../x.md", "ja/../../x.md", "./x.md", "ja//x.md", "ja/x?.md", "/x.md"])(
+    "path=%s を拒否する",
+    async (path) => {
+      const res = (await callPOST(requestWith({
+        file: createFile("x.md", "x"), folder: "guide", path,
+      }))) as unknown as { status: number };
+      expect(res.status).toBe(400);
+      expect(mockSend).not.toHaveBeenCalled();
+    },
+  );
+
+  it("path の拡張子で種類を判定する", async () => {
+    const res = (await callPOST(requestWith({
+      file: createFile("x.md", "x"), folder: "guide", path: "ja/x.exe",
+    }))) as unknown as { status: number };
+    expect(res.status).toBe(400);
+  });
+});

@@ -82,7 +82,8 @@ describe("useLayoutEditor coverage", () => {
     Object.defineProperty(file, "webkitRelativePath", { value: "newFolder/test.md" });
 
     (global.fetch as jest.Mock).mockImplementation((url: string, opts?: RequestInit) => {
-      if (opts?.method === "POST") return Promise.resolve({ ok: true } as Response);
+      // /api/docs/upload は保存したキーを返す
+      if (opts?.method === "POST") return Promise.resolve({ ok: true, json: () => Promise.resolve({ key: "docs/newFolder/test.md", name: "newFolder/test.md" }) } as Response);
       if (typeof url === "string" && url.includes("/api/docs") && !url.includes("upload") && !url.includes("delete") && !url.includes("content")) {
         return Promise.resolve({ ok: true, json: () => Promise.resolve({ files: [] }) } as Response);
       }
@@ -160,7 +161,8 @@ describe("useLayoutEditor coverage", () => {
 
     let callCount = 0;
     (global.fetch as jest.Mock).mockImplementation((url: string, opts?: RequestInit) => {
-      if (opts?.method === "POST") return Promise.resolve({ ok: true } as Response);
+      // /api/docs/upload は保存したキーを返す
+      if (opts?.method === "POST") return Promise.resolve({ ok: true, json: () => Promise.resolve({ key: "docs/newFolder/test.md", name: "newFolder/test.md" }) } as Response);
       if (typeof url === "string" && url.includes("/api/docs") && !url.includes("upload") && !url.includes("delete") && !url.includes("content")) {
         callCount++;
         if (callCount === 1) return Promise.reject(new Error("network error"));
@@ -177,7 +179,7 @@ describe("useLayoutEditor coverage", () => {
     });
   });
 
-  test("handleConfirmOverwrite: deletes existing files then uploads", async () => {
+  test("handleConfirmOverwrite: uploads, then deletes the files not overwritten", async () => {
     setupFetchMock();
     const { result } = renderHook(() => useLayoutEditor());
     await waitFor(() => expect(result.current.loading).toBe(false));
@@ -203,7 +205,8 @@ describe("useLayoutEditor coverage", () => {
 
     (global.fetch as jest.Mock).mockImplementation((_url: string, opts?: RequestInit) => {
       if (opts?.method === "DELETE") return Promise.resolve({ ok: true } as Response);
-      if (opts?.method === "POST") return Promise.resolve({ ok: true } as Response);
+      // /api/docs/upload は保存したキーを返す
+      if (opts?.method === "POST") return Promise.resolve({ ok: true, json: () => Promise.resolve({ key: "docs/newFolder/test.md", name: "newFolder/test.md" }) } as Response);
       return Promise.resolve({ ok: true, json: () => Promise.resolve({ files: [] }) } as Response);
     });
 
