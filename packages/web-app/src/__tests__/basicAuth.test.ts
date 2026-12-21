@@ -125,4 +125,28 @@ describe("checkBasicAuth", () => {
     expect(result).not.toBeNull();
     expect(result.status).toBe(500);
   });
+
+  test("パスワードにコロンを含む正しい認証情報 → null を返す（レビュー指摘 #8）", () => {
+    process.env.CMS_BASIC_USER = "admin";
+    process.env.CMS_BASIC_PASSWORD = "p:ss";
+    const { checkBasicAuth } = importFresh();
+
+    const req = new MockNextRequest("http://localhost/api/test", {
+      headers: { Authorization: makeBasicHeader("admin", "p:ss") },
+    });
+
+    expect(checkBasicAuth(req as any)).toBeNull();
+  });
+
+  test("コロンの無い資格情報 → 例外でなく 401 を返す（レビュー指摘 #8）", () => {
+    process.env.CMS_BASIC_USER = "admin";
+    process.env.CMS_BASIC_PASSWORD = "secret";
+    const { checkBasicAuth } = importFresh();
+
+    const req = new MockNextRequest("http://localhost/api/test", {
+      headers: { Authorization: "Basic " + Buffer.from("admin").toString("base64") },
+    });
+
+    expect(checkBasicAuth(req as any)?.status).toBe(401);
+  });
 });

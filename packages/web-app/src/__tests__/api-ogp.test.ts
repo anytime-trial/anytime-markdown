@@ -44,7 +44,7 @@ function makeRequest(url: string): Request {
 beforeEach(() => {
   jest.clearAllMocks();
   mockAssertSafeUrl.mockResolvedValue(undefined); // safe by default
-  mockSafeFetch.mockImplementation((url: string, init?: RequestInit) => global.fetch(url, init));
+  mockSafeFetch.mockImplementation(async (url: string, init?: RequestInit) => ({ response: await global.fetch(url, init), url }));
   mockParseOgpHtml.mockReturnValue({ title: 'Test Page', description: 'A page' });
 });
 

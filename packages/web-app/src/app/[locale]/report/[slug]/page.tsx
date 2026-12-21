@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 
 import { getBaseDir, transformMarkdownImageUrls } from '../../../../lib/docsImageUrl';
+import { serializeJsonLd } from '../../../../lib/jsonLd';
 import { buildSingleSourceAlternates, singleSourceHref } from '../../../../lib/localeAlternates';
 import { getReportBySlug, listReports } from '../../../../lib/reportClient';
 import { buildNavigation } from '../../../../lib/reportUtils';
@@ -152,11 +153,11 @@ export default async function ReportDetailPage({ params }: Readonly<Props>) {
         <>
           <script
             type="application/ld+json"
-            dangerouslySetInnerHTML={{ __html: JSON.stringify(buildArticleJsonLd(report.meta)) }}
+            dangerouslySetInnerHTML={{ __html: serializeJsonLd(buildArticleJsonLd(report.meta)) }}
           />
           <script
             type="application/ld+json"
-            dangerouslySetInnerHTML={{ __html: JSON.stringify(buildBreadcrumbJsonLd(report.meta)) }}
+            dangerouslySetInnerHTML={{ __html: serializeJsonLd(buildBreadcrumbJsonLd(report.meta)) }}
           />
         </>
       )}

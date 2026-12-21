@@ -19,7 +19,7 @@ export async function GET(req: Request): Promise<Response> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
     try {
-        const res = await safeFetch(url, {
+        const { response: res, url: finalUrl } = await safeFetch(url, {
             signal: controller.signal,
             headers: { "User-Agent": "anytime-markdown-ogp/1.0" },
         });
@@ -42,7 +42,7 @@ export async function GET(req: Request): Promise<Response> {
             chunks.push(value);
         }
         const html = new TextDecoder().decode(Buffer.concat(chunks.map((c) => Buffer.from(c))));
-        return NextResponse.json(parseOgpHtml(html, url));
+        return NextResponse.json(parseOgpHtml(html, finalUrl));
     } catch (e) {
         const msg = (e as Error).name === "AbortError" ? "timeout" : "fetch-failed";
         const status = msg === "timeout" ? 504 : 502;

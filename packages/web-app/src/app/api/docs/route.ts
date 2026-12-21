@@ -1,7 +1,7 @@
-import { ListObjectsV2Command } from '@aws-sdk/client-s3';
 import { NextResponse } from 'next/server';
 
-import { DOCS_BUCKET, DOCS_PREFIX,s3Client } from '../../../lib/s3Client';
+import { DOCS_BUCKET, DOCS_PREFIX, s3Client } from '../../../lib/s3Client';
+import { listAllObjects } from '../../../lib/s3List';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,13 +14,9 @@ export async function GET() {
   }
 
   try {
-    const command = new ListObjectsV2Command({
-      Bucket: DOCS_BUCKET,
-      Prefix: DOCS_PREFIX,
-    });
-    const response = await s3Client.send(command);
+    const objects = await listAllObjects(s3Client, DOCS_BUCKET, DOCS_PREFIX);
 
-    const files = (response.Contents ?? [])
+    const files = objects
       .filter((obj) => obj.Key && obj.Key !== DOCS_PREFIX && !obj.Key.endsWith('/') && !obj.Key.endsWith('.json'))
       .map((obj) => ({
         key: obj.Key ?? "",

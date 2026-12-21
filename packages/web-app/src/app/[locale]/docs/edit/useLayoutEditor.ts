@@ -42,6 +42,49 @@ function addUrlItemToCategory(cat: LayoutCategory, docKey: string, displayName: 
   return { ...cat, items: [...cat.items, { docKey, displayName, url }] };
 }
 
+interface UploadResult {
+  readonly uploadedKeys: ReadonlySet<string>;
+  readonly failed: number;
+}
+
+/**
+ * アップロード先フォルダ内での相対パス。フォルダ選択のファイルは webkitRelativePath の
+ * 先頭（選んだフォルダ名）を除いた部分、それ以外はファイル名。
+ */
+function relativePathInFolder(file: File, folder: string): string {
+  // webkitRelativePath は非標準で、未実装の環境（jsdom 等）では undefined になる
+  const relative: string = file.webkitRelativePath ?? '';
+  if (folder && relative.startsWith(`${folder}/`)) return relative.slice(folder.length + 1);
+  return file.name;
+}
+
+/** フォルダ内の相対パスのどこかに `.` で始まるセグメント（隠しファイル・隠しフォルダ）があるか */
+function isHiddenInFolder(file: File, folder: string): boolean {
+  return relativePathInFolder(file, folder).split('/').some((segment) => segment.startsWith('.'));
+}
+
+/** ファイルを 1 件ずつ消し、消せたキーと失敗件数を返す */
+async function deleteDocs(files: readonly DocFile[]): Promise<{ deletedKeys: Set<string>; failed: number }> {
+  const results = await Promise.allSettled(
+    files.map(async (f) => {
+      const res = await fetch(`/api/docs/delete?key=${encodeURIComponent(f.key)}`, { method: 'DELETE' });
+      if (!res.ok) throw new Error(`HTTP ${res.status} (key=${f.key})`);
+      return f.key;
+    }),
+  );
+  const deletedKeys = new Set<string>();
+  let failed = 0;
+  for (const r of results) {
+    if (r.status === 'fulfilled') {
+      deletedKeys.add(r.value);
+    } else {
+      failed++;
+      console.warn('useLayoutEditor.deleteDocs: 削除に失敗', r.reason);
+    }
+  }
+  return { deletedKeys, failed };
+}
+
 export function useLayoutEditor() {
   const t = useTranslations('Landing');
   const tCommon = useTranslations('Common');
@@ -125,29 +168,51 @@ export function useLayoutEditor() {
     return () => { cancelled = true; };
   }, [t, fetchFiles]);
 
-  /** フォルダ内ファイルをアップロードする共通処理 */
-  const uploadFiles = useCallback(async (folder: string, filesToUpload: File[]) => {
-    let hasError = false;
+  /**
+   * フォルダ内ファイルをアップロードする共通処理。成功したキーと失敗件数を返す。
+   * フォルダ選択（webkitdirectory）のファイルは、サブフォルダを平坦化しないよう
+   * フォルダ内の相対パスを path として送る。
+   */
+  const uploadFiles = useCallback(async (folder: string, filesToUpload: File[]): Promise<UploadResult> => {
+    const uploadedKeys = new Set<string>();
+    let failed = 0;
     for (const file of filesToUpload) {
       const formData = new FormData();
       formData.append('file', file);
       if (folder) formData.append('folder', folder);
+      formData.append('path', relativePathInFolder(file, folder));
 
       try {
         const res = await fetch('/api/docs/upload', { method: 'POST', body: formData });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      } catch {
-        hasError = true;
+        const { key } = (await res.json()) as { key: string };
+        uploadedKeys.add(key);
+      } catch (error: unknown) {
+        failed++;
+        console.warn('useLayoutEditor.uploadFiles: アップロードに失敗', { folder, name: file.name, error });
       }
     }
 
-    if (hasError) {
+    if (failed > 0) {
       setSnackbar({ message: t('docsUploadError'), severity: 'error' });
     } else {
       setSnackbar({ message: t('docsUploadSuccess'), severity: 'success' });
     }
     refreshFiles();
+    return { uploadedKeys, failed };
   }, [t, refreshFiles]);
+
+  /** 実際に消せたキーだけをカテゴリから外す（失敗したものを外すと配置だけが失われる） */
+  const removeDeletedFromCategories = useCallback((deletedKeys: ReadonlySet<string>) => {
+    if (deletedKeys.size === 0) return;
+    setCategories((prev) => {
+      let cats = prev;
+      for (const key of deletedKeys) {
+        cats = cats.map((cat) => removeItemFromCategory(cat, key));
+      }
+      return cats;
+    });
+  }, []);
 
   const handleUpload = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
     const fileList = e.target.files;
@@ -157,13 +222,17 @@ export function useLayoutEditor() {
     }
     if (!fileList || fileList.length === 0) return;
 
-    const fileArray = Array.from(fileList);
+    const selected = Array.from(fileList);
 
     // webkitRelativePath からフォルダ名を取得（最初のセグメント）
-    const firstPath = fileArray[0].webkitRelativePath;
+    const firstPath = selected[0].webkitRelativePath;
     const folder = firstPath ? firstPath.split('/')[0] : '';
 
-    if (!folder) {
+    // OS が作る隠しファイル（.DS_Store 等）は送らない。サーバーが拒否して 1 件でも
+    // 失敗すると、上書き時に旧ファイルを消さない（安全側に倒す）ため
+    const fileArray = selected.filter((file) => !isHiddenInFolder(file, folder));
+
+    if (!folder || fileArray.length === 0) {
       setSnackbar({ message: t('docsUploadError'), severity: 'error' });
       if (fileInputRef.current) fileInputRef.current.value = '';
       return;
@@ -256,34 +325,30 @@ export function useLayoutEditor() {
     setUploadInProgress(false);
   }, [setUploadInProgress]);
 
-  /** 上書き確認後: 既存ファイルを削除してからアップロード */
+  /**
+   * 上書き確認後: 先にアップロードし、全件成功してから、上書きされなかった旧ファイルだけを消す。
+   * 先に消すと、アップロードが途中で失敗したときにフォルダの中身が失われ、同じキーで
+   * 上げ直したファイルのカテゴリ配置まで外れてしまう。
+   */
   const handleConfirmOverwrite = useCallback(async () => {
     if (!uploadConfirm) return;
     const { folder, existingFiles, newFiles } = uploadConfirm;
 
     try {
-      // 既存ファイルを削除
-      await Promise.allSettled(
-        existingFiles.map((f) =>
-          fetch(`/api/docs/delete?key=${encodeURIComponent(f.key)}`, { method: 'DELETE' }),
-        ),
-      );
+      const { uploadedKeys, failed } = await uploadFiles(folder, newFiles);
+      if (failed > 0) return;
 
-      // カテゴリから既存ファイルの参照を除去
-      setCategories((prev) => {
-        let cats = prev;
-        for (const f of existingFiles) {
-          cats = cats.map((cat) => removeItemFromCategory(cat, f.key));
-        }
-        return cats;
-      });
-
-      await uploadFiles(folder, newFiles);
+      const stale = existingFiles.filter((f) => !uploadedKeys.has(f.key));
+      if (stale.length === 0) return;
+      const { deletedKeys, failed: deleteFailed } = await deleteDocs(stale);
+      removeDeletedFromCategories(deletedKeys);
+      if (deleteFailed > 0) setSnackbar({ message: t('docsDeleteError'), severity: 'error' });
+      refreshFiles();
     } finally {
       setUploadConfirm(null);
       setUploadInProgress(false);
     }
-  }, [uploadConfirm, uploadFiles, setUploadInProgress]);
+  }, [uploadConfirm, uploadFiles, removeDeletedFromCategories, refreshFiles, t, setUploadInProgress]);
 
   const handleCancelOverwrite = useCallback(() => {
     setUploadConfirm(null);
@@ -298,34 +363,22 @@ export function useLayoutEditor() {
         ? deleteTarget.files
         : [deleteTarget.file];
 
-      const results = await Promise.allSettled(
-        filesToDelete.map((f) =>
-          fetch(`/api/docs/delete?key=${encodeURIComponent(f.key)}`, { method: 'DELETE' })
-            .then((res) => { if (!res.ok) throw new Error(`HTTP ${res.status}`); }),
-        ),
-      );
-
-      const failed = results.filter((r) => r.status === 'rejected').length;
+      const { deletedKeys, failed } = await deleteDocs(filesToDelete);
       if (failed > 0) {
         setSnackbar({ message: t('docsDeleteError'), severity: 'error' });
       } else {
         setSnackbar({ message: t('docsDeleteSuccess'), severity: 'success' });
       }
 
-      setCategories((prev) => {
-        let cats = prev;
-        for (const f of filesToDelete) {
-          cats = cats.map((cat) => removeItemFromCategory(cat, f.key));
-        }
-        return cats;
-      });
+      removeDeletedFromCategories(deletedKeys);
       refreshFiles();
-    } catch {
+    } catch (error: unknown) {
+      console.warn('useLayoutEditor.handleDeleteFile: 削除に失敗', { error });
       setSnackbar({ message: t('docsDeleteError'), severity: 'error' });
     }
 
     setDeleteTarget(null);
-  }, [deleteTarget, t, refreshFiles]);
+  }, [deleteTarget, t, refreshFiles, removeDeletedFromCategories]);
 
   const handleAddCategory = useCallback(() => {
     setCategories((prev) => [

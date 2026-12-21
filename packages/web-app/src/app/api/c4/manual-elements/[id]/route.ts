@@ -2,6 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
 
+import { guardC4ManualWrite } from '../../../../../lib/c4ManualWriteGuard';
 import { resolveSupabaseServiceEnv } from '../../../../../lib/supabase-env';
 import { resolveRepoId } from '../../../../../lib/api-helpers';
 
@@ -11,9 +12,8 @@ export async function PATCH(
   request: NextRequest,
   context: { params: Promise<{ id: string }> },
 ): Promise<NextResponse> {
-  if (process.env.NEXT_PUBLIC_SHOW_UNLIMITED !== '1') {
-    return new NextResponse('Forbidden', { status: 403 });
-  }
+  const denied = guardC4ManualWrite(request);
+  if (denied) return denied;
   const { id } = await context.params;
   const repoName = request.nextUrl.searchParams.get('repoName');
   if (!repoName) return new NextResponse('repoName required', { status: 400 });
@@ -52,9 +52,8 @@ export async function DELETE(
   request: NextRequest,
   context: { params: Promise<{ id: string }> },
 ): Promise<NextResponse> {
-  if (process.env.NEXT_PUBLIC_SHOW_UNLIMITED !== '1') {
-    return new NextResponse('Forbidden', { status: 403 });
-  }
+  const denied = guardC4ManualWrite(request);
+  if (denied) return denied;
   const { id } = await context.params;
   const repoName = request.nextUrl.searchParams.get('repoName');
   if (!repoName) return new NextResponse('repoName required', { status: 400 });
@@ -65,11 +64,15 @@ export async function DELETE(
   const repoId = await resolveRepoId(supabase, repoName);
   if (repoId == null) return new NextResponse('unknown repo', { status: 404 });
 
-  await supabase
-    .from('trail_c4_manual_relationships')
-    .delete()
-    .eq('repo_id', repoId)
-    .or(`from_id.eq.${id},to_id.eq.${id}`);
+  // id は URL 由来なので .or() のフィルタ文字列へ埋め込まない（カンマや括弧で条件を足せてしまう）
+  for (const column of ['from_id', 'to_id'] as const) {
+    const { error: relError } = await supabase
+      .from('trail_c4_manual_relationships')
+      .delete()
+      .eq('repo_id', repoId)
+      .eq(column, id);
+    if (relError) return new NextResponse(relError.message, { status: 500 });
+  }
   const { error } = await supabase
     .from('trail_c4_manual_elements')
     .delete()

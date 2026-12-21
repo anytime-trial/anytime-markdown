@@ -100,3 +100,15 @@ describe("GET /api/docs", () => {
 });
 
 export {};
+
+describe("GET /api/docs のページング（レビュー指摘 #15）", () => {
+  it("1,000 件を超える一覧の 2 ページ目も返す", async () => {
+    mockSend
+      .mockResolvedValueOnce({ Contents: [{ Key: "docs/a.md", Size: 1 }], IsTruncated: true, NextContinuationToken: "t" })
+      .mockResolvedValueOnce({ Contents: [{ Key: "docs/b.md", Size: 1 }], IsTruncated: false });
+    const { GET } = await import("../app/api/docs/route");
+    const res = await GET();
+    const body = (res as unknown as { body: { files: { key: string }[] } }).body;
+    expect(body.files.map((f: { key: string }) => f.key)).toEqual(["docs/a.md", "docs/b.md"]);
+  });
+});

@@ -177,3 +177,13 @@ describe("validateGitHubRepo", () => {
     expect(validateGitHubRepo("owner/ repo")).toBe(false);
   });
 });
+
+describe("validateGitHubRepo: . と .. を拒否する（レビュー指摘 #5）", () => {
+  test.each(["../r", "o/..", "./r", "o/."])("%s を拒否する", (repo) => {
+    expect(validateGitHubRepo(repo)).toBe(false);
+  });
+
+  test("ドットを含む正当な名前は通す", () => {
+    expect(validateGitHubRepo("my.org/repo.js")).toBe(true);
+  });
+});
