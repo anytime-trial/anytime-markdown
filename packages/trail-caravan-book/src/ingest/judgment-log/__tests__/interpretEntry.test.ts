@@ -34,6 +34,15 @@ describe('interpretEntry: 承認', () => {
     expect(r.warnings.map((w) => w.kind)).toEqual(['duplicate_child']);
   });
 
+  it('空のモデルは警告して捨て、後の有効値を使う', () => {
+    const empty = run('承認', '主題（人: 承認）', [child('モデル', '')]);
+    expect(empty.detail).toMatchObject({ modelId: null });
+    expect(empty.warnings.map((w) => w.kind)).toEqual(['invalid_child_value']);
+    const later = run('承認', '主題（人: 承認）', [child('モデル', ''), child('モデル', 'claude-opus-5-5', 11)]);
+    expect(later.detail).toMatchObject({ modelId: 'claude-opus-5-5' });
+    expect(later.warnings.map((w) => w.kind)).toEqual(['invalid_child_value']);
+  });
+
   it('理由は省ける', () => {
     const r = run('承認', '主題（人: 承認）');
     expect(r.detail).toMatchObject({ kind: 'approval', subject: '主題', reason: '' });
