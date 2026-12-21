@@ -141,3 +141,16 @@ describe("サブフォルダの相対パス", () => {
     ]);
   });
 });
+
+describe("隠しファイル（相互レビュー C）", () => {
+  test(".DS_Store を送らず、上書き時に旧ファイルの削除まで進む", async () => {
+    const calls = installFetch();
+    const { result } = await startOverwrite([folderFile("guide/a.md"), folderFile("guide/.DS_Store")]);
+
+    await act(async () => { await result.current.handleConfirmOverwrite(); });
+
+    const sentPaths = calls.filter((c) => c.url.includes("/api/docs/upload")).map((c) => c.form?.get("path"));
+    expect(sentPaths).toEqual(["a.md"]);
+    expect(deletedKeys(calls)).toEqual(["docs/guide/old.md"]);
+  });
+});

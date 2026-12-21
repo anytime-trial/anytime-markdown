@@ -58,6 +58,11 @@ function relativePathInFolder(file: File, folder: string): string {
   return file.name;
 }
 
+/** フォルダ内の相対パスのどこかに `.` で始まるセグメント（隠しファイル・隠しフォルダ）があるか */
+function isHiddenInFolder(file: File, folder: string): boolean {
+  return relativePathInFolder(file, folder).split('/').some((segment) => segment.startsWith('.'));
+}
+
 /** ファイルを 1 件ずつ消し、消せたキーと失敗件数を返す */
 async function deleteDocs(files: readonly DocFile[]): Promise<{ deletedKeys: Set<string>; failed: number }> {
   const results = await Promise.allSettled(
@@ -217,13 +222,17 @@ export function useLayoutEditor() {
     }
     if (!fileList || fileList.length === 0) return;
 
-    const fileArray = Array.from(fileList);
+    const selected = Array.from(fileList);
 
     // webkitRelativePath からフォルダ名を取得（最初のセグメント）
-    const firstPath = fileArray[0].webkitRelativePath;
+    const firstPath = selected[0].webkitRelativePath;
     const folder = firstPath ? firstPath.split('/')[0] : '';
 
-    if (!folder) {
+    // OS が作る隠しファイル（.DS_Store 等）は送らない。サーバーが拒否して 1 件でも
+    // 失敗すると、上書き時に旧ファイルを消さない（安全側に倒す）ため
+    const fileArray = selected.filter((file) => !isHiddenInFolder(file, folder));
+
+    if (!folder || fileArray.length === 0) {
       setSnackbar({ message: t('docsUploadError'), severity: 'error' });
       if (fileInputRef.current) fileInputRef.current.value = '';
       return;
