@@ -173,9 +173,11 @@ describe("GET /api/docs/image: レビュー指摘 #2・#12", () => {
     mockSend.mockResolvedValue({ Body: { transformToByteArray: async () => new Uint8Array([60]) } });
     const res = await callGET("docs/x.svg");
     expect(res.status).toBe(200);
-    expect(res.headers["Content-Security-Policy"]).toContain("sandbox");
-    expect(res.headers["Content-Security-Policy"]).toContain("default-src 'none'");
-    expect(res.headers["X-Content-Type-Options"]).toBe("nosniff");
+    // next/server はモックで、headers はコンストラクタに渡した Record のまま
+    const headers = res.headers as unknown as Record<string, string>;
+    expect(headers["Content-Security-Policy"]).toContain("sandbox");
+    expect(headers["Content-Security-Policy"]).toContain("default-src 'none'");
+    expect(headers["X-Content-Type-Options"]).toBe("nosniff");
   });
 
   it("レポートの画像（reports/ 配下）を返す", async () => {

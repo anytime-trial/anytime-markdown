@@ -61,22 +61,7 @@ export async function assertSafeUrl(url: string): Promise<void> {
     }
 }
 
-interface LookupAddress {
-    readonly address: string;
-    readonly family: number;
-}
-
-type LookupCallback = (
-    err: NodeJS.ErrnoException | null,
-    address?: string | LookupAddress[],
-    family?: number,
-) => void;
-
-export type LookupFunction = (
-    hostname: string,
-    options: { all?: boolean; family?: number },
-    callback: LookupCallback,
-) => void;
+export type LookupFunction = import("node:net").LookupFunction;
 
 /**
  * The `lookup` handed to `net.connect`, so the address actually connected to is checked.
@@ -86,14 +71,14 @@ export type LookupFunction = (
  */
 export const guardedLookup: LookupFunction = (hostname, options, callback) => {
     import("node:dns").then(({ lookup }) => {
-        lookup(hostname, { family: options.family ?? 0, all: true }, (err, addresses) => {
-            if (err) return callback(err);
-            if (addresses.length === 0) return callback(Object.assign(new Error("no-address"), { code: "ENOTFOUND" }));
-            if (addresses.some((a) => isPrivateAddress(a.address))) return callback(new Error("private-address"));
+        lookup(hostname, { family: options.family, hints: options.hints, all: true }, (err, addresses) => {
+            if (err) return callback(err, "");
+            if (addresses.length === 0) return callback(Object.assign(new Error("no-address"), { code: "ENOTFOUND" }), "");
+            if (addresses.some((a) => isPrivateAddress(a.address))) return callback(new Error("private-address"), "");
             if (options.all) return callback(null, addresses);
             return callback(null, addresses[0].address, addresses[0].family);
         });
-    }, (err: Error) => callback(err));
+    }, (err: Error) => callback(err, ""));
 };
 
 export interface TransportOptions {
