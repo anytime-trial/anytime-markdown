@@ -3,6 +3,8 @@ import type {
   AgentJudgment,
   ApprovalCitation,
   ApprovalDetail,
+  ApprovalMaterials,
+  ArtifactVersion,
   DoctrineVersion,
   GateSeverity,
   JudgmentCoverage,
@@ -75,6 +77,9 @@ export interface DerivedJudgment {
   readonly citations: readonly ApprovalCitation[];
   readonly doctrineVersions: readonly DoctrineVersion[];
   readonly modelId: string | null;
+  /** 判断の材料（根拠・却下案・想定失敗）。最新の承認の項目だけを使う（論点と違いラチェットしない） */
+  readonly materials: ApprovalMaterials;
+  readonly artifactVersions: readonly ArtifactVersion[];
   readonly lineNo: number;
 }
 
@@ -299,6 +304,8 @@ function finishJudgment(draft: JudgmentDraft, warnings: JudgmentLogWarning[]): D
     citations: detail.citations,
     doctrineVersions: detail.doctrineVersions,
     modelId: detail.modelId,
+    materials: detail.materials,
+    artifactVersions: detail.artifactVersions,
     lineNo: entry.lineNo,
   };
 }

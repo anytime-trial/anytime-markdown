@@ -4,6 +4,7 @@ import * as path from 'node:path';
 
 import type { CaravanDbConnection } from '../db/connection/types';
 import { ensureJudgmentLogSourceColumns } from '../db/migrations/043_judgment_log_entries';
+import { ensureJudgmentMaterialsColumns } from '../db/migrations/046_judgment_materials';
 import { deriveJudgmentLog, parseTaskIndex } from '../ingest/judgment-log/deriveJudgmentLog';
 import { parseJudgmentLog } from '../ingest/judgment-log/parseJudgmentLog';
 import { isRecordableJudgmentLogWarning, type JudgmentLogWarning } from '../ingest/judgment-log/types';
@@ -89,6 +90,8 @@ export async function runJudgmentLogIncremental(input: RunJudgmentLogIncremental
   try {
     ensureJudgmentLogTargetTables(db, logger);
     ensureJudgmentLogSourceColumns(db);
+    // source_path の後に足す（新規 DB の列順に揃える）
+    ensureJudgmentMaterialsColumns(db);
     if (fs.existsSync(tasksDir)) {
       const states = readSourceStates(db);
       const files = listLogFiles(tasksDir, logger);

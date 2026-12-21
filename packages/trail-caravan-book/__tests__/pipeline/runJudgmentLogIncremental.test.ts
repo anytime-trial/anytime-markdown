@@ -43,6 +43,15 @@ function writeLog(lines: string[], task = TASK): void {
   fs.writeFileSync(logPath(task), lines.join('\n') + '\n');
 }
 
+/** 承認に必須の 4 つの子項目（spec 31.trail/24 §2.3） */
+const MATERIALS = [
+  '  - 根拠: 受け入れ基準を満たす',
+  '  - 却下案: 列を 1 つにまとめる。理由: 検索しにくい',
+  '  - 想定失敗: 古い log.md が警告で埋まる',
+  '  - 成果物版: /docs/spec.ja.md@ABCDEF1',
+  '  - 成果物版: /docs/b.md@sha256:0123456789ab',
+];
+
 function block(at: string, session: string, items: string[]): string[] {
   return [`## ${at} 判断ログ`, '', `セッション ID: ${session}（時刻は UTC）`, '', ...items, ''];
 }
@@ -145,11 +154,16 @@ describe('runJudgmentLogIncremental', () => {
         '  - 論点: 既存行 → 削除する',
         '  - 論点: 名前',
         `  - 引用: ${NORM} §DCT-1 「逐語の文」`,
+        ...MATERIALS,
         '- 承認: 小さな変更（代行: 承認）。条項どおり',
         '  - ゲート: delegable',
         `  - 引用: ${NORM} §DCT-1 「逐語の文」`,
         '  - 規範版: p.ja.md@abcdef1',
         '  - モデル: claude-opus-5-5',
+        '  - 根拠: 条項どおり',
+        '  - 却下案: なし',
+        '  - 想定失敗: 条項の読み違い',
+        '  - 成果物版: /docs/c.md@abcdef2',
         '- 承認: 欠けた代行（代行: 承認）。引用なし',
         '- drift 解決: #d1 是正。理由: 直した',
         '- レビュー対処: #f1 → abcdef1234',
@@ -182,7 +196,8 @@ describe('runJudgmentLogIncremental', () => {
 
     const judgments = rows(
       `SELECT subject, agent_judgment, coverage, human_decision, decided_at, delegated_at, gate_verdict,
-              citation_count, resolved_count, citations_json, underspecified_points_json, instruction_id, model_id
+              citation_count, resolved_count, citations_json, underspecified_points_json, instruction_id, model_id,
+              materials_json, artifact_versions_json
          FROM caravan_doctrine_judgments ORDER BY id`,
     );
     expect(judgments.map((j) => [j['subject'], j['human_decision'], j['delegated_at']])).toEqual([
@@ -193,6 +208,22 @@ describe('runJudgmentLogIncremental', () => {
     ]);
     // モデルは書いた判断だけに入り、書かない判断は NULL のまま
     expect(judgments.map((j) => j['model_id'])).toEqual([null, 'claude-opus-5-5', null]);
+    // 判断の材料と成果物版（spec §2.3）。書かれていない承認は NULL
+    expect(judgments.map((j) => [j['materials_json'], j['artifact_versions_json']].map((v) => (v === null ? null : JSON.parse(String(v)))))).toEqual([
+      [
+        {
+          rationale: '受け入れ基準を満たす',
+          rejected: [{ alternative: '列を 1 つにまとめる', reason: '検索しにくい' }],
+          premortem: '古い log.md が警告で埋まる',
+        },
+        [
+          { path: '/docs/spec.ja.md', version: 'abcdef1' },
+          { path: '/docs/b.md', version: 'sha256:0123456789ab' },
+        ],
+      ],
+      [{ rationale: '条項どおり', rejected: [], premortem: '条項の読み違い' }, [{ path: '/docs/c.md', version: 'abcdef2' }]],
+      [null, null],
+    ]);
     expect(judgments[0]).toMatchObject({
       agent_judgment: 'approve',
       coverage: 'covered',
@@ -230,6 +261,29 @@ describe('runJudgmentLogIncremental', () => {
     // 欠けた代行の警告（FR-JL-5）
     expect(rows(`SELECT reason FROM caravan_failed_items WHERE scope = 'judgment_log'`).map((r) => r['reason'])).toEqual([
       'invalid_delegation',
+    ]);
+  });
+
+  it('人の承認で材料が欠けると missing_materials を積み、承認は取り込む', async () => {
+    writeLog(block('2026-12-21 12:11', S1, ['- 承認: X（人: 承認）。ok', '  - 根拠: r']));
+    await run();
+    expect(rows(`SELECT human_decision, materials_json, artifact_versions_json FROM caravan_doctrine_judgments`)).toEqual([
+      { human_decision: 'approve', materials_json: '{"rationale":"r","rejected":null,"premortem":null}', artifact_versions_json: null },
+    ]);
+    expect(rows(`SELECT reason, item_key FROM caravan_failed_items WHERE scope = 'judgment_log'`)).toEqual([
+      { reason: 'missing_materials', item_key: `${logPath()}#L5:missing_materials` },
+    ]);
+  });
+
+  it('046 より前の DDL で作られた判断のテーブルへ、書く前に材料の列を足す', async () => {
+    db.run(`DROP TABLE caravan_doctrine_point_resolutions`);
+    db.run(`ALTER TABLE caravan_doctrine_judgments DROP COLUMN artifact_versions_json`);
+    db.run(`ALTER TABLE caravan_doctrine_judgments DROP COLUMN materials_json`);
+    writeLog(block('2026-12-21 12:11', S1, ['- 承認: X（人: 承認）。ok', ...MATERIALS]));
+    const result = await run();
+    expect(result).toMatchObject({ status: 'success', items_failed: 0 });
+    expect(rows(`SELECT json_extract(materials_json, '$.rationale') AS r FROM caravan_doctrine_judgments`)).toEqual([
+      { r: '受け入れ基準を満たす' },
     ]);
   });
 

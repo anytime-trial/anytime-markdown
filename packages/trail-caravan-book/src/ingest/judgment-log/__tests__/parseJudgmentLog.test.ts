@@ -200,7 +200,10 @@ describe('parseJudgmentLog: 承認の代行', () => {
     const d = r.blocks[0].entries[0].detail;
     expect(d.kind).toBe('approval');
     if (d.kind !== 'approval') throw new Error('unreachable');
-    expect(d.decision).toEqual({ kind: 'invalid_delegation', missing: ['引用', '規範版'] });
+    expect(d.decision).toEqual({
+      kind: 'invalid_delegation',
+      missing: ['引用', '規範版', '根拠', '却下案', '想定失敗', '成果物版'],
+    });
     expect(r.warnings.map((w) => [w.lineNo, w.kind])).toEqual([[3, 'invalid_delegation']]);
   });
 
@@ -211,6 +214,10 @@ describe('parseJudgmentLog: 承認の代行', () => {
         '- 承認: 仕様書（代行: 承認）。理由',
         '  - 引用: /docs/norm.ja.md §2.1 「逐語」',
         '  - 規範版: norm.ja.md@0123abc',
+        '  - 根拠: 条項どおり',
+        '  - 却下案: なし',
+        '  - 想定失敗: 条項の読み違い',
+        '  - 成果物版: /docs/spec.ja.md@0123abc',
       ),
       SOURCE,
     );

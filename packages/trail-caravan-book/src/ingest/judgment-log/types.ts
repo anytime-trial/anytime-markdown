@@ -79,7 +79,13 @@ export type JudgmentLogWarningKind =
   /** 子項目の値が書式に合わない。その子項目は解釈結果から外す */
   | 'invalid_child_value'
   /** 代行の承認に必須の子項目が欠けているか、代行の条件に反する。代行として数えない */
-  | 'invalid_delegation';
+  | 'invalid_delegation'
+  /**
+   * 人の承認に判断の材料（根拠・却下案・想定失敗）か成果物版が欠けている。承認そのものは取り込む。
+   * caravan_failed_items には積むが、get_doctrine_agreement の unreadableDeclarations には数えない
+   * （材料の規則より前の承認がすべて該当し、一致率の解釈が永久に保留になるため）
+   */
+  | 'missing_materials';
 
 /**
  * 判断ログの記録として書いてよいが、取り込みの対象にならない行の警告。
@@ -129,7 +135,12 @@ export type DelegationDefect =
   | '重大度'
   | '操作'
   | 'エージェント判断'
-  | 'カバレッジ';
+  | 'カバレッジ'
+  | ApprovalMaterialKey;
+
+/** 人の承認か代行かを問わず、承認に必須の子項目（承認記録定義書 §2 の「判断の材料」「承認した版」）。 */
+export const APPROVAL_MATERIAL_KEYS = ['根拠', '却下案', '想定失敗', '成果物版'] as const;
+export type ApprovalMaterialKey = (typeof APPROVAL_MATERIAL_KEYS)[number];
 
 export type ApprovalDecision =
   | { readonly kind: 'human'; readonly outcome: HumanOutcome }
@@ -156,6 +167,25 @@ export interface UnderspecifiedPoint {
   readonly answer: string | null;
 }
 
+export interface RejectedAlternative {
+  readonly alternative: string;
+  readonly reason: string;
+}
+
+/** 判断の材料。書かれなかった項目は null（`却下案: なし` は空配列で、書かれなかった null と区別する）。 */
+export interface ApprovalMaterials {
+  readonly rationale: string | null;
+  readonly rejected: readonly RejectedAlternative[] | null;
+  readonly premortem: string | null;
+}
+
+/** 承認した成果物の版。version は小文字のコミット SHA か `sha256:<先頭 12 桁>` */
+export interface ArtifactVersion {
+  /** 絶対パス */
+  readonly path: string;
+  readonly version: string;
+}
+
 export interface ApprovalDetail {
   readonly kind: 'approval';
   readonly subject: string;
@@ -173,6 +203,8 @@ export interface ApprovalDetail {
   readonly doctrineVersions: readonly DoctrineVersion[];
   /** 判断したモデルの ID（`モデル` 子項目）。判断の再現に使う。省略時は null */
   readonly modelId: string | null;
+  readonly materials: ApprovalMaterials;
+  readonly artifactVersions: readonly ArtifactVersion[];
 }
 
 export interface DriftResolutionDetail {

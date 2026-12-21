@@ -7,6 +7,14 @@ const PATH = '/docs/records/tasks/TASK-20261221-x/log.md';
 const S1 = '11111111-1111-4111-8111-111111111111';
 const S2 = '22222222-2222-4222-8222-222222222222';
 
+/** 承認に必須の 4 つの子項目 */
+const MATERIAL_LINES = [
+  '  - 根拠: 条項どおり',
+  '  - 却下案: 列を分ける。理由: 読みにくい',
+  '  - 想定失敗: 条項の読み違い',
+  '  - 成果物版: /docs/spec.ja.md@abcdef1',
+];
+
 function derive(md: string, indexSummary: string | null = null) {
   const d = deriveJudgmentLog(parseJudgmentLog(md, PATH), { indexSummary });
   if (d === null) throw new Error('derivation is null');
@@ -90,12 +98,36 @@ describe('deriveJudgmentLog', () => {
       '- 承認: A（代行: 承認）。条項どおり',
       '  - 引用: /n.md §1 「x」',
       '  - 規範版: n.md@abcdef1',
+      ...MATERIAL_LINES,
       '- 承認: B（代行: 承認）。引用なし',
       '',
     ].join('\n');
     const js = derive(md).judgments;
     expect(js.find((j) => j.subject === 'A')?.decision).toEqual({ kind: 'delegated', delegatedAt: '2026-12-21T12:11:00.000Z' });
     expect(js.find((j) => j.subject === 'B')?.decision).toEqual({ kind: 'invalid_delegation' });
+  });
+
+  it('最新の承認の判断の材料と成果物版を持つ。欠けた項目は null のまま', () => {
+    const md = [
+      '## 2026-12-21 12:11 判断ログ',
+      '',
+      `セッション ID: ${S1}`,
+      '',
+      '- 承認: A（人: 承認）。よい',
+      ...MATERIAL_LINES,
+      '- 承認: B（人: 承認）。材料なし',
+      '',
+    ].join('\n');
+    const js = derive(md).judgments;
+    expect(js.find((j) => j.subject === 'A')).toMatchObject({
+      materials: { rationale: '条項どおり', rejected: [{ alternative: '列を分ける', reason: '読みにくい' }], premortem: '条項の読み違い' },
+      artifactVersions: [{ path: '/docs/spec.ja.md', version: 'abcdef1' }],
+    });
+    expect(js.find((j) => j.subject === 'B')).toMatchObject({
+      decision: { kind: 'human', outcome: 'approve' },
+      materials: { rationale: null, rejected: null, premortem: null },
+      artifactVersions: [],
+    });
   });
 
   it('drift・指摘・振り返りは対象ごとに最後の記入を使う', () => {
@@ -144,6 +176,7 @@ describe('deriveJudgmentLog: 引き継いだ論点と代行', () => {
       '- 承認: 主題（代行: 承認）。条項どおり',
       '  - 引用: /n.md §1 「a」',
       '  - 規範版: n.md@abcdef1',
+      ...MATERIAL_LINES,
       ...pointsInLater,
       '',
     ].join('\n');

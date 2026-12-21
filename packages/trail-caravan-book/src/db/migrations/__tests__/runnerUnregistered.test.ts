@@ -8,7 +8,7 @@ import { EXPECTED_MIGRATION_COUNTS, hasFts5, runMigrations } from '../runner';
 
 // 041（設計書の削除）・042（FTS の作り直し）・044（MCP が書いた判断記録の削除）は、拡張の新版を
 // リリースするまで MIGRATIONS に登録しない（runner.ts のコメント参照）。登録するときは、このテストを
-// 意図して書き換える。043（判断ログの取り込み先）と 045（取り込み済みファイルの台帳）は追加だけなので先に登録している。
+// 意図して書き換える。043（判断ログの取り込み先）・045（取り込み済みファイルの台帳）・046（承認の材料の列）は追加だけなので先に登録している。
 
 describe('runner: 拡張のリリース待ちの migration', () => {
   let tmpDir: string;
@@ -24,7 +24,7 @@ describe('runner: 拡張のリリース待ちの migration', () => {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   });
 
-  it('041 / 042 / 044 は登録されておらず、最新は 045 で、設計書のテーブルが残る', () => {
+  it('041 / 042 / 044 は登録されておらず、最新は 046 で、設計書のテーブルが残る', () => {
     runMigrations(db);
     const versions = (db.exec('SELECT version FROM _migrations ORDER BY version')[0]?.values ?? []).map((r) =>
       Number(r[0]),
@@ -32,9 +32,9 @@ describe('runner: 拡張のリリース待ちの migration', () => {
     expect(versions).not.toContain(41);
     expect(versions).not.toContain(42);
     expect(versions).not.toContain(44);
-    expect(Math.max(...versions)).toBe(45);
+    expect(Math.max(...versions)).toBe(46);
     // 41・42・44 が欠番なので、件数は最新の版より 3 少ない
-    expect(EXPECTED_MIGRATION_COUNTS[1]).toBe(42);
+    expect(EXPECTED_MIGRATION_COUNTS[1]).toBe(43);
     expect(db.exec(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'caravan_spec_documents'`)[0]?.values ?? []).toHaveLength(1);
   });
 

@@ -8,6 +8,7 @@ import { applyCommunitySummaryGeneratedBy } from './038_community_summary_genera
 import { applyDriftResolutionKind } from './039_drift_resolution_kind';
 import { applyJudgmentLogEntries } from './043_judgment_log_entries';
 import { applyJudgmentLogSources } from './045_judgment_log_sources';
+import { applyJudgmentMaterials } from './046_judgment_materials';
 
 interface MigrationDef {
   readonly version: number;
@@ -66,6 +67,8 @@ const MIGRATIONS: MigrationDef[] = [
   { version: 43, apply: applyJudgmentLogEntries },
   // 45 は 44（未登録）を飛ばして先に登録する。44 は後から 43 と 45 の間へ入れる（45 は 44 が触る行に依存しない）
   { version: 45, apply: applyJudgmentLogSources },
+  // 46 は列の追加だけ（44 が消す行にも依存しない）
+  { version: 46, apply: applyJudgmentMaterials },
 ]
 // 未登録の migration（ファイルはあるが、まだ MIGRATIONS に入れない）:
 //   41: 041_drop_spec_sources.ts の applyDestructiveDropSpecSources（設計書のテーブルと派生行の削除）

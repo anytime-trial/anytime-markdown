@@ -1,5 +1,15 @@
 import { OPERATION_KINDS, type OperationKind } from '@anytime-markdown/trail-activity';
+
 import {
+  applyMaterial,
+  emptyMaterials,
+  hasMaterial,
+  isApprovalMaterialKey,
+  type MaterialsAccumulator,
+  missingMaterials,
+} from './approvalMaterials';
+import {
+  APPROVAL_MATERIAL_KEYS,
   EMERGENCY_EVENT_KINDS,
   type AgentJudgment,
   type ApprovalCitation,
@@ -32,7 +42,18 @@ export interface InterpretedEntry {
 export const CHILD_KEYS_BY_LABEL: Readonly<Record<JudgmentLogRawEntry['label'], readonly string[]>> = {
   目的: [],
   完了: [],
-  承認: ['エージェント判断', 'ゲート', '重大度', '操作', '対象', '論点', '引用', '規範版', 'モデル'],
+  承認: [
+    'エージェント判断',
+    'ゲート',
+    '重大度',
+    '操作',
+    '対象',
+    '論点',
+    '引用',
+    '規範版',
+    ...APPROVAL_MATERIAL_KEYS,
+    'モデル',
+  ],
   決定: [],
   却下: [],
   訂正: [],
@@ -125,7 +146,7 @@ const DOCTRINE_VERSION_VALUE = /^(.+)@([0-9a-fA-F]{7,40})$/;
 const POINT_ARROW = ' → ';
 
 /** 解釈途中の子項目。1 回だけ書くキーは最初の有効値を使う。 */
-interface ApprovalChildren {
+interface ApprovalChildren extends MaterialsAccumulator {
   agentJudgment: AgentJudgment | null;
   coverage: JudgmentCoverage | null;
   gate: ApprovalDetail['gate'];
@@ -154,6 +175,13 @@ function interpretApproval(entry: JudgmentLogRawEntry): InterpretedEntry {
     warnings.push(
       warning(entry.lineNo, 'invalid_delegation', `代行の条件を満たしません（${decision.missing.join('、')}）。代行として数えません`),
     );
+  } else if (decision.kind === 'human') {
+    const missing = missingMaterials(children);
+    if (missing.length > 0) {
+      warnings.push(
+        warning(entry.lineNo, 'missing_materials', `承認の材料が欠けています（${missing.join('、')}）。承認は取り込みます`),
+      );
+    }
   }
   return ok(
     {
@@ -171,6 +199,8 @@ function interpretApproval(entry: JudgmentLogRawEntry): InterpretedEntry {
       citations: children.citations,
       doctrineVersions: children.doctrineVersions,
       modelId: children.modelId,
+      materials: { rationale: children.rationale, rejected: children.rejected, premortem: children.premortem },
+      artifactVersions: children.artifactVersions,
     },
     warnings,
   );
@@ -200,6 +230,8 @@ const DELEGATION_RULES: readonly (readonly [DelegationDefect, (c: ApprovalChildr
   ['操作', (c) => c.operationKind !== null && c.operationKind !== 'code_change'],
   ['エージェント判断', (c) => c.agentJudgment !== null && c.agentJudgment !== 'approve'],
   ['カバレッジ', (c) => c.coverage === 'conflict' || c.coverage === 'odd_out'],
+  // 判断の材料と成果物版は人の承認でも必須。代行では欠けた代行として数えない（fail-closed）
+  ...APPROVAL_MATERIAL_KEYS.map((key) => [key, (c: ApprovalChildren) => !hasMaterial(c, key)] as const),
 ];
 
 /** 回答の無い論点があるか。代行の条件「曖昧点が解消済み」に反する（導出側でも使う）。 */
@@ -219,6 +251,7 @@ function readApprovalChildren(children: readonly JudgmentLogChild[], warnings: J
     citations: [],
     doctrineVersions: [],
     modelId: null,
+    ...emptyMaterials(),
   };
   for (const child of children) {
     const message = applyApprovalChild(acc, child);
@@ -269,6 +302,7 @@ function applyApprovalChild(acc: ApprovalChildren, child: JudgmentLogChild): Chi
       return null;
     }
     default:
+      if (isApprovalMaterialKey(child.key)) return applyMaterial(acc, child, child.key);
       return { kind: 'unknown_child_key', text: `承認は子項目「${child.key}」を取りません` };
   }
 }

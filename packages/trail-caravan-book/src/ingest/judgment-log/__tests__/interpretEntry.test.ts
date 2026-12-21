@@ -7,7 +7,17 @@ function child(key: string, value: string, lineNo = 10): JudgmentLogChild {
   return { key, value, lineNo };
 }
 
-function run(label: JudgmentLogLabel, body: string, children: JudgmentLogChild[] = []) {
+/** 承認に必須の 4 つの子項目（根拠・却下案・想定失敗・成果物版）。行番号は 20〜25 */
+const MATERIALS: readonly JudgmentLogChild[] = [
+  child('根拠', '受け入れ基準を満たす', 20),
+  child('却下案', '列を 1 つにまとめる。理由: 検索しにくい', 21),
+  child('却下案', '別テーブル。理由: 結合が増える', 22),
+  child('想定失敗', '古い log.md が警告で埋まる', 23),
+  child('成果物版', '/docs/spec.ja.md@ABCDEF1', 24),
+  child('成果物版', '/docs/@scope/b.md@sha256:0123456789AB', 25),
+];
+
+function run(label: JudgmentLogLabel, body: string, children: readonly JudgmentLogChild[] = []) {
   return interpretEntry({ label, body, children, lineNo: 3 });
 }
 
@@ -17,7 +27,7 @@ describe('interpretEntry: 承認', () => {
     ['人: 修正して承認', { kind: 'human', outcome: 'modified' }],
     ['人: 差し戻し', { kind: 'human', outcome: 'reject' }],
   ])('%s', (who, decision) => {
-    const r = run('承認', `仕様書（範囲）の What 承認（${who}）。理由は X`);
+    const r = run('承認', `仕様書（範囲）の What 承認（${who}）。理由は X`, MATERIALS);
     expect(r.warnings).toEqual([]);
     expect(r.detail).toMatchObject({
       kind: 'approval',
@@ -29,16 +39,16 @@ describe('interpretEntry: 承認', () => {
 
   it('モデルは省ける。2 回目は警告して最初の値を使う', () => {
     expect(run('承認', '主題（人: 承認）').detail).toMatchObject({ modelId: null });
-    const r = run('承認', '主題（人: 承認）', [child('モデル', 'claude-opus-5-5'), child('モデル', 'other', 11)]);
+    const r = run('承認', '主題（人: 承認）', [...MATERIALS, child('モデル', 'claude-opus-5-5'), child('モデル', 'other', 11)]);
     expect(r.detail).toMatchObject({ modelId: 'claude-opus-5-5' });
     expect(r.warnings.map((w) => w.kind)).toEqual(['duplicate_child']);
   });
 
   it('空のモデルは警告して捨て、後の有効値を使う', () => {
-    const empty = run('承認', '主題（人: 承認）', [child('モデル', '')]);
+    const empty = run('承認', '主題（人: 承認）', [...MATERIALS, child('モデル', '')]);
     expect(empty.detail).toMatchObject({ modelId: null });
     expect(empty.warnings.map((w) => w.kind)).toEqual(['invalid_child_value']);
-    const later = run('承認', '主題（人: 承認）', [child('モデル', ''), child('モデル', 'claude-opus-5-5', 11)]);
+    const later = run('承認', '主題（人: 承認）', [...MATERIALS, child('モデル', ''), child('モデル', 'claude-opus-5-5', 11)]);
     expect(later.detail).toMatchObject({ modelId: 'claude-opus-5-5' });
     expect(later.warnings.map((w) => w.kind)).toEqual(['invalid_child_value']);
   });
@@ -70,6 +80,7 @@ describe('interpretEntry: 承認', () => {
       child('引用', '/docs/other.ja.md §3 「別」'),
       child('規範版', 'norm.ja.md@0123abcd'),
       child('モデル', 'claude-opus-5-5'),
+      ...MATERIALS,
     ]);
     expect(r.detail).toEqual({
       kind: 'approval',
@@ -92,6 +103,18 @@ describe('interpretEntry: 承認', () => {
       ],
       doctrineVersions: [{ document: 'norm.ja.md', commitSha: '0123abcd' }],
       modelId: 'claude-opus-5-5',
+      materials: {
+        rationale: '受け入れ基準を満たす',
+        rejected: [
+          { alternative: '列を 1 つにまとめる', reason: '検索しにくい' },
+          { alternative: '別テーブル', reason: '結合が増える' },
+        ],
+        premortem: '古い log.md が警告で埋まる',
+      },
+      artifactVersions: [
+        { path: '/docs/spec.ja.md', version: 'abcdef1' },
+        { path: '/docs/@scope/b.md', version: 'sha256:0123456789ab' },
+      ],
     });
     expect(r.warnings.map((w) => w.kind)).toEqual(['invalid_delegation']);
   });
@@ -100,6 +123,7 @@ describe('interpretEntry: 承認', () => {
     const r = run('承認', '主題（人: 承認）', [
       child('エージェント判断', 'escalate / silent'),
       child('ゲート', 'escalate（underspecified_instruction、doctrine_silent）'),
+      ...MATERIALS,
     ]);
     expect(r.warnings).toEqual([]);
     expect(r.detail).toMatchObject({
@@ -123,6 +147,7 @@ describe('interpretEntry: 承認', () => {
     const r = run('承認', '主題（代行: 承認）', [
       child('引用', '/n.md §1 「a」'),
       child('規範版', 'n.md@abcdef1'),
+      ...MATERIALS,
       ...extra,
     ]);
     expect(r.detail).toMatchObject({ decision: { kind: 'invalid_delegation', missing } });
@@ -132,7 +157,7 @@ describe('interpretEntry: 承認', () => {
     [[child('操作', 'code_change')]],
     [[child('エージェント判断', '承認 / 網羅')]],
   ])('代行の条件どおりの子項目は代行として数える: %j', (extra) => {
-    const r = run('承認', '主題（代行: 承認）', [child('引用', '/n.md §1 「a」'), child('規範版', 'n.md@abcdef1'), ...extra]);
+    const r = run('承認', '主題（代行: 承認）', [child('引用', '/n.md §1 「a」'), child('規範版', 'n.md@abcdef1'), ...MATERIALS, ...extra]);
     expect(r.detail).toMatchObject({ decision: { kind: 'delegated' } });
   });
 
@@ -140,6 +165,7 @@ describe('interpretEntry: 承認', () => {
     const r = run('承認', '主題（代行: 承認）', [
       child('引用', '/my docs/norm.ja.md §1. Scope 「逐語 の 引用」'),
       child('規範版', 'norm.ja.md@abcdef1'),
+      ...MATERIALS,
     ]);
     expect(r.warnings).toEqual([]);
     expect(r.detail).toMatchObject({
@@ -159,6 +185,7 @@ describe('interpretEntry: 承認', () => {
       child('重大度', 'low', 17),
       child('重大度', 'medium', 18),
       child('未知', 'x', 19),
+      ...MATERIALS,
     ]);
     expect(r.detail).toMatchObject({
       citations: [],
@@ -179,6 +206,124 @@ describe('interpretEntry: 承認', () => {
       [18, 'duplicate_child'],
       [19, 'unknown_child_key'],
       [3, 'invalid_delegation'],
+    ]);
+  });
+});
+
+describe('interpretEntry: 承認の判断の材料と成果物版', () => {
+  it('4 つの子項目を読み、却下案と成果物版は行ごとに積む', () => {
+    const r = run('承認', '主題（人: 承認）', MATERIALS);
+    expect(r.warnings).toEqual([]);
+    expect(r.detail).toMatchObject({
+      materials: {
+        rationale: '受け入れ基準を満たす',
+        rejected: [
+          { alternative: '列を 1 つにまとめる', reason: '検索しにくい' },
+          { alternative: '別テーブル', reason: '結合が増える' },
+        ],
+        premortem: '古い log.md が警告で埋まる',
+      },
+      artifactVersions: [
+        { path: '/docs/spec.ja.md', version: 'abcdef1' },
+        { path: '/docs/@scope/b.md', version: 'sha256:0123456789ab' },
+      ],
+    });
+  });
+
+  it('却下案: なし は空の却下案として読む', () => {
+    const r = run('承認', '主題（人: 承認）', [
+      child('根拠', 'r'),
+      child('却下案', 'なし'),
+      child('想定失敗', 'p'),
+      child('成果物版', '/a.md@abcdef1'),
+    ]);
+    expect(r.warnings).toEqual([]);
+    expect(r.detail).toMatchObject({ materials: { rationale: 'r', rejected: [], premortem: 'p' } });
+  });
+
+  it('人の承認で材料が欠けると missing_materials で警告し、承認は取り込む', () => {
+    const r = run('承認', '主題（人: 差し戻し）。違う', [child('根拠', 'r')]);
+    expect(r.detail).toMatchObject({
+      decision: { kind: 'human', outcome: 'reject' },
+      materials: { rationale: 'r', rejected: null, premortem: null },
+      artifactVersions: [],
+    });
+    expect(r.warnings).toEqual([
+      expect.objectContaining({ lineNo: 3, kind: 'missing_materials', message: expect.stringContaining('却下案、想定失敗、成果物版') }),
+    ]);
+  });
+
+  it('代行で材料が欠けると invalid_delegation にする', () => {
+    const r = run('承認', '主題（代行: 承認）', [
+      child('引用', '/n.md §1 「a」'),
+      child('規範版', 'n.md@abcdef1'),
+      child('根拠', 'r'),
+      child('却下案', 'なし'),
+    ]);
+    expect(r.detail).toMatchObject({ decision: { kind: 'invalid_delegation', missing: ['想定失敗', '成果物版'] } });
+    expect(r.warnings.map((w) => w.kind)).toEqual(['invalid_delegation']);
+  });
+
+  it('雛形の <…> を埋め忘れた材料は書いていないものとして扱う', () => {
+    const r = run('承認', '主題（代行: 承認）', [
+      child('引用', '/n.md §1 「a」'),
+      child('規範版', 'n.md@abcdef1'),
+      child('根拠', '<承認してよいとした根拠>'),
+      child('却下案', '<代替案>。理由: <却下理由>（案ごとに 1 行。無ければ「なし」）'),
+      child('想定失敗', '<起こり得る失敗と、その兆候>'),
+      child('成果物版', '/a.md@abcdef1'),
+    ]);
+    expect(r.detail).toMatchObject({ decision: { kind: 'invalid_delegation', missing: ['根拠', '却下案', '想定失敗'] } });
+    expect(r.warnings.map((w) => w.kind)).toEqual([
+      'invalid_child_value',
+      'invalid_child_value',
+      'invalid_child_value',
+      'invalid_delegation',
+    ]);
+  });
+
+  it('山括弧があっても雛形でない値はそのまま読む', () => {
+    const r = run('承認', '主題（人: 承認）', [
+      child('根拠', 'Array<string> の型で足りる'),
+      child('却下案', 'なし'),
+      child('想定失敗', 'p'),
+      child('成果物版', '/a.md@abcdef1'),
+    ]);
+    expect(r.warnings).toEqual([]);
+    expect(r.detail).toMatchObject({ materials: { rationale: 'Array<string> の型で足りる' } });
+  });
+
+  it('材料の揃った代行は代行として数える', () => {
+    const r = run('承認', '主題（代行: 承認）', [child('引用', '/n.md §1 「a」'), child('規範版', 'n.md@abcdef1'), ...MATERIALS]);
+    expect(r.detail).toMatchObject({ decision: { kind: 'delegated' } });
+    expect(r.warnings).toEqual([]);
+  });
+
+  it('書式外の値は警告して捨て、根拠と想定失敗の 2 回目は最初の値を使う', () => {
+    const r = run('承認', '主題（人: 承認）', [
+      child('根拠', '', 11),
+      child('根拠', 'r', 12),
+      child('根拠', 'r2', 13),
+      child('却下案', '理由の無い案', 14),
+      child('想定失敗', 'p', 15),
+      child('想定失敗', 'p2', 16),
+      child('成果物版', 'relative.md@abcdef1', 17),
+      child('成果物版', '/a.md@sha256:0123', 18),
+      child('成果物版', '/a.md', 19),
+    ]);
+    expect(r.detail).toMatchObject({
+      materials: { rationale: 'r', rejected: null, premortem: 'p' },
+      artifactVersions: [],
+    });
+    expect(r.warnings.map((w) => [w.lineNo, w.kind])).toEqual([
+      [11, 'invalid_child_value'],
+      [13, 'duplicate_child'],
+      [14, 'invalid_child_value'],
+      [16, 'duplicate_child'],
+      [17, 'invalid_child_value'],
+      [18, 'invalid_child_value'],
+      [19, 'invalid_child_value'],
+      [3, 'missing_materials'],
     ]);
   });
 });
