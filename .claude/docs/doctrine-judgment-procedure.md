@@ -21,7 +21,7 @@
     - **`underspecified_instruction` のとき**: AskUserQuestion の質問を、申告した論点と 1 対 1 で対応させる。4 問の上限に収まらないときだけ論点を束ねる。回答は `論点: <論点> → <回答>` の子項目に書く。回答が論点に紐づかないと、次の評価でも論点が解消されず、代行が成立しない。
 3. **常に人に聞く操作は、`operation_kind` でゲートに申告する**。グローバル `~/.claude/CLAUDE.md` の「承認の対象」の例外に当たる操作である。
     - `code_change` 以外（`dependency_change` / `destructive_git` / `remote_push` / `production_release` / `persistent_data_write`）は、ゲートが `always_human_operation` で必ず `escalate` する。パッケージの追加・push・リリース・破壊的 git はパスに現れず、`target_paths` では表せないためである。
-    - ワークスペース内の設定と依存マニフェスト（`package.json` / `package-lock.json` / `.mcp.json` / `.claude/settings*` / `.git/` / `.github/`）は、パスで表せる。そのため制限領域として扱い、`restricted_area` で `escalate` する。
+    - ワークスペース内の設定と依存マニフェスト（`package.json` / `package-lock.json` / `.mcp.json` / `.claude/settings*` / `.git/` / `.github/`）は制限領域として扱い、`restricted_area` で `escalate` する。これらはパスで表せるためである。
 4. ゲートの評価に失敗した場合（mcp-trail の未起動など）は、人に聞く側へ倒す。失敗した事実は応答に 1 行残す。
 5. **always 段階の MCP ツールを呼ぶ前の申告**: `upload_doc` / `delete_doc` / `create_ticket` / tags を省いた `analyze_release_code` などが対象で、分類表は `spec/35.mcp/04.tool-irreversibility` にある。
     - 呼ぶ前に、`evaluate_doctrine_gate` へ `tool_name` と `action_scope`（何をどこへ行うかの 1 行）を申告する。`operation_kind` には、`persistent_data_write` など常に人に聞く種別を申告する。
@@ -32,6 +32,6 @@
 
 - 指標は `get_doctrine_agreement` で確かめる。値は log.md から取り込んだ `承認` を数えたもので、取り込みの警告は `unreadableDeclarations` に入る。`unreadableDeclarations` が 0 でないあいだは、率の解釈を保留する。
 - **`agreementRate` が 0.9 を下回ったら、D2 を止めて D1（全件を人に聞く）へ戻す**。判断材料と差し戻しの可否は、ユーザーに示す。
-- **差し戻しの対象は「較正の失敗」に限る**。指示に無い情報は、D1 に戻して全件を人に聞いても補われない。そのため、指示の不足は差し戻しの理由にしない。未確定の論点を申告した判断は `agreementRate` の分母に入らず、`instructionGapRate` が数える。指示の不足は、What 承認を出す前に不足している論点を洗い出す運用で直す。
+- **差し戻しの対象は「較正の失敗」に限る**。指示の不足は差し戻しの理由にしない。D1 に戻して全件を人に聞いても、指示に無い情報は補われないためである。未確定の論点を申告した判断は `agreementRate` の分母に入らず、`instructionGapRate` が数える。指示の不足は、What 承認を出す前に不足している論点を洗い出す運用で直す。
 - 分母が 20 件未満のあいだは、閾値を機械的に当てはめない。1 件で 5 ポイント以上動くためである。
 - 代行した判断は、人が後から抜き取りで監査する。監査の結果は、log.md に `承認: <主題>（人: …）` として追記する。
