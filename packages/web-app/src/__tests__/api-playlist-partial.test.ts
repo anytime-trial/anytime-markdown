@@ -116,3 +116,38 @@ describe("POST /api/spotify/playlist", () => {
     expect(calls).toHaveLength(0);
   });
 });
+
+describe("追加中の通信例外（相互レビュー B）", () => {
+  test("YouTube: 追加の fetch が reject しても作ったプレイリストを消す", async () => {
+    calls.length = 0;
+    global.fetch = jest.fn(async (url: string, init?: RequestInit) => {
+      calls.push({ url, method: init?.method ?? "GET" });
+      if (url.includes("/playlists?part=")) return json({ id: "PL1" });
+      if (url.includes("/playlistItems")) throw new TypeError("fetch failed");
+      if (url.includes("/playlists?id=PL1") && init?.method === "DELETE") return new Response(null, { status: 204 });
+      return json({}, 404);
+    }) as unknown as typeof fetch;
+
+    const res = await youtubePost(post("http://localhost/api/youtube/playlist", { name: "n", videoIds: ["v1"] }));
+
+    expect(res.status).toBe(502);
+    expect(calls.some((c) => c.method === "DELETE" && c.url.includes("id=PL1"))).toBe(true);
+  });
+
+  test("Spotify: 追加の fetch が reject し、外せなければ ID と URL を返す", async () => {
+    calls.length = 0;
+    global.fetch = jest.fn(async (url: string, init?: RequestInit) => {
+      calls.push({ url, method: init?.method ?? "GET" });
+      if (url.endsWith("/v1/me")) return json({ id: "me" });
+      if (url.endsWith("/users/me/playlists")) return json({ id: "P1", external_urls: { spotify: "https://open.spotify.com/playlist/P1" } });
+      throw new TypeError("fetch failed");
+    }) as unknown as typeof fetch;
+
+    const res = await spotifyPost(post("http://localhost/api/spotify/playlist", { name: "n", trackUris: ["spotify:track:1"] }));
+
+    const body = await res.json();
+    expect(res.status).toBe(502);
+    expect(body.playlistId).toBe("P1");
+    expect(body.spotifyUrl).toBe("https://open.spotify.com/playlist/P1");
+  });
+});
