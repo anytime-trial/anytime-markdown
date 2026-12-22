@@ -13,7 +13,9 @@
 ### 削除
 
 - ループ検知・節ロック違反・Kill Switch の操作を Anytime Trail 拡張へ渡す記録を廃止しました。警告と遮断の動作は変わりません。
-- 同梱スキル `anytime-session-exit`: Anytime Trail が取り込んでいた `debrief` ブロックの出力をやめ、達成度・未解決事項・次回の懸念点を通常の文章で書くようにしました。
+- 同梱スキル `anytime-session-exit`: Anytime Trail が取り込んでいた `debrief` ブロックの出力をやめ、達成度・未解決事項・次回の懸念点を通常の文章で書くようにしました。タスクの `log.md` へ完了を書く手順も外しました。
+- 同梱スキルから Anytime Trail への参照を外しました。`anytime-analysis`・`anytime-cross-review`・`anytime-dev-cycle` は、Trail の DB や MCP の代わりに Git の履歴・レビュー文書・設計書の検索を使います。
+- 同梱スキル `anytime-dev-audit`: Anytime Trail の取込を調べる診断（D1〜D5）とスクリプトを削除しました。設定に残った他プロジェクトのパスの点検（旧 D7）は、手順として残しています。
 
 ## [2.1.0] - 2026-12-21
 

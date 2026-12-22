@@ -6,7 +6,7 @@ description: "anytime-markdown で「実装して」「直して」「リファ�
 
 # anytime-dev-cycle — 開発基本スキル
 
-更新日: 2026-12-19
+更新日: 2026-12-22
 
 本体は入口判定・工程ルート・ゲートだけを持つ。提案、仕様、計画、実装、レビュー、回転、委譲の詳細手順は各スキルまたは `references/` へ委譲し、ここへ複製しない。
 
@@ -77,7 +77,7 @@ description: "anytime-markdown で「実装して」「直して」「リファ�
 | 2 | 要件書・機能仕様書の作成・改訂（AI） | `anytime-markdown-usage` + `anytime-markdown-output`（要件定義書・component spec・E2E シナリオ・試験設計書） | ファイル存在 + ユーザー承認（What の確定。実装前で唯一の内容承認） |
 | 3 | 実装計画の作成（AI・承認不要） | プランファイルを `<docsRoot>/plan/` へ作成（構成は `anytime-doc-authoring` のプランファイル節） | ファイル存在のみ（承認ゲートなし。検証コマンドの実在確認は必須） |
 | 4 | 実装 | §3 の手段選択 + `anytime-doc-authoring` §6（実装後テスト設計。旧 `anytime-impl-test-design`） | 出口から導出した検証が通過 |
-| 5 | 設計書更新・ドリフト検知 | component spec / E2E シナリオ / 試験設計書 + mcp-trail 整合チェック | 振る舞い変更が正本へ反映済み + drift 検知 clean（未解消は是正 or 逸脱理由を記録） |
+| 5 | 設計書更新・ドリフト検知 | component spec / E2E シナリオ / 試験設計書 + 設計書とコードの突合 | 振る舞い変更が正本へ反映済み + 未解消の drift なし（是正 or 逸脱理由を記録） |
 | 6 | マージ前レビュー | `pr-review-toolkit:code-reviewer` subagent / 高重大度（冒頭の定義）は `anytime-cross-review`（実装と別系統モデルで検証） | error/warn 解消、検証再確認 |
 | 7 | マージ | develop へローカルマージ | push / リリースは別指示 |
 
@@ -103,7 +103,7 @@ description: "anytime-markdown で「実装して」「直して」「リファ�
 - 段3 の分解停止条件（contract-first）: 各タスクは**検証手段を先に決めてから**着手する。出力が主観的・観測不能で検証手段を書けないタスクは、実装に入らず分解し直すか、人手のみ試験（受け入れ試験）へ回すか、仕様の具体化（段2 へ戻る）を選ぶ。「実装してから検証を考える」順序を取らない。
 - 段4: 実装後テストは出口から導出する。配線、mount、型、i18n、設定 schema、E2E、実機確認の必要性を `anytime-doc-authoring` §6（実装後テスト設計。旧 `anytime-impl-test-design`。手順詳細は同スキル references/impl-test-design.ja.md）で列挙する。実行手段は §3 の既定（Codex 委譲）と除外条件で決め、判定と見送りを記録する。
 - 段5: 振る舞い・I/F・画面・データモデルが変わったら spec を更新する。enum / 設定値 / プリセット変更は兄弟値リテラルで横断 grep し、TS union、i18n、package schema、nls、設計書のミラーを同時更新する。docs リポ側の commit 規律は global / AGENTS.md に従う。
-- 段5 ドリフト検知: 正本更新後に mcp-trail の `check_alignment` で「変更ファイル → C4 要素 → `c4Scope` を持つ設計書」の更新漏れ（設計書側の沈黙）を検査し、`detect_drift` でコード・不具合・レビュー間の矛盾を確認する（設計書の本文とコードの矛盾は機械では検知しないため、変更した設計書を読んで突き合わせる）。検知した drift は是正（正本を更新）するか、意図的逸脱として受け入れる。どちらの場合もタスクの log.md に `- drift 解決: #<drift ID> <是正 | 逸脱受容>。理由: <理由>` を追記してから段6 へ進む（Trail がこの行を取り込んで drift を解決済みにする）。TrailDataServer 未起動で実行不能な場合は縮退（手動突合）をルート宣言に明記する。段5 自体を省略するルートでは検知も省略可。設計書ドリフトの週次デルタ監視は `anytime-dev-retro`（旧 anytime-dev-health）から本ゲートへ移管した（2026-07-14）。
+- 段5 ドリフト検知: 正本更新後に、変更したファイル・シンボル・設定キーの名前と、対象の C4 要素を `c4Scope` に持つ設計書を `<docsRoot>/spec` で横断検索し、更新漏れを探す。変更した設計書は本文を読んでコードと突き合わせる。見つけた drift は是正（正本を更新）するか、意図的逸脱として理由をプランファイル（プランなしなら応答）に記録してから段6 へ進む。段5 自体を省略するルートでは検知も省略可。
 - 段6: ユニット green だけを完了根拠にしない。型チェック、統合、実機、ビルドの必要分を再確認する。**実装と検証を同一モデルで完結させない**（同一基盤モデルは欠陥を共有し、AI レビュアー自身が騙され得る）。高重大度（冒頭の定義）の変更では `anytime-cross-review`（Claude × Codex の独立レビュー）を使い、それ以外は `pr-review-toolkit:code-reviewer` subagent でよい。レビュー指摘は鵜呑みにせず実測（再現・grep・テスト）で裏取りしてから採否を決める。
 - 段7: ローカルマージのみ。push と本番リリースは明示指示時だけ。
 
@@ -187,7 +187,7 @@ abstain 出口は `references/stopping-rules-playbook.md` 共通。abstained 返
 | sonnet | `gpt-6-sol` | Workhorse model for coding and everyday work |
 | opus | `gpt-6-astra` | Frontier intelligence for the most demanding work |
 
-- 対応はベンダーが示す段の位置づけに基づく仮置きで、ベンチマークで突き合わせたものではない。委譲結果行を `[codex:<slug>]` で記録し（`references/delegation.md` §2.2）、`anytime-dev-retro` のモデル別集計で差し戻し率が Claude 側の同じ段から外れたら対応表を見直す。
+- 対応はベンダーが示す段の位置づけに基づく仮置きで、ベンチマークで突き合わせたものではない。委譲結果行を `[codex:<slug>]` で記録し（`references/delegation.md` §2.2）、モデル別の差し戻し率が Claude 側の同じ段から外れたら対応表を見直す。
 - **Codex へ委譲するときは `-m <slug>` を必ず付ける**。`~/.codex/config.toml` の既定モデルに任せない（既定が変わると委譲先が知らないうちに入れ替わり、記録上も区別できなくなるため）。
 - 委譲前に slug が `~/.codex/models_cache.json` の `models[].slug` に在ることを確かめる。無い（廃止・改名）ときは近い段のモデルへ黙って差し替えず、対応表の更新をユーザーへ提案してから委譲する。
 
@@ -199,7 +199,7 @@ abstain 出口は `references/stopping-rules-playbook.md` 共通。abstained 返
 
 **継続（`SendMessage`）はモデル指定を運べない**。ツールスキーマに `model` が無く、継続以降は親モデル（メイン既定＝高コスト側）で走る。安いモデルを明示したサブエージェントは継続せず fresh 回転で回す。回転ループは `shouldRotate` へ `delegatedModel` / `parentModel` を渡せば、系統が食い違う場合に閾値と無関係で回転を選ぶ（`references/agent-rotation.md`「コスト注意」）。
 
-**(4) 較正**: 上表は初期値であり、`anytime-dev-retro` の `delegation.byModel`（採用率）と `activity_session_costs`（コスト）による 30 日窓の受動 Eval で改訂提案を受ける（`references/delegation.md` §2.3 と同じ経路）。Trail は effort を記録しないため、effort 列の効果は当面プランの委譲結果行に effort を併記して測る（例: `- 委譲結果: 雛形v2 [sonnet] 採用 — effort=low`。`[model]` 内に effort を入れると `grounding.cjs` の byModel キーが分裂する）。
+**(4) 較正**: 上表は初期値であり、プランファイルの委譲結果行・実測行（`references/delegation.md` §2.2）をモデル別に集計した採用率と出力量を根拠に改訂する。effort 列の効果は委譲結果行に effort を併記して測る（例: `- 委譲結果: 雛形v2 [sonnet] 採用 — effort=low`。`[model]` 内に effort を入れるとモデル別の集計が分裂する）。
 
 ### 3.2. 並行実行数
 
@@ -235,7 +235,7 @@ abstain 出口は `references/stopping-rules-playbook.md` 共通。abstained 返
 | 実装計画に承認を求めた・実施内容の承認を待った | 承認対象は What（段2）のみ。プランは AI 成果物として作成のみ、結果確認は受け入れ試験（リリース前の人手のみ試験）に委ねる |
 | 不具合修正でテストなしに直した | global「バグ修正時」に戻り、failing regression test を先行し、方針は提示せずベストプラクティス案で実装 |
 | 実装完了後に spec / E2E / 試験設計書が古い | 段5へ戻り、観測可能な変更を正本へ反映 |
-| 段5 で正本を目視更新しただけで drift 検知を掛けなかった | `check_alignment` / `detect_drift` を実行し、未解消 drift の是正 or 逸脱理由の記録を済ませて段6 へ |
+| 段5 で正本を更新しただけで、ほかの設計書との突合をしなかった | §2.3 段5 の横断検索と突合を行い、未解消 drift の是正 or 逸脱理由の記録を済ませて段6 へ |
 | 成果物を `/anytime-markdown/plan/` 等へ置いた | docs リポ `<docsRoot>/` へ作り直す |
 | enum 追加を 1 ファイルだけで済ませた | 兄弟値リテラルで横断検索しミラーを更新 |
 | 単発「提案書を書いて」を開発サイクルで処理した | `anytime-analysis` へ直行 |

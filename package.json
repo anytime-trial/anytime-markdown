@@ -19,7 +19,7 @@
     "accept:farm": "node scripts/acceptance/farm.mjs",
     "test:scripts": "node --test scripts/*.test.mjs scripts/acceptance/*.test.mjs scripts/export-viewer-dist/*.test.mjs",
     "postinstall": "rm -rf node_modules/next-auth/node_modules/@auth",
-    "lint": "eslint packages/markdown-editor/src packages/web-app/src packages/vscode-agent-extension/skills/anytime-dev-audit",
+    "lint": "eslint packages/markdown-editor/src packages/web-app/src",
     "lint:fix": "eslint --fix packages/markdown-editor/src packages/web-app/src",
     "prepare": "husky && node scripts/install-extra-hooks.mjs"
   },

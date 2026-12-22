@@ -30,7 +30,7 @@ anytime-analysis — 分析し、結果を提案書(RFC / ADR / 軽量)または
   /anytime-analysis [形式] [--deep] <テーマ>
   例) /anytime-analysis 再発防止策をまとめて
       /anytime-analysis adr 状態管理ライブラリの選定
-      /anytime-analysis --deep trail 拡張のレビュー指摘を提案
+      /anytime-analysis --deep markdown 拡張のレビュー指摘を提案
 
 ■ 形式 (省略時 = 軽量)
   lightweight  軽量提案  改善提案・再発防止     見出し: 論点/現状分析/根本原因/改善案/方針比較/推奨
@@ -338,7 +338,7 @@ ADR / RFC / 軽量提案のテンプレート全文は **`references/templates.m
 「引用がある」と「引用が本当にその主張を支えている」は別物である。提案を出す前に次を検査する（hyperresearch の cite-check / quote-integrity の翻案）。
 
 1. **引用符は逐語にのみ使う**。要約・言い換え・強調のために `"..."` や `「...」` を使わない（使うなら地の文か強調記法へ書き換える）。コード・ログ・レビュー指摘文はコピーした通りに書く。
-2. **参照の実在を確かめる**。本文が挙げるファイルパス・シンボル名・テーブル/列名・コミットハッシュ・findings ID・URL を、Grep / Serena / `mcp-trail` / `git cat-file -e` で**1 件ずつ解決する**。解決しない参照（dangling）は**それ自体が致命的な指摘**で、推敲対象ではない。
+2. **参照の実在を確かめる**。本文が挙げるファイルパス・シンボル名・テーブル/列名・コミットハッシュ・レビュー指摘（文書パスと `### N.` の番号）・URL を、Grep / Serena / `git cat-file -e` で**1 件ずつ解決する**。解決しない参照（dangling）は**それ自体が致命的な指摘**で、推敲対象ではない。
 3. **解決しなかった主張の処理は次の 3 択のみ**。(a) 正しい出典に差し替える、(b) 出典が実際に支える範囲まで主張を弱める、(c) その文を削る。**出典なしのまま残さない**。
 4. **数値の突合**。本文の件数・比率・日付は、算出元（DB クエリ結果・`git log` の出力・実測ログ）と突き合わせる。算出元を再現できない数値は書かない。
 5. **判定を覆さない**。検査で落ちた項目を「誤検知」と再解釈して通さない。修正 3 巡で解消しないものは、提案本文に**未解決として明示**し、チャットでもそのまま報告する（通った体裁の提案より、正直に未解決を抱えた提案が優先する）。
@@ -363,13 +363,13 @@ ADR / RFC / 軽量提案のテンプレート全文は **`references/templates.m
 
 | フェーズ | 参照すべき一次情報源 |
 | --- | --- |
-| 論点設定 | `mcp-trail:list_unaddressed_review_findings`（全体の未対処量）・他 `proposal` / `plan`（優先度） |
-| 現状分析 | `caravan_review_findings` の**全列**（`finding_text` / `suggestion_text` / `target_file_path` / `target_symbol`）・実コード（Serena / Grep）・`git blame` |
-| 原因診断 | `mcp-trail:list_recurring_bugs` / `get_bug_history` / `search_caravan_book`（旧 `search_memory`。2026-08-08 改名）・`caravan_bug_fixes`・`activity_current_code_graphs`（構造）・`git log/blame`（churn）・`get_review_history`（過去同種） |
-| 事前反証（発散の前） | **真因を覆す証拠を能動的に探す**: `get_bug_history` / `list_recurring_bugs`（同種が別原因で再発していないか）・`git log -S`（当該挙動が別要因で入っていないか）・実測（テスト・ビルド・実機） |
-| 発散（改善案） | `package.json`（scripts / devDeps）・`eslint.config.*`・`tsconfig.json`・CI（`.github/workflows`）・`suggestion_text`（レビュアー修正案）・`activity_message_commits` / `addresses`（既往修正） |
+| 論点設定 | `<docsRoot>/review/` の指摘（未対処の量）・他 `proposal` / `plan`（優先度） |
+| 現状分析 | `<docsRoot>/review/` の指摘**全文**（問題 / 提案 / 対象）・実コード（Serena / Grep）・`git blame` |
+| 原因診断 | `git log --grep='^fix'`（同種の不具合と修正）・import / 呼び出し元（構造。Serena / Grep）・`git log/blame`（churn）・`<docsRoot>/review/`（過去同種の指摘） |
+| 事前反証（発散の前） | **真因を覆す証拠を能動的に探す**: 対象ファイルの `fix` コミット履歴（同種が別原因で再発していないか）・`git log -S`（当該挙動が別要因で入っていないか）・実測（テスト・ビルド・実機） |
+| 発散（改善案） | `package.json`（scripts / devDeps）・`eslint.config.*`・`tsconfig.json`・CI（`.github/workflows`）・レビュー指摘の「提案」（レビュアー修正案）・`git log`（既往修正） |
 | 反証 | 上記設定ファイル群で実行可能性を**実証**（推論で済ませない） |
-| 事実照合 | `activity.db` / `caravan-book.db` ＋ 設定ファイル |
+| 事実照合 | 実コード・`git log`・実測ログ ＋ 設定ファイル |
 
 > 軽量モードでも親はこのマトリクスを**最低限なぞる**（深掘りモードは grounding エージェントが収集して各パネルへ供給する）。\
 > grounding が重くなりすぎないよう、提案に無関係な情報源は外し、結果はそのセッション内で再利用する。
