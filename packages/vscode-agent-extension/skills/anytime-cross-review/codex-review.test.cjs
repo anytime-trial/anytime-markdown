@@ -222,6 +222,7 @@ test('runReview は一部だけ書式が崩れた本文も失敗にする', asyn
   const bodies = [
     `${good}\n## 2) error: 番号の書式違い`,
     `${good}\n### 2. 重大度なし`,
+    '### 1. A\n- **重大度**: error\n2. B\n- **重大度**: info',
     `${good}\n\`\`\`\n閉じていないコード\n### 2. B\n- **重大度**: error`,
   ];
   for (const body of bodies) {
@@ -238,7 +239,7 @@ test('runReview はコードブロック内の # を見出しと取り違えな�
 });
 
 test('runReview は Round 2 の本文が空か、判定が無ければ失敗にする', async () => {
-  for (const body of ['', '確認しました']) {
+  for (const body of ['', '確認しました', 'confirm / refute の判定はできませんでした', '1: unconfirmed', '1: confirm\n1: refute']) {
     const r = await cr.runReview({ prompt: 'VERIFY', runCodex: async () => ({ code: 0, stdout: wrap(body), stderr: '' }), gitStatus: () => '', logger: silent });
     assert.strictEqual(r.ok, false);
   }
@@ -251,7 +252,8 @@ test('parseTimeoutMs は不正な値を既定へ戻さず throw する', () => {
 });
 
 // 以下は実際の git と偽の codex でラッパを起動し、終了コードまで確かめる。
-describe('CLI', () => {
+// 偽の codex は bash スクリプトなので、Windows では PATH 上の本物が起動しないよう実行しない。
+(process.platform === 'win32' ? describe.skip : describe)('CLI', () => {
   const fs = require('node:fs');
   const os = require('node:os');
   const path = require('node:path');
@@ -320,6 +322,21 @@ describe('CLI', () => {
     write('メモ.txt', '前');
     stubCodex(`printf 後 > '${repo}/メモ.txt'; ${NO_FINDINGS}`);
     assert.strictEqual(run(['--cwd', repo]).status, 3);
+  });
+
+  test('作業ツリーを変えずに index だけを書き換えても exit 3', () => {
+    write('a.txt', 'staged\n');
+    git('add', 'a.txt');
+    write('a.txt', 'worktree\n');
+    stubCodex(`cd '${repo}'; cp a.txt ../keep; echo other > a.txt; git add a.txt; cp ../keep a.txt; ${NO_FINDINGS}`);
+    assert.strictEqual(run(['--cwd', repo]).status, 3);
+  });
+
+  test('--verify は判定の件数を stderr に出す', () => {
+    stubCodex(`printf '${cr.START}\\n1: confirm - a\\n2: refute - b\\n${cr.END}\\n'`);
+    const r = spawnSync(process.execPath, [script, '--verify', '--cwd', repo], { cwd: root, encoding: 'utf8', env: env({}), input: 'VERIFY' });
+    assert.strictEqual(r.status, 0, r.stderr);
+    assert.match(r.stderr, /verdicts=2/);
   });
 
   test('書き込みを検出しても、ファイルの内容やリンク先の内容をログに出さない', () => {

@@ -66,7 +66,7 @@ node "${CLAUDE_SKILL_DIR}/codex-review.cjs" --base <base> --cwd <cwd> > <本文�
 | 0 | 成功 | 次へ進む |
 | 2 | Codex の失敗（異常終了・時間切れ・書式の崩れ） | 下記を確かめてから degrade |
 | 3 | read-only 逸脱 | 中断（必須ゲート） |
-| 4 | 引数か対象の誤り（base が無い・git 管理外・差分なし・`CROSS_REVIEW_TIMEOUT_MS` が不正）。Codex は起動していない | 引数を直して再実行。degrade しない |
+| 4 | 引数か対象の誤り（base が無い・git 管理外・差分なし・読めない未追跡ファイルがある・`CROSS_REVIEW_TIMEOUT_MS` が不正）。Codex は起動していない | 引数を直して再実行。degrade しない |
 
 exit 2 のときは stderr を読む。
 
@@ -77,13 +77,13 @@ exit 2 のときは stderr を読む。
 ### 3. Round 2 — 相互検証
 
 - **Claude が Codex の指摘を検証する**: 各指摘をコードで確かめ、real / false-positive / 要追加情報に分ける。
-- **Codex が Claude の指摘を検証する**: Claude の指摘が 0 件なら省く。プロンプトを対象リポジトリの**外**の一時ファイルに書き、Round 1 と同じく `run_in_background: true` で実行する。プロンプトには、対象の diff（`git diff <base>...HEAD`）、指摘の一覧、「各指摘を confirm / refute し、理由とともに `<<<CROSS-REVIEW-START>>>` と `<<<CROSS-REVIEW-END>>>` で挟んで出力する。ファイルを変更しない」を書く。
+- **Codex が Claude の指摘を検証する**: Claude の指摘が 0 件なら省く。プロンプトを対象リポジトリの**外**の一時ファイルに書き、Round 1 と同じく `run_in_background: true` で実行する。プロンプトには、対象の diff（`git diff <base>...HEAD`）、指摘の一覧、「指摘ごとに `N: confirm` か `N: refute` で始まる行に理由を書き、全体を `<<<CROSS-REVIEW-START>>>` だけの行と `<<<CROSS-REVIEW-END>>>` だけの行で挟んで出力する。ファイルを変更しない」を書く。
 
 ```bash
 node "${CLAUDE_SKILL_DIR}/codex-review.cjs" --verify --cwd <cwd> < <プロンプトのファイル> > <判定のファイル>
 ```
 
-終了コードの扱いは Round 1 と同じ。`--verify` の `findings=` は判定の件数ではないため使わない。
+終了コードの扱いは Round 1 と同じ。stderr の `verdicts=N` が渡した指摘の件数と合うことを確かめ、足りない指摘は未検証として統合サマリに書く。refute された指摘は、Claude がコードか実行で確かめてから採否を決める。
 
 ### 4. 記録
 

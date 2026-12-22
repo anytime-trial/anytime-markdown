@@ -89,7 +89,7 @@ function buildReviewPrompt(base) {
     '追加された関数・型・ユーティリティが既存のものを再実装していないかを検索で確かめる。見つけたら重大度 info・カテゴリ design とし、タイトルを「重複実装: 」で始め、既存側のパスも書く。',
     '指摘を以下の形式で厳密に出力してください。',
     '',
-    '出力は必ず ' + START + ' と ' + END + ' で挟むこと。両マーカーの外には何も書かない。',
+    '出力は必ず ' + START + ' と ' + END + ' で挟み、マーカーはそれぞれ単独の行に書くこと。両マーカーの外には何も書かない。',
     '各指摘は次の書式に従う（マーカーの bold ** は必須）:',
     '',
     '### N. タイトル',
@@ -142,12 +142,13 @@ function parseFindings(section) {
   for (const line of proseLines(section).lines) {
     const head = /^###\s+(\d+)\./.exec(line);
     if (head) {
-      findings.push({ index: Number(head[1]), severity: null });
+      findings.push({ index: Number(head[1]), severity: null, severityLines: 0 });
       continue;
     }
     const current = findings[findings.length - 1];
     const sev = /^[-*]?\s*(?:\*\*)?重大度(?:\*\*)?\s*[：:]\s*[*`]*(error|warn|warning|info|エラー|警告|軽微)/i.exec(line);
     if (!current || !sev) continue;
+    current.severityLines += 1;
     const v = sev[1].toLowerCase();
     current.severity = /error|エラー/.test(v) ? 'error' : /warn|警告/.test(v) ? 'warn' : 'info';
   }
@@ -166,7 +167,26 @@ function reviewFormatProblem(section, findings) {
   const stray = lines.find((l) => /^#{1,6}\s/.test(l) && !/^###\s+\d+\./.test(l));
   if (stray) return `unexpected heading "${stray}"`;
   const noSeverity = findings.filter((f) => f.severity === null).map((f) => f.index);
-  return noSeverity.length > 0 ? `no severity in finding ${noSeverity.join(', ')}` : null;
+  if (noSeverity.length > 0) return `no severity in finding ${noSeverity.join(', ')}`;
+  // 見出しの崩れた指摘が、直前の指摘の重大度を上書きしている。
+  const merged = findings.filter((f) => f.severityLines > 1).map((f) => f.index);
+  return merged.length > 0 ? `multiple severities in finding ${merged.join(', ')}` : null;
+}
+
+/** Round 2 の本文から `N: confirm` / `N: refute` の行を抽出する。 */
+function parseVerdicts(section) {
+  const verdicts = [];
+  for (const line of String(section).split('\n')) {
+    const m = /^[-*\s]*(\d+)\s*[:：]\s*[*`]*(confirm|refute)\b/i.exec(line);
+    if (m) verdicts.push({ index: Number(m[1]), verdict: m[2].toLowerCase() });
+  }
+  return verdicts;
+}
+
+/** Round 2 の本文が書式に合わない理由を返す。合っていれば null。件数の過不足は呼び出し側が突き合わせる。 */
+function verdictFormatProblem(verdicts) {
+  if (verdicts.length === 0) return 'no "N: confirm" / "N: refute" line';
+  return new Set(verdicts.map((v) => v.index)).size < verdicts.length ? 'duplicate verdicts' : null;
 }
 
 /** 指摘群の最大重大度（error > warn > info）。空なら info。 */
@@ -247,13 +267,13 @@ async function runReview(o) {
   }
   const findings = parseFindings(section);
   // Round 2(prompt 指定)の本文は指摘の一覧ではなく、confirm / refute の判定になる。
-  const roundTwoProblem = /confirm|refute/i.test(section) ? null : 'no confirm / refute verdict';
-  const problem = o.prompt === undefined ? reviewFormatProblem(section, findings) : roundTwoProblem;
+  const verdicts = o.prompt === undefined ? null : parseVerdicts(section);
+  const problem = verdicts ? verdictFormatProblem(verdicts) : reviewFormatProblem(section, findings);
   if (problem) {
     logger.error(`[cross-review] 本文が決まった書式に合いません(${problem})。本文:\n${section}`);
     return { ok: false, error: `review format mismatch: ${problem}`, mutated: false, findingCount: 0, maxSeverity: 'info', section };
   }
-  return { ok: true, error: null, mutated: false, findingCount: findings.length, maxSeverity: maxSeverity(findings), section };
+  return { ok: true, error: null, mutated: false, findingCount: findings.length, maxSeverity: maxSeverity(findings), verdictCount: verdicts ? verdicts.length : null, section };
 }
 
 /**
@@ -287,17 +307,18 @@ function fingerprint(root) {
   const branch = runGit(root, ['symbolic-ref', '--quiet', 'HEAD'], { allowExit: [0, 1] });
   const lines = [`HEAD ${head.trim()}`, `branch ${branch.trim()}`, runGit(root, ['status', '--porcelain'])];
   lines.push(`(tracked diff) ${sha256(runGit(root, ['diff', 'HEAD', '--binary']))}`);
+  // 作業ツリーの内容を保ったまま index だけを書き換えると、上の 2 つはどちらも変わらない。
+  lines.push(`(staged diff) ${sha256(runGit(root, ['diff', '--cached', '--binary']))}`);
   // 未追跡ファイルは内容も比べる: porcelain の `?? file` 行は書き換えても変わらず、git diff HEAD にも出ないため。
   // -z が無いと日本語などのパスがエスケープされ、内容を読めない。
   for (const f of runGit(root, ['ls-files', '--others', '--exclude-standard', '-z']).split('\0').filter(Boolean)) {
     const file = path.join(root, f);
-    let digest;
-    try {
-      // シンボリックリンクはリンク先の文字列だけを比べ、リポジトリの外の実体を読まない。
-      digest = sha256(fs.lstatSync(file).isSymbolicLink() ? fs.readlinkSync(file) : fs.readFileSync(file));
-    } catch (e) {
-      digest = `read error: ${e.code}`;
-    }
+    // 読めないファイルは変化を確かめられないので、例外のまま呼び出し元へ伝える。
+    const stat = fs.lstatSync(file);
+    let digest = 'not a regular file';
+    // シンボリックリンクはリンク先の文字列だけを比べ、リポジトリの外の実体を読まない。
+    if (stat.isSymbolicLink()) digest = sha256(fs.readlinkSync(file));
+    else if (stat.isFile()) digest = sha256(fs.readFileSync(file));
     lines.push(`(untracked) ${f} ${digest}`);
   }
   return lines.join('\n');
@@ -342,13 +363,13 @@ function runCodexProcess({ args, cwd, prompt, timeoutMs, onSpawn }) {
       killGroup(child, 'SIGTERM');
       killTimer = setTimeout(() => killGroup(child, 'SIGKILL'), KILL_GRACE_MS);
     };
-    const withinLimit = () => {
-      if (stdout.length + stderr.length <= MAX_OUTPUT_CHARS) return true;
+    const withinLimit = (chunk) => {
+      if (stdout.length + stderr.length + chunk.length <= MAX_OUTPUT_CHARS) return true;
       abort(`output exceeded ${MAX_OUTPUT_CHARS} chars`);
       return false;
     };
-    child.stdout.setEncoding('utf8').on('data', (d) => { if (withinLimit()) stdout += d; });
-    child.stderr.setEncoding('utf8').on('data', (d) => { if (withinLimit()) stderr += d; });
+    child.stdout.setEncoding('utf8').on('data', (d) => { if (withinLimit(d)) stdout += d; });
+    child.stderr.setEncoding('utf8').on('data', (d) => { if (withinLimit(d)) stderr += d; });
     // codex が stdin を読み切らずに終わると EPIPE になる。結果は終了コードで判定する。
     child.stdin.on('error', (e) => { stderr += `\ncodex stdin error: ${e.message}`; });
     child.stdin.end(prompt);
@@ -389,6 +410,8 @@ async function main() {
     options = parseCliArgs(process.argv.slice(2), process.cwd());
     timeoutMs = parseTimeoutMs(process.env.CROSS_REVIEW_TIMEOUT_MS);
     root = resolveTarget(options);
+    // 変更を検出できない状態なら、codex を起動しない。
+    fingerprint(root);
   } catch (e) {
     logger.error(e.message);
     // 起動側の誤り。exit 2(degrade)にすると Codex 欠落のまま続行されるため別コードにする。
@@ -424,7 +447,7 @@ async function main() {
     return out.mutated ? 3 : 2;
   }
   process.stdout.write(out.section + '\n');
-  logger.info(`findings=${out.findingCount} maxSeverity=${out.maxSeverity}`);
+  logger.info(options.verify ? `verdicts=${out.verdictCount}` : `findings=${out.findingCount} maxSeverity=${out.maxSeverity}`);
   return 0;
 }
 
