@@ -309,11 +309,6 @@ export type DaemonEvent =
       readonly type: 'event';
       readonly channel: 'integrityAlert';
       readonly payload: { readonly alerts: readonly IntegrityAlert[] };
-    }
-  | {
-      readonly type: 'event';
-      readonly channel: 'addNotePage';
-      readonly payload: { readonly title: string; readonly contextMarkdown: string; readonly imageDataUrl?: string };
     };
 
 export type HostMessage = HostRequest;

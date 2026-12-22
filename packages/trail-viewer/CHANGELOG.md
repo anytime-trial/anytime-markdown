@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 ### Removed
 
 - Removed the Chat tab.
+- Removed "Export to Agent Note" from the context menu of the C4 diagram.
 
 ### Added
 

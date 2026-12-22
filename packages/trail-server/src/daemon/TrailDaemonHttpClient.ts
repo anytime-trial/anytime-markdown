@@ -63,16 +63,6 @@ export class TrailDaemonHttpClient {
     return this.host.on('openFile', cb);
   }
 
-  /**
-   * `addNotePage` イベントを購読する。
-   * daemon 内の TrailDataServer.onAddNotePage が呼ばれると発火する。
-   * extension 側で anytime-agent.addAiNotePage コマンドを実行する。
-   * @returns unsubscribe 関数。
-   */
-  onAddNotePage(cb: (payload: { title: string; contextMarkdown: string; imageDataUrl?: string }) => void): () => void {
-    return this.host.on('addNotePage', cb);
-  }
-
   /** daemon の書き込みでグラフが大きく縮んだときの警告を購読する。戻り値は unsubscribe 関数。 */
   onKbShrink(cb: (alert: KbShrinkAlert) => void): () => void {
     return this.host.on('kbShrink', cb);

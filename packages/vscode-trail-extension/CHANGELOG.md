@@ -14,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - Loop detections and Kill Switch operations from the Anytime Agent extension are no longer imported into Trail.
 - Bundled skill `anytime-dev-retro`: the metrics computed from the automatic debriefs (`flightRecord.reviews30d`, `staleDays`) were removed.
 - The token budget notifications were removed, together with the `anytimeTrail.budget.*` settings. The former Anytime Agent settings `anytimeAgent.budget.*` are no longer read either. The Claude Code Stop hook `token-budget.sh` is removed from `~/.claude/settings.json` and `~/.claude/scripts/` on the next activation.
+- "Export to Agent Note" was removed from the context menu of the C4 diagram. Notes you already created are kept.
 
 ## [2.1.1] - 2026-12-21
 
