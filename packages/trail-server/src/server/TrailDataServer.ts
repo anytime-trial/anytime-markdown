@@ -73,7 +73,6 @@ import type { AnalyzeAllRunner } from '../runner/AnalyzeAllRunner';
 import type { Logger, LogLevel } from '../runtime/Logger';
 import type { LogService } from '../services/LogService';
 import { combineLoggers,LogSink } from '../services/LogSink';
-import { AlignmentApiHandler } from './AlignmentApiHandler';
 import { CommunityApiHandler } from './CommunityApiHandler';
 import { CodeGraphApiHandler } from './CodeGraphApiHandler';
 import { sumDailyTokensFromJsonl } from './dailyTokensFromJsonl';
@@ -344,7 +343,6 @@ export class TrailDataServer {
   private readonly communityApi: CommunityApiHandler;
   private readonly codeGraphApi: CodeGraphApiHandler;
   private readonly docsApi: DocsApiHandler;
-  private readonly alignmentApi: AlignmentApiHandler;
   /**
    * Flight Record（caravan_flight_reviews / instructions / caravan_instruction_sessions）の永続化層。
    * 保存先は caravan-book.db（2026-08-07 移設）のため caravanDbPath 未注入の構成では null になり、
@@ -441,11 +439,6 @@ export class TrailDataServer {
       this.logger.child('CommunityApiHandler'),
     );
     this.codeGraphApi = new CodeGraphApiHandler(this.trailDb, this.logger.child('CodeGraphApiHandler'));
-    this.alignmentApi = new AlignmentApiHandler(
-      this.trailDb,
-      this.logger.child('AlignmentApiHandler'),
-      { gitRepoRoot: this.gitRoot },
-    );
     this.docsApi = new DocsApiHandler(
       {
         broadcastDocLinks: (docLinks) => {
@@ -1008,7 +1001,6 @@ export class TrailDataServer {
     t.exact('GET', '/api/defect-risk', ({ res, url }) => this.handleDefectRisk(res, url.searchParams));
     t.exact('GET', '/api/bus-factor', ({ res, url }) => this.handleBusFactor(res, url.searchParams));
     t.exact('GET', '/api/hotspot', ({ res, url }) => this.handleHotspot(res, url.searchParams));
-    t.exact('GET', '/api/alignment', ({ res, url }) => this.alignmentApi.handle(res, url.searchParams));
     t.exact('GET', '/api/activity-heatmap', ({ res, url }) => this.handleActivityHeatmap(res, url.searchParams));
     t.exact('GET', '/api/activity-trend', ({ res, url }) => this.handleActivityTrend(res, url.searchParams));
     t.exact('GET', '/api/author-heatmap', ({ res, url }) => this.handleAuthorHeatmap(res, url.searchParams));

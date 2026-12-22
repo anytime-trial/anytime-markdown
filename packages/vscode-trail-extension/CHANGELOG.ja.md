@@ -12,6 +12,8 @@
 
 ### 削除
 
+- コードの変更に設計書が追随したかを調べる機能を削除しました。対象は「設計書追随」ビュー、コマンド `Anytime Trail: 設計書追随チェック (作業ツリー)`、MCP ツール `check_alignment` です。
+- 設計書リポジトリ（`lep.json` の `sources.docs.root`）のコミットを取り込まなくなりました。レビュー文書と判断ログは、これまでどおりそこから取り込みます。取り込み済みのコミットは残ります。コミットの取り込みを続けるには、リポジトリを `sources.gitRoots` に加えてください。その場合はコード解析の対象にもなります。
 - Kill Switch のコマンド（`Anytime Trail: Kill Switch` / `Kill Switch 解除`）を削除しました。Anytime Agent 拡張の `Anytime Agent: Kill Switch` / `Kill Switch 解除` を使ってください。遮断するフックを入れるのは Agent 拡張なので、Trail 拡張だけの環境では、発動しても遮断されませんでした。
 - Trail Viewer の緊急パネル（右下の Kill Switch の状態表示と、緊急イベント・セーフポイントの一覧）を削除しました。ロールバックは、これまでどおり `Anytime Trail: セーフポイントへロールバック` で行えます。
 - 振り返り・セーフポイント・事後修正指示の自動記録を廃止しました。Claude Code フック `flight-review.sh`・`safe-point.sh`・`user-feedback.sh` は、次の起動時に `~/.claude/settings.json` と `~/.claude/scripts/` から外します。記録済みのデータは残り、これまでどおり閲覧できます。セーフポイントは `Anytime Trail: セーフポイントを記録` で手動で記録できます。

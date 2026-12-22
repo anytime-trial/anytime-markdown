@@ -12,6 +12,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Removed
 
+- The check for design documents left behind by code changes was removed: the "Spec Alignment" view, the command `Anytime Trail: Check Spec Alignment (Working Tree)` and the MCP tool `check_alignment`.
+- Commits of the design document repository (`sources.docs.root` in `lep.json`) are no longer imported. Review documents and judgment logs are still imported from there. Commits already imported are kept. To keep importing the commits, add the repository to `sources.gitRoots`; it then also becomes a target of code analysis.
 - The Kill Switch commands (`Anytime Trail: Kill Switch` / `Release Kill Switch`) were removed. Use `Anytime Agent: Kill Switch` / `Release Kill Switch` in the Anytime Agent extension instead. The blocking hook comes from the Agent extension, so with only the Trail extension installed, engaging the Kill Switch did not block anything.
 - The emergency panel in Trail Viewer (the Kill Switch status in the bottom right corner, with the lists of emergency events and safe points) was removed. Rolling back is still available with `Anytime Trail: Rollback to Safe Point`.
 - Session debriefs, safe points and post-hoc corrections are no longer recorded automatically. The Claude Code hooks `flight-review.sh`, `safe-point.sh` and `user-feedback.sh` are removed from `~/.claude/settings.json` and `~/.claude/scripts/` on the next activation. Existing records are kept and can still be viewed. Safe points can be recorded by hand with `Anytime Trail: Record Safe Point`.

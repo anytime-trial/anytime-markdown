@@ -124,7 +124,6 @@ Run these from the command palette (`Ctrl+Shift+P`).
 | `Anytime Trail: Analyze Code` | Analyze the current workspace to generate the C4 diagram and code graph |
 | `Anytime Trail: Analyze Code (Pick Tsconfig)` | Choose which `tsconfig.json` to analyze via QuickPick |
 | `Anytime Trail: Open Trail Viewer` | Open Trail Viewer in the browser |
-| `Anytime Trail: Check Spec Alignment (Working Tree)` | Check whether design documents have kept up with working-tree changes |
 | `Anytime Trail: Analyze All Data` | Run the AnalyzeAll pipeline (requires `analyzeAll.enabled`) |
 | `Anytime Trail: Record Safe Point` / `Rollback to Safe Point` | Record HEAD as a safe point, and restore it via a recovery branch |
 | `Anytime Trail: Restore Knowledge Base Snapshot` | Restore the entire `activity.db` from a snapshot |

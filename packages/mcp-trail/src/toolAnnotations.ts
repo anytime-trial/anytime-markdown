@@ -18,7 +18,6 @@ const OVERWRITES: ToolAnnotations = { readOnlyHint: false, destructiveHint: true
 
 export const TOOL_ANNOTATIONS: Readonly<Record<string, ToolAnnotations>> = {
   // never
-  check_alignment: READ_ONLY,
   detect_drift: READ_ONLY,
   evaluate_approval_policy: READ_ONLY,
   evaluate_doctrine_gate: READ_ONLY, // 書き込みなし。記録は判断ログ（log.md）へのエージェントの追記（spec 31.trail/24 FR-JL-6）

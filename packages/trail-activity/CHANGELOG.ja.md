@@ -6,6 +6,10 @@
 
 ## [Unreleased]
 
+### 削除
+
+- `checkArchitecturalAlignment` とその型、`IFileChangeResolver` / `ISpecDocIndex` ポートを削除しました。
+
 ## [2.1.1] - 2026-12-21
 
 ### 修正

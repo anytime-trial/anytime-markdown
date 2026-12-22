@@ -123,7 +123,6 @@ Marketplace から導入すれば従来通り利用できます。\
 | `Anytime Trail: コード解析` | 現ワークスペースを解析して C4 図・コードグラフを生成 |
 | `Anytime Trail: コード解析 (tsconfig を選択)` | 解析対象の `tsconfig.json` を QuickPick で選ぶ |
 | `Anytime Trail: Trail ビューアを開く` | ブラウザで Trail Viewer を開く |
-| `Anytime Trail: 設計書追随チェック (作業ツリー)` | 作業ツリーの変更に対し設計書が追随しているかを判定 |
 | `Anytime Trail: 全データ解析` | AnalyzeAll パイプラインを実行（`analyzeAll.enabled` が必要） |
 | `Anytime Trail: セーフポイントを記録` / `セーフポイントへロールバック` | HEAD をセーフポイントとして記録し、recover ブランチで復旧 |
 | `Anytime Trail: 知識ベーススナップショットを復元` | `activity.db` 全体をスナップショットから復元 |

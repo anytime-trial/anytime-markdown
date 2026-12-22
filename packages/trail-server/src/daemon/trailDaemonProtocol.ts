@@ -19,7 +19,7 @@ export interface SerializableCaravanBookConfig {
   readonly dbPath: string;
   readonly nativeBinding?: string;
   readonly gitRoot: string;
-  /** 設計書リポジトリのルート (lep.json `sources.docs.root`)。review / spec の取込元。 */
+  /** 設計書リポジトリのルート (lep.json `sources.docs.root`)。review / 判断ログの取込元。 */
   readonly docsRoot?: string;
   readonly statePath?: string;
   /** 記憶へ昇格させる対象ワークスペース ('own' = gitRoot のリポジトリのみ・既定 / 'all')。 */
@@ -45,11 +45,6 @@ export interface SerializableAnalyzeAllConfig {
   readonly gitRoot: string;
   readonly statePath?: string;
   readonly gitRoots?: readonly string[];
-  /**
-   * コミット取込だけを行う追加リポジトリ (設計書リポジトリ等)。コードグラフ・カバレッジ・
-   * リリース解析の対象には含めない。詳細は `AnalyzeAllRunnerOptions.commitWatchRoots`。
-   */
-  readonly commitWatchRoots?: readonly string[];
   readonly claudeProjectsDir?: string;
   readonly codexSessionsDir?: string;
   readonly stage: 'disabled' | 'sources' | 'primary' | 'memory' | 'primary+memory' | 'all';

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Removed
+
+- `checkArchitecturalAlignment` and its types, and the `IFileChangeResolver` / `ISpecDocIndex` ports.
+
 ## [2.1.1] - 2026-12-21
 
 ### Fixed

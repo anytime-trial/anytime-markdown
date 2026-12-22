@@ -38,7 +38,7 @@ export interface PipelineRunnerContext {
    */
   workspaceScopeMode?: WorkspaceScopeMode;
   /**
-   * 設計書リポジトリのルート (lep.json `sources.docs.root`)。review / spec の取込元。
+   * 設計書リポジトリのルート (lep.json `sources.docs.root`)。review / 判断ログの取込元。
    * 空・未指定なら `<gitRoot>/docs` へ落とす。特定ワークスペースの絶対パスを内蔵既定に
    * しない (設定漏れが「他リポジトリを読んで 0 件成功」に化けるため)。
    */
@@ -87,7 +87,7 @@ export interface CaravanBookServiceOptions {
    */
   workspaceScopeMode?: WorkspaceScopeMode;
   /**
-   * 設計書リポジトリのルート (lep.json `sources.docs.root`)。review / spec の取込元。
+   * 設計書リポジトリのルート (lep.json `sources.docs.root`)。review / 判断ログの取込元。
    * 空・未指定なら `<gitRoot>/docs` へ落とす。特定ワークスペースの絶対パスを内蔵既定に
    * しない (設定漏れが「他リポジトリを読んで 0 件成功」に化けるため)。
    */

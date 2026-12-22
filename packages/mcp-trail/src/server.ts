@@ -750,45 +750,6 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
   );
 
   server.registerTool(
-    'check_alignment',
-    {
-      description:
-        'Check whether spec documents kept up with code changes (Architectural Alignment). Maps changed files to C4 elements, reverse-looks-up the spec documents that declare those elements in c4Scope, and reports whether those specs were updated in the same change unit. Returns { scope, checkedFiles, skippedMinor, findings[] } where each finding is { status: stale|ok|undocumented|unknown, elementId, specPath, changedFiles, reason }. stale = code changed but its spec did not. undocumented = no spec declares that element. unknown = the spec repository commits needed for the judgement are not ingested into activity.db, so staleness cannot be determined (do not read this as an update omission; fix ingestion instead). scope: worktree (default; uncommitted changes) | session (sessionId required) | range (fromRef/toRef required). Repository paths come from the server (gitRoot and lep.json sources.docs.root) and cannot be passed in.',
-      inputSchema: {
-        scope: z
-          .enum(['worktree', 'session', 'range'])
-          .default('worktree')
-          .describe('Comparison basis (default: worktree = uncommitted changes)'),
-        sessionId: z.string().optional().describe('Required when scope=session'),
-        fromRef: z.string().optional().describe('Required when scope=range'),
-        toRef: z.string().optional().describe('Required when scope=range'),
-        minAddedLines: z
-          .number()
-          .int()
-          .min(1)
-          .optional()
-          .describe('Minimum added lines for a change to count as substantial (default 20)'),
-        ...commonParams,
-      },
-    },
-    async ({ scope, sessionId, fromRef, toRef, minAddedLines, repoName, serverUrl }) => {
-      const opts = buildRouteOpts({ repoName, serverUrl }, options);
-      const report = await route(
-        'check_alignment',
-        {
-          scope,
-          ...(sessionId ? { sessionId } : {}),
-          ...(fromRef ? { fromRef } : {}),
-          ...(toRef ? { toRef } : {}),
-          ...(minAddedLines === undefined ? {} : { minAddedLines }),
-        },
-        opts,
-      );
-      return { content: [{ type: 'text' as const, text: JSON.stringify(report, null, 2) }] };
-    },
-  );
-
-  server.registerTool(
     'query_code_graph',
     {
       description:

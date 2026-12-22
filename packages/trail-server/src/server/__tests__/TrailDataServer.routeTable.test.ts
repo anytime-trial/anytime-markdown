@@ -99,7 +99,6 @@ const EXPECTED_ROUTES: RouteDescriptor[] = [
   { method: "GET", kind: "exact", path: "/api/defect-risk" },
   { method: "GET", kind: "exact", path: "/api/bus-factor" },
   { method: "GET", kind: "exact", path: "/api/hotspot" },
-  { method: "GET", kind: "exact", path: "/api/alignment" },
   { method: "GET", kind: "exact", path: "/api/activity-heatmap" },
   { method: "GET", kind: "exact", path: "/api/activity-trend" },
   { method: "GET", kind: "exact", path: "/api/author-heatmap" },
@@ -175,15 +174,6 @@ describe('routes without prior HTTP coverage', () => {
     await server.stop();
     db.close();
     fs.rmSync(distDir, { recursive: true, force: true });
-  });
-
-  it('GET /api/alignment reaches the alignment handler', async () => {
-    const res = await fetch(`http://127.0.0.1:${port}/api/alignment`);
-    // gitRoot 未設定のテスト構成では 409 + JSON 本文を返す。ルータの 404（本文・
-    // Content-Type なし）と区別できる形で、ハンドラまで到達したことを確認する。
-    expect(res.status).toBe(409);
-    expect(res.headers.get('content-type')).toContain('application/json');
-    expect(await res.json()).toHaveProperty('error');
   });
 
   it('POST /api/trail/refresh reaches importAll', async () => {

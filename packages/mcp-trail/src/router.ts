@@ -37,7 +37,6 @@ const DISCOVERY_TOOLS = new Set([
   'query_code_graph',
   'find_code_path',
   'get_cochange_partners',
-  'check_alignment',
 ]);
 
 const HTTP_ONLY_TOOLS = new Set([...ANALYZE_TOOLS, ...DISCOVERY_TOOLS]);
@@ -239,8 +238,6 @@ async function invokeHttp(
         repoName,
         (args as { opts?: { windowDays?: number; topK?: number; granularity?: string; file?: string } }).opts ?? {},
       );
-    case 'check_alignment':
-      return httpClient.getAlignmentReport(serverUrl, args as unknown as httpClient.AlignmentQuery);
     default:
       throw new Error(`Unhandled HTTP tool: ${toolName}`);
   }

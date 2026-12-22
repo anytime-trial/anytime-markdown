@@ -5421,17 +5421,6 @@ export class TrailDatabase {
     this.db = null;
   }
 
-  /**
-   * better-sqlite3 の生ハンドルを返す（未オープンなら null）。
-   *
-   * `SpecDocIndex` / `FileChangeResolver` のように better-sqlite3 の API を直接使う
-   * 読み取り専用コンポーネントへ渡すための出口。書き込みには使わないこと
-   * （書き込みは TrailDatabase のメソッド経由で行い、integrity monitor と save を通す）。
-   */
-  getRawSqliteHandle(): BetterSqlite3Database | null {
-    return this.db?.raw ?? null;
-  }
-
   // -------------------------------------------------------------------------
   //  Import
   // -------------------------------------------------------------------------

@@ -10,7 +10,6 @@
   "command.analyzeAll.status": "Show AnalyzeAll Status",
   "command.analyzeCurrentCode": "Analyze Code",
   "command.analyzeCurrentCodePickTsconfig": "Analyze Code (Pick Tsconfig)",
-  "command.checkAlignment": "Check Spec Alignment (Working Tree)",
   "command.analyzeAll": "Analyze All Data",
   "command.openTrailViewer": "Open Trail Viewer",
   "view.dashboard": "Dashboard",
@@ -20,8 +19,6 @@
   "command.reinstallSkills": "Reinstall Skills",
   "command.registerMcpServer": "Register MCP Server (write .mcp.json)",
   "command.killExtensionHost": "Kill Extension Host",
-  "view.alignment": "Spec Alignment",
-  "viewsWelcome.alignment": "[$(refresh) Check spec alignment (working tree)](command:anytime-trail.checkAlignment)",
   "command.recordSafePoint": "Record Safe Point",
   "command.rollbackToSafePoint": "Rollback to Safe Point (Create Recovery Branch)",
   "command.restoreKnowledgeBaseSnapshot": "Restore Knowledge Base Snapshot (Whole activity.db)"

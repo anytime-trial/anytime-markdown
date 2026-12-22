@@ -2,14 +2,10 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 
 import { getCaravanBookDbPath, getTrailHome, type LepStage } from '@anytime-markdown/trail-caravan-book';
-import { checkArchitecturalAlignment } from '@anytime-markdown/trail-activity';
 import { seedAnalyzeExclude } from '@anytime-markdown/trail-activity/analyzeExclude';
 import {
-	FileChangeResolver,
 	resolveBundledNativeBinding,
-	SpecDocIndex,
 	TrailDatabase,
-	WorkspaceC4ElementProvider,
 } from '@anytime-markdown/trail-db';
 import type { AnalyzeAllPipelineResult, LepConfig } from '@anytime-markdown/trail-server';
 import { findTsconfigCandidates, hasPythonFiles } from '@anytime-markdown/trail-server/analyze-utils';
@@ -44,8 +40,6 @@ import { getTraceOutputDir, registerTraceCommands } from './commands/traceComman
 import { registerEmergencyCommands } from './commands/emergencyCommands';
 import { logIntegrityAlerts, notifyKbShrink, registerKbSnapshotCommands } from './commands/kbSnapshotCommands';
 import { removeTrailHooks } from './hooks/removeTrailHooks';
-import { AlignmentDiagnosticsProvider } from './providers/AlignmentDiagnosticsProvider';
-import { AlignmentTreeProvider } from './providers/AlignmentTreeProvider';
 import { McpTrailServerProvider } from './providers/McpTrailServerProvider';
 import { PipelineProvider } from './providers/PipelineProvider';
 import { TraceCodeLensProvider } from './providers/TraceCodeLensProvider';
@@ -90,22 +84,6 @@ function getWatchedGitRoots(lepGitRoots: readonly string[]): string[] {
 	return resolved.map((r) => r.gitRoot);
 }
 
-/**
- * コミット取込だけを行う追加リポジトリを解決する（lep.json sources.docs.root）。
- *
- * 設計書リポジトリはコード解析の対象ではないが、check_alignment が「設計書が更新
- * されたか」を判定するには commit 取込が要る。gitRoots へ同じパスを二重に書かせず
- * ここで導出する（未設定 / 不在 / 非 git は空配列）。
- */
-function getCommitWatchRoots(docsRoot: string): string[] {
-	const root = docsRoot.trim();
-	if (!root) return [];
-	return resolveWatchedRepos({
-		gitRoots: [root],
-		logger: { warn: (msg) => TrailLogger.warn(msg) },
-	}).map((r) => r.gitRoot);
-}
-
 function applyDocsPathConfig(): void {
 	if (httpClient) {
 		httpClient.setDocsPath(lepWorkspaceDocsPath || undefined).catch((err) => {
@@ -122,76 +100,6 @@ function isAnalyzeAllEnabled(): boolean {
 
 // setupServerCallbacks は削除 — openDocLink / openFile は TrailDaemonHttpClient
 // の IPC イベントリスナーとして activate 内で直接 wire する。
-
-const alignmentDbLogger = {
-	info: (msg: string) => TrailLogger.info(`[alignment] ${msg}`),
-	warn: (msg: string) => TrailLogger.warn(`[alignment] ${msg}`),
-	error: (msg: string, err?: unknown) => TrailLogger.error(`[alignment] ${msg}`, err),
-	debugSql: () => {},
-};
-
-/**
- * 設計書追随チェックを作業ツリー基準で走らせ、違反を Problems パネルへ出す。
- *
- * activity.db を開かないのは worktree スコープが git だけで完結するため（取込前・未解析でも動く）。
- * Fail-open: 失敗しても拡張を止めず、診断をクリアして警告を出すだけにする。
- */
-async function runCheckAlignmentCommand(
-	diagnostics: AlignmentDiagnosticsProvider,
-	tree: AlignmentTreeProvider,
-	workspaceRoot: string | undefined,
-	docsRepoRootSetting: string,
-): Promise<void> {
-	if (!workspaceRoot) {
-		const message = 'ワークスペースフォルダが開かれていません';
-		tree.showMessage(message);
-		vscode.window.showWarningMessage(`設計書追随チェック: ${message}。`);
-		return;
-	}
-
-	const docsRepoRoot = docsRepoRootSetting.trim();
-	if (!docsRepoRoot) {
-		const message = '設計書リポジトリが未設定です（lep.json の sources.docs.root）';
-		tree.showMessage(message);
-		vscode.window.showWarningMessage(`設計書追随チェック: ${message}。`);
-		return;
-	}
-
-	try {
-		const report = await checkArchitecturalAlignment(
-			{
-				changes: new FileChangeResolver({ gitRepoRoot: workspaceRoot, logger: alignmentDbLogger }),
-				specs: new SpecDocIndex({ docsRepoRoot, gitRepoRoot: workspaceRoot, logger: alignmentDbLogger }),
-				c4Elements: new WorkspaceC4ElementProvider({ workspaceRoot, logger: alignmentDbLogger }).listElements(),
-			},
-			{ scope: 'worktree' },
-		);
-
-		const summary = diagnostics.render(report);
-		tree.update(report);
-		TrailLogger.info(
-			`[alignment] checkedFiles=${summary.checkedFiles} staleSpecs=${summary.staleSpecs} ` +
-				`staleElements=${summary.staleElements} undocumentedElements=${summary.undocumentedElements} ` +
-				`unknownElements=${summary.unknownElements}`,
-		);
-		// unknown は取込欠落で判定できなかった分。0 のときは表示しない（常時表示すると
-		// 正常系のノイズになる）。
-		const unknownSuffix = summary.unknownElements > 0
-			? ` / 判定不能 ${summary.unknownElements} 要素（設計書リポジトリのコミット未取込）`
-			: '';
-		vscode.window.showInformationMessage(
-			`設計書追随チェック: 変更 ${summary.checkedFiles} ファイル / 未追随の設計書 ${summary.staleSpecs} 本` +
-				`（${summary.staleElements} 要素）/ 設計書なし ${summary.undocumentedElements} 要素${unknownSuffix}`,
-		);
-	} catch (err) {
-		TrailLogger.error('[alignment] check failed', err);
-		diagnostics.clear();
-		tree.showMessage(`チェックに失敗しました: ${err instanceof Error ? err.message : String(err)}`);
-		vscode.window.showWarningMessage(
-			`設計書追随チェックに失敗しました: ${err instanceof Error ? err.message : String(err)}`,
-		);
-	}
-}
 
 export async function activate(context: vscode.ExtensionContext) {
 	extensionDistPath = path.join(context.extensionUri.fsPath, 'dist');
@@ -567,27 +475,6 @@ export async function activate(context: vscode.ExtensionContext) {
 		vscode.commands.registerCommand('anytime-trail.analyzeCurrentCodePickTsconfig', () => runAnalyzeCurrentCommand({ pickTsconfig: true })),
 	);
 
-	// 設計書追随チェック (作業ツリー基準)。git だけで完結するため activity.db の取込状態に依存しない。
-	// 結果は Problems パネル (診断) と サイドバーの「設計書追随」ツリーの両方へ出す。
-	const alignmentDiagnostics = new AlignmentDiagnosticsProvider(wsRootForDb ?? '');
-	const alignmentTree = new AlignmentTreeProvider(wsRootForDb ?? '', lepConfig.sources.docs.root.trim());
-	const alignmentTreeView = vscode.window.createTreeView('anytimeTrail.alignment', {
-		treeDataProvider: alignmentTree,
-	});
-	context.subscriptions.push(
-		alignmentDiagnostics,
-		alignmentTree,
-		alignmentTreeView,
-		vscode.commands.registerCommand('anytime-trail.checkAlignment', async () => {
-			await runCheckAlignmentCommand(
-				alignmentDiagnostics,
-				alignmentTree,
-				wsRootForDb,
-				lepConfig.sources.docs.root,
-			);
-		}),
-	);
-
 	const trailPort = vscode.workspace.getConfiguration('anytimeTrail.viewer').get<number>('port', 19841);
 
 	// Initialize DB and start daemon HTTP server in background — do not block activate
@@ -641,7 +528,6 @@ export async function activate(context: vscode.ExtensionContext) {
 					trailDbPath,
 					gitRoot: wsRootForDb,
 					gitRoots: getWatchedGitRoots(lepConfig.sources.gitRoots),
-					commitWatchRoots: getCommitWatchRoots(lepConfig.sources.docs.root),
 					claudeProjectsDir: lepConfig.sources.claude.projectsDir || undefined,
 					codexSessionsDir: lepConfig.sources.codex.sessionsDir || undefined,
 					stage: lepStage,

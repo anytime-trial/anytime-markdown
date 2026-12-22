@@ -8,6 +8,7 @@
 
 ### 削除
 
+- ツール `check_alignment` を削除しました。
 - `search_caravan_book` のベクトル検索と環境変数 `OLLAMA_BASE_URL` を廃止し、キーワード検索だけにした。
 
 ### 修正
