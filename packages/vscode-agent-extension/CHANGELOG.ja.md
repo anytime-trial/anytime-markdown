@@ -6,6 +6,8 @@
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-22
+
 ### 追加
 
 - Kill Switch を手動で発動・解除するコマンド `Anytime Agent: Kill Switch` / `Kill Switch 解除` を追加しました。Anytime Trail 拡張から移したもので、遮断するフックと同じ拡張にそろえました。
@@ -61,6 +63,7 @@
 - 開発工程の同梱スキルから Anytime Trail への参照を外しました。`anytime-analysis`・`anytime-cross-review`・`anytime-dev-cycle` は、Trail の DB や MCP の代わりに Git の履歴・レビュー文書・設計書の検索を使います。
 - 同梱スキル `anytime-dev-audit`: Anytime Trail の取込を調べる診断（D1〜D5）とスクリプトを削除しました。設定に残った他プロジェクトのパスの点検（旧 D7）は、手順として残しています。
 - 同梱スキルから Anytime Markdown 拡張のスキル（`anytime-markdown-output`・`anytime-markdown-usage`・`anytime-mermaid`）への参照を外しました。frontmatter・出力先・出力後の点検の決まりは `anytime-doc-authoring` に書いたため、本拡張だけで使えます。
+- チケットボードを削除しました。サイドバーのビューと、開く・再読み込み・GitHub サインインのコマンド、設定 `anytimeAgent.tickets.provider`・`anytimeAgent.tickets.github.*` が無くなります。チケットのファイルはそのまま残ります。`anytime-loop-start` が使う `anytimeAgent.tickets.directory` と `anytimeAgent.tickets.workspace` は変わりません。
 
 ### 修正
 

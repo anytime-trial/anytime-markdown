@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-22
+
+### Removed
+
+- Removed the manual C4 input (the `activity_c4_manual_*` tables, `mergeManualIntoC4Model` and related code), the verification ledger (`activity_verification_runs`) and the token budget check. The retired tables are listed in `RETIRED_ACTIVITY_TABLES` and are dropped when the database is initialized.
+
 ## [2.1.1] - 2026-12-21
 
 ### Fixed

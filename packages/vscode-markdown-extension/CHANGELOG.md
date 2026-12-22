@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.30.0] - 2026-12-22
+
 ### Changed
 
 - Bundled skill `anytime-markdown-output`: references to documents, scripts and paths that exist only in the developer's environment were removed, so the skill applies to any project.

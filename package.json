@@ -1,6 +1,6 @@
 {
   "name": "anytime-markdown-monorepo",
-  "version": "1.29.0",
+  "version": "1.30.0",
   "license": "MIT",
   "private": true,
   "scripts": {
@@ -80,6 +80,7 @@
     "packages/vscode-diagram-extension"
   ],
   "overrides": {
+    "parse5": "8.1.1",
     "@next/eslint-plugin-next": {
       "fast-glob": "npm:tinyglobby@0.2.15"
     },
