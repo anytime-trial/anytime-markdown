@@ -30,6 +30,9 @@
 - 同梱スキル `anytime-dev-cycle`・`anytime-cross-review`: Codex のモデルを `gpt-6.2-sol` と `gpt-6.3-astra` に更新しました。これらのモデルを使える Codex CLI が必要です。
 - 同梱スキル `anytime-loop-start` を手動起動専用（`disable-model-invocation: true`）にしました。`/anytime-loop-start` で起動します。チケットループの 2 回目以降は、これまでどおり自動で実行されます。
 - 同梱スキル `anytime-analysis`: 起動時の文脈を減らすため、説明文を短くしました。起動の言葉と手順は変わりません。
+- 同梱スキル `anytime-analysis`: Claude Code 2.1.355 の仕様に合わせ、必須ゲートを先頭に置きました。会話が圧縮されても残ります。分析の手順は変わりません。
+  - ヘルプ・思考レンズ・因果分解・共起グラフの手順を `references/` へ分け、使う時だけ読むようにしました。
+  - 共起グラフは、mcp-graph のツールが使えない場合、調査を始める前に止まって知らせます。
 - 同梱スキル `anytime-doc-authoring`: レビュー文書に書く指摘の書式を、例と許容値で示しました。
 - 同梱スキル `anytime-dev-audit`: 診断の基準を Claude Code 2.1.355 に合わせました。`MEMORY.md` の上限（200 行または 25KB）、`paths` 付き rules のロード、`AGENTS.md` の直接読み込み、auto モードの既定化、フックの `onFailure`、`Explore` が CLAUDE.md を受け取らない点などを直しています。
 - 同梱スキル（`anytime-loop-stop` を除く 8 本）: 開発元の環境だけにある資料・スクリプト・パスへの参照を外し、どのプロジェクトでも使える記述にしました。
