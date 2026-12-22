@@ -219,11 +219,17 @@ ADR / RFC / 軽量提案のテンプレート全文は **`references/templates.m
 - **単独モード**: 「〜を調査して共起グラフを作って」等の指示。提案書は生成せず、本節だけを実行する
 - **提案添付**: 提案の現状分析・grounding の結果を可視化するよう指示された場合。提案本文から生成ファイルへの相対参照を記す
 
-手順:
+### 9.1 鉄則（違反すると成果物が壊れる・過去に実害あり）
+
+1. **`.cooc.json` を Write / Edit で手書きしない**。ファイル実体は index 参照のスキーマで、手書きは参照ずれ・スキーマ追従漏れを起こす。必ず `mcp__mcp-graph__write_cooccurrence`（ラベルベース・検証込み）を使う。スキーマ調査のために graph-core のソースや既存 `.cooc.json` を読む必要はない — `references/cooccurrence.md` の情報で足りる。
+2. **既存の `.cooc.json` を削除・上書き・整形しない**。ユーザーの成果物である。新規は別パスに `mode: "replace"`。**既存の図への追記に `mode: "append"` を使わない** — append がマージするのは既存 term の `sliceValues` だけで、既存リンクは同じ 2 点間に 2 本目が生え、同名クラスタは 2 個に増える。追記は `read_cooccurrence` で全量を読み、差分を当てた全量を同じパスへ `replace` で書き戻す（読み戻した `slices` はそのまま渡す。書き込みは `layout`＝手で整えたノード位置を破棄する）。
+3. **出力パスはワークスペースルートからの相対パスのみ**（例: `nikkei-crash.cooc.json`）。`write_cooccurrence` の `path` はワークスペース起点で解決されるため、`/tmp` 等の外部パスには書けない。外部に置きたい要望があっても、まずワークスペース内に生成してから移動する。
+
+### 進め方
 
 1. **調査の前にツールの有無を確かめる**。`write_cooccurrence` と `read_cooccurrence` が使えるかを見る（遅延ロードなら ToolSearch で `cooccurrence` を検索する）。無ければ共起グラフの作業を止め、mcp-graph が未接続か無効であることと、確認する設定（`.mcp.json` と、`.claude/settings*.json` の `enabledMcpjsonServers` / `disabledMcpjsonServers`）を伝える。設定は勝手に変えず、JSON の手書きで代えない。提案添付なら、提案書は仕上げ、グラフを出力できなかったことを報告する。
-2. **`references/cooccurrence.md` を必ず Read し、鉄則と手順に従う**。
-3. サブエージェントへ委譲する場合は、`${CLAUDE_SKILL_DIR}/references/cooccurrence.md` を Read して従うことと、同ファイルの鉄則 1〜3 を委任プロンプトに書く（サブエージェントは本スキルの本文を継承しない。`Explore`・`Plan` は CLAUDE.md と rules も継承しない）。
+2. **`references/cooccurrence.md` を必ず Read し、鉄則（§9.1）と手順に従う**。
+3. サブエージェントへ委譲する場合は、`${CLAUDE_SKILL_DIR}/references/cooccurrence.md` を Read して従うことを委任プロンプトに書き、**§9.1 の鉄則 1〜3 は参照で済ませず全文を貼る**（鉄則が届かず、委譲先が既存の成果物を消したことがある。サブエージェントは本スキルの本文を継承しない。`Explore`・`Plan` は CLAUDE.md と rules も継承しない）。
 
 
 ## 補足: proposal と plan の関係
