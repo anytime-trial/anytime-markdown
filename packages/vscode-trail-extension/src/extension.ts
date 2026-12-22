@@ -269,7 +269,11 @@ export async function activate(context: vscode.ExtensionContext) {
 	// 失敗しても Viewer などの機能は使えるため、起動は止めずにログへ残す。
 	if (workspaceRoot) {
 		try {
-			const cleaned = removeTrailHooks();
+			const cleaned = removeTrailHooks((script) =>
+				TrailLogger.warn(
+					`Claude hooks cleanup: kept ~/.claude/scripts/${script} because a custom hook in settings.json still calls it. The script is retired; remove it from that hook.`,
+				),
+			);
 			TrailLogger.info(
 				`Claude hooks cleanup: ${cleaned ? 'done' : 'skipped (~/.claude not found or settings.json unreadable)'}`,
 			);

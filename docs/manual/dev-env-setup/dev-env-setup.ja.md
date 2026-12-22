@@ -1,7 +1,7 @@
 ---
 title: "開発環境構築手順"
 date: "2026-07-17"
-updated: "2026-10-25"
+updated: "2026-12-22"
 type: "manual"
 lang: "ja"
 author: "Claude Code v2.1.212"
@@ -260,7 +260,7 @@ claude    # 初回起動でログイン（サブスクリプションまたは A
 拡張の activate 時に以下が自動セットアップされる。
 
 - **Agent 拡張**: ワークスペースの `.claude/skills/` へ同梱スキルを展開する。`anytime-dev-cycle`（開発基本）・`anytime-cross-review`（相互レビュー）・`anytime-analysis`（旧 `anytime-proposal`）・`anytime-loop-start` / `anytime-loop-stop`（チケットループ）・`anytime-session-exit`・`anytime-dev-audit`・`anytime-note` が含まれる
-- **Trail / Agent 拡張**: `~/.claude/settings.json` へ Claude Code hooks（編集状態・コミット・トークン消費の記録）を登録する
+- **Agent 拡張**: `~/.claude/settings.json` へ Claude Code hooks（編集状態・コミットの記録など）を登録する
 
 展開結果を確認する。
 

@@ -1,8 +1,9 @@
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import * as path from 'node:path';
+import * as ts from 'typescript';
 import * as os from 'node:os';
 
 // jest-environment-node のサンドボックス内では process.env.HOME を書き換えても
@@ -761,6 +762,44 @@ module.exports = {
         });
       },
     );
+
+    // 実物の判定（agent-core）を通し、配線だけでなく警告と自動発動まで確かめる。
+    test('loop-check は 5 連続で警告し、10 連続で Kill Switch を発動する', () => {
+      const { setupClaudeHooks } = loadModule();
+      setupClaudeHooks(tmpWorkspace);
+      const script = path.join(tmpHome, '.claude', 'scripts', 'agent-status-report.mjs');
+      execFileSync('git', ['init', '-q'], { cwd: tmpWorkspace });
+      const dir = path.join(tmpWorkspace, '.git', 'anytime');
+      fs.mkdirSync(dir, { recursive: true });
+      const status = path.resolve(__dirname, '../../../../agent-core/src/status');
+      for (const name of ['loopDetector', 'emergency']) {
+        const { outputText } = ts.transpileModule(fs.readFileSync(path.join(status, `${name}.ts`), 'utf-8'), {
+          compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+        });
+        fs.writeFileSync(path.join(dir, `${name}.js`), outputText);
+      }
+      fs.writeFileSync(
+        path.join(dir, 'airspace.cjs'),
+        "module.exports = { ...require('./loopDetector.js'), ...require('./emergency.js') };",
+      );
+      const results = Array.from({ length: 10 }, () =>
+        spawnSync(process.execPath, [script, 'loop-check'], {
+          cwd: tmpWorkspace,
+          encoding: 'utf8',
+          input: JSON.stringify({ session_id: 's1', cwd: tmpWorkspace, tool_name: 'Read', tool_input: { file_path: '/a' } }),
+          env: { ...process.env, HOME: tmpHome, ANYTIME_AIRSPACE: '' },
+        }),
+      );
+      expect(results.slice(0, 4).map((r) => r.status)).toEqual([0, 0, 0, 0]);
+      expect(results[4].status).toBe(2);
+      expect(results[4].stderr).toContain('[Mayday]');
+      expect(results[9].status).toBe(2);
+      expect(results[9].stderr).toContain('Kill Switch を自動発動しました');
+      expect(JSON.parse(fs.readFileSync(path.join(dir, 'emergency.json'), 'utf-8'))).toMatchObject({
+        active: true,
+        triggeredBy: 'loop-detector',
+      });
+    });
 
     (process.platform === 'win32' ? test.skip : test)(
       'リポジトリ直下に置かれた git を実行しない',

@@ -114,7 +114,7 @@ Protects Claude Code's long-term memory (`~/.claude/projects/*/memory/`) and tas
 
 Stops tool execution (Edit / Write / Bash and others) for every Claude Code session in the workspace when an agent runs away.
 
-- Engage it with `Anytime Agent: Kill Switch (Block Claude Tool Execution)` from the Command Palette, and release it with `Anytime Agent: Release Kill Switch`. Engaging it asks for a reason
+- Engage it with `Anytime Agent: Kill Switch (Block Claude Tool Execution)` from the Command Palette, and release it with `Anytime Agent: Release Kill Switch`
 - The `PreToolUse` hook that this extension registers does the blocking. It also engages the Kill Switch automatically when it detects a loop of repeated tool calls
 
 ## 6. AI Note

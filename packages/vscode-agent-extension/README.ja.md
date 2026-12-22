@@ -114,7 +114,7 @@ Claude Code の長期記憶（`~/.claude/projects/*/memory/`）と、タスク�
 
 暴走したときに、ワークスペースの全 Claude Code セッションのツール実行（Edit / Write / Bash など）を止めます。
 
-- コマンドパレットの `Anytime Agent: Kill Switch（Claude ツール実行を遮断）` で発動し、`Anytime Agent: Kill Switch 解除` で解除します。発動には理由の入力が必要です
+- コマンドパレットの `Anytime Agent: Kill Switch（Claude ツール実行を遮断）` で発動し、`Anytime Agent: Kill Switch 解除` で解除します
 - 遮断は、この拡張が登録する `PreToolUse` フックが行います。同じツール呼び出しを繰り返すループを検知したときも、自動で発動します
 
 ## 6. AI ノート

@@ -50,7 +50,7 @@ describe('evaluateSectionLockGate', () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
-  it('Edit がロック節を変更しようとすると deny + spool イベント', () => {
+  it('Edit がロック節を変更しようとすると deny', () => {
     const verdict = evaluateSectionLockGate(
       'Edit',
       { file_path: mdPath, old_string: '設計本文。', new_string: '改変。' },
@@ -124,7 +124,7 @@ describe('evaluateSectionLockGate', () => {
     expect(verdict.kind).toBe('deny');
   });
 
-  it('ロック外経路で改変済み（hash 不一致）の場合は warn + tamper spool（deny しない）', () => {
+  it('ロック外経路で改変済み（hash 不一致）の場合は warn（deny しない）', () => {
     writeFileSync(mdPath, lockedDoc.replace('設計本文。', 'ロック外経路の改変。'), 'utf8');
     const verdict = evaluateSectionLockGate(
       'Edit',

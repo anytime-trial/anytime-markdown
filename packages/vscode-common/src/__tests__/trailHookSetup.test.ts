@@ -52,8 +52,8 @@ describe('removeTrailHooks', () => {
   const commands = (s: Settings, event: string): string[] =>
     (s.hooks[event] ?? []).flatMap((e) => e.hooks.map((h) => h.command));
   const bashCmd = (name: string): string => `bash ${path.join('~', '.claude', 'scripts', name)}`;
-  const cleanup = (): boolean =>
-    (require('../claude/trailHookSetup') as typeof import('../claude/trailHookSetup')).removeTrailHooks();
+  const cleanup = (onKept?: (script: string) => void): boolean =>
+    (require('../claude/trailHookSetup') as typeof import('../claude/trailHookSetup')).removeTrailHooks(onKept);
   const placeScripts = (names: readonly string[]): void => {
     fs.mkdirSync(path.join(home, '.claude', 'scripts', 'lib'), { recursive: true });
     for (const name of names) fs.writeFileSync(scriptPath(name), '');
@@ -83,6 +83,27 @@ describe('removeTrailHooks', () => {
     }
     expect(fs.existsSync(scriptPath('lib/agent-home.sh'))).toBe(true);
     expect(fs.existsSync(scriptPath('own.sh'))).toBe(true);
+  });
+
+  test.each([
+    ['後ろへつなげた', 'bash ~/.claude/scripts/safe-point.sh && bash ~/.claude/scripts/own.sh'],
+    ['改行でつなげた', 'bash ~/own.sh\nbash "$HOME/.claude/scripts/safe-point.sh"'],
+  ])('利用者が%s登録は残し、参照先のスクリプトと部品も消さずに知らせる', (_name, command) => {
+    write({ hooks: { Stop: [{ hooks: [{ type: 'command', command }] }] } });
+    placeScripts(['safe-point.sh', 'flight-review.sh', ...RETIRED_LIBS]);
+    const kept: string[] = [];
+    expect(cleanup((script) => kept.push(script))).toBe(true);
+    expect(commands(read(), 'Stop')).toEqual([command]);
+    expect(kept).toEqual(['safe-point.sh']);
+    for (const name of ['safe-point.sh', ...RETIRED_LIBS]) expect(fs.existsSync(scriptPath(name))).toBe(true);
+    expect(fs.existsSync(scriptPath('flight-review.sh'))).toBe(false);
+  });
+
+  test('名前が似ているだけの利用者フックは、廃止したスクリプトの参照とみなさない', () => {
+    write({ hooks: { Stop: [{ hooks: [{ type: 'command', command: 'bash ~/my-safe-point.sh' }] }] } });
+    placeScripts(['safe-point.sh', ...RETIRED_LIBS]);
+    expect(cleanup()).toBe(true);
+    for (const name of ['safe-point.sh', ...RETIRED_LIBS]) expect(fs.existsSync(scriptPath(name))).toBe(false);
   });
 
   test('外すものが無ければ settings.json を書き換えない（整形も保つ）', () => {

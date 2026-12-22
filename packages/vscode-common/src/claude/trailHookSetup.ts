@@ -6,6 +6,7 @@ import * as fs from 'node:fs';
 
 import {
   CLAUDE_DIR,
+  type ClaudeSettings,
   readClaudeSettings,
   removeHooksByScript,
   removeObsoleteScript,
@@ -24,12 +25,23 @@ const RETIRED_HOOKS = [
 /** 上のフックだけが読み込んでいた部品。 */
 const RETIRED_LIBS = ['lib/stop-hook-spool.sh', 'lib/post-to-trail.sh', 'lib/trail-server-url.cjs'] as const;
 
+/** 後始末のあとも、利用者のフックが script を呼んでいるか（`safe-point.sh && own.sh` など、拡張の形でない登録）。 */
+function isStillReferenced(settings: ClaudeSettings, script: string): boolean {
+  const name = script.replace(/[.]/g, String.raw`\.`);
+  const pattern = new RegExp(String.raw`(?:^|[\\/\s"'])${name}(?![\w.-])`);
+  return Object.values(settings.hooks ?? {}).some((entries) =>
+    entries?.some((e) => e.hooks?.some((h) => !!h.command && pattern.test(h.command))),
+  );
+}
+
 /**
  * 旧版が `~/.claude` に置いた Trail 専用フックの登録とスクリプトを外す。利用者のフックには触れない。
  * `~/.claude` が無い・settings.json が壊れている場合は何も変更せず false を返す。
  * 登録を外してからスクリプトを消す（逆順で途中失敗すると、実体の無いフックが残る）。
+ * 利用者のフックがまだ呼んでいるスクリプトは、部品ごと残して onKept で知らせる
+ * （消すと、つなげてある利用者の処理まで動かなくなる）。
  */
-export function removeTrailHooks(): boolean {
+export function removeTrailHooks(onKept?: (script: string) => void): boolean {
   if (!fs.existsSync(CLAUDE_DIR)) return false;
   const settings = readClaudeSettings();
   if (!settings) return false;
@@ -42,7 +54,13 @@ export function removeTrailHooks(): boolean {
   // 外すものが無ければ書かない（起動のたびに利用者の settings.json の整形を変えない）
   if (JSON.stringify(settings) !== before) writeClaudeSettings(settings);
 
-  for (const { script } of RETIRED_HOOKS) removeObsoleteScript(script);
-  for (const lib of RETIRED_LIBS) removeObsoleteScript(lib);
+  const kept = RETIRED_HOOKS.map((h) => h.script).filter((script) => isStillReferenced(settings, script));
+  for (const { script } of RETIRED_HOOKS) {
+    if (kept.includes(script)) onKept?.(script);
+    else removeObsoleteScript(script);
+  }
+  if (kept.length === 0) {
+    for (const lib of RETIRED_LIBS) if (!isStillReferenced(settings, lib)) removeObsoleteScript(lib);
+  }
   return true;
 }
