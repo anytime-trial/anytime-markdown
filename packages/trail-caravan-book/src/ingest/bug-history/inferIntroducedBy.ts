@@ -1,5 +1,5 @@
 import * as child_process from 'node:child_process';
-import { resolveGitExecutable } from '@anytime-markdown/trail-activity/gitExecutable';
+import { resolveGitExecutable } from '@anytime-markdown/process-core';
 import type { CaravanDbConnection } from '../../db/connection/types';
 import { entityId } from '../../canonical/entityId';
 import { parseFixCommit } from './parseFixCommit';

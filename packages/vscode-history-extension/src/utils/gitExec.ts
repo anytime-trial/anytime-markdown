@@ -1,6 +1,6 @@
 import { execFile, type ExecFileOptions } from 'node:child_process';
 import { promisify } from 'node:util';
-import { resolveGitExecutable } from '@anytime-markdown/trail-activity/gitExecutable';
+import { resolveGitExecutable } from '@anytime-markdown/process-core';
 
 const execFileP = promisify(execFile);
 

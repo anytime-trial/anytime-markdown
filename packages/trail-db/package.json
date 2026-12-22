@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@anytime-markdown/database-core": "*",
+    "@anytime-markdown/process-core": "*",
     "@anytime-markdown/trail-activity": "*",
     "@supabase/supabase-js": "2.103.0",
     "better-sqlite3": "12.4.1",

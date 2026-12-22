@@ -1,7 +1,7 @@
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { GIT_PATH_ENV, resetGitExecutableCacheForTest } from '@anytime-markdown/trail-activity/gitExecutable';
+import { GIT_PATH_ENV, resetGitExecutableCacheForTest } from '@anytime-markdown/process-core';
 
 import { AgentMappingProvider } from '../providers/AgentMappingProvider';
 

@@ -1065,7 +1065,7 @@ jobs:
           (cd packages/vscode-common && npx jest --maxWorkers=2 src/__tests__/claudeHookSetup.test.ts -t 'agent-status-report.mjs . Git Bash')
           (cd packages/trail-db && npx jest --maxWorkers=2 src/__tests__/sessionMeta.osPathForms.test.ts)
           (cd packages/trail-activity && npx jest --maxWorkers=2 src/domain/engine/__tests__/c4Mapper.test.ts)
-          (cd packages/trail-activity && npx jest --maxWorkers=2 src/__tests__/gitExecutable.test.ts -t '^findGitExecutable win32')
+          (cd packages/process-core && npx jest --maxWorkers=2 src/__tests__/gitExecutable.test.ts -t '^findGitExecutable win32')
       - name: Build trail extension
         working-directory: packages/vscode-trail-extension
         env:

@@ -444,7 +444,7 @@
     "test": "jest --maxWorkers=1"
   },
   "dependencies": {
-    "@anytime-markdown/trail-activity": "*",
+    "@anytime-markdown/process-core": "*",
     "@anytime-markdown/vscode-common": "*",
     "typescript": "6.0.3"
   },

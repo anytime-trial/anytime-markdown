@@ -11,9 +11,8 @@
     // 実行時には存在しないため ReferenceError として初めて表面化する。
     "types": ["node", "jest"],
     "paths": {
-      // trail-activity も exports の subpath でのみ公開する。同上の理由で paths が要る。
-      "@anytime-markdown/trail-activity/gitExecutable": ["../trail-activity/src/gitExecutable.ts"],
-      "@anytime-markdown/trail-activity/processIdentity": ["../trail-activity/src/processIdentity.ts"]
+      // process-core の公開入口を Jest の CommonJS 解決でも参照するため paths が要る。
+      "@anytime-markdown/process-core": ["../process-core/src/index.ts"]
     }
   },
   "include": ["src/**/*.ts"]

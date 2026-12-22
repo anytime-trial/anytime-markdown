@@ -7,7 +7,7 @@ import type {
 } from '@anytime-markdown/trail-activity';
 import { isCodeFile } from '@anytime-markdown/trail-activity';
 import { execFileSync } from 'node:child_process';
-import { resolveGitExecutable } from '@anytime-markdown/trail-activity/gitExecutable';
+import { resolveGitExecutable } from '@anytime-markdown/process-core';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';

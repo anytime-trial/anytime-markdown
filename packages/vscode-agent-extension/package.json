@@ -410,7 +410,7 @@
   },
   "dependencies": {
     "@anytime-markdown/agent-core": "*",
-    "@anytime-markdown/trail-activity": "*",
+    "@anytime-markdown/process-core": "*",
     "@anytime-markdown/vscode-common": "*"
   },
   "devDependencies": {

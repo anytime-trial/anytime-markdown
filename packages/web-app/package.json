@@ -33,6 +33,7 @@
     "@anytime-markdown/markdown-editor": "*",
     "@anytime-markdown/markdown-react-islands": "*",
     "@anytime-markdown/markdown-rich-editor": "*",
+    "@anytime-markdown/process-core": "*",
     "@anytime-markdown/spreadsheet-viewer": "*",
     "@anytime-markdown/trace-core": "*",
     "@anytime-markdown/trace-viewer": "*",
