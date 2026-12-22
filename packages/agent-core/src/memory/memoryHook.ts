@@ -7,6 +7,7 @@ import { dirname, join } from 'node:path';
 
 import { resolveGitExecutable } from '@anytime-markdown/process-core';
 
+import { checkCommitLog } from './commitLogCheck';
 import {
   claimFlush,
   type FlushContext,
@@ -103,6 +104,23 @@ function gitOutput(args: readonly string[], cwd: string, warn: (message: string)
   }
 }
 
+function onCommitLogStop({ cwd, transcriptPath, flush }: HookInput, warn: (message: string) => void): object | null {
+  if (flush === null || !transcriptPath) return null;
+  try {
+    const recordsDir = locateRecordsDir(cwd, warn);
+    if (recordsDir === null) return null;
+    return checkCommitLog({
+      flush,
+      transcriptPath,
+      recordsDir,
+      gitCommonDir: () => gitOutput(['rev-parse', '--path-format=absolute', '--git-common-dir'], cwd, warn),
+    });
+  } catch (err) {
+    warn(`[memory] commit log check failed: ${String(err)}`);
+    return null;
+  }
+}
+
 function onPreCompact({ cwd, transcriptPath, flush }: HookInput, warn: (message: string) => void): null {
   if (!transcriptPath || flush === null) return null;
   writePrecompactDump(flush, transcriptPath, {
@@ -153,12 +171,13 @@ export function runMemoryHook({
   warn,
   entrypoint,
 }: MemoryHookRequest): object | null {
+  if (mode === 'stop' && isHeadless(entrypoint)) return null;
   const parsed = readInput(input);
   switch (mode) {
     case 'pre-tool':
       return onPreToolUse(parsed);
     case 'stop':
-      return isHeadless(entrypoint) ? null : onStop(parsed, flushThreshold, warn);
+      return onStop(parsed, flushThreshold, warn) ?? onCommitLogStop(parsed, warn);
     case 'pre-compact':
       return onPreCompact(parsed, warn);
     case 'session-start':

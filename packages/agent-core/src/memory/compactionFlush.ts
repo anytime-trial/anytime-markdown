@@ -42,7 +42,7 @@ const flushedMarker = (c: FlushContext): string => join(flushDir(c.agentHome), `
 
 export const isSafeSessionId = (id: string): boolean => SESSION_ID.test(id);
 
-function readTail(path: string, maxBytes: number): string {
+export function readTail(path: string, maxBytes: number): string {
   const fd = openSync(path, 'r');
   try {
     const { size } = fstatSync(fd);
@@ -113,7 +113,7 @@ export function flushPrompt(recordsDir: string, context: FlushContext, tokens: n
   ].join('\n');
 }
 
-function removeExpired(dir: string, now: number): void {
+export function removeExpired(dir: string, now: number): void {
   for (const name of readdirSync(dir)) {
     const path = join(dir, name);
     const stat = statSync(path, { throwIfNoEntry: false });
