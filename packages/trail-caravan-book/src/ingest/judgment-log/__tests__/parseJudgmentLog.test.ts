@@ -116,6 +116,15 @@ describe('parseJudgmentLog: 書式外は警告にして他を読む', () => {
     expect(r.warnings.map((w) => [w.lineNo, w.kind])).toEqual([[2, 'missing_session_id']]);
   });
 
+  // 回帰: 定義書は「承認記録」「レビュー記録」の見出しも認めるのに、ブロックごと読み飛ばしていた。
+  it.each(['判断ログ', '承認記録', 'レビュー記録'])('見出しの種類「%s」を読み、取り込み先はラベルで決める', (kind) => {
+    const md = lines(`## 2026-12-21 12:11 ${kind}`, '', `セッション ID: ${SID}`, '', '- レビュー対処: #f1 → abcdef1', '- 決定: x。理由: y');
+    const r = parseJudgmentLog(md, SOURCE);
+    expect(r.warnings).toEqual([]);
+    expect(r.blocks[0].headingAt).toBe('2026-12-21T12:11:00.000Z');
+    expect(r.blocks[0].entries.map((e) => e.label)).toEqual(['レビュー対処', '決定']);
+  });
+
   it('書式外の見出しは警告し、その下の行は次の見出しまで読まない', () => {
     const md = lines(
       '## 2026-12-21 判断ログ',
