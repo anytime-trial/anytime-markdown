@@ -1,13 +1,13 @@
 <!--
-採点プロンプト雛形 (anytime-reverse-spec Phase E3 で使用)
+採点プロンプト雛形 (anytime-reverse-spec Phase E2 で使用)
 
-スキル実行 Agent (Claude) が各 pair について採点する際、本ファイルを Read
+採点を委譲されたサブエージェントが各 pair について採点する際、本ファイルを Read
 してから {{placeholder}} を pair の値に置き換えてプロンプトとして利用する。
 
 プレースホルダ:
 - {{file}}              : 章ファイル名 (例: 01-system-overview.ja.md)
-- {{golden_excerpt}}    : MCP ツールから返された golden 抜粋
-- {{candidate_excerpt}} : MCP ツールから返された candidate 抜粋
+- {{golden_excerpt}}    : golden (git HEAD) の先頭 15,000 字
+- {{candidate_excerpt}} : candidate (作業ツリー) の先頭 15,000 字
 -->
 
 あなたは anytime-reverse-spec が生成した基本設計書を評価する専門家です。
@@ -45,7 +45,7 @@ REFERENCE のトピックを CANDIDATE が網羅するか。
 
 ## 出力形式
 
-回答は **JSON のみ** (コードフェンスなし、前置きなし、JSON 後のテキストなし):
+ペアごとに次の JSON を作る (`references/evaluation.ja.md` の出力ファイルでは `llm` と `notes` に入れる):
 
 ```
 {"intent": 0.0, "design": 0.0, "completeness": 0.0, "notes": "簡潔な根拠 1-2 文"}

@@ -18,6 +18,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Changed
 
+- Bundled skill `anytime-reverse-spec`: reworked for Claude Code 2.1.355.
+  - The main file is about one fifth of its former length, and the steps of each phase moved to `references/`. The rules and the order of work now remain after the conversation is compacted.
+  - Each phase now waits for its subagents to finish, and subagents are started with both `model` and `effort`.
+  - Subagents write chapters 3–5 and 8–11 and the evaluation scores to files, and return only the key points to the main conversation.
+  - Output is checked in a working folder before it is copied to the output folder. `dry-run` leaves the output folder unchanged.
+  - When `anytimeTrail.workspace.path` is not set and `repoRoot` is not given, the skill checks that the Trail DB has a code graph for the current Git repository, and stops if it does not. Previously it analyzed the current folder without checking.
 - The `anytimeAgent.tickets.workspace` setting now accepts any project name instead of three fixed values. `anytime-loop-start` reports how many tickets it skipped for each `workspace` value.
 - The last activity in the worktree tooltip now uses the same format as the other views (for example, `2026/7/19 23:57`).
 - Bundled skill `anytime-dev-cycle`: how pre-merge review findings were handled is now recorded in the task `log.md` (§2.4). `anytime-cross-review` uses the same format.
@@ -28,8 +34,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   - The preflight check now detects skill updates by content instead of date, and reports other live sessions in the same worktree. The block the extension manages in `CLAUDE.md` now asks to run it every time.
   - The delegation check now also verifies `--workspace` and `cd <dir> &&` commands, and warns when it could not verify a command.
 - Bundled skills `anytime-dev-cycle` and `anytime-cross-review`: the Codex models are now `gpt-6.2-sol` and `gpt-6.3-astra`. A Codex CLI that offers these models is required.
+- Bundled skill `anytime-cross-review`: updated for Claude Code 2.1.355.
+  - Claude and Codex both run in the background, and the cross-check starts only after both have finished. The conditions for stopping are now at the top so that they survive conversation compaction.
+  - Removed the `effort: medium` setting that overrode the level chosen with `/effort`.
+  - Changes to rule files are judged by the rules before the change, and duplicates of existing code are reported as `info`.
+  - The default time limit for Codex is now 15 minutes instead of 5.
 - The bundled skill `anytime-loop-start` is now manual-only (`disable-model-invocation: true`). Run it as `/anytime-loop-start`. After the first run, the ticket loop still repeats automatically.
 - Bundled skill `anytime-analysis`: the description is shorter, to reduce the startup context. Trigger phrases and steps are unchanged.
+- Bundled skill `anytime-analysis`: brought in line with Claude Code 2.1.355. The required gates are now at the top, so they remain after the conversation is compacted. The analysis steps are unchanged.
+  - The help text, thinking lenses, causal analysis and co-occurrence graph steps moved to `references/` and are read only when needed.
+  - For co-occurrence graphs, the skill now stops and tells you before starting research if the mcp-graph tools are not available.
 - Bundled skill `anytime-doc-authoring`: the format of findings in review documents is now shown with an example and the allowed values.
 - Bundled skill `anytime-dev-audit`: the diagnostic criteria now match Claude Code 2.1.355. Corrected items include the `MEMORY.md` limit (200 lines or 25KB), loading of rules with `paths`, direct reading of `AGENTS.md`, auto mode as the default, `onFailure` for hooks, and the fact that `Explore` does not receive CLAUDE.md.
 - Bundled skills (8 skills, all except `anytime-loop-stop`): references to documents, scripts and paths that exist only in the developer's environment were removed, so the skills apply to any project.
@@ -50,7 +64,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Fixed
 
+- Bundled skill `anytime-reverse-spec`: the SQL that reads the code graph always failed because it referred to the removed column `repo_name`.
 - When Claude is asked to write unrecorded decisions before compaction, the `log.md` location it is given now matches the one Anytime Trail imports. The location comes from the environment variable `MEMORY_CORE_JUDGMENT_LOG_DIR`, then `CLAUDE.md` at the root of the Git repository, then `docs` at the root. In a worktree, the root of the main repository is used. The guidance at session start and the warning about a missing record follow the same rule. Claude is not asked if the chosen location does not exist, or outside a Git repository.
+- Bundled skill `anytime-cross-review`: a Codex review that did not actually take place could be reported as a success with 0 findings.
+  - A missing base, a directory outside a Git repository, a target without changes, or an unknown argument now stops with exit code 4 before Codex starts. The forms `--base=<ref>` and `--cwd=<dir>` are now accepted instead of ignored.
+  - Output that does not follow the required format, even in part, and an empty cross-check are treated as failures and kept in the log. Findings are no longer dropped when the output quotes the end marker.
+  - Commits made by Codex, and changes to untracked files with non-ASCII names, are now detected as writes.
+  - On timeout or interruption, child processes started by Codex are stopped as well. Previously they could remain and change files later. On Windows, only the directly started process is stopped.
+  - When a write is detected, the log no longer contains file contents.
 
 ## [2.1.0] - 2026-12-21
 

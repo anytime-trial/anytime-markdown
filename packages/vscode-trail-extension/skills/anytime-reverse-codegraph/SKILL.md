@@ -2,12 +2,11 @@
 name: anytime-reverse-codegraph
 disable-model-invocation: true
 description: "手動起動専用（`/anytime-reverse-codegraph`。モデルは自動起動しない）。Trail DB 保存済みのコードグラフ・コミュニティに AI で name / summary を付与し、各コミュニティの C4 要素の role（primary / secondary / dependency）を判定して mappings_json に保存する後処理。コードグラフ生成は Anytime Trail 拡張側で完了している前提。"
-trigger: /anytime-reverse-codegraph
 ---
 
 # /anytime-reverse-codegraph
 
-更新日: 2026-07-04
+更新日: 2026-12-22
 
 VS Code 拡張機能 (Anytime Trail) で Trail DB に保存されたコードグラフ・コミュニティ群に対し、AI 後処理として以下を実施する。
 
