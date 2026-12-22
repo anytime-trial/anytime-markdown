@@ -8,7 +8,7 @@ author: "Claude Code v{{cliVersion}}"
 category: "basic-design/screen"
 c4Scope:
     - "{{systemId}}"
-    - "{{primary UI container 1 以降}}"
+    - "pkg_{{画面を持つ主なパッケージ 1 以降}}"
 excerpt: "{{N}} 画面と主要操作の画面遷移図。"
 ---
 

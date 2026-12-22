@@ -8,8 +8,8 @@ author: "Claude Code v{{cliVersion}}"
 category: "basic-design/feature"
 excerpt: "{{summary を 200 字以内に圧縮した一行}}"
 c4Scope:
-    - "{{primary 役割の C4 要素 ID 1}}"
-    - "{{primary 役割の C4 要素 ID 2 以降}}"
+    - "pkg_{{primary 役割のパッケージ 1}}"
+    - "pkg_{{primary 役割のパッケージ 2 以降}}"
 communityId: {{communityId}}
 communityName: "{{communityName}}"
 summaryHash: "sha256:{{hex}}"

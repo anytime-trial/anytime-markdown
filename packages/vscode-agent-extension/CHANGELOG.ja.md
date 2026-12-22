@@ -13,6 +13,7 @@
   - 設定は `anytimeAgent.docCheckHook`（既定 `true`）です。未設定の間は、旧設定 `anytimeMarkdown.claudeDocCheckHook` に従います。
   - Anytime Markdown 拡張も更新してください。1.29.0 以前では、「Markdown スキルを再配置」を実行した時や、スキルをまだ配置していないワークスペースを開いた時に、スキルが古い版に戻ることがあります。また、1.29.0 以前は旧設定だけを見てフックを登録・削除するため、併用中に無効にするには両方の設定を `false` にしてください。
 - 同梱スキル `anytime-reverse-spec` を追加しました。Anytime Markdown 拡張から移したものです。基本設計書の生成には、これまでどおり Anytime Trail 拡張が必要です。
+  - 生成する設計書の `c4Scope` を、`anytime-doc-authoring` の決まり（システム全体の `sys_…` とパッケージの `pkg_…` だけ）にそろえました。これまでは、パッケージより細かい要素の ID も書いていました。
   - Anytime Markdown 拡張も更新してください。1.29.0 以前では、「Markdown スキルを再配置」を実行した時や、スキルをまだ配置していないワークスペースを開いた時に、スキルが古い版に戻ることがあります。
 
 ### 変更

@@ -8,7 +8,7 @@ author: "Claude Code v{{cliVersion}}"
 category: "basic-design/interface"
 c4Scope:
     - "{{systemId}}"
-    - "{{primary interface container 1 以降}}"
+    - "pkg_{{I/F を持つ主なパッケージ 1 以降}}"
 excerpt: "{{検出された I/F 種別の数}} 系統計 {{N}} 件の外部 I/F 仕様。"
 ---
 

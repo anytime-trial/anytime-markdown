@@ -8,8 +8,8 @@ author: "Claude Code v{{cliVersion}}"
 category: "basic-design/data"
 c4Scope:
     - "{{systemId}}"
-    - "{{primary data container 1}}"
-    - "{{primary data container 2 以降}}"
+    - "pkg_{{データを持つ主なパッケージ 1}}"
+    - "pkg_{{データを持つ主なパッケージ 2 以降}}"
 excerpt: "{{検出された DB 種別}}の主要テーブル {{N}} 件・関係・インデックス・整合性ルール。"
 ---
 
