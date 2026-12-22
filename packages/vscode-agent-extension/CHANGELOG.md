@@ -50,6 +50,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Fixed
 
+- Bundled skill `anytime-reverse-spec`: the SQL that reads the code graph always failed because it referred to the removed column `repo_name`.
 - When Claude is asked to write unrecorded decisions before compaction, the `log.md` location it is given now matches the one Anytime Trail imports. The location comes from the environment variable `MEMORY_CORE_JUDGMENT_LOG_DIR`, then `CLAUDE.md` at the root of the Git repository, then `docs` at the root. In a worktree, the root of the main repository is used. The guidance at session start and the warning about a missing record follow the same rule. Claude is not asked if the chosen location does not exist, or outside a Git repository.
 
 ## [2.1.0] - 2026-12-21

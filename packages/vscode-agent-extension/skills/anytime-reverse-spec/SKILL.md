@@ -265,7 +265,7 @@ console.log(JSON.stringify({ trailDbPath, repoName, exists: fs.existsSync(trailD
 得られたパスを sqlite3 CLI で**読み取り専用**でクエリし、以下を取得する（`sql.js`/`better-sqlite3` が利用できない環境では sqlite3 CLI を使う）。
 
 ```bash
-sqlite3 "<trailDbPath>" "SELECT graph_json FROM activity_current_code_graphs WHERE repo_name = '<repoName>';"
+sqlite3 -readonly "<trailDbPath>" "SELECT g.graph_json FROM activity_current_code_graphs g JOIN activity_repos r ON r.repo_id = g.repo_id WHERE r.repo_name = '<repoName>';"
 ```
 
 `JSON.parse(graph_json).nodes` をコミュニティ ID で集約する。
