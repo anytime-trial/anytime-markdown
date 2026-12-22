@@ -1041,7 +1041,7 @@ describe('parseReviewSessions', () => {
     trailDb.close();
   }, 30000);
 
-  // 回帰テスト(根本原因A): anytime-trail-review の `- 重大度: warn` 明示マーカーを解析する。
+  // 回帰テスト(根本原因A): レビュー指摘の書式の `- 重大度: warn` 明示マーカーを解析する。
   // 旧実装は本文キーワード/見出し推論のみで、warn キーワードを含まない warn 指摘を
   // 既定の info に誤判定していた。
   test('honors explicit `重大度:` severity marker over keyword inference', async () => {
@@ -1084,7 +1084,7 @@ describe('parseReviewSessions', () => {
     trailDb.close();
   }, 30000);
 
-  // P1 (観点キー): anytime-trail-review のメタデータ 4 行目 `- **観点**: §N / none` を解析する。
+  // P1 (観点キー): レビュー指摘の書式のメタデータ 4 行目 `- **観点**: §N / none` を解析する。
   test('parses explicit `観点:` checklist marker into checklist_ref', async () => {
     const mainDb = makeMainDb();
     const trailDb = makeTrailDb();

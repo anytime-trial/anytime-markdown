@@ -35,9 +35,15 @@ export const TRAIL_BUNDLED_SKILLS: readonly TrailBundledSkill[] = [
 	// 統合）を吸収。旧 dir は oldNames で配置済みコピーを掃除する。
 	{
 		name: 'anytime-dev-retro',
-		oldNames: ['anytime-dev-health', 'anytime-token-budget', 'anytime-reverse-doctrine'],
+		oldNames: [
+			'anytime-dev-health',
+			'anytime-token-budget',
+			'anytime-reverse-doctrine',
+			// 2026-12-22 に廃止したレビュー指摘の書式スキルと、その旧名。指摘への対処は log.md に書く
+			// （agent 拡張の anytime-dev-cycle §2.4）。後継スキルが無いため、ここで配置済みコピーを消す。
+			'anytime-trail-review',
+			'anytime-review',
+			'review-finding-format',
+		],
 	},
-	// レビュー指摘書式（trail-caravan-book ingest パーサとの機械契約）。契約とパーサ実装を同じ
-	// trail リリース単位に置くため trail 拡張が配布する。
-	{ name: 'anytime-trail-review', oldNames: ['anytime-review', 'review-finding-format'] },
 ];

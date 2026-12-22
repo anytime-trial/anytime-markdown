@@ -19,6 +19,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 ### Changed
 
 - The last activity in the worktree tooltip now uses the same format as the other views (for example, `2026/7/19 23:57`).
+- Bundled skill `anytime-dev-cycle`: how pre-merge review findings were handled is now recorded in the task `log.md` (§2.4). `anytime-cross-review` uses the same format.
+- Bundled skill `anytime-doc-authoring`: the format of findings in review documents is now shown with an example and the allowed values.
 
 ### Removed
 

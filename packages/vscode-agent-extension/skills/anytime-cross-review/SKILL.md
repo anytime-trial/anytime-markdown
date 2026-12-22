@@ -65,6 +65,7 @@ develop マージ前の品質ゲートを Claude と Codex の**二者独立レ�
 
 - 合意集合（双方が挙げた / 一方が挙げ他方が confirm）と係争（一方が挙げ他方が refute）を分類する。
 - `<docsRoot>/review/<YYYYMMDD>-<branch-slug>-cross-review.ja.md`（`type: report`・`<branch-slug>` は上記正規化）に出力: サマリ / 合意指摘（採用） / 係争（人手判断） / 採用アクション。`type: review` にはしない（同じ指摘を 2 つの review doc に重複させないため）。
+- 解消した指摘・見送った指摘は、`anytime-dev-cycle` §2.4 の書式でタスクの `log.md` に記録する。
 - 採用した error / warn を解消してから develop へマージする（マージ・コミットは Claude が実施。Codex には委任しない）。
 
 ### 6. ガードレール

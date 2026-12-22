@@ -15,9 +15,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - Bundled skill `anytime-dev-retro`: the metrics computed from the automatic debriefs (`flightRecord.reviews30d`, `staleDays`) were removed.
 - The token budget notifications were removed, together with the `anytimeTrail.budget.*` settings. The former Anytime Agent settings `anytimeAgent.budget.*` are no longer read either. The Claude Code Stop hook `token-budget.sh` is removed from `~/.claude/settings.json` and `~/.claude/scripts/` on the next activation.
 - "Export to Agent Note" was removed from the context menu of the C4 diagram. Notes you already created are kept.
+- The bundled skill `anytime-trail-review` was removed. `.claude/skills/anytime-trail-review/` is deleted on activation. Record how you handled review findings in the task `log.md`; the format is in `anytime-dev-cycle` of the Anytime Agent extension. Findings in reviews written in the established format are still imported.
 
 ### Fixed
 
+- The severity (`重大度`) written in review documents is now imported. Previously it was ignored and guessed from the words in the text, so `error` and `warn` findings could be stored as `info`.
 - When a worktree is open, judgment logs (`log.md`) are now imported from the location of the main repository. Previously, the worktree itself was searched if `docsRoot` was relative or not set.
 
 ## [2.1.1] - 2026-12-21

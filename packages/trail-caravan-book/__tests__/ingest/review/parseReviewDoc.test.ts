@@ -42,6 +42,16 @@ describe('parseReviewDoc', () => {
     expect(result!.findings[0].target_file_path).toBe('packages/trail-viewer/src/views/a.ts');
   });
 
+  // 回帰: 文書の経路だけが `重大度:` を読まず、本文の語からの推定に落ちていた。
+  test.each(['error', 'warn', 'info'] as const)('メタデータ行の 重大度: %s を推定より優先する', (level) => {
+    const heading = level === 'info' ? 'Critical: 命名の統一' : '命名の統一';
+    const content =
+      reviewFm() +
+      `\n# テストレビュー\n\n### 1. ${heading}\n\n- **重大度**: ${level}\n- **カテゴリ**: naming\n- **対象**: \`packages/a/src/b.ts:1\`\n- **観点**: none\n\n**問題:** 名前がそろっていない。\n\n**提案:** そろえる。\n`;
+    const result = parseReviewDoc({ rel_path: 'review/test.md', content });
+    expect(result!.findings.map((f) => f.severity)).toEqual([level]);
+  });
+
   // Test 2: chapter '### 1.2 CTA カラーのコントラスト比未検証' → category=a11y, severity=info
   test('infers category=a11y for コントラスト in chapter title, severity=info by default', () => {
     const content =

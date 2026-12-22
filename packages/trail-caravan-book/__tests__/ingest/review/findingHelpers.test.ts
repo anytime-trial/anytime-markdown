@@ -442,7 +442,7 @@ describe('inferSeverity (keyword expansion)', () => {
 });
 
 describe('parseSeverityMarker', () => {
-  // anytime-trail-review スキルが定める `- 重大度: warn` メタ行を明示的に解析する。
+  // レビュー指摘の書式が定める `- 重大度: warn` メタ行を明示的に解析する。
   // 旧実装は本文キーワード/見出し推論のみで、明示マーカーを無視し既定 info に落としていた。
   test('bullet + bold marker `- **重大度**: warn` → warn', () => {
     expect(parseSeverityMarker('- **重大度**: warn\n- **カテゴリ**: logic')).toBe('warn');
@@ -498,7 +498,7 @@ describe('parseSeverityMarker', () => {
 });
 
 describe('parseChecklistRefMarker', () => {
-  // anytime-trail-review スキルのメタデータ 4 行目 `- **観点**: §14 / none` を解析する。
+  // レビュー指摘の書式のメタデータ 4 行目 `- **観点**: §14 / none` を解析する。
   // 章番号は code-review-checklist スキル（旧 code-quality.md と同一番号）を指す。
   test('bullet + bold marker `- **観点**: §14` → §14', () => {
     expect(parseChecklistRefMarker('- **観点**: §14\n- **カテゴリ**: logic')).toBe('§14');

@@ -15,9 +15,11 @@
 - 同梱スキル `anytime-dev-retro`: 振り返りの自動記録から集計していた指標（`flightRecord.reviews30d`・`staleDays`）を削除しました。
 - トークン予算の通知を削除しました。設定 `anytimeTrail.budget.*` も削除しています。旧 Anytime Agent 拡張の設定 `anytimeAgent.budget.*` も読まなくなりました。Claude Code の Stop フック `token-budget.sh` は、次の起動時に `~/.claude/settings.json` と `~/.claude/scripts/` から外します。
 - C4 図の右クリックメニューから「Agent Note に出力」を削除しました。作成済みのノートはそのまま残ります。
+- 同梱スキル `anytime-trail-review` を削除しました。`.claude/skills/anytime-trail-review/` は有効化時に削除します。レビュー指摘への対処は、タスクの `log.md` に書いてください。書式は Anytime Agent 拡張の `anytime-dev-cycle` にあります。決まった書式で書かれたレビューの指摘は、これまでどおり取り込みます。
 
 ### 修正
 
+- レビュー文書に書いた `重大度` を取り込むようにしました。これまでは無視して本文の語から推定していたため、`error` や `warn` の指摘が `info` になることがありました。
 - worktree で開いたときも、判断ログ（`log.md`）を本体リポジトリの置き場所から取り込むようにしました。`docsRoot` が相対パスか未設定のときに、worktree の中を見ていました。
 
 ## [2.1.1] - 2026-12-21

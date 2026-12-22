@@ -345,7 +345,7 @@ export function inferSeverityFromHeading(heading: string): ParsedFinding['severi
 }
 
 /**
- * anytime-trail-review スキルが定める明示メタ行 `- 重大度: <level>` / `severity: <level>`
+ * レビュー指摘の書式（anytime-doc-authoring §2.5）が定める明示メタ行 `- 重大度: <level>` / `severity: <level>`
  * を解析する。行頭（bullet `- `/`* `/`+ ` と bold `**...**` を許容）に現れた最初のマーカーを
  * 採用する。明示マーカーが無ければ null を返し、呼び出し側はキーワード/見出し推論へ
  * フォールバックする。
@@ -388,7 +388,7 @@ const CATEGORY_MARKER_RE = new RegExp(
 );
 
 /**
- * anytime-trail-review スキルのメタデータ 2 行目 `- カテゴリ: logic` を解析する。
+ * レビュー指摘の書式（anytime-doc-authoring §2.5）のメタデータ 2 行目 `- カテゴリ: logic` を解析する。
  * 語彙（8 値）に一致しない値・マーカー無しは null を返し、呼び出し側は見出し推論へ委ねる。
  */
 export function parseCategoryMarker(body: string): ParsedFinding['category'] | null {
@@ -415,7 +415,7 @@ export function resolveFindingCategory(input: {
 }
 
 /**
- * anytime-trail-review スキルのメタデータ 4 行目 `- 観点: §14` / `checklist: none` を解析する。
+ * レビュー指摘の書式（anytime-doc-authoring §2.5）のメタデータ 4 行目 `- 観点: §14` / `checklist: none` を解析する。
  * 行頭（bullet / bold 許容）の最初のマーカーを採用する。値の正規化:
  * - `§<数字>(.<数字>)?` で始まる → 章番号のみ残して返す（後続のラベル文は捨てる）
  * - none / なし / 該当なし → 'none'（明示的にチェックリスト外＝観点の穴の候補）
@@ -437,9 +437,9 @@ export function parseChecklistRefMarker(body: string): string | null {
 }
 
 /**
- * anytime-trail-review スキルのメタデータ 3 行目 `- **対象**: \`packages/x/y.ts:12\`` を解析する。
+ * レビュー指摘の書式（anytime-doc-authoring §2.5）のメタデータ 3 行目 `- **対象**: \`packages/x/y.ts:12\`` を解析する。
  *
- * このマーカーはスキルが「必須・順序固定」と宣言しているのに、長らくどのパーサも
+ * このマーカーは書式が「必須・順序固定」と宣言しているのに、長らくどのパーサも
  * 読んでいなかった。対象は 問題/提案 本文からの推測（`extractTargetFromFinding`）だけで
  * 決まっており、メタデータ行は heading と `**問題:**` の間にあるため本文に含まれない。
  * 結果として、書式どおり対象を書いたレビューでも `target_file_path` が NULL になり、
