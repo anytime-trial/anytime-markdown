@@ -30,6 +30,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - Bundled skills `anytime-dev-cycle` and `anytime-cross-review`: the Codex models are now `gpt-6.2-sol` and `gpt-6.3-astra`. A Codex CLI that offers these models is required.
 - The bundled skill `anytime-loop-start` is now manual-only (`disable-model-invocation: true`). Run it as `/anytime-loop-start`. After the first run, the ticket loop still repeats automatically.
 - Bundled skill `anytime-analysis`: the description is shorter, to reduce the startup context. Trigger phrases and steps are unchanged.
+- Bundled skill `anytime-analysis`: brought in line with Claude Code 2.1.355. The required gates are now at the top, so they remain after the conversation is compacted. The analysis steps are unchanged.
+  - The help text, thinking lenses, causal analysis and co-occurrence graph steps moved to `references/` and are read only when needed.
+  - For co-occurrence graphs, the skill now stops and tells you before starting research if the mcp-graph tools are not available.
 - Bundled skill `anytime-doc-authoring`: the format of findings in review documents is now shown with an example and the allowed values.
 - Bundled skill `anytime-dev-audit`: the diagnostic criteria now match Claude Code 2.1.355. Corrected items include the `MEMORY.md` limit (200 lines or 25KB), loading of rules with `paths`, direct reading of `AGENTS.md`, auto mode as the default, `onFailure` for hooks, and the fact that `Explore` does not receive CLAUDE.md.
 - Bundled skills (8 skills, all except `anytime-loop-stop`): references to documents, scripts and paths that exist only in the developer's environment were removed, so the skills apply to any project.
