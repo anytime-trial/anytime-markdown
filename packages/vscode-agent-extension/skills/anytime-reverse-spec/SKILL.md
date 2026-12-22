@@ -515,8 +515,8 @@ author: "Claude Code v{cli_version}"
 category: "basic-design/feature"
 excerpt: "{summary を 1 行に圧縮}"
 c4Scope:
-    - "{primary role の C4 要素 ID 1 つ目}"
-    - "{primary role の C4 要素 ID 2 つ目}"
+    - "pkg_{primary role のパッケージ 1 つ目}"
+    - "pkg_{primary role のパッケージ 2 つ目}"
 communityId: {community_id}
 communityName: "{community_name}"
 summaryHash: "sha256:{hex}"
@@ -524,6 +524,14 @@ summaryHash: "sha256:{hex}"
 ```
 
 `{cli_version}` は `claude --version` の出力から数字部分のみ抽出。
+
+`c4Scope` に書けるのは `{systemId}` と `pkg_<packages 直下のディレクトリ名>` だけ（`anytime-doc-authoring` §1.5）。C4 要素 ID は次のとおり直してから書く。
+
+- コンポーネントの ID（`pkg_trail-activity/coverage` 等）は、`/` より前の `pkg_trail-activity` に丸める。
+- 丸めて重複したものは 1 つにする。
+- `pkg_` で始まらない要素（DB・外部システム等）は書かない。残るパッケージが無ければ `{systemId}` だけを書く。
+
+本文の表に書く C4 要素 ID は丸めない。
 
 ### 1-5: 失敗ハンドリング
 
@@ -804,17 +812,17 @@ Phase 0-4 「テスト / Lint / CI 検出」「技術的負債検出」「静的
 
 ### 5-1: 全ファイルにフロントマター付与
 
-各章のフロントマター（`anytime-doc-authoring` §1.5 準拠）を付与。`updated` は本日付（全章共通）。
+各章のフロントマター（`anytime-doc-authoring` §1.5 準拠）を付与。`updated` は本日付（全章共通）。`c4Scope` のパッケージは §1-4 の決まりで丸める。
 
 | ファイル | category | c4Scope | excerpt |
 | --- | --- | --- | --- |
 | `00-index.ja.md` | `basic-design` | `["{systemId}"]` | 「基本設計書のナビゲーション」 |
 | `01-system-overview.ja.md` | `basic-design/overview` | `["{systemId}"]` | 「システム全体の構成と責務」 |
 | `02-feature-list.ja.md` | `basic-design/features` | `["{systemId}"]` | 「機能（コミュニティ）一覧」 |
-| `03.feature-detail/feature-<slug>.ja.md` | `basic-design/feature` | コミュニティの primary role 要素 | summary を 1 行に圧縮 |
-| `04-data-model.ja.md` | `basic-design/data` | `["{systemId}", "{primary data containers}"]` | 「データ永続化（検出された DB 種別）のテーブル定義と関係」 |
-| `05-interface.ja.md` | `basic-design/interface` | `["{systemId}", "{primary interface containers}"]` | 「外部 I/F（検出されたプロトコル横断）一覧」 |
-| `06-screen.ja.md` | `basic-design/screen` | `["{systemId}", "{primary UI containers}"]` | 「画面一覧と主操作の画面遷移図」 |
+| `03.feature-detail/feature-<slug>.ja.md` | `basic-design/feature` | コミュニティの primary role のパッケージ（`pkg_…`） | summary を 1 行に圧縮 |
+| `04-data-model.ja.md` | `basic-design/data` | `["{systemId}", "pkg_{データを持つ主なパッケージ}"]` | 「データ永続化（検出された DB 種別）のテーブル定義と関係」 |
+| `05-interface.ja.md` | `basic-design/interface` | `["{systemId}", "pkg_{I/F を持つ主なパッケージ}"]` | 「外部 I/F（検出されたプロトコル横断）一覧」 |
+| `06-screen.ja.md` | `basic-design/screen` | `["{systemId}", "pkg_{画面を持つ主なパッケージ}"]` | 「画面一覧と主操作の画面遷移図」 |
 | `07-data-flow.ja.md` | `basic-design/flow` | `["{systemId}"]` | 「画面 → I/F → 機能 → DB の縦断フロー」 |
 | `08-glossary.ja.md` | `basic-design/glossary` | `["{systemId}"]` | 「用語と機能の定義集」 |
 | `09-business-overview.ja.md` | `basic-design/business` | `["{systemId}"]` | 「業務目的・業務トランザクション・業務辞書・業務コンテキスト」 |

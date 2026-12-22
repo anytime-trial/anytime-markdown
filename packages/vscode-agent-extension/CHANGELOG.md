@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   - The setting is `anytimeAgent.docCheckHook` (default `true`). While it is not set, the former setting `anytimeMarkdown.claudeDocCheckHook` is honored.
   - Update the Anytime Markdown extension as well. Versions 1.29.0 and earlier can put the older version of the skill back when you run "Reinstall Markdown Skills" or open a workspace where they have not installed the skill yet. Those versions also register or remove the hook based only on the former setting, so set both settings to `false` to turn it off while using them.
 - Added the bundled skill `anytime-reverse-spec`, which moved from the Anytime Markdown extension. Generating the basic design documents still requires the Anytime Trail extension.
+  - The `c4Scope` of generated documents now follows the rules of `anytime-doc-authoring`: only `sys_…` for the whole system and `pkg_…` for packages. Previously, IDs of elements smaller than a package were also written.
   - Update the Anytime Markdown extension as well. Versions 1.29.0 and earlier can put the older version of the skill back when you run "Reinstall Markdown Skills" or open a workspace where they have not installed the skill yet.
 
 ### Changed
