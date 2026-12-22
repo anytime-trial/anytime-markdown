@@ -27,7 +27,7 @@ function collectQueries() {
   return readdirSync(skillDir, { recursive: true })
     .filter((f) => f.endsWith('.md'))
     .flatMap((f) =>
-      [...readFileSync(join(skillDir, f), 'utf8').matchAll(/^sqlite3 .*"(SELECT [^"]+)"\s*$/gm)].map((m) => ({
+      [...readFileSync(join(skillDir, f), 'utf8').matchAll(/^sqlite3 .*"(SELECT [^"]+)"/gm)].map((m) => ({
         file: f,
         sql: m[1],
       })),

@@ -18,6 +18,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Changed
 
+- Bundled skill `anytime-reverse-spec`: reworked for Claude Code 2.1.355.
+  - The main file is about one fifth of its former length, and the steps of each phase moved to `references/`. The rules and the order of work now remain after the conversation is compacted.
+  - Each phase now waits for its subagents to finish, and subagents are started with both `model` and `effort`.
+  - Subagents write the chapters and evaluation scores to files and return only the key points to the main conversation.
+  - When `anytimeTrail.workspace.path` is not set and `repoRoot` is not given, the skill checks that the Trail DB has a code graph for the current Git repository, and stops if it does not. Previously it analyzed the current folder without checking.
 - The `anytimeAgent.tickets.workspace` setting now accepts any project name instead of three fixed values. `anytime-loop-start` reports how many tickets it skipped for each `workspace` value.
 - The last activity in the worktree tooltip now uses the same format as the other views (for example, `2026/7/19 23:57`).
 - Bundled skill `anytime-dev-cycle`: how pre-merge review findings were handled is now recorded in the task `log.md` (§2.4). `anytime-cross-review` uses the same format.
