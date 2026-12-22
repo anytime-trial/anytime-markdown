@@ -142,6 +142,8 @@ The extension installs Claude Code skills into your workspace `.claude/skills/` 
 | `anytime-dev-audit` | Diagnoses the PC environment and Claude Code configuration read-only and proposes an optimization plan |
 | `anytime-loop-start` / `anytime-loop-stop` | Starts/stops a loop that automatically executes `.tickets/` tickets one at a time |
 
+The syntax and formatting conventions (`anytime-markdown-output`, `anytime-mermaid`) and the document search workflow (`anytime-markdown-usage`) are deployed by the Anytime Markdown extension. `anytime-doc-authoring` and other skills refer to them, so using both extensions is recommended.
+
 
 ## 8. Settings
 

@@ -327,7 +327,6 @@
         "anytimeAgent.docCheckHook": {
           "type": "boolean",
           "default": true,
-          "scope": "resource",
           "markdownDescription": "%configuration.docCheckHook.markdownDescription%"
         },
         "anytimeAgent.tickets.directory": {

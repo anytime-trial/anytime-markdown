@@ -8,7 +8,7 @@ import { DOC_CHECK_COMMAND } from '../docCheckHookSetup';
 import { registerDocCheckHook } from '../registerDocCheckHook';
 
 type ChangeEvent = { affectsConfiguration: (key: string) => boolean };
-type Scopes = { globalValue?: boolean; workspaceValue?: boolean; workspaceFolderValue?: boolean };
+type Scopes = { globalValue?: boolean; workspaceValue?: boolean };
 
 jest.mock('vscode', () => {
   const state = { own: {}, legacy: undefined, listeners: [] };

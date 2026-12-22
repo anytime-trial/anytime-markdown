@@ -11,12 +11,7 @@ const LEGACY_SETTING = 'anytimeMarkdown.claudeDocCheckHook';
 function isEnabled(): boolean {
   const config = vscode.workspace.getConfiguration();
   const own = config.inspect<boolean>(SETTING);
-  return (
-    own?.workspaceFolderValue ??
-    own?.workspaceValue ??
-    own?.globalValue ??
-    config.get<boolean>(LEGACY_SETTING, true)
-  );
+  return own?.workspaceValue ?? own?.globalValue ?? config.get<boolean>(LEGACY_SETTING, true);
 }
 
 /**
