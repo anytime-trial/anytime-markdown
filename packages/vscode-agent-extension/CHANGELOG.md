@@ -25,7 +25,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   - The model and effort tables moved to `references/model-effort.md`, and the review log format to `references/review-log.md`.
   - Subagents are started with both `model` and `effort`. The rule that forced a new subagent when its model differed from the main one is gone, because Claude Code keeps the model when a subagent is resumed.
   - The skill no longer sets `effort: medium`, which overrode the level chosen with `/effort`.
-  - The preflight check now detects skill updates by content instead of date, and reports other live sessions in the same worktree.
+  - The preflight check now detects skill updates by content instead of date, and reports other live sessions in the same worktree. The block the extension manages in `CLAUDE.md` now asks to run it every time.
   - The delegation check now also verifies `--workspace` and `cd <dir> &&` commands, and warns when it could not verify a command.
 - Bundled skills `anytime-dev-cycle` and `anytime-cross-review`: the Codex models are now `gpt-6.2-sol` and `gpt-6.3-astra`. A Codex CLI that offers these models is required.
 - The bundled skill `anytime-loop-start` is now manual-only (`disable-model-invocation: true`). Run it as `/anytime-loop-start`. After the first run, the ticket loop still repeats automatically.

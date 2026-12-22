@@ -142,6 +142,19 @@ describe('checkVerifyCommand', () => {
     expect(checkVerifyCommand('cd packages/none && npx jest x', workspace).status).toBe('ng');
   });
 
+  it('-w にはディレクトリのパスも指定できる', () => {
+    expect(checkVerifyCommand('npm test -w packages/agent-dir', workspace).status).toBe('ok');
+    expect(checkVerifyCommand('npm test --workspace ./packages/agent-dir', workspace).status).toBe('ok');
+    expect(checkVerifyCommand('npm test -w packages/none', workspace).status).toBe('ng');
+  });
+
+  it('jest の引数がフラグやテスト名のパターンなら、パスと見なさず unchecked にする', () => {
+    for (const args of ['--coverage', '-c jest.config.js', 'rotation']) {
+      expect(checkVerifyCommand(`npx jest ${args}`, workspace).status).toBe('unchecked');
+    }
+    expect(checkVerifyCommand('npx jest tests/missing.test.cjs', workspace).status).toBe('ng');
+  });
+
   it('連結したコマンドは一部だけを見て ok にせず unchecked にする', () => {
     expect(checkVerifyCommand('npx jest tests/unit.test.cjs && node other.cjs', workspace).status).toBe('unchecked');
   });

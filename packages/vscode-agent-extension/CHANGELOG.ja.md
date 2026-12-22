@@ -25,7 +25,7 @@
   - モデルと effort の表を `references/model-effort.md` へ、レビュー記録の書式を `references/review-log.md` へ移しました。
   - サブエージェントの起動時に `model` と `effort` を両方渡すようにしました。Claude Code は再開後もモデルを保つため、メインとモデルが違うサブエージェントを必ず作り直す決まりは廃止しました。
   - `/effort` で選んだレベルを上書きしていた `effort: medium` の指定を外しました。
-  - 事前チェックは、スキルの更新を日付ではなく内容で判定し、同じ作業ツリーを使う他の生存セッションを報告します。
+  - 事前チェックは、スキルの更新を日付ではなく内容で判定し、同じ作業ツリーを使う他の生存セッションを報告します。拡張が `CLAUDE.md` に書く案内も、毎回実行する内容に改めました。
   - 委譲の判定は、`--workspace` と `cd <dir> &&` 付きの検証コマンドも確かめ、確かめられない場合は警告します。
 - 同梱スキル `anytime-dev-cycle`・`anytime-cross-review`: Codex のモデルを `gpt-6.2-sol` と `gpt-6.3-astra` に更新しました。これらのモデルを使える Codex CLI が必要です。
 - 同梱スキル `anytime-loop-start` を手動起動専用（`disable-model-invocation: true`）にしました。`/anytime-loop-start` で起動します。チケットループの 2 回目以降は、これまでどおり自動で実行されます。

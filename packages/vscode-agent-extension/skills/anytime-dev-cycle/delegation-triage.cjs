@@ -96,6 +96,9 @@ function findWorkspacePackage(workspace, packageRef) {
   const packagesDir = path.join(workspace, 'packages');
   const direct = path.join(packagesDir, packageRef, 'package.json');
   if (fs.existsSync(direct)) return readPackageJson(direct);
+  // npm の -w はディレクトリのパスも受け付ける。
+  const byPath = path.resolve(workspace, packageRef, 'package.json');
+  if (fs.existsSync(byPath)) return readPackageJson(byPath);
   if (!fs.existsSync(packagesDir)) return null;
 
   for (const entry of fs.readdirSync(packagesDir, { withFileTypes: true })) {
@@ -155,7 +158,9 @@ function checkVerifyCommand(command, workspace) {
   const jestMatch = /^npx\s+jest\s+(\S+)/.exec(body);
   const tscMatch = /^npx\s+tsc\s+(?:--noEmit\s+)?-p\s+(\S+)/.exec(body);
   const target = jestMatch?.[1] ?? tscMatch?.[1];
-  if (target !== undefined) return verifyResult(fs.existsSync(path.resolve(baseDir, unquote(target))));
+  // フラグ（`--coverage`）やテスト名のパターン（`rotation`）はパスではないため、不在と断定しない。
+  const isPath = target !== undefined && !target.startsWith('-') && (/[./]/.test(target) || tscMatch !== null);
+  if (isPath) return verifyResult(fs.existsSync(path.resolve(baseDir, unquote(target))));
 
   return unchecked;
 }

@@ -57,7 +57,7 @@ function computeSkillHash(skillDir) {
   const files = fs
     .readdirSync(skillDir, { recursive: true, withFileTypes: true })
     .filter((e) => e.isFile() && !e.name.endsWith('.test.cjs'))
-    .map((e) => path.join(e.parentPath, e.name))
+    .map((e) => path.join(e.parentPath ?? e.path, e.name))
     .sort();
   const hash = crypto.createHash('sha256');
   for (const file of files) {
@@ -71,7 +71,7 @@ function computeSkillHash(skillDir) {
 /** マーカーと現行スキルの内容ハッシュからプリフライト再実行の要否を判定する。 */
 function needsPreflight(marker, currentSkillHash) {
   if (marker === null || marker === undefined) return { required: true, reason: 'first-run' };
-  if (typeof marker.skillHash !== 'string') return { required: true, reason: 'invalid-marker' };
+  if (typeof marker.skillHash !== 'string' || !Array.isArray(marker.degraded)) return { required: true, reason: 'invalid-marker' };
   if (marker.skillHash !== currentSkillHash) return { required: true, reason: 'skill-updated' };
   if (marker.ok !== true) return { required: true, reason: 'last-failed' };
   return { required: false, reason: 'cached' };
@@ -126,12 +126,14 @@ function tryExec(cmd, args, options = {}) {
 
 /**
  * クレームの持ち主が生きているか。更新時刻ではなくプロセスの実在で見る
- * （agent-core の isClaimLive と同じ 4 条件: 実在・comm が claude・非ゾンビ・starttime 一致）。
+ * （実在・comm が claude・非ゾンビ・starttime 一致の 4 条件）。
+ * agent-core の airspace.ts にある isClaimLive の写し。配布先に agent-core が無いため import できない。
+ * 条件を変えるときは両方を直す。
  */
-function isClaimLive(claim) {
+function isClaimLive(claim, readFile = (file) => fs.readFileSync(file, 'utf8')) {
   try {
-    if (!fs.readFileSync(`/proc/${claim.pid}/comm`, 'utf8').startsWith('claude')) return false;
-    const stat = fs.readFileSync(`/proc/${claim.pid}/stat`, 'utf8');
+    if (!readFile(`/proc/${claim.pid}/comm`).startsWith('claude')) return false;
+    const stat = readFile(`/proc/${claim.pid}/stat`);
     // comm は空白や括弧を含み得るため、最後の `)` より後ろだけを分割する。
     const fields = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
     return fields[0] !== 'Z' && fields[19] === claim.starttime;
@@ -142,12 +144,14 @@ function isClaimLive(claim) {
 }
 
 /** 同じ worktree を使う自分以外の生存セッション。台帳が無く検知できない場合は null。 */
-function listOtherLiveSessions({ claimsDir, worktree, selfSessionId, isLive = isClaimLive }) {
+function listOtherLiveSessions({ claimsDir, worktree, selfSessionId, isLive = (c) => isClaimLive(c) }) {
   if (claimsDir === null || !fs.existsSync(claimsDir) || !fs.existsSync('/proc')) return null;
   const claims = [];
   for (const name of fs.readdirSync(claimsDir).filter((f) => f.endsWith('.json'))) {
     try {
-      claims.push(JSON.parse(fs.readFileSync(path.join(claimsDir, name), 'utf8')));
+      const claim = JSON.parse(fs.readFileSync(path.join(claimsDir, name), 'utf8'));
+      if (claim === null || typeof claim !== 'object') throw new Error('オブジェクトではありません');
+      claims.push(claim);
     } catch (err) {
       console.error(`[${new Date().toISOString()}] [WARN] preflight: クレームを読めません: ${name} — ${err.message}`);
     }
@@ -311,6 +315,13 @@ function readMarker(workspaceRoot) {
   }
 }
 
+/** 検査済みの場合の報告内容。並行セッションの検知可否だけは今回の結果で置き換える。 */
+function summarizeCached(marker, sessions) {
+  const degraded = marker.degraded.filter((id) => id !== sessions.id);
+  if (!sessions.passed) degraded.push(sessions.id);
+  return { cached: true, checkedAt: marker.checkedAt, ok: true, degraded, sessions };
+}
+
 function main(argv) {
   const args = argv.slice(2);
   const readOpt = (name, fallback) => {
@@ -326,11 +337,11 @@ function main(argv) {
     if (!needsPreflight(cached, computeSkillHash(__dirname)).required) {
       // 並行セッションは刻々と変わるため、キャッシュせず毎回調べる。
       const sessions = checkSessions(workspaceRoot);
-      const degraded = cached.degraded.filter((id) => id !== sessions.id);
+      const summary = summarizeCached(cached, sessions);
       if (asJson) {
-        console.log(JSON.stringify({ cached: true, checkedAt: cached.checkedAt, ok: true, degraded, sessions }, null, 2));
+        console.log(JSON.stringify(summary, null, 2));
       } else {
-        console.log(`[dev-cycle preflight] OK（${cached.checkedAt} に検査済み。縮退: ${degraded.join(', ') || 'なし'}）`);
+        console.log(`[dev-cycle preflight] OK（${summary.checkedAt} に検査済み。縮退: ${summary.degraded.join(', ') || 'なし'}）`);
         console.log(`  - ${sessions.id}: ${sessions.detail}`);
       }
       return 0;
@@ -369,7 +380,9 @@ module.exports = {
   extractSkillUpdated,
   computeSkillHash,
   needsPreflight,
+  isClaimLive,
   listOtherLiveSessions,
+  summarizeCached,
   classifyOutcome,
   findIncompletePlans,
   collectChecks,

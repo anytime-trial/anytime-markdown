@@ -3,6 +3,8 @@ const {
   needsPreflight,
   computeSkillHash,
   listOtherLiveSessions,
+  isClaimLive,
+  summarizeCached,
   classifyOutcome,
   findIncompletePlans,
   parseDocsRoot,
@@ -49,17 +51,19 @@ describe('extractSkillUpdated', () => {
 });
 
 describe('needsPreflight', () => {
+  const cachedMarker = { skillHash: 'aaa', ok: true, degraded: [] };
+
   it('マーカーが無ければ初回として実行必須', () => {
     expect(needsPreflight(null, 'aaa')).toEqual({ required: true, reason: 'first-run' });
   });
 
   it('skillHash が一致し、前回が ok なら再実行不要', () => {
-    expect(needsPreflight({ skillHash: 'aaa', ok: true }, 'aaa')).toEqual({ required: false, reason: 'cached' });
+    expect(needsPreflight(cachedMarker, 'aaa')).toEqual({ required: false, reason: 'cached' });
   });
 
   // リグレッション: 更新日で比べると、同じ日に 2 回更新したスキルを「実行済み」と誤判定した。
   it('更新日が同じでも skillHash が違えば再実行必須', () => {
-    const marker = { skillUpdated: '2026-12-22', skillHash: 'aaa', ok: true };
+    const marker = { ...cachedMarker, skillUpdated: '2026-12-22' };
     expect(needsPreflight(marker, 'bbb')).toEqual({ required: true, reason: 'skill-updated' });
   });
 
@@ -68,10 +72,11 @@ describe('needsPreflight', () => {
       required: true,
       reason: 'invalid-marker',
     });
+    expect(needsPreflight({ skillHash: 'aaa', ok: true }, 'aaa').reason).toBe('invalid-marker');
   });
 
   it('前回が必須 NG なら実行必須', () => {
-    expect(needsPreflight({ skillHash: 'aaa', ok: false }, 'aaa')).toEqual({ required: true, reason: 'last-failed' });
+    expect(needsPreflight({ ...cachedMarker, ok: false }, 'aaa')).toEqual({ required: true, reason: 'last-failed' });
   });
 });
 
@@ -143,16 +148,50 @@ describe('listOtherLiveSessions', () => {
 
   it('壊れたクレームは警告を出して読み飛ばす', () => {
     fs.writeFileSync(path.join(claimsDir, 'broken.json'), '{');
+    fs.writeFileSync(path.join(claimsDir, 'null.json'), 'null');
     claim('other');
     expect(
       listOtherLiveSessions({ claimsDir, worktree: '/repo', selfSessionId: 'me', isLive: () => true }),
     ).toHaveLength(1);
     expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('broken.json'));
+    expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('null.json'));
   });
 
-  it('既定の生存判定は、starttime が違うプロセスを生存と見なさない', () => {
-    claim('reused', { pid: process.pid, starttime: 'not-a-real-starttime' });
-    expect(listOtherLiveSessions({ claimsDir, worktree: '/repo', selfSessionId: 'me' })).toEqual([]);
+});
+
+describe('isClaimLive', () => {
+  // comm に空白と括弧を含めて、最後の `)` で区切れていることも確かめる。
+  const proc = ({ comm = 'claude', state = 'S', starttime = '777' } = {}) => (file) => {
+    if (file === '/proc/42/comm') return `${comm}\n`;
+    if (file === '/proc/42/stat') return `42 (a) b) ${state} ${'0 '.repeat(18)}${starttime} 0 0`;
+    throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
+  };
+  const claim = { pid: 42, starttime: '777' };
+
+  it('comm・状態・starttime がすべて合えば生存', () => {
+    expect(isClaimLive(claim, proc())).toBe(true);
+  });
+
+  it.each([
+    ['pid が再利用された（starttime 不一致）', { starttime: '778' }],
+    ['ゾンビ', { state: 'Z' }],
+    ['claude ではない', { comm: 'node' }],
+  ])('%s なら生存と見なさない', (_label, overrides) => {
+    expect(isClaimLive(claim, proc(overrides))).toBe(false);
+  });
+
+  it('プロセスが無ければ生存と見なさない', () => {
+    expect(isClaimLive({ ...claim, pid: 43 }, proc())).toBe(false);
+  });
+});
+
+describe('summarizeCached', () => {
+  it('並行セッションの検知可否は、前回の記録でなく今回の結果で縮退に載せる', () => {
+    const marker = { checkedAt: 't', degraded: ['codex-cli', 'session-claims'] };
+    expect(summarizeCached(marker, { id: 'session-claims', passed: true }).degraded).toEqual(['codex-cli']);
+    expect(
+      summarizeCached({ ...marker, degraded: [] }, { id: 'session-claims', passed: false }).degraded,
+    ).toEqual(['session-claims']);
   });
 });
 
