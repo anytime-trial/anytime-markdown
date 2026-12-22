@@ -95,7 +95,7 @@ node "${CLAUDE_SKILL_DIR}/preflight.cjs" --if-needed
 | 2 | 要件書・機能仕様書の作成・改訂（AI） | 既存の設計書を索引 `index.ja.md` と検索で絞って読む + `anytime-doc-authoring`（要件定義書・component spec・E2E シナリオ・試験設計書） | ファイル存在 + ユーザー承認（What の確定。実装前で唯一の内容承認） |
 | 3 | 実装計画の作成（AI・承認不要） | プランファイルを `<docsRoot>/plan/` へ作成（構成は `anytime-doc-authoring` のプランファイル節） | ファイル存在のみ（承認ゲートなし。検証コマンドの実在確認は必須） |
 | 4 | 実装 | §3 の手段選択 + `anytime-doc-authoring` §6（実装後テスト設計。旧 `anytime-impl-test-design`） | 出口から導出した検証が通過 |
-| 5 | 設計書更新・ドリフト検知 | component spec / E2E シナリオ / 試験設計書 + 設計書とコードの突合 | 振る舞い変更が正本へ反映済み + 未解消の drift なし（是正 or 逸脱理由を記録） |
+| 5 | 設計書更新・ドリフト検知 | component spec / E2E シナリオ / 試験設計書 + 設計書とコードの突合 | 振る舞い変更が正本へ反映済み + 未解消の drift なし（是正 or 逸脱理由を log.md に記録） |
 | 6 | マージ前レビュー | `pr-review-toolkit:code-reviewer` subagent / 高重大度（冒頭の定義）は `anytime-cross-review`（実装と別系統モデルで検証） | error/warn 解消、検証再確認、結果を log.md に記録（§2.4） |
 | 7 | マージ | develop へローカルマージ | push / リリースは別指示 |
 
@@ -117,7 +117,7 @@ node "${CLAUDE_SKILL_DIR}/preflight.cjs" --if-needed
 - 段3 の分解停止条件（contract-first）: 検証手段を書けないタスクは実装に入らず、分解し直すか、人手のみ試験へ回すか、段2 へ戻って仕様を具体化する。
 - 段4: 実装後テストは出口から導出する。配線、mount、型、i18n、設定 schema、E2E、実機確認の必要性を `anytime-doc-authoring` §6 で列挙する。
 - 段5: 振る舞い・I/F・画面・データモデルが変わったら spec を更新する。enum / 設定値 / プリセットの変更は兄弟値リテラルで横断検索し、TS union、i18n、package schema、nls、設計書のミラーを同時に更新する。
-- 段5 ドリフト検知: 変更したファイル・シンボル・設定キーの名前と、対象の C4 要素を `c4Scope` に持つ設計書を `<docsRoot>/spec` で横断検索し、本文をコードと突き合わせる。見つけた drift は正本を直すか、意図的逸脱として理由をプランファイル（なければ応答）に残してから段6 へ進む。
+- 段5 ドリフト検知: 変更したファイル・シンボル・設定キーの名前と、対象の C4 要素を `c4Scope` に持つ設計書を `<docsRoot>/spec` で横断検索し、本文をコードと突き合わせる。スキル・フック・拡張の設定を変えたときは、`<docsRoot>/guideline`（あれば）も検索し、逆の指示や古い数値を直す。見つけた drift は正本を直すか、意図的逸脱として理由をタスクの `log.md` に残してから段6 へ進む（`- drift 解決: #<drift ID> 逸脱受容。理由: <理由>`。drift ID が無ければ `決定` に書く。タスクの記録を置いていないプロジェクトではプランファイル、なければ応答）。
 - 段6: ユニット green だけを完了根拠にせず、型チェック、統合、実機、ビルドの必要分を再確認する。高重大度は `anytime-cross-review`（Claude × Codex の独立レビュー）、それ以外は `pr-review-toolkit:code-reviewer` subagent を使う。同一基盤モデルは欠陥を共有するためである。指摘は実測（再現・grep・テスト）で裏取りしてから採否を決める。
 
 ### 2.4. レビュー結果の記録（log.md）
