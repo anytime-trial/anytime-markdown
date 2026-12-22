@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Added
 
-- Added a setup mode to the bundled skill `anytime-dev-audit`. `/anytime-dev-audit 導入` ("adopt") checks what a new or existing project is missing (`CLAUDE.md`, docsRoot, the `develop` branch, permissions, and so on), shows a plan, and creates only the items you approve. Without an argument, the skill still diagnoses without changing anything.
+- Added a setup mode to the bundled skill `anytime-dev-audit`. `/anytime-dev-audit adopt` checks what a new or existing project is missing (`CLAUDE.md`, docsRoot, the `develop` branch, permissions, and so on), shows a plan, and creates only the items you approve. Without an argument, the skill still diagnoses without changing anything.
 
 ## [2.2.0] - 2026-12-22
 

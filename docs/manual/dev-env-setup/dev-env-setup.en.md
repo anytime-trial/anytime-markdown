@@ -256,7 +256,7 @@ The `customizations.vscode.extensions` from step 6 auto-installs the three exten
 
 On activation, the extensions set up the following automatically.
 
-- **Agent extension**: deploys bundled skills into the workspace `.claude/skills/` — including `anytime-dev-cycle` (base development), `anytime-cross-review` (mutual review), `anytime-analysis` (formerly `anytime-proposal`), `anytime-loop-start` / `anytime-loop-stop` (ticket loop), `anytime-dev-audit`, and `anytime-note`. In a project with no settings yet, run `/anytime-dev-audit 導入` ("adopt") to set up `CLAUDE.md`, docsRoot, `develop`, and permissions
+- **Agent extension**: deploys bundled skills into the workspace `.claude/skills/` — including `anytime-dev-cycle` (base development), `anytime-cross-review` (mutual review), `anytime-analysis` (formerly `anytime-proposal`), `anytime-loop-start` / `anytime-loop-stop` (ticket loop), `anytime-dev-audit`, and `anytime-note`. In a project with no settings yet, run `/anytime-dev-audit adopt` to set up `CLAUDE.md`, docsRoot, `develop`, and permissions
 - **Agent extension**: registers Claude Code hooks in `~/.claude/settings.json` (recording edit state, commits, and more)
 
 Verify the deployment.

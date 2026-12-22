@@ -11,7 +11,7 @@
 - **個人領域へ書かない**。`~/.claude/`・`~/.config/` などプロジェクトの外は、案を示して利用者に適用してもらう。例外は、利用者が置き場所を承認した docsRoot だけ。
 - **常に個別の承認を取る**: パッケージと拡張の追加、既存ブランチの変更、push。
 - **値を推測で埋めない**。ビルドやテストのコマンドは `package.json` 等で実在を確かめ、確かめられなければ聞く。
-- **秘密情報を書かない**。`.mcp.json` や settings には環境変数の参照だけを置く。
+- **秘密情報を書かない**。`.mcp.json` や settings には環境変数の参照だけを置く。既存の設定から読んだトークンや鍵は、応答・計画・差分で伏せる。
 
 ## 2. 現状を調べる
 
@@ -25,7 +25,7 @@
 | 設定 | `.claude/settings.json`・`.claude/settings.local.json`・`~/.claude/settings.json`・`.mcp.json` |
 | 拡張が置いたもの | `.claude/skills/`、`CLAUDE.md` の `anytime-agent:dev-cycle-guidance` の印、`~/.claude/settings.json` のフック |
 
-既存のプロジェクトで設定が既に多い場合は、導入の前に通常の診断（SKILL.md §1〜§4）を勧める。
+既存のプロジェクトで設定が既に多い場合は、導入の前に通常の診断（SKILL.md §0〜§4）を勧める。
 
 ### 2.1. 拡張が自動で行うこと
 
@@ -33,7 +33,8 @@
 
 - 同梱スキルを `.claude/skills/` へ置く。
 - `CLAUDE.md` に開発スキルの案内を追記する（設定 `anytimeAgent.claudeMdGuidance`）。印で囲まれた範囲は編集しない。
-- 編集の衝突検知、緊急停止、記録用のフックを `~/.claude/settings.json` に登録する。
+- 編集の衝突検知、緊急停止、記録用のフックを `~/.claude/settings.json` に登録する。文書点検のフックは `.claude/settings.local.json` に登録する。
+- `.gitignore` に `.anytime/` を追記する。
 
 **このフックが破壊的な git を止めるのは、他の生存セッションと衝突する時だけ**である。単独の作業で止めるには、段 C の権限が要る。
 
@@ -42,13 +43,13 @@
 開始時に次を 1 回でまとめて聞く。調査で分かったものは聞かない。
 
 1. docsRoot（設計書・計画・レビュー記録の置き場所）。コードのリポジトリの外で、空白を含まない絶対パスにする。
-2. 統合ブランチに `develop` を使ってよいか。`anytime-dev-cycle` は `develop` を必須とする。使えないなら段 B は行わず、このスキルが使えないことを伝える。
+2. 統合ブランチに `develop` を使ってよいか。`anytime-dev-cycle` は `develop` を必須とする。使えないなら `develop` は作らず、`anytime-dev-cycle` が使えないことを伝える。
 3. 導入する段（下表）。
 
 | 段 | 整えるもの | 必須 |
 | --- | --- | --- |
-| A 指示ファイル | `CLAUDE.md`・`AGENTS.md`・docsRoot の宣言 | 必須 |
-| B リポジトリ | `develop`、docsRoot のフォルダ、`.gitignore` | 必須 |
+| A リポジトリ | `.gitignore`、`develop`、docsRoot のフォルダ | 必須 |
+| B 指示ファイル | `CLAUDE.md`・`AGENTS.md`・docsRoot の宣言 | 必須 |
 | C 権限 | `.claude/settings.json` の `permissions` | 推奨 |
 | D 追加のガード | 権限の書式で表せない禁止を止めるフック | 必要な時だけ |
 | E MCP | `.mcp.json` | 必要な時だけ |
@@ -59,7 +60,20 @@
 
 「差分を示す → 承認 → 適用 → 確認」を段ごとに行う。まとめて承認されたときも、確認が失敗した段で止まる。中断した後は §2 から調べ直し、足りない段から再開する。
 
-### 段 A: 指示ファイル
+### 段 A: リポジトリ
+
+次の順に行う。ほかの段の変更を `develop` に入れるため、この段を最初に済ませる。未コミットの変更があれば、扱いを利用者に決めてもらうまでブランチを切り替えない。
+
+1. git リポジトリが無ければ、承認を得て `git init` を行う。
+2. `.gitignore` に、`.anytime/`・`.claude/settings.local.json`・`.env*`（`.env.example` は除く）を加える。拡張が置いたスキルを追跡するかどうかは聞く。更新のたびに書き換わるためである。コミットが既にあるリポジトリでは、手順 5 の作業ブランチで行う。
+3. コミットが 1 つも無ければ、`.gitignore` を最初のコミットにする。ほかのファイルを含めるときは名前で指定し、秘密情報が無いことを確かめる。
+4. `develop` を用意する。基点を省くと、今いるブランチの内容が入る。
+   - `origin/develop` がある（`git branch -a` で確かめる）: `git branch develop origin/develop`
+   - どこにも無い: `git branch develop <既定ブランチ>`
+5. `develop` から作業ブランチを切り、段 B 以降はそこで適用する。
+6. docsRoot に `proposal/`・`plan/`・`spec/`・`review/` を作る（事前チェックの必須）。共有するなら `.gitkeep` を置く。空のフォルダは git に残らないためである。
+
+### 段 B: 指示ファイル
 
 `CLAUDE.md` に置くのは、毎回必要でコードから読み取れないことだけにする（200 行未満）。手順はスキルへ、強制は権限とフックへ分ける。
 
@@ -77,40 +91,36 @@
 ```
 
 - `- docsRoot: <path>` は 1 行で書き、行末に説明やバッククォートを付けない。事前チェックがこの形だけを読む。
+- docsRoot の場所がメンバーごとに違うなら、同じパスに揃える方法（シンボリックリンクやコンテナのマウント）を決めてから書く。
 - **`AGENTS.md` があるなら、`CLAUDE.md` に `@AGENTS.md` の行を加える**。拡張が `CLAUDE.md` を作ると、`AGENTS.md` は直接読まれなくなるためである。
 - 他の AI ツールも使うなら、共通の規約を `AGENTS.md` に、Claude 固有の補足を `CLAUDE.md` に置く。使わないなら `AGENTS.md` は作らない。
 
-### 段 B: リポジトリ
-
-- `develop` が無ければ、既定ブランチから `git branch develop` で作る。コミットが 1 つも無いと作れないため、新規なら最初のコミットを先に作る。含めるファイルは名前で指定し、秘密情報が無いことを確かめる。
-- docsRoot に `proposal/`・`plan/`・`spec/`・`review/` を作る（事前チェックの必須）。空のフォルダは git に残らないので、共有するなら `.gitkeep` を置く。
-- `.gitignore` に、`.anytime/`・`.claude/settings.local.json`・`.env*`（`.env.example` は除く）を加える。拡張が置いたスキルは更新のたびに書き換わるため、追跡するかどうかを聞く。
-
 ### 段 C: 権限
 
-チームで共有する `.claude/settings.json` に置く。次は出発点で、プロジェクトに合わせて増減する。
+チームで共有する `.claude/settings.json` に置く。
 
 ```json
 {
   "permissions": {
     "allow": ["Bash(npm test *)"],
     "ask": ["Bash(git push *)", "Bash(git reset --hard *)", "Bash(git clean *)", "Bash(git branch -D *)"],
-    "deny": ["Read(./.env)", "Read(./.env.*)"]
+    "deny": ["Read(./.env)", "Read(./.env.local)"]
   }
 }
 ```
 
 - 評価は deny → ask → allow の順で、先に当たったものが効く。
-- `allow` には、段 A で確かめた読み取りと検証のコマンドだけを入れる。`Bash(*)` のような広い許可を入れない。
-- `defaultMode` の `auto` と `bypassPermissions` は、プロジェクトの設定に書いても効かない。`bypassPermissions` を勧めない。
-- `ask` は `bypassPermissions` でも確認を出す。
+- `deny` には、実際にある秘密情報のファイルを挙げる。`.env.*` と書くと `.env.example` も読めなくなる。
+- `allow` には、段 B で確かめた読み取りと検証のコマンドだけを入れる。`Bash(*)` のような広い許可を入れない。
+- `defaultMode` の `auto` と `bypassPermissions` は、プロジェクトの設定に書いても効かない。`bypassPermissions` は勧めないが、使われていても `ask` は確認を出す。
 - `git -C <dir> push` のような書き方の違いはすり抜ける。`.env` の拒否も `cat` には効くが、`grep -r` やスクリプトからの読み取りは防げない。確実に止めたい操作は段 D かサーバー側（ブランチ保護）で止める。
 
 ### 段 D: 追加のガード
 
 利用者が止めたい操作を挙げ、段 C で表せないときだけ作る。
 
-- `PreToolUse` に置き、拒否は exit 2 にする。`"onFailure": "block"` を付け、フック自体の失敗で素通りさせない。
+- スクリプトは `.claude/hooks/` に置き、`.claude/settings.json` の `hooks.PreToolUse` に登録する。拒否は exit 2 にする。
+- `"onFailure": "block"` を付け、フック自体の失敗で素通りさせない。v2.1.295 以降で効くため、`claude --version` を確かめる。
 - **配線した時点から効く**。先にスクリプトを単体で動かし、「止めるべき入力」「通すべき入力」「コミットメッセージに語が出るだけの入力」の 3 種で結果を確かめる。
 - フックは判定だけを行い、退避や巻き戻しなどの操作をさせない。
 
@@ -126,7 +136,8 @@
 | 開発コマンド | `CLAUDE.md` に書いたコマンドを実行する | 成功する。失敗が導入前からなら、そう書く |
 | 設定の書式 | 変更した JSON を解析する | 解析できる |
 | 指示の読み込みと権限 | 利用者が新しいセッションで `/context all` の Memory files と `/permissions` を見る | `CLAUDE.md`（と `AGENTS.md`）、追加した権限が出る |
-| 変更の範囲 | `git status` と `git diff --stat` | 承認した対象だけが変わっている |
+| 変更の範囲 | `git status` と `git diff --stat` | 承認した対象と、拡張が自動で書いたもの（§2.1）だけが変わっている |
+| 統合先 | `git show develop:CLAUDE.md` | docsRoot の宣言が `develop` に入っている |
 
 利用者の操作が要る項目は、確かめるまで「未確認」と書く。
 
@@ -135,7 +146,7 @@
 1. 整えた段と、変更したファイル
 2. 確認の結果（合格・不合格・未確認）
 3. 見送った段と理由
-4. この手順で扱わない確認事項（契約、生成物の権利、費用の上限、渡してよい情報の区分）
+4. 冒頭の「扱わないもの」（未確認として挙げる）
 5. 次の一歩: 小さな変更を 1 件、`anytime-dev-cycle` で通す。1〜2 週間使ったら `/anytime-dev-audit` で診断する。
 
-コミットは、プロジェクトの規約か利用者の指示に従う。push はしない。
+コミットと `develop` へのマージは、利用者の承認を得て行う。マージするまで導入を完了と報告しない。push はしない。
