@@ -11,6 +11,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - Added a verification mode to the bundled skill `anytime-dev-audit`. `/anytime-dev-audit verify` compares models, effort levels, instruction files, and skills by running the same tasks (implementation and review) repeatedly, and tabulates the success rate, cost per success, and time. Because agent runs cost money, it shows the number of runs and the cost limit and starts only after you approve. It does not change your settings.
 - Added a setup mode to the bundled skill `anytime-dev-audit`. `/anytime-dev-audit adopt` checks what a new or existing project is missing (`CLAUDE.md`, docsRoot, the `develop` branch, permissions, and so on), shows a plan, and creates only the items you approve. Without an argument, the skill still diagnoses without changing anything.
 
+### Changed
+
+- The guidance shown to Claude Code at session start now tells Claude to read the previous record before continuing earlier work: read the last block of the task's `log.md`, check it against `git log` and the actual working location, and report the current state, next action, and open issues in three lines. It does not apply to new tasks or review sessions, and it is not shown right after a conversation is compacted.
+
 ## [2.2.0] - 2026-12-22
 
 ### Added
