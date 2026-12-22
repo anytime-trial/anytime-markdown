@@ -351,10 +351,20 @@ jobs:
           path: packages/vscode-diagram-extension/*.vsix
           retention-days: 3
 
-      - name: Run agent extension tests
+      # ~/.claude へフックを登録するテストを含むため、trail 拡張と同じく HOME を使い捨てにする。
+      - name: Run agent extension tests (isolated HOME)
         if: github.event_name == 'pull_request' && github.base_ref == 'master'
-        run: npx jest --maxWorkers=1
         working-directory: packages/vscode-agent-extension
+        env:
+          HOME: ${{ runner.temp }}/agent-test-home
+        run: |
+          mkdir -p "$HOME"
+          npx jest --maxWorkers=1
+          if [ -e "$HOME/.claude" ] || [ -e "$HOME/.vscode-server" ]; then
+            echo "::error::Protected-path side effect detected under isolated HOME"
+            find "$HOME" -maxdepth 3 -type f | head -20
+            exit 1
+          fi
 
       - name: Build agent extension
         if: (github.event_name == 'pull_request' && github.base_ref == 'master') || github.ref == 'refs/heads/master'
@@ -1061,8 +1071,8 @@ jobs:
         shell: bash
         run: |
           set -e
-          (cd packages/vscode-common && npx jest --maxWorkers=2 src/path/__tests__/isWithinDir.test.ts)
-          (cd packages/vscode-common && npx jest --maxWorkers=2 src/__tests__/claudeHookSetup.test.ts -t 'agent-status-report.mjs . Git Bash')
+          (cd packages/vscode-agent-extension && npx jest --maxWorkers=2 src/codex/__tests__/isWithinDir.test.ts)
+          (cd packages/vscode-agent-extension && npx jest --maxWorkers=2 src/hooks/__tests__/claudeHookSetup.test.ts -t 'agent-status-report.mjs . Git Bash')
           (cd packages/trail-db && npx jest --maxWorkers=2 src/__tests__/sessionMeta.osPathForms.test.ts)
           (cd packages/trail-activity && npx jest --maxWorkers=2 src/domain/engine/__tests__/c4Mapper.test.ts)
           (cd packages/process-core && npx jest --maxWorkers=2 src/__tests__/gitExecutable.test.ts -t '^findGitExecutable win32')

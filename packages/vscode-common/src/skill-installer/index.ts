@@ -1,13 +1,11 @@
 export {
-  installTemplatedSkill,
   installStaticSkillDir,
   readSkillVersionMarker,
   readBundledSkillManifest,
+  recordSkillVersion,
 } from './installSkills';
 export type {
   InstallSkillLogger,
-  InstallTemplatedSkillOptions,
-  InstallTemplatedSkillResult,
   InstallStaticSkillDirOptions,
   InstallStaticSkillDirResult,
   SkillVersionManifest,

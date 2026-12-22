@@ -43,7 +43,14 @@ const LEGACY_ECHO =
   String.raw`echo '{"editing":true,"file":"'$CLAUDE_FILE_PATH'","timestamp":'$(date +%s000)'}' > /tmp/claude-code-status.json`;
 const LEGACY_JQ =
   String.raw`FP=$(jq -r '.tool_input.file_path // empty'); [ -n "$FP" ] && echo "{\"editing\":true,\"file\":\"$FP\",\"timestamp\":$(date +%s%3N)}" > /home/u/.vscode/claude-code-status.json`;
-const RETIRED = new Set(['session-guard.sh', 'trail-token-budget.sh', 'token-budget.sh']);
+const RETIRED = new Set([
+  'session-guard.sh',
+  'trail-token-budget.sh',
+  'token-budget.sh',
+  'safe-point.sh',
+  'flight-review.sh',
+  'user-feedback.sh',
+]);
 
 describe('利用者が書いたフックを残す', () => {
   let home: string;
@@ -68,10 +75,10 @@ describe('利用者が書いたフックを残す', () => {
   const write = (hooks: unknown): void => fs.writeFileSync(settingsPath(), JSON.stringify({ hooks }));
   const read = (): Hooks => JSON.parse(raw()).hooks;
   const setupBoth = (): void => {
-    const agent = require('../claude/claudeHookSetup') as typeof import('../claude/claudeHookSetup');
-    const trail = require('../claude/trailHookSetup') as typeof import('../claude/trailHookSetup');
+    const agent = require('../claudeHookSetup') as typeof import('../claudeHookSetup');
+    const trail = require('@anytime-markdown/vscode-common') as typeof import('@anytime-markdown/vscode-common');
     expect(agent.setupClaudeHooks()).toBe(true);
-    expect(trail.setupTrailHooks()).toBe(true);
+    expect(trail.removeTrailHooks()).toBe(true);
   };
   const count = (event: string, command: string): number =>
     read()[event].flatMap((e) => e.hooks).filter((h) => h.command === command).length;
@@ -126,22 +133,22 @@ describe('利用者が書いたフックを残す', () => {
   });
 
   test.each([
-    ['$HOME', '$HOME/.claude/scripts/safe-point.sh'],
-    ['${HOME}', '${HOME}/.claude/scripts/safe-point.sh'],
-    ['引用符つき', '"$HOME"/.claude/scripts/safe-point.sh'],
-    ['全体を引用', '"$HOME/.claude/scripts/safe-point.sh"'],
+    ['$HOME', '$HOME/.claude/scripts/handoff-inject.sh'],
+    ['${HOME}', '${HOME}/.claude/scripts/handoff-inject.sh'],
+    ['引用符つき', '"$HOME"/.claude/scripts/handoff-inject.sh'],
+    ['全体を引用', '"$HOME/.claude/scripts/handoff-inject.sh"'],
   ])('ホームの書き方が違っても自分の登録と見なし、二重にしない: %s', (_name, target) => {
-    write({ Stop: [{ hooks: [cmd(`bash ${target}`)] }] });
+    write({ UserPromptSubmit: [{ hooks: [cmd(`bash ${target}`)] }] });
     setupBoth();
-    const commands = read().Stop.flatMap((e) => e.hooks.map((h) => h.command));
-    expect(commands.filter((c) => c.includes('safe-point.sh'))).toEqual([managed('safe-point.sh').command]);
+    const commands = read().UserPromptSubmit.flatMap((e) => e.hooks.map((h) => h.command));
+    expect(commands.filter((c) => c.includes('handoff-inject.sh'))).toEqual([managed('handoff-inject.sh').command]);
   });
 
   test('ホームの絶対パスで書かれた登録も二重にしない', () => {
-    write({ Stop: [{ hooks: [cmd(`bash ${path.join(home, '.claude', 'scripts', 'safe-point.sh')}`)] }] });
+    write({ UserPromptSubmit: [{ hooks: [cmd(`bash ${path.join(home, '.claude', 'scripts', 'handoff-inject.sh')}`)] }] });
     setupBoth();
-    const commands = read().Stop.flatMap((e) => e.hooks.map((h) => h.command));
-    expect(commands.filter((c) => c.includes('safe-point.sh'))).toEqual([managed('safe-point.sh').command]);
+    const commands = read().UserPromptSubmit.flatMap((e) => e.hooks.map((h) => h.command));
+    expect(commands.filter((c) => c.includes('handoff-inject.sh'))).toEqual([managed('handoff-inject.sh').command]);
   });
 
   // 過去の版が実際に登録したコマンド（長い部分は省略）

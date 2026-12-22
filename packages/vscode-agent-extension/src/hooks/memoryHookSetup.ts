@@ -10,7 +10,7 @@ import {
   upsertHookByScript,
   writeClaudeSettings,
   writeScript,
-} from './claudeHookFiles';
+} from '@anytime-markdown/vscode-common';
 
 const SCRIPT = 'memory-hook.cjs';
 

@@ -10,19 +10,14 @@ import {
   resolveRepoRoot,
   restoreCommand,
 } from '@anytime-markdown/agent-core';
-import {
-  ClaudeStatusWatcher,
-  ClaudeUsageClient,
-  ClaudeUsageCoordinator,
-  CodexSessionScanner,
-  formatLocalDateTime,
-  setupClaudeHooks,
-} from '@anytime-markdown/vscode-common';
+import { ClaudeStatusWatcher, formatLocalDateTime } from '@anytime-markdown/vscode-common';
 import * as vscode from 'vscode';
 
 import { installAirspaceBundle } from './airspace/installAirspaceBundle';
 import { registerHandoffSessionCommand } from './commands/handoffSession';
 import { registerKillSwitchCommands } from './commands/killSwitch';
+import { CodexSessionScanner } from './codex/CodexSessionScanner';
+import { setupClaudeHooks } from './hooks/claudeHookSetup';
 import { SessionTreeItem } from './providers/AgentMappingItem';
 import { AgentMappingProvider } from './providers/AgentMappingProvider';
 import { AiNoteItem, AiNoteProvider } from './providers/AiNoteProvider';
@@ -43,6 +38,8 @@ import { registerMemoryLayer } from './memory/registerMemoryLayer';
 import { buildNotePageContent } from './notes/noteTemplate';
 import { installClaudeMdGuidance } from './skills/claudeMdGuidance';
 import { aiNoteSkillPath, installWorkspaceSkills } from './skills/installWorkspaceSkills';
+import { ClaudeUsageClient } from './usage/ClaudeUsageClient';
+import { ClaudeUsageCoordinator } from './usage/ClaudeUsageCoordinator';
 import { AgentLogger } from './utils/AgentLogger';
 import {
   AgentStatusWorkerHost,

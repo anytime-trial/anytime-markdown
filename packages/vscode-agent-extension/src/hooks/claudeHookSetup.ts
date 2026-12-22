@@ -12,7 +12,7 @@ import {
   upsertHookByScript,
   writeClaudeSettings,
   writeScript,
-} from './claudeHookFiles';
+} from '@anytime-markdown/vscode-common';
 
 // ---------------------------------------------------------------------------
 // Hook scripts

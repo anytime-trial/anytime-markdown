@@ -12,7 +12,8 @@
     "types": ["node", "jest"],
     "paths": {
       // process-core の公開入口を Jest の CommonJS 解決でも参照するため paths が要る。
-      "@anytime-markdown/process-core": ["../process-core/src/index.ts"]
+      "@anytime-markdown/process-core": ["../process-core/src/index.ts"],
+      "@anytime-markdown/vscode-common": ["../vscode-common/src/index.ts"]
     }
   },
   "include": ["src/**/*.ts"]

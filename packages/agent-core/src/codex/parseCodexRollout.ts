@@ -1,5 +1,5 @@
 // Codex rollout (`~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl`) の純粋パーサ。
-// FS 非依存。入力は呼び出し側（vscode-common の CodexSessionScanner）が部分読みした
+// FS 非依存。入力は呼び出し側（vscode-agent-extension の CodexSessionScanner）が部分読みした
 // 文字列を受け取る。Codex は agent-status DB へ状態を POST しないため、rollout を
 // 直接スキャンして「最終アクティビティ」と「コンテキストトークン」のみ抽出する。
 
