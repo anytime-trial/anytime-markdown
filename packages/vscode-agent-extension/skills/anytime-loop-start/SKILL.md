@@ -1,11 +1,12 @@
 ---
 name: anytime-loop-start
-description: "チケット駆動の自動実行 1 tick とループ開始。「/anytime-loop-start」「チケットループ」「ticket loop」「ループ開始」「チケットを自動実行」、または cron からの定期発火で使用。.tickets/ の Markdown チケットから担当 agent かつ自ワークスペースの 1 件を選定し、着手宣言→子セッション（headless Claude Code）への委譲→状態遷移コミット・push まで行う。tick 自身が次回発火を cron へ自己確保するため /loop 不要（停止は anytime-loop-stop）。人への質問・承認はチケット（Comments + 担当を user へ返却）で管理する。"
+disable-model-invocation: true
+description: "手動起動専用（`/anytime-loop-start`。モデルは自動起動しない。2 回目以降は cron が本ファイルを Read して実行する）。チケット駆動の自動実行 1 tick とループ開始。「/anytime-loop-start」「チケットループ」「ticket loop」「ループ開始」「チケットを自動実行」の指示で使用。.tickets/ の Markdown チケットから担当 agent かつ自ワークスペースの 1 件を選定し、着手宣言→子セッション（headless Claude Code）への委譲→状態遷移コミット・push まで行う。tick 自身が次回発火を cron へ自己確保するため /loop 不要（停止は anytime-loop-stop）。人への質問・承認はチケット（Comments + 担当を user へ返却）で管理する。"
 ---
 
 # anytime-loop-start — チケット駆動自動実行（1 tick・ループ開始）
 
-更新日: 2026-10-05
+更新日: 2026-12-22
 
 チケット正本は Git リポジトリの `.tickets/` 配下の Markdown（フォーマットは要件定義書
 `spec/00.requirements/ticket-system-requirements.ja.md` の FR-2 / §8）。
@@ -28,9 +29,9 @@ description: "チケット駆動の自動実行 1 tick とループ開始。「/
 4. git リポジトリであり、リモートへの push 権限があること（後述の安全境界の範囲のみ使用）。
 5. `claude` CLI が PATH にあること（子セッションの起動に使用）。無ければ委譲できない旨を報告して終了する（親は低コストモデルで動作する前提〔§5〕のため、tick セッション内でチケット本文の作業を代行しない）。`--add-dir` / `--allowedTools` を受け付けること（手順 7 の委譲起動で使う。子はヘッドレスで権限プロンプトに応答できないため、この 2 つが無いとチケットリポジトリへ一切アクセスできない）。
 6. **ループの自己確保（self-arming・毎 tick・冪等）**: 本スキルは 1 起動 1 tick であり、定期実行は cron が担う。ユーザーが `/loop` を使わなくても、tick 自身が次回以降の発火を確保する。
-   1. `CronList` を確認し、`prompt` が `/anytime-loop-start` の recurring ジョブが既にあるか調べる。
-   2. **あれば何もしない**（cron 発火からの tick でも二重登録しない。この冪等性がループ多重化の唯一の防波堤なので、確認を省いて `CronCreate` を呼ばない）。
-   3. **無ければ** `CronCreate({ cron: "*/20 * * * *", prompt: "/anytime-loop-start", recurring: true })` で登録し、tick 報告に「ループ確保（20 分間隔・job <id>）」を 1 行含める。間隔 20 分の根拠は prompt cache 効率（270 秒以下か 1200 秒以上のどちらかに振る）。ユーザーが間隔を明示した場合（例: `/anytime-loop-start 10m`）はその値を cron 式へ変換して使う。
+   1. `CronList` を確認し、`prompt` に `/anytime-loop-start` を含む recurring ジョブが既にあるか調べる。
+   2. **`prompt` が SKILL.md の Read を指示するジョブがあれば何もしない**（cron 発火からの tick でも二重登録しない。この冪等性がループ多重化の唯一の防波堤なので、確認を省いて `CronCreate` を呼ばない）。`prompt` がスラッシュコマンドだけのジョブ（旧版や `/loop` が作ったもの）は tick を実行できないため、`CronDelete` で消してから、その間隔を引き継いで 6-3 で登録し直す。
+   3. **無ければ** `CronCreate({ cron: "*/20 * * * *", prompt: ".claude/skills/anytime-loop-start/SKILL.md を Read し、その手順どおりに 1 tick を実行する（/anytime-loop-start の定期発火）", recurring: true })` で登録し、tick 報告に「ループ確保（20 分間隔・job <id>）」を 1 行含める。間隔 20 分の根拠は prompt cache 効率（270 秒以下か 1200 秒以上のどちらかに振る）。ユーザーが間隔を明示した場合（例: `/anytime-loop-start 10m`）はその値を cron 式へ変換して使う。`prompt` をスラッシュコマンドだけにしない。cron の prompt は展開されず平文で届き、手動起動専用の本スキルは Skill ツールからも呼べないため、tick が無言で止まる。
    4. cron ジョブは**セッション限り**（ディスクに保存されず Claude 終了時に消える）で、recurring はさらに **7 日で自動失効**する。どちらの経路で消えても、次に手動起動した tick が手順 6-3 で再確保する。ループを止めるのは `CronDelete`（tick 報告に job id を残しておくのはこのため）。
    - 登録に失敗した場合はループを確保できなかった旨を報告するが、**その tick 自体は継続する**（ループ確保の失敗はチケット処理の中断理由にしない）。
 
@@ -244,7 +245,7 @@ description: "チケット駆動の自動実行 1 tick とループ開始。「/
 - **tick 本体は Sonnet で走らせる（§5.1 のサブエージェント委譲）**: tick は固定手順（選定・着手宣言・委譲起動・委譲検証）のみで高い推論力を要さない。スキルはセッションのモデルを変更できない（切替はユーザー操作）ため、モデル指定できる唯一の経路である Agent ツールの `model` で低コスト化する。Haiku は委譲検証（§1 手順 8）と push 競合・質問からの再開の縁ケース処理で取りこぼしリスクがあるため使わない。
 - **メインセッションの残コストは消えない**: cron は現在のセッション上で発火するため、tick ごとにメインセッションのモデルで「起動 → 報告中継」の 1 往復は必ず発生する。これを含めて安くするにはユーザーが `/model sonnet` へ切り替えるほかない。メインセッションが高コストモデル（Opus 等）だと自覚した場合は、tick 報告に「モデル切替推奨（/model sonnet）」を 1 行含める。
 - 子セッション（チケット実行）は `claude -p` の既定モデルで動作し、親セッションのモデルに影響されない。品質を担う側は子であり、親を安くしても作業品質は変わらない。チケットの難度に応じて委譲起動コマンドへ `--model` を明示してもよい。
-- **定期実行はスキル内で完結する**（§0 手順 6 の自己確保）。`/anytime-loop-start` を 1 回起動すれば以後 20 分間隔で tick が自動発火するため、`/loop 20m /anytime-loop-start` を併用しない（併用すると cron が 2 本立ち、tick が二重に走る）。既に `/loop` で回している場合は `CronList` に既存ジョブが見えるため、手順 6-2 により追加登録されない。
+- **定期実行はスキル内で完結する**（§0 手順 6 の自己確保）。`/anytime-loop-start` を 1 回起動すれば以後 20 分間隔で tick が自動発火するため、`/loop 20m /anytime-loop-start` を併用しない（併用すると cron が 2 本立ち、tick が二重に走る）。既に `/loop` で回している場合、そのジョブは手順 6-2 により登録し直される。
 - ループの停止は `anytime-loop-stop` スキル（`CronDelete` を直接呼んでもよいが、多重化したジョブの取りこぼしと実行中の子セッションの在庫確認まで面倒を見るのは停止スキルの側）。job id は tick 報告に出る。**cron ジョブはセッション限りで、ディスクに保存されず Claude 終了時に消える**（recurring はさらに 7 日で自動失効）。ループを常設したい場合は cron ではなくクラウドスケジュール（`schedule` スキル）を使う。
 - 委譲済みの子セッションは `setsid` で切り離してあるため、メインセッションを閉じても走り続ける。ループが消えても作業中のチケットは失われず、次にループを張った tick が手順 1・8 でマーカーから結果を回収する。
 - tick 報告（毎回 1〜3 行）: 選定チケット（または「対象なし」「委譲実行中」）/ 委譲起動・委譲検証の結果 / 遷移した status / 要修復ファイル。

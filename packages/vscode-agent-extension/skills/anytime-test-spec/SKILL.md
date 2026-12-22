@@ -1,11 +1,12 @@
 ---
 name: anytime-test-spec
-description: "実装済みの自動テスト（unit / integration / E2E）を棚卸しし、テスト結果でなく「何を確かめているか」を人がレビューするためのテスト仕様書を新規作成・更新する。「テスト仕様書を作成」「テスト仕様書を更新」「テスト項目をレビューしたい」「自動テストの内容確認」「受け入れ試験の準備」「/anytime-test-spec」で使用。実装前のテスト設計は anytime-doc-authoring §5、実装直後のテスト選定は同 §6。"
+disable-model-invocation: true
+description: "手動起動専用（`/anytime-test-spec`。モデルは自動起動しない）。実装済みの自動テスト（unit / integration / E2E）を棚卸しし、テスト結果でなく「何を確かめているか」を人がレビューするためのテスト仕様書を新規作成・更新する。「テスト仕様書を作成」「テスト仕様書を更新」「テスト項目をレビューしたい」「自動テストの内容確認」「受け入れ試験の準備」「/anytime-test-spec」で使用。実装前のテスト設計は anytime-doc-authoring §5、実装直後のテスト選定は同 §6。"
 ---
 
 # anytime-test-spec — テスト項目レビュー用のテスト仕様書
 
-更新日: 2026-10-25
+更新日: 2026-12-22
 
 ## 目的と位置づけ
 

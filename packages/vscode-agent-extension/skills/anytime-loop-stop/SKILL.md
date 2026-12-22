@@ -6,14 +6,14 @@ description: 手動起動専用（`/anytime-loop-stop`。モデルは自動起�
 
 # anytime-loop-stop — チケットループの停止
 
-更新日: 2026-07-17
+更新日: 2026-12-22
 
 `anytime-loop-start` は tick 自身が cron を自己確保する（同スキル §0 手順 6）ため、放置すると 20 分ごとに発火し続ける。
 本スキルはその cron を止める。**ループの停止とチケット作業の中断は別物**であり、既定では前者だけを行う。
 
 ## 1. 手順
 
-1. **停止対象の列挙**: `CronList` で `prompt` が `/anytime-loop-start` の recurring ジョブを全て拾う。
+1. **停止対象の列挙**: `CronList` で `prompt` に `/anytime-loop-start` を含む recurring ジョブを全て拾う。
    - **複数見つかったら全て削除する**（`/loop` 併用等でループが多重化した状態。1 本だけ消すと tick が走り続け「止めたのに動く」に見える）。
    - 0 件なら「ループ未確保（停止対象なし）」と報告する。手順 2 の在庫確認は 0 件でも実施する（cron が消えても子セッションは生き残るため）。
 2. **実行中の委譲の在庫確認**: チケットリポジトリの `.git/ticket-delegations/*.json` を確認し、`pid` が生存中（判定式は `anytime-loop-start` §1 手順 1: `kill -0` かつ `/proc/<pid>/stat` の state が `Z` でない）のマーカーを列挙する。チケットリポジトリの解決は `anytime-loop-start` §0 手順 1 と同じ（VS Code 設定 `anytimeAgent.tickets.directory` → ワークスペース `.tickets/` → 環境変数 `ANYTIME_TICKETS_DIR`）。
@@ -41,5 +41,5 @@ description: 手動起動専用（`/anytime-loop-stop`。モデルは自動起�
 ## 4. 安全境界
 
 - cron 削除（`CronDelete`）以外の状態変更をしない。チケットファイルの編集・コミット・push はしない（ループ停止はチケットの状態遷移ではない）。
-- `CronDelete` の対象は `prompt` が `/anytime-loop-start` のジョブのみ。同一セッションで動く無関係な cron ジョブ（他スキルの loop 等）を巻き込まない。
+- `CronDelete` の対象は `prompt` に `/anytime-loop-start` を含むジョブのみ。同一セッションで動く無関係な cron ジョブ（他スキルの loop 等）を巻き込まない。
 - 子セッションの kill は §3 の明示指示 + 承認が揃った場合のみ。

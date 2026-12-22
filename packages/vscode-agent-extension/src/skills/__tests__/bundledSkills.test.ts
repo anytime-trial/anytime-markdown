@@ -60,6 +60,26 @@ describe('BUNDLED_STATIC_SKILLS', () => {
 });
 
 /**
+ * cron の prompt はスラッシュコマンドとして展開されず平文で届き、手動起動専用のスキルは
+ * Skill ツールからも呼べない。prompt をスラッシュコマンドにすると、2 回目以降の tick が無言で止まる。
+ */
+describe('手動起動専用スキルの自己再発火', () => {
+  const read = (name: string) => fs.readFileSync(path.join(skillsDir, name, 'SKILL.md'), 'utf-8');
+
+  it.each(['anytime-loop-start', 'anytime-loop-stop', 'anytime-test-spec'])('%s は手動起動専用である', (name) => {
+    expect(read(name).split('---')[1]).toMatch(/^disable-model-invocation: true$/m);
+  });
+
+  it('anytime-loop-start の cron prompt は SKILL.md の Read を指示し、停止スキルが探す文字列を含む', () => {
+    const prompts = [...read('anytime-loop-start').matchAll(/CronCreate\(\{[^}]*prompt: "([^"]+)"/g)].map((m) => m[1]);
+    expect(prompts).toHaveLength(1);
+    expect(prompts[0]).toMatch(/^\.claude\/skills\/anytime-loop-start\/SKILL\.md を Read/);
+    expect(prompts[0]).toContain('/anytime-loop-start の');
+    expect(read('anytime-loop-stop')).toContain('`prompt` に `/anytime-loop-start` を含む recurring');
+  });
+});
+
+/**
  * manifest のキーと同梱スキル（テンプレート展開を含む）のドリフトを検知する。
  *
  * manifest に載っていないスキルは版数ゲートを持たず、配布済みコピーに差分があると

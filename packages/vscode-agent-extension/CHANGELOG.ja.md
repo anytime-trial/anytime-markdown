@@ -20,6 +20,7 @@
 
 - 作業ツリーのツールチップの最終活動を、ほかの表示と同じ書式（例: `2026/7/19 23:57`）にしました。
 - 同梱スキル `anytime-dev-cycle`: マージ前レビューの指摘への対処を、タスクの `log.md` に記録するようにしました（§2.4）。`anytime-cross-review` も同じ書式を使います。
+- 同梱スキル `anytime-test-spec` と `anytime-loop-start` を手動起動専用（`disable-model-invocation: true`）にしました。`/anytime-test-spec`・`/anytime-loop-start` で起動します。チケットループの 2 回目以降は、これまでどおり自動で実行されます。
 - 同梱スキル `anytime-doc-authoring`: レビュー文書に書く指摘の書式を、例と許容値で示しました。
 
 ### 削除
