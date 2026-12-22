@@ -29,6 +29,7 @@ import { TrailDataServer } from './server/TrailDataServer';
 import { LogService } from './services/LogService';
 import { DaemonLifecycle } from './runtime/DaemonLifecycle';
 import { ConsoleLogger, FileLogger, type Logger } from './runtime/Logger';
+import { normalizeGitRoots } from './runtime/normalizeGitRoots';
 import {
   migrateConfigJsonIntoLepJson,
   loadLepConfig,
@@ -89,7 +90,7 @@ program
     const trailDb = new TrailDatabase(distPath, dbStorageDir, 5, makeTrailLoggerAdapter(logger), 7);
     await trailDb.init();
 
-    const gitRoots = opts.gitRoots ? String(opts.gitRoots).split(',').filter(Boolean) : [];
+    const gitRoots = normalizeGitRoots(String(opts.gitRoots).split(','));
     // CLI は standalone（typescript 同梱）のため /api/trail/refresh の release 解析は
     // in-process `analyze` を analyzeReleaseFn として注入する（daemon は analyze-child へ委譲）。
     const { analyze } = await import('@anytime-markdown/trail-activity/analyze');
@@ -114,7 +115,7 @@ program
     // gitRoots の bootstrap (鶏卵回避): CLI --git-roots → home-tier ~/.anytime/trail/lep.json
     // の gitRoots → 空。workspace lep.json は gitRoots 解決後でないと読めないため home-tier を使う。
     const bootstrapGitRoots =
-      gitRoots.length > 0 ? gitRoots : loadLepConfig({ logger }).config.sources.gitRoots;
+      gitRoots.length > 0 ? gitRoots : normalizeGitRoots(loadLepConfig({ logger }).config.sources.gitRoots);
     const effectiveGitRoots = bootstrapGitRoots;
 
     // LEP 設定 (lep.json) — 唯一の設定ソース。旧 config.json は一度きり lep.json へ移行し以後読まない。
