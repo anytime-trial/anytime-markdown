@@ -51,7 +51,7 @@ import { normalizeSnapshotIntervalMs, retentionCutoffIso } from './workSnapshotS
 
 /**
  * anytime-agent.addAiNotePage のコマンド引数。
- * trail-viewer の「Agent Note に出力」（add-note-page 連携）が指定する。
+ * 2.1.1 以前の Anytime Trail 拡張の「Agent Note に出力」が指定する（以後の版は呼び出さない）。
  * 省略時（サイドバーの「ページ追加」）は空ページを作成する。
  */
 export interface AddAiNotePageArgs {

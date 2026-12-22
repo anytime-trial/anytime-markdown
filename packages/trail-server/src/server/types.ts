@@ -141,14 +141,6 @@ export interface PerfReportCommand {
   readonly meta?: Record<string, unknown>;
 }
 
-/** グラフ要素を Agent Note の新規ページへ出力する（trail-viewer 右クリック → agent 拡張連携） */
-export interface AddNotePageCommand {
-  readonly type: 'add-note-page';
-  readonly title: string;
-  readonly contextMarkdown: string;
-  readonly imageDataUrl?: string;
-}
-
 export type ClientMessage =
   | SetLevelCommand
   | ClusterCommand
@@ -157,5 +149,4 @@ export type ClientMessage =
   | ResetClaudeActivityCommand
   | GenerateCodeGraphCommand
   | OpenFileCommand
-  | PerfReportCommand
-  | AddNotePageCommand;
+  | PerfReportCommand;

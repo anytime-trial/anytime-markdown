@@ -13,7 +13,6 @@ export interface ContextMenuCapabilities {
   readonly canShowSequence: boolean;
   readonly canCopyPath: boolean;
   readonly canOpenFile: boolean;
-  readonly canExportToNote: boolean;
   readonly showContextMenu: boolean;
 }
 
@@ -22,8 +21,6 @@ export interface ComputeContextMenuCapabilitiesArgs {
   readonly c4Id: string | null;
   readonly drillStack: ReadonlyArray<DrillFrame>;
   readonly hasShowSequenceHandler: boolean;
-  /** 「Agent Note に出力」ハンドラの有無（VS Code 連携時のみ true。Web 単体モードでは項目非表示） */
-  readonly hasExportToNoteHandler?: boolean;
   /**
    * 現在表示レベルの leaf タイプ (system / container / component / code)。
    * 指定された場合、target.type と一致するときは boundary 扱いせず drill down を許可する。
@@ -39,7 +36,6 @@ const EMPTY_CAPABILITIES: ContextMenuCapabilities = {
   canShowSequence: false,
   canCopyPath: false,
   canOpenFile: false,
-  canExportToNote: false,
   showContextMenu: false,
 };
 
@@ -70,7 +66,6 @@ export function computeContextMenuCapabilities(
   const canShowSequence = target?.type === 'component' && hasShowSequenceHandler;
   const canCopyPath = c4Id.startsWith('pkg_') || c4Id.startsWith('file::');
   const canOpenFile = c4Id.startsWith('file::');
-  const canExportToNote = target !== null && (args.hasExportToNoteHandler ?? false);
 
   const showContextMenu = (
     canDrillDown
@@ -79,7 +74,6 @@ export function computeContextMenuCapabilities(
     || canOpenFile
     || canCopyPath
     || canShowSequence
-    || canExportToNote
   );
 
   return {
@@ -89,7 +83,6 @@ export function computeContextMenuCapabilities(
     canShowSequence,
     canCopyPath,
     canOpenFile,
-    canExportToNote,
     showContextMenu,
   };
 }

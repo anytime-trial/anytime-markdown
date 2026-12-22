@@ -14,6 +14,7 @@
 - Anytime Agent 拡張が検知したループや Kill Switch の操作を、Trail に取り込まなくなりました。
 - 同梱スキル `anytime-dev-retro`: 振り返りの自動記録から集計していた指標（`flightRecord.reviews30d`・`staleDays`）を削除しました。
 - トークン予算の通知を削除しました。設定 `anytimeTrail.budget.*` も削除しています。旧 Anytime Agent 拡張の設定 `anytimeAgent.budget.*` も読まなくなりました。Claude Code の Stop フック `token-budget.sh` は、次の起動時に `~/.claude/settings.json` と `~/.claude/scripts/` から外します。
+- C4 図の右クリックメニューから「Agent Note に出力」を削除しました。作成済みのノートはそのまま残ります。
 
 ## [2.1.1] - 2026-12-21
 

@@ -584,9 +584,6 @@ function wireVsCodeBridgeCallbacks(server: TrailDataServer): void {
   server.onOpenFile = (filePath: string, line?: number) => {
     sendEvent('openFile', line === undefined ? { filePath } : { filePath, line });
   };
-  server.onAddNotePage = (payload) => {
-    sendEvent('addNotePage', payload);
-  };
 }
 
 /** analyze 系ハンドラの前提。HTTP サーバの状態が揃っていなければ throw する。 */

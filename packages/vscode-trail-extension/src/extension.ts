@@ -727,23 +727,6 @@ export async function activate(context: vscode.ExtensionContext) {
 				);
 			});
 
-			// IPC イベント: addNotePage → agent 拡張の Agent Note 新規ページ作成コマンドへ委譲
-			httpClient.onAddNotePage((payload) => {
-				void (async () => {
-					const commands = await vscode.commands.getCommands(true);
-					if (!commands.includes('anytime-agent.addAiNotePage')) {
-						void vscode.window.showWarningMessage(
-							'Anytime Agent 拡張が見つからないため、Agent Note に出力できません。',
-						);
-						return;
-					}
-					await vscode.commands.executeCommand('anytime-agent.addAiNotePage', payload);
-				})().catch((err) => {
-					TrailLogger.error('[add-note-page] failed', err);
-					void vscode.window.showWarningMessage('Agent Note への出力に失敗しました。');
-				});
-			});
-
 			// グラフと取込の書き込みは daemon 側で起きるため、データ消失の警告も daemon から届く。
 			httpClient.onKbShrink(notifyKbShrink);
 			httpClient.onIntegrityAlert(({ alerts }) => logIntegrityAlerts(alerts));

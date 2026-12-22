@@ -8,7 +8,7 @@ export interface NotePageTemplateArgs {
 
 /**
  * Agent Note の新規ページ本文を組み立てる（副作用なし）。
- * trail-viewer のグラフ要素出力（add-note-page 連携）で、要素コンテキスト・
+ * 2.1.1 以前の Anytime Trail 拡張からのグラフ要素出力で、要素コンテキスト・
  * グラフ画像・ユーザー記入用の指示節を持つページを生成する。
  */
 export function buildNotePageContent(args: NotePageTemplateArgs): string {
