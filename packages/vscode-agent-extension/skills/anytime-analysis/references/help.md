@@ -3,7 +3,7 @@
 次のコードブロックの中身をそのまま表示する。§1 / §2 / §2.3 / §5 / §8 の手書き要約なので、該当節や `references/` 配下を変更した時はここも合わせる。
 
 ```text
-anytime-analysis — 分析し、結果を提案書(RFC / ADR / 軽量)または共起グラフ(.cooc.json)で出力するスキル
+anytime-analysis — 分析し、結果を提案書(RFC / ADR / 軽量)で出力するスキル
 
 ■ 起動
   /anytime-analysis [形式] [--deep] <テーマ>
@@ -21,13 +21,8 @@ anytime-analysis — 分析し、結果を提案書(RFC / ADR / 軽量)または
            発散→反証→統合 を並列サブエージェントで実行（統合は再生成せず接ぎ木・統合ログ必須）
   --help   このヘルプを表示
 
-■ 共起グラフモード (§9)
-  「〜を調査して共起グラフを作って」「cooc にまとめて」→ 提案書を生成せず
-  調査結果を .cooc.json (共起ビューアで開ける) に出力する
-
 ■ 出力
   <docsベース>/proposal/[YYYYMMDD]-[topic].[lang].md   (frontmatter type: proposal / 既定 lang=ja)
-  共起グラフ: <ワークスペース相対>/[topic-slug].cooc.json (§9)
 
 ■ 記述テンプレート (見出し構成・完全版は §5)
   軽量 : 論点 / 概要 / 現状分析 / 根本原因 / 改善案(高・中・低) / 方針の比較(正→反→合) / 推奨
