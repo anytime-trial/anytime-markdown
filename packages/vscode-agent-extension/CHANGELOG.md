@@ -18,6 +18,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Changed
 
+- Bundled skill `anytime-reverse-spec`: reworked for Claude Code 2.1.355.
+  - The main file is about one fifth of its former length, and the steps of each phase moved to `references/`. The rules and the order of work now remain after the conversation is compacted.
+  - Each phase now waits for its subagents to finish, and subagents are started with both `model` and `effort`.
+  - Subagents write chapters 3–5 and 8–11 and the evaluation scores to files, and return only the key points to the main conversation.
+  - Output is checked in a working folder before it is copied to the output folder. `dry-run` leaves the output folder unchanged.
+  - When `anytimeTrail.workspace.path` is not set and `repoRoot` is not given, the skill checks that the Trail DB has a code graph for the current Git repository, and stops if it does not. Previously it analyzed the current folder without checking.
 - The `anytimeAgent.tickets.workspace` setting now accepts any project name instead of three fixed values. `anytime-loop-start` reports how many tickets it skipped for each `workspace` value.
 - The last activity in the worktree tooltip now uses the same format as the other views (for example, `2026/7/19 23:57`).
 - Bundled skill `anytime-dev-cycle`: how pre-merge review findings were handled is now recorded in the task `log.md` (§2.4). `anytime-cross-review` uses the same format.
@@ -58,6 +64,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Fixed
 
+- Bundled skill `anytime-reverse-spec`: the SQL that reads the code graph always failed because it referred to the removed column `repo_name`.
 - When Claude is asked to write unrecorded decisions before compaction, the `log.md` location it is given now matches the one Anytime Trail imports. The location comes from the environment variable `MEMORY_CORE_JUDGMENT_LOG_DIR`, then `CLAUDE.md` at the root of the Git repository, then `docs` at the root. In a worktree, the root of the main repository is used. The guidance at session start and the warning about a missing record follow the same rule. Claude is not asked if the chosen location does not exist, or outside a Git repository.
 - Bundled skill `anytime-cross-review`: a Codex review that did not actually take place could be reported as a success with 0 findings.
   - A missing base, a directory outside a Git repository, a target without changes, or an unknown argument now stops with exit code 4 before Codex starts. The forms `--base=<ref>` and `--cwd=<dir>` are now accepted instead of ignored.
