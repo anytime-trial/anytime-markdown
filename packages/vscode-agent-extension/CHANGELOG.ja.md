@@ -18,6 +18,7 @@
 
 ### 変更
 
+- 設定 `anytimeAgent.tickets.workspace` に、任意のプロジェクト名を指定できるようにしました。これまでは決まった 3 つの値しか選べませんでした。`anytime-loop-start` は、対象から外したチケットの件数を `workspace` の値ごとに報告します。
 - 作業ツリーのツールチップの最終活動を、ほかの表示と同じ書式（例: `2026/7/19 23:57`）にしました。
 - 同梱スキル `anytime-dev-cycle`: マージ前レビューの指摘への対処を、タスクの `log.md` に記録するようにしました（§2.4）。`anytime-cross-review` も同じ書式を使います。
 - 同梱スキル `anytime-loop-start` を手動起動専用（`disable-model-invocation: true`）にしました。`/anytime-loop-start` で起動します。チケットループの 2 回目以降は、これまでどおり自動で実行されます。

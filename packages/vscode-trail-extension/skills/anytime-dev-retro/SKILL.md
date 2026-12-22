@@ -198,7 +198,7 @@ node .claude/skills/anytime-dev-retro/grounding.token-budget.cjs > <docsRoot>/re
 - `description`: 一文サマリ + 提案書パス（`proposal/<YYYYMMDD>-<topic>.ja.md`）+ 起点シグナル（メトリクス名・前回比）。実装前に提案書本体を Read するよう明記する
 - `status`: `backlog`（**人が採否を判断するまで自動実行ループの対象外**に保つ。loop は `up_next` / `in_progress` のみ拾う）
 - `assignee`: 提案書 frontmatter の `assignee` と同じ値（`user` または `agent`）
-- `workspace`: `anytime-loop-start` スキル §0 の「自ワークスペース識別子」と同じ解決順で決めた値。拡張が受け付ける値（チケット編集画面の選択肢）に無ければ `other` とし、`anytimeAgent.tickets.workspace` を `other` に設定しないと `anytime-loop-start` が拾わない旨をレポートに書く。`anytime-loop-start` が無ければ、VS Code 設定 `anytimeAgent.tickets.workspace`、ワークスペースルートのディレクトリ名の順に解決する
+- `workspace`: `anytime-loop-start` スキル §0 の「自ワークスペース識別子」と同じ解決順で決めた値。`anytime-loop-start` が無ければ、VS Code 設定 `anytimeAgent.tickets.workspace`、ワークスペースルートのディレクトリ名の順に解決する
 - `priority`: 原則 `medium`。効率／品質／要件適合への影響が特に大きいシグナル（重大 drift・cc>200 新規関数・コスト急増）は `high`
 - `creator`: `anytime-dev-retro`
 

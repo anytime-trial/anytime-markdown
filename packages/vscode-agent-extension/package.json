@@ -338,12 +338,6 @@
         "anytimeAgent.tickets.workspace": {
           "type": "string",
           "default": "",
-          "enum": [
-            "",
-            "anytime-markdown",
-            "anytime-trade",
-            "other"
-          ],
           "scope": "resource",
           "markdownDescription": "%configuration.tickets.workspace.markdownDescription%"
         },

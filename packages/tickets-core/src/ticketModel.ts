@@ -10,7 +10,11 @@ export interface TicketFrontmatter {
   status: TicketStatus;
   priority: TicketPriority;
   assignee?: TicketAssignee;
-  workspace?: TicketWorkspace;
+  /**
+   * 対象プロジェクトの識別子（既定はワークスペースのフォルダ名）。実行ループは自ワークスペースと
+   * 完全一致するチケットのみを対象とする（要件 AL-2）。どのプロジェクトでも使えるよう一覧は持たない。
+   */
+  workspace?: string;
   creator?: string;
   created_at: string;
   updated_at: string;
@@ -40,19 +44,13 @@ export type TicketValidationResult =
 export const TICKET_ASSIGNEES = ['agent', 'user'] as const;
 export type TicketAssignee = (typeof TICKET_ASSIGNEES)[number];
 
-/**
- * ワークスペース（workspace）の選択肢。実行ループは自ワークスペースと一致するチケットのみを
- * 対象とする（要件 AL-2）。新規属性で旧値が存在し得ないため enum を厳密検証する。
- */
-export const TICKET_WORKSPACES = ['anytime-markdown', 'anytime-trade', 'other'] as const;
-export type TicketWorkspace = (typeof TICKET_WORKSPACES)[number];
-
 const FRONTMATTER_RE = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)([\s\S]*)$/;
 const ISO_UTC_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/;
 const NUMBER_RE = /^-?\d+(?:\.\d+)?$/;
 // frontmatter は 1 行 1 スカラーの自前フォーマットのため、値・キーに制御文字（改行等）が入ると
 // 別キー・別行を注入できる。パーサは `\n` を復元しない（往復不能）ので、エスケープではなく拒否する。
-const CONTROL_CHARS_RE = new RegExp('[\\u0000-\\u001f]');
+// U+2028 / U+2029 は正規表現の `.` に一致せず、パーサがその行ごと読み飛ばすため同じく拒否する。
+const CONTROL_CHARS_RE = new RegExp('[\\u0000-\\u001f\\u2028\\u2029]');
 // パーサのキー規則（parseTicketMarkdown の `^([A-Za-z_][\w-]*):`）と一致させる。
 const SAFE_KEY_RE = /^[A-Za-z_][\w-]*$/;
 // 2026-07-17 に廃止した `labels` / `progress` は意図的に含めない。未知キーとして extras へ落ち、
@@ -186,6 +184,19 @@ function checkNoControlChars(raw: Record<string, unknown>, key: string, errors: 
   }
 }
 
+/** workspace は完全一致で照合するため、見た目で区別できない前後の空白と空文字を拒否する。 */
+function checkWorkspace(raw: Record<string, unknown>, errors: string[]): void {
+  const value = raw.workspace;
+  if (value === undefined) {
+    return;
+  }
+  if (typeof value !== 'string' || value === '' || value.trim() !== value) {
+    errors.push(
+      'workspace は前後に空白の無い、空でない文字列のみ許可されます（数字だけの名前は引用符で囲んでください）',
+    );
+  }
+}
+
 /** frontmatter の検証エラーを列挙する（空配列なら妥当）。 */
 function collectFrontmatterErrors(raw: Record<string, unknown>): string[] {
   const errors: string[] = [];
@@ -199,13 +210,11 @@ function collectFrontmatterErrors(raw: Record<string, unknown>): string[] {
   if (!TICKET_PRIORITIES.includes(raw.priority as TicketPriority)) {
     errors.push(`priority は ${TICKET_PRIORITIES.join(' / ')} のいずれかが必須です`);
   }
-  // assignee / workspace は UI が選択式のため enum を厳密検証する（未設定は可）。
+  // assignee は決まった値だけを使うため enum を厳密検証する（未設定は可）。
   if (raw.assignee !== undefined && !TICKET_ASSIGNEES.includes(raw.assignee as TicketAssignee)) {
     errors.push(`assignee は ${TICKET_ASSIGNEES.join(' / ')} のいずれかのみ許可されます`);
   }
-  if (raw.workspace !== undefined && !TICKET_WORKSPACES.includes(raw.workspace as TicketWorkspace)) {
-    errors.push(`workspace は ${TICKET_WORKSPACES.join(' / ')} のいずれかのみ許可されます`);
-  }
+  checkWorkspace(raw, errors);
   if (raw.creator !== undefined && typeof raw.creator !== 'string') {
     errors.push('creator は文字列のみ許可されます');
   }
@@ -215,7 +224,7 @@ function collectFrontmatterErrors(raw: Record<string, unknown>): string[] {
   checkOptionalNumber(raw, 'estimate', { min: 0, max: Number.MAX_SAFE_INTEGER }, errors);
   checkOptionalNumber(raw, 'actual', { min: 0, max: Number.MAX_SAFE_INTEGER }, errors);
   checkOptionalNumber(raw, 'ai_confidence', { min: 0, max: 1 }, errors);
-  for (const key of ['id', 'title', 'assignee', 'creator', 'dependencies']) {
+  for (const key of ['id', 'title', 'assignee', 'workspace', 'creator', 'dependencies']) {
     checkNoControlChars(raw, key, errors);
   }
   return errors;
@@ -246,7 +255,7 @@ function buildTicketFrontmatter(raw: Record<string, unknown>): TicketFrontmatter
     updated_at: raw.updated_at as string,
   };
   if (raw.assignee !== undefined) value.assignee = raw.assignee as TicketAssignee;
-  if (raw.workspace !== undefined) value.workspace = raw.workspace as TicketWorkspace;
+  if (raw.workspace !== undefined) value.workspace = raw.workspace as string;
   if (raw.creator !== undefined) value.creator = raw.creator as string;
   if (raw.dependencies !== undefined) value.dependencies = raw.dependencies as string[];
   if (raw.estimate !== undefined) value.estimate = raw.estimate as number;
