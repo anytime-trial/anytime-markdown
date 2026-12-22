@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
-// 本番ホームへ書き込まないよう homedir を差し替える（claudeHookSetup.test.ts と同じ方式）。
+// 本番ホームへ書き込まないよう homedir を差し替える（モジュールの読み込み時に決まるため、テストごとに読み直す）。
 jest.mock('node:os', () => {
   const actual: typeof import('node:os') = jest.requireActual('node:os');
   return {
@@ -53,7 +53,7 @@ describe('removeTrailHooks', () => {
     (s.hooks[event] ?? []).flatMap((e) => e.hooks.map((h) => h.command));
   const bashCmd = (name: string): string => `bash ${path.join('~', '.claude', 'scripts', name)}`;
   const cleanup = (onKept?: (script: string) => void): boolean =>
-    (require('../claude/trailHookSetup') as typeof import('../claude/trailHookSetup')).removeTrailHooks(onKept);
+    (require('../removeTrailHooks') as typeof import('../removeTrailHooks')).removeTrailHooks(onKept);
   const placeScripts = (names: readonly string[]): void => {
     fs.mkdirSync(path.join(home, '.claude', 'scripts', 'lib'), { recursive: true });
     for (const name of names) fs.writeFileSync(scriptPath(name), '');
@@ -104,6 +104,76 @@ describe('removeTrailHooks', () => {
     placeScripts(['safe-point.sh', ...RETIRED_LIBS]);
     expect(cleanup()).toBe(true);
     for (const name of ['safe-point.sh', ...RETIRED_LIBS]) expect(fs.existsSync(scriptPath(name))).toBe(false);
+  });
+
+  test.each(RETIRED)('%s: %s と名前や場所が似ているだけのフックには触れない', (event, name) => {
+    const own = [`my-${name}`, `${name}.bak`].map(bashCmd).concat(
+      `bash ~/own/${name}`,
+      `bash /work/project/.claude/scripts/${name}`,
+      `bash /backup${home}/.claude/scripts/${name}`,
+      `bash ${path.join('/work', '~', '.claude', 'scripts', name)}`,
+    );
+    write({ hooks: { [event]: [{ hooks: own.map((command) => ({ type: 'command', command })) }] } });
+    expect(cleanup()).toBe(true);
+    expect(commands(read(), event)).toEqual(own);
+  });
+
+  test.each(RETIRED)('%s: %s に利用者の処理をつなげたコマンドは残す', (event, name) => {
+    const own = [
+      `${bashCmd(name)} && bash ~/own.sh`,
+      `${bashCmd(name)}; bash ~/own.sh`,
+      `${bashCmd(name)}\nown-task`,
+      `~/own-wrapper.sh ${path.join('~', '.claude', 'scripts', name)}`,
+      `OWN_ENV=1 ${bashCmd(name)}`,
+    ];
+    write({ hooks: { [event]: [{ hooks: [bashCmd(name), ...own].map((command) => ({ type: 'command', command })) }] } });
+    expect(cleanup()).toBe(true);
+    expect(commands(read(), event)).toEqual(own);
+  });
+
+  test.each(RETIRED)('%s: %s を外すとき、同じエントリのフックは matcher ごと残し、次の起動では書き換えない', (event, name) => {
+    const own = { type: 'command', command: 'bash ~/own-hook.sh', timeout: 7 };
+    write({ hooks: { [event]: [{ matcher: 'Read', hooks: [own, { type: 'command', command: bashCmd(name) }] }] } });
+    expect(cleanup()).toBe(true);
+    expect(read().hooks[event]).toEqual([{ matcher: 'Read', hooks: [own] }]);
+    const settled = fs.readFileSync(settingsPath(), 'utf-8');
+    expect(cleanup()).toBe(true);
+    expect(fs.readFileSync(settingsPath(), 'utf-8')).toBe(settled);
+  });
+
+  test.each([
+    ['シェルなし', '~/.claude/scripts/safe-point.sh'],
+    ['$HOME', 'bash $HOME/.claude/scripts/safe-point.sh'],
+    ['${HOME}', 'bash ${HOME}/.claude/scripts/safe-point.sh'],
+    ['引用符つき', 'bash "$HOME"/.claude/scripts/safe-point.sh'],
+    ['全体を引用', 'bash "$HOME/.claude/scripts/safe-point.sh"'],
+    ['環境変数つき', `TRAIL_HOME='/w/.anytime/trail' bash ~/.claude/scripts/safe-point.sh`],
+    ['絶対パス', () => `bash ${path.join(home, '.claude', 'scripts', 'safe-point.sh')}`],
+  ])('ホームの書き方や前置きが違う旧版の登録も外す: %s', (_name, command) => {
+    const value = typeof command === 'string' ? command : command();
+    write({ hooks: { Stop: [{ hooks: [{ type: 'command', command: value }] }] } });
+    expect(cleanup()).toBe(true);
+    expect(read().hooks.Stop).toEqual([]);
+  });
+
+  test('極端に長いコマンドでも照合に時間がかからない', () => {
+    const own = [
+      `${bashCmd('safe-point.sh')}${' a'.repeat(200_000)} ;`,
+      `TRAIL_HOME='${'x '.repeat(200_000)}`,
+      '/safe-point.sh.bak '.repeat(20_000),
+    ];
+    write({ hooks: { Stop: [{ hooks: own.map((command) => ({ type: 'command', command })) }] } });
+    const start = performance.now();
+    expect(cleanup()).toBe(true);
+    expect(performance.now() - start).toBeLessThan(1_000);
+    expect(commands(read(), 'Stop')).toEqual(own);
+  });
+
+  test('hooks や command を持たないエントリがあっても落ちず、そのまま残す', () => {
+    const odd = [{ matcher: 'Bash' }, { hooks: [] }, { hooks: [{ type: 'prompt', prompt: 'x' }] }];
+    write({ hooks: { Stop: odd } });
+    expect(cleanup()).toBe(true);
+    expect(read().hooks.Stop).toEqual(odd);
   });
 
   test('外すものが無ければ settings.json を書き換えない（整形も保つ）', () => {

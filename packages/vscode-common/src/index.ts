@@ -1,16 +1,4 @@
 export { ClaudeStatusWatcher, jstDateString } from './claude/ClaudeStatusWatcher';
-export { removeTrailHooks } from './claude/trailHookSetup';
-export {
-  CLAUDE_DIR,
-  readClaudeSettings,
-  removeHookHandlers,
-  removeHooksByScript,
-  removeObsoleteScript,
-  upsertHookByScript,
-  writeClaudeSettings,
-  writeScript,
-} from './claude/claudeHookFiles';
-export type { ClaudeSettings, HookEntry, HookHandler } from './claude/claudeHookFiles';
 export type { Disposable, ClaudeStatus, SessionEdit, StatusChangeCallback, AgentInfo, AgentSource, AgentLastCommit, AgentStatusRow, AgentStatusSource, MultiStatusChangeCallback, TodayStats } from './claude/types';
 export { detectStaleReasons, formatStaleReason, reconcileMcpServerEntry } from './mcp/mcpJsonMerge';
 export type { McpServerEntry, ReconcileResult, StaleReason, StalenessPolicy } from './mcp/mcpJsonMerge';
