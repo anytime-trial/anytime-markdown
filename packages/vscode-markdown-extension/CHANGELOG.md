@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- The edit lock check no longer reads Claude Code conversation logs (`~/.claude/projects/`). The lock behaves as before.
+
 ### Removed
 
 - The bundled skill `anytime-doc-authoring`, the Claude Code Stop hook that asks for a review of edited Markdown, and the setting `anytimeMarkdown.claudeDocCheckHook` moved to the Anytime Agent extension. Install that extension to keep using them.

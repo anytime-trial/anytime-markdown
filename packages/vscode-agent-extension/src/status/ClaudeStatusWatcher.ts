@@ -1,18 +1,15 @@
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import type {
-  Disposable,
-  SessionEdit,
-  StatusChangeCallback,
-  AgentInfo,
-  AgentStatusRow,
-  AgentStatusSource,
-  MultiStatusChangeCallback,
-  TodayStats,
-} from './types';
 
-const STALE_THRESHOLD_MS = 30_000;
+import type { AgentSessionRow, AgentStatusClient } from '@anytime-markdown/agent-core';
+
+import { jstDateString } from '../utils/jstDate';
+import type { AgentInfo, TodayStats } from './types';
+
+/** データ源。テストで差し替えられるよう、使うメソッドだけに絞る。 */
+export type AgentStatusSource = Pick<AgentStatusClient, 'queryAll' | 'deleteSession'>;
+
 const POLL_INTERVAL_MS = 3000;
 const ENRICHMENT_TTL_MS = 15_000;
 const TAIL_SIZES = [16 * 1024, 64 * 1024, 256 * 1024, 1024 * 1024, 4 * 1024 * 1024] as const;
@@ -30,29 +27,19 @@ interface ExtractedEnrichment {
   readonly tokens: number | null;
 }
 
-const _jstFmt = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tokyo' });
-/** YYYY-MM-DD 形式の JST 日付文字列を返す */
-export function jstDateString(date: Date = new Date()): string {
-  return _jstFmt.format(date);
-}
-
 /**
- * agent-status ワーカーをポーリングし、編集状況の変化を通知する。
+ * agent-status ワーカーをポーリングし、セッションの一覧の変化を通知する。
  *
  * データ源はファイルではなく注入された {@link AgentStatusSource}（agent-core の AgentStatusClient）。
- * ワーカーが未起動なら空を返すため、その間は editing 表示・エージェント一覧が空になる（欠落許容）。
+ * ワーカーが未起動なら空を返すため、その間はエージェント一覧が空になる（欠落許容）。
  *
  * sessionTitle / contextTokens / todayStats は agent-status DB ではなく `~/.claude/projects/*.jsonl`
  * から直接読み取る（従来どおり）。
  */
-export class ClaudeStatusWatcher implements Disposable {
-  private readonly callbacks: StatusChangeCallback[] = [];
-  private readonly multiCallbacks: MultiStatusChangeCallback[] = [];
+export class ClaudeStatusWatcher {
+  private readonly callbacks: Array<() => void> = [];
   private readonly source: AgentStatusSource;
   private pollTimer: ReturnType<typeof setInterval> | null = null;
-  private lastEditing: boolean | null = null;
-  private lastFile: string | null = null;
-  private lastTimestamp = '';
   private lastAgentMapJson = '';
   /** ポーリングで取得した最新のエージェントマップ（同期 getter はここから返す） */
   private _agentsCache = new Map<string, AgentInfo>();
@@ -65,49 +52,9 @@ export class ClaudeStatusWatcher implements Disposable {
     this.startPolling();
   }
 
-  onStatusChange(callback: StatusChangeCallback): void {
+  /** 一覧が変わるたびに呼ぶ。内容は {@link getAllAgents} で読む。 */
+  onAgentsChange(callback: () => void): void {
     this.callbacks.push(callback);
-  }
-
-  onMultiStatusChange(callback: MultiStatusChangeCallback): void {
-    this.multiCallbacks.push(callback);
-  }
-
-  /** 現在の全エージェントのセッション編集履歴を統合して返す */
-  getSessionEdits(): readonly SessionEdit[] {
-    const edits: SessionEdit[] = [];
-    for (const agent of this._agentsCache.values()) {
-      edits.push(...agent.sessionEdits);
-    }
-    return edits;
-  }
-
-  /** 現在の全エージェントの計画対象ファイルを統合して返す */
-  getPlannedEdits(): readonly string[] {
-    const set = new Set<string>();
-    for (const agent of this._agentsCache.values()) {
-      for (const p of agent.plannedEdits) set.add(p);
-    }
-    return [...set];
-  }
-
-  /** 全セッションの sessionEdits と plannedEdits をクリアする（ワーカー経由） */
-  async clearEdits(): Promise<void> {
-    // 個別の clear はワーカー側の責務だが、現状 consumer 不在のため最小実装にとどめる。
-    // 必要になれば AgentStatusSource に clear エンドポイントを追加する。
-    return Promise.resolve();
-  }
-
-  /** アクティブな（非 stale）エージェント情報マップを返す */
-  getAgents(): ReadonlyMap<string, AgentInfo> {
-    const now = Date.now();
-    const active = new Map<string, AgentInfo>();
-    for (const [sid, agent] of this._agentsCache) {
-      if (now - new Date(agent.timestamp).getTime() <= STALE_THRESHOLD_MS) {
-        active.set(sid, agent);
-      }
-    }
-    return active;
   }
 
   /** ステール済みを含む全エージェント情報マップを返す（Agent Mapping ビュー用） */
@@ -162,80 +109,15 @@ export class ClaudeStatusWatcher implements Disposable {
   }
 
   private notify(agents: Map<string, AgentInfo>): void {
-    // マルチエージェントコールバック
     const json = JSON.stringify([...agents.entries()]);
-    if (json !== this.lastAgentMapJson) {
-      this.lastAgentMapJson = json;
-      for (const cb of this.multiCallbacks) {
-        cb(agents);
-      }
-    }
-
-    // 互換コールバック: 最後に更新されたアクティブエージェントの状態を通知
-    let latest: AgentInfo | null = null;
-    for (const agent of agents.values()) {
-      if (!latest || agent.timestamp > latest.timestamp) {
-        latest = agent;
-      }
-    }
-    if (!latest) return;
-
-    const isStale = Date.now() - new Date(latest.timestamp).getTime() > STALE_THRESHOLD_MS;
-
-    // stale 安全網: ワーカーが editing=true のまま更新を止める（ツール中断・PostToolUse 欠落・
-    // セッション終了等）と timestamp が進まず、下の「timestamp 未更新なら return」より先に
-    // stale 判定へ到達できない。stale 化した行はタイムスタンプ更新に依存せず一度だけ false へ
-    // 落とす（editing バナーの取りこぼし解除を防ぐ）。
-    if (isStale) {
-      if (this.lastEditing === true) {
-        this.lastEditing = false;
-        for (const cb of this.callbacks) {
-          cb(false, this.lastFile ?? latest.file);
-        }
-        this.lastFile = null;
-      }
-      return;
-    }
-
-    if (latest.timestamp === this.lastTimestamp) return;
-    this.lastTimestamp = latest.timestamp;
-
-    const editing = latest.editing;
-
-    // PreToolUse と PostToolUse が連続して同一のポーリングサイクルに合流した場合、
-    // editing=false しか観測できない。直前に editing=true があったことを示すため、
-    // synthetic な true イベントを先に発火してから false を発火する。
-    if (!editing && this.lastEditing !== true) {
-      this.lastEditing = true;
-      this.lastFile = latest.file;
-      for (const cb of this.callbacks) {
-        cb(true, latest.file);
-      }
-    }
-
-    // 編集中のまま別ファイルへ移ったら、先のファイルの解除を先に通知する（しないと先のロックが残る）。
-    // SHORTCUT: ロック先を最新行 1 つで追う. ceiling: 別ファイルを編集する 2 セッションが並走すると、最新行が入れ替わるたびにロック先も切り替わる. upgrade: 複数セッションの同時編集をロックで守る要件が出たら、sessionId ごとのロック集合へ移す.
-    if (editing && this.lastEditing === true && latest.file !== this.lastFile) {
-      for (const cb of this.callbacks) {
-        cb(false, this.lastFile ?? latest.file);
-      }
-      this.lastEditing = false;
-      this.lastFile = null;
-    }
-
-    if (editing === this.lastEditing) return;
-    this.lastEditing = editing;
-    const file = editing ? latest.file : this.lastFile ?? latest.file;
-    this.lastFile = editing ? latest.file : null;
-
-    for (const cb of this.callbacks) {
-      cb(editing, file);
-    }
+    if (json === this.lastAgentMapJson) return;
+    this.lastAgentMapJson = json;
+    for (const cb of this.callbacks) cb();
   }
 
   private async readAllAgents(): Promise<Map<string, AgentInfo>> {
     const agents = new Map<string, AgentInfo>();
-    let rows: readonly AgentStatusRow[] = [];
+    let rows: readonly AgentSessionRow[] = [];
     try {
       rows = await this.source.queryAll();
     } catch (err) {

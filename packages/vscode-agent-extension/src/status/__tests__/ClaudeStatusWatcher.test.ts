@@ -1,5 +1,6 @@
-import { ClaudeStatusWatcher } from '../claude/ClaudeStatusWatcher';
-import type { AgentStatusRow, AgentStatusSource } from '../claude/types';
+import type { AgentSessionRow } from '@anytime-markdown/agent-core';
+
+import { ClaudeStatusWatcher, type AgentStatusSource } from '../ClaudeStatusWatcher';
 import fs from 'node:fs';
 import { mkdtempSync, mkdirSync, writeFileSync, appendFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -11,7 +12,7 @@ jest.mock('node:os', () => {
   return { ...actual, homedir: () => process.env.HOME ?? actual.tmpdir() };
 });
 
-function row(partial: Partial<AgentStatusRow> & { sessionId: string }): AgentStatusRow {
+function row(partial: Partial<AgentSessionRow> & { sessionId: string }): AgentSessionRow {
   return {
     sessionId: partial.sessionId,
     editing: partial.editing ?? false,
@@ -20,18 +21,22 @@ function row(partial: Partial<AgentStatusRow> & { sessionId: string }): AgentSta
     workspacePath: partial.workspacePath ?? '',
     sessionEdits: partial.sessionEdits ?? [],
     plannedEdits: partial.plannedEdits ?? [],
+    lastHead: partial.lastHead ?? null,
     committedCount: partial.committedCount ?? 0,
     lastCommit: partial.lastCommit ?? null,
     pid: partial.pid ?? null,
     terminalPid: partial.terminalPid ?? null,
+    summary: partial.summary ?? '{}',
+    summaryAt: partial.summaryAt ?? null,
+    handoffAt: partial.handoffAt ?? null,
     updatedAt: partial.updatedAt ?? new Date().toISOString(),
   };
 }
 
 class FakeSource implements AgentStatusSource {
-  rows: AgentStatusRow[] = [];
+  rows: AgentSessionRow[] = [];
   deleted: string[] = [];
-  queryAll(): Promise<readonly AgentStatusRow[]> {
+  queryAll(): Promise<AgentSessionRow[]> {
     return Promise.resolve(this.rows);
   }
   deleteSession(sessionId: string): Promise<boolean> {
@@ -108,7 +113,7 @@ describe('ClaudeStatusWatcher', () => {
     expect(noPid?.terminalPid).toBeUndefined();
   });
 
-  it('getAgents は stale を除外し getAllAgents は含む', async () => {
+  it('getAllAgents は更新が止まったセッションも含む', async () => {
     const old = new Date(Date.now() - 60_000).toISOString();
     const fresh = new Date().toISOString();
     source.rows = [
@@ -119,137 +124,22 @@ describe('ClaudeStatusWatcher', () => {
     await tick();
 
     expect([...watcher.getAllAgents().keys()].sort()).toEqual(['fresh', 'old']);
-    expect([...watcher.getAgents().keys()]).toEqual(['fresh']);
   });
 
-  it('onMultiStatusChange は変化時に呼ばれる', async () => {
+  it('onAgentsChange は変化した時だけ呼ばれる', async () => {
     const cb = jest.fn();
     source.rows = [row({ sessionId: 's1', updatedAt: new Date().toISOString() })];
     watcher = new ClaudeStatusWatcher(source);
-    watcher.onMultiStatusChange(cb);
+    watcher.onAgentsChange(cb);
     await tick();
-    expect(cb).toHaveBeenCalled();
-  });
+    expect(cb).toHaveBeenCalledTimes(1);
 
-  it('timestamp が進まない frozen editing=true 行も stale 化で false に解除される (RC1 回帰)', async () => {
-    jest.useFakeTimers();
-    try {
-      jest.setSystemTime(new Date('2026-06-27T00:00:00.000Z'));
-      const frozen = new Date().toISOString();
-      source.rows = [row({ sessionId: 's1', editing: true, file: '/ws/a.ts', updatedAt: frozen })];
-      const cb = jest.fn();
-      watcher = new ClaudeStatusWatcher(source);
-      watcher.onStatusChange(cb);
-      await flushMicrotasks();
-      expect(cb).toHaveBeenLastCalledWith(true, '/ws/a.ts');
-      cb.mockClear();
-
-      // 行は一切更新されない（timestamp 据え置き）。時計だけ 31s 進めて stale 化させる。
-      jest.setSystemTime(new Date(Date.parse(frozen) + 31_000));
-      await (watcher as unknown as { handlePoll(): Promise<void> }).handlePoll();
-      await flushMicrotasks();
-      expect(cb).toHaveBeenCalledWith(false, '/ws/a.ts');
-    } finally {
-      jest.useRealTimers();
-    }
-  });
-
-  it('stale 解除は一度だけ発火し、以降は繰り返さない (RC1)', async () => {
-    jest.useFakeTimers();
-    try {
-      jest.setSystemTime(new Date('2026-06-27T00:00:00.000Z'));
-      const frozen = new Date().toISOString();
-      source.rows = [row({ sessionId: 's1', editing: true, file: '/ws/a.ts', updatedAt: frozen })];
-      const cb = jest.fn();
-      watcher = new ClaudeStatusWatcher(source);
-      watcher.onStatusChange(cb);
-      await flushMicrotasks();
-      cb.mockClear();
-
-      jest.setSystemTime(new Date(Date.parse(frozen) + 31_000));
-      const poll = (watcher as unknown as { handlePoll(): Promise<void> }).handlePoll.bind(watcher);
-      await poll();
-      await flushMicrotasks();
-      await poll();
-      await flushMicrotasks();
-      const falseCalls = cb.mock.calls.filter(([editing]) => editing === false);
-      expect(falseCalls).toHaveLength(1);
-    } finally {
-      jest.useRealTimers();
-    }
-  });
-
-  it('新しい timestamp で editing=false が来れば通常どおり解除する (RC1 非回帰)', async () => {
-    jest.useFakeTimers();
-    try {
-      jest.setSystemTime(new Date('2026-06-27T00:00:00.000Z'));
-      const t0 = new Date().toISOString();
-      source.rows = [row({ sessionId: 's1', editing: true, file: '/ws/a.ts', updatedAt: t0 })];
-      const cb = jest.fn();
-      watcher = new ClaudeStatusWatcher(source);
-      watcher.onStatusChange(cb);
-      await flushMicrotasks();
-      expect(cb).toHaveBeenLastCalledWith(true, '/ws/a.ts');
-      cb.mockClear();
-
-      // 直後（stale 前）に editing=false の新しい行が来る通常フロー。
-      jest.setSystemTime(new Date(Date.parse(t0) + 1_000));
-      source.rows = [row({ sessionId: 's1', editing: false, file: '/ws/a.ts', updatedAt: new Date().toISOString() })];
-      await (watcher as unknown as { handlePoll(): Promise<void> }).handlePoll();
-      await flushMicrotasks();
-      expect(cb).toHaveBeenLastCalledWith(false, '/ws/a.ts');
-    } finally {
-      jest.useRealTimers();
-    }
-  });
-
-  it('編集中に A から B へ移ると A を解除して B をロックする', async () => {
-    const t0 = new Date().toISOString();
-    source.rows = [row({ sessionId: 's1', editing: true, file: '/ws/a.ts', updatedAt: t0 })];
-    const cb = jest.fn();
-    watcher = new ClaudeStatusWatcher(source);
-    watcher.onStatusChange(cb);
-    await tick();
-    cb.mockClear();
-
-    source.rows = [row({ sessionId: 's1', editing: true, file: '/ws/b.ts', updatedAt: new Date(Date.parse(t0) + 1000).toISOString() })];
-    await (watcher as unknown as { handlePoll(): Promise<void> }).handlePoll();
-    expect(cb.mock.calls).toEqual([[false, '/ws/a.ts'], [true, '/ws/b.ts']]);
-  });
-
-  it('editing=false への遷移は直前にロックしたファイルを解除する', async () => {
-    const t0 = new Date().toISOString();
-    source.rows = [row({ sessionId: 's1', editing: true, file: '/ws/a.ts', updatedAt: t0 })];
-    const cb = jest.fn();
-    watcher = new ClaudeStatusWatcher(source);
-    watcher.onStatusChange(cb);
-    await tick();
-    cb.mockClear();
-
-    source.rows = [row({ sessionId: 's1', editing: false, file: '/ws/b.ts', updatedAt: new Date(Date.parse(t0) + 1000).toISOString() })];
-    await (watcher as unknown as { handlePoll(): Promise<void> }).handlePoll();
-    expect(cb.mock.calls).toEqual([[false, '/ws/a.ts']]);
-  });
-
-  it('stale 解除は最新行の file が変わっていても直前のロックを解除する', async () => {
-    jest.useFakeTimers();
-    try {
-      jest.setSystemTime(new Date('2026-06-27T00:00:00.000Z'));
-      const t0 = new Date().toISOString();
-      source.rows = [row({ sessionId: 's1', editing: true, file: '/ws/a.ts', updatedAt: t0 })];
-      const cb = jest.fn();
-      watcher = new ClaudeStatusWatcher(source);
-      watcher.onStatusChange(cb);
-      await flushMicrotasks();
-      cb.mockClear();
-
-      jest.setSystemTime(new Date(Date.parse(t0) + 31_000));
-      source.rows = [row({ sessionId: 's1', editing: true, file: '/ws/b.ts', updatedAt: t0 })];
-      await (watcher as unknown as { handlePoll(): Promise<void> }).handlePoll();
-      expect(cb.mock.calls).toEqual([[false, '/ws/a.ts']]);
-    } finally {
-      jest.useRealTimers();
-    }
+    const poll = (): Promise<void> => (watcher as unknown as { handlePoll(): Promise<void> }).handlePoll();
+    await poll();
+    expect(cb).toHaveBeenCalledTimes(1);
+    source.rows = [];
+    await poll();
+    expect(cb).toHaveBeenCalledTimes(2);
   });
 
   it('deleteSession はソースへ委譲する', async () => {

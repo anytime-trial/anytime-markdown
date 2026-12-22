@@ -2,7 +2,8 @@ import * as vscode from 'vscode';
 import * as path from 'node:path';
 import { MarkdownEditorProvider } from './providers/MarkdownEditorProvider';
 import { LinkValidationProvider } from './providers/LinkValidationProvider';
-import { ClaudeStatusWatcher, TimelineProvider, TimelineItem } from '@anytime-markdown/vscode-common';
+import { TimelineProvider, TimelineItem } from '@anytime-markdown/vscode-common';
+import { EditStatusWatcher } from './claude/EditStatusWatcher';
 import { WorkerStatusSource } from './claude/WorkerStatusSource';
 import { McpMarkdownServerProvider } from './providers/McpMarkdownServerProvider';
 import { registerMcpRegistrationCommand } from './commands/mcpRegistrationCommand';
@@ -301,9 +302,8 @@ export function activate(context: vscode.ExtensionContext) {
 	const wsRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
 	const claudeSubscriptions: vscode.Disposable[] = [];
 	if (wsRoot) {
-		const watcher = new ClaudeStatusWatcher(
-			new WorkerStatusSource(wsRoot, undefined, (msg) => timelineOutput.appendLine(msg)),
-		);
+		const logError = (msg: string): void => timelineOutput.appendLine(msg);
+		const watcher = new EditStatusWatcher(new WorkerStatusSource(wsRoot, undefined, logError), logError);
 		watcher.onStatusChange((editing, filePath) => {
 			const p = MarkdownEditorProvider.getInstance();
 			if (!p) return;

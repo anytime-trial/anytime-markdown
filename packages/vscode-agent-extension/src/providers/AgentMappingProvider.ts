@@ -1,8 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { resolveGitExecutable } from '@anytime-markdown/process-core';
 import * as vscode from 'vscode';
-import { ClaudeStatusWatcher, jstDateString } from '@anytime-markdown/vscode-common';
-import type { AgentInfo } from '@anytime-markdown/vscode-common';
 import type { ClaudeUsageCoordinator, ClaudeUsageRefreshResult } from '../usage/ClaudeUsageCoordinator';
 import type { UsageLimitRow } from '../usage/parseClaudeUsage';
 import type { CodexSessionScanner } from '../codex/CodexSessionScanner';
@@ -10,7 +8,10 @@ import type { CodexRateLimitSnapshot } from '@anytime-markdown/agent-core';
 import { buildAgentMapping, groupByWorkspace, parseWorktreeList, resolveSessionWorkspacePath } from '@anytime-markdown/agent-core';
 import type { WorktreeEntry, SessionMapping, AgentSource } from '@anytime-markdown/agent-core';
 import { SessionTreeItem, SourceGroupItem, TodaySummaryItem, UsageGroupItem, UsageLimitItem, WorkspaceGroupItem } from './AgentMappingItem';
+import type { ClaudeStatusWatcher } from '../status/ClaudeStatusWatcher';
+import type { AgentInfo } from '../status/types';
 import { AgentLogger } from '../utils/AgentLogger';
+import { jstDateString } from '../utils/jstDate';
 
 type AgentMappingItem = SessionTreeItem | SourceGroupItem | WorkspaceGroupItem | TodaySummaryItem | UsageGroupItem | UsageLimitItem;
 type UsageStatus = 'hidden' | 'fresh' | 'stale' | 'expired' | 'rateLimited' | 'error';
@@ -62,7 +63,7 @@ export class AgentMappingProvider
     /** 使用量の取得元。globalStorage の共有キャッシュ越しに全ウィンドウで 1 本化する（extension.ts が組み立てる）。 */
     private readonly usageCoordinator?: UsageRefreshSource,
   ) {
-    watcher.onMultiStatusChange(() => this.refresh());
+    watcher.onAgentsChange(() => this.refresh());
     if (this.codexScanner) {
       this._codexTimer = setInterval(() => {
         if (this._showCodexSessions()) {

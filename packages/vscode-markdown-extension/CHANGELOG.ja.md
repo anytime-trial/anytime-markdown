@@ -6,6 +6,10 @@
 
 ## [Unreleased]
 
+### 変更
+
+- 編集ロックの確認で、Claude Code の会話ログ（`~/.claude/projects/`）を読まないようにしました。ロックの動作は変わりません。
+
 ### 削除
 
 - 同梱スキル `anytime-doc-authoring` と、編集した Markdown の点検を求める Claude Code の Stop フック、設定 `anytimeMarkdown.claudeDocCheckHook` を、Anytime Agent 拡張へ移しました。引き続き使うには Anytime Agent 拡張を入れてください。
