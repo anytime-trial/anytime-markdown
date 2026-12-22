@@ -1,13 +1,11 @@
 // commands/killSwitch.test.ts — Kill Switch の手動オン・オフ。
-// 台帳と spool は実 FS の一時 git リポジトリで確かめる（agent-core の実装をそのまま通す）。
+// 台帳は実 FS の一時 git リポジトリで確かめる（agent-core の実装をそのまま通す）。
 import * as vscode from 'vscode';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
-  claimEmergencySpool,
-  emergencySpoolPath,
   readEmergencyState,
   resolveAirspaceDir,
   writeEmergencyState,
@@ -27,12 +25,6 @@ const showInformationMessage = vscode.window.showInformationMessage as jest.Mock
 const showErrorMessage = vscode.window.showErrorMessage as jest.Mock;
 
 const NOW = '2026-12-21T03:00:00.000Z';
-
-function drainSpool(dir: string) {
-  const claim = claimEmergencySpool(dir);
-  claim.settle([]);
-  return claim.events;
-}
 
 describe('Kill Switch commands (Agent extension)', () => {
   let repo: string;
@@ -64,7 +56,7 @@ describe('Kill Switch commands (Agent extension)', () => {
     expect(ids).toEqual(['anytime-agent.killSwitch', 'anytime-agent.releaseKillSwitch']);
   });
 
-  it('activates without asking for a reason: writes the ledger and spools a human kill_switch_on event with an empty reason', async () => {
+  it('activates without asking for a reason: writes the ledger with an empty reason', async () => {
     showWarningMessage.mockResolvedValueOnce('Activate');
 
     await activateKillSwitch(deps());
@@ -75,36 +67,7 @@ describe('Kill Switch commands (Agent extension)', () => {
       triggeredBy: 'human',
       triggeredAt: NOW,
     });
-    const events = drainSpool(airspaceDir);
-    expect(events).toHaveLength(1);
-    expect(events[0]).toMatchObject({
-      event: 'kill_switch_on',
-      reason: '',
-      actor: 'human',
-      sessionId: null,
-      occurredAt: NOW,
-    });
     expect(showInputBox).not.toHaveBeenCalled();
-  });
-
-  it('activates even when the record cannot be spooled, and says the record is missing', async () => {
-    // spool のパスをディレクトリにして追記を失敗させる
-    mkdirSync(emergencySpoolPath(airspaceDir), { recursive: true });
-    showWarningMessage.mockResolvedValueOnce('Activate');
-
-    await activateKillSwitch(deps());
-
-    expect(readEmergencyState(airspaceDir)?.active).toBe(true);
-    expect(showWarningMessage).toHaveBeenLastCalledWith(expect.stringMatching(/could not be recorded/i));
-    expect(showInformationMessage).toHaveBeenCalledWith('Kill Switch activated. Claude tool execution is now blocked.');
-  });
-
-  it('does not warn about the record when spooling succeeds', async () => {
-    showWarningMessage.mockResolvedValueOnce('Activate');
-
-    await activateKillSwitch(deps());
-
-    expect(showWarningMessage).toHaveBeenCalledTimes(1); // 確認ダイアログだけ
   });
 
   it('activation confirmation dismissed: changes nothing and says so', async () => {
@@ -113,11 +76,10 @@ describe('Kill Switch commands (Agent extension)', () => {
     await activateKillSwitch(deps());
 
     expect(readEmergencyState(airspaceDir)).toBeNull();
-    expect(drainSpool(airspaceDir)).toEqual([]);
     expect(showInformationMessage).toHaveBeenCalledWith('Kill Switch activation cancelled. Nothing was changed.');
   });
 
-  it('releases: clears the ledger and spools kill_switch_off with the activation reason', async () => {
+  it('releases: clears the ledger', async () => {
     writeEmergencyState(airspaceDir, {
       active: true,
       reason: 'runaway loop',
@@ -129,9 +91,6 @@ describe('Kill Switch commands (Agent extension)', () => {
     await releaseKillSwitch(deps());
 
     expect(readEmergencyState(airspaceDir)).toBeNull();
-    const events = drainSpool(airspaceDir);
-    expect(events).toHaveLength(1);
-    expect(events[0]).toMatchObject({ event: 'kill_switch_off', reason: 'runaway loop', actor: 'human' });
   });
 
   it('release when not active: tells the user and does not prompt', async () => {

@@ -58,7 +58,6 @@ describe('evaluateSectionLockGate', () => {
     );
     expect(verdict.kind).toBe('deny');
     expect(verdict.reason).toContain('タイトル > 設計');
-    expect(verdict.spoolEvents.map((e) => e.event)).toEqual(['section_lock_denied']);
   });
 
   it('Edit が非ロック節を変更するのは pass', () => {
@@ -68,7 +67,6 @@ describe('evaluateSectionLockGate', () => {
       dir,
     );
     expect(verdict.kind).toBe('pass');
-    expect(verdict.spoolEvents).toEqual([]);
   });
 
   it('Write でロック節を保持した全文置換は pass', () => {
@@ -134,7 +132,6 @@ describe('evaluateSectionLockGate', () => {
       dir,
     );
     expect(verdict.kind).toBe('warn');
-    expect(verdict.spoolEvents.map((e) => e.event)).toEqual(['section_lock_tamper']);
   });
 
   it('.md 以外・ロック無し・読取不能は pass（fail-open）', () => {

@@ -518,12 +518,8 @@ describe('setupClaudeHooks', () => {
     expect(report).toContain('api.writeLoopState');
     // 旧バンドル（関数未搭載）で落ちない後方互換ガード
     expect(report).toContain("typeof api.evaluateLoop !== 'function'");
-    // kill 段は S1 台帳への書込に集約（新たな deny 経路を作らない）+ spool 記録
+    // kill 段は S1 台帳への書込に集約（新たな deny 経路を作らない）
     expect(report).toContain('api.writeEmergencyState');
-    expect(report).toContain("event: 'kill_switch_on'");
-    expect(report).toContain("event: 'anomaly_detected'");
-    // detail_json は要件書 §12.4 のスキーマ（signature を含む。同一 tool の別引数ループを事後区別）
-    expect(report).toContain('signature: verdict.signature');
     expect(report).toContain('triggeredBy: \'loop-detector\'');
   });
 

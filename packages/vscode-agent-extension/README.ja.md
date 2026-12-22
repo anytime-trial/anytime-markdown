@@ -42,8 +42,6 @@ Anytime Agent は、すべての Claude Code セッションを一覧するア�
 | `PostToolUse` | `Bash` | `commit-tracker.sh` が git commit を検出して記録する |
 | `UserPromptSubmit` | — | `handoff-inject.sh`（引き継ぎ注入） |
 
-> セーフポイント・デブリーフ・事後修正指示を記録するフックは、Anytime Trail 拡張（2.1.0 以降）が持ちます。
-
 > Claude Code がインストールされていない場合（`~/.claude/` 不在時）は登録をスキップします。
 
 セッションが表示されない場合:
@@ -118,7 +116,6 @@ Claude Code の長期記憶（`~/.claude/projects/*/memory/`）と、タスク�
 
 - コマンドパレットの `Anytime Agent: Kill Switch（Claude ツール実行を遮断）` で発動し、`Anytime Agent: Kill Switch 解除` で解除します。発動には理由の入力が必要です
 - 遮断は、この拡張が登録する `PreToolUse` フックが行います。同じツール呼び出しを繰り返すループを検知したときも、自動で発動します
-- 発動・解除の記録は、Anytime Trail 拡張が回収して実行記録に残します。Trail Viewer の緊急パネルでは、状態とセーフポイントの一覧を確認できます（表示専用）
 
 ## 6. AI ノート
 
@@ -140,7 +137,7 @@ Claude Code の長期記憶（`~/.claude/projects/*/memory/`）と、タスク�
 | `anytime-cross-review` | Claude と Codex が同一 diff を独立レビューし、指摘を相互検証する |
 | `anytime-test-spec` | 実装済みの自動テストを棚卸しし、結果でなく「何を確かめているか」を人がレビューするテスト仕様書を新規作成・更新する |
 | `anytime-analysis` | 思考法ガイド付きで対象を分析し、結果を提案書（RFC / ADR / 軽量提案）または共起グラフ（`.cooc.json`）として出力する |
-| `anytime-session-exit` | セッションを締めて構造化デブリーフ（達成度・未解決事項・懸念点）を出力する |
+| `anytime-session-exit` | セッションを締めて達成度・未解決事項・懸念点を報告し、完了をタスクの記録へ書く |
 | `anytime-dev-audit` | PC 環境と Claude Code 設定を read-only で診断し、最適化プランを提示する |
 | `anytime-loop-start` / `anytime-loop-stop` | `.tickets/` のチケットを 1 件ずつ自動実行するループを開始・停止する |
 

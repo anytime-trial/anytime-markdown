@@ -9,7 +9,7 @@ import { type CaravanLogger, noopLogger } from '../logger';
  * 理由の行き先の activity_emergency_log は activity.db にあり、取り込みの接続（caravan-book.db）からは
  * 読み取り専用の ATTACH でしか見えない。activity.db の書き手は trail-server の TrailDatabase で、
  * 別接続から UPDATE すると TrailDatabase の保存（save）で上書きされ得る。そのため取り込みは
- * caravan_judgment_log_entries に入れるだけにし、緊急パネル（T5）はこの関数で理由を突き合わせる。
+ * caravan_judgment_log_entries に入れるだけにし、緊急イベントの一覧 APIはこの関数で理由を突き合わせる。
  */
 export interface JudgmentLogEmergencyReason {
   readonly event: EmergencyEventKind;

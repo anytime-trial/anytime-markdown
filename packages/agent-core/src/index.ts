@@ -69,7 +69,7 @@ export {
 } from './status/emergency';
 export type { EmergencyState } from './status/emergency';
 export { evaluateSectionLockGate } from './status/sectionLockGate';
-export type { SectionLockSpoolEvent, SectionLockVerdict } from './status/sectionLockGate';
+export type { SectionLockVerdict } from './status/sectionLockGate';
 export {
   KILL_CONSECUTIVE,
   LOOP_WINDOW,
@@ -83,27 +83,6 @@ export {
   writeLoopState,
 } from './status/loopDetector';
 export type { LoopState, LoopVerdict } from './status/loopDetector';
-export {
-  EMERGENCY_SPOOL_MAX,
-  appendEmergencySpool,
-  claimEmergencySpool,
-  emergencySpoolPath,
-} from './status/emergencySpool';
-export type { EmergencySpoolEvent } from './status/emergencySpool';
-export type { JsonlSpoolClaim } from './status/jsonlSpool';
-export {
-  STOP_HOOK_SPOOL_MAX,
-  appendStopHookSpool,
-  consolidateStopHookSpoolEvents,
-  claimStopHookSpool,
-  isStopHookSpoolEvent,
-  stopHookSpoolPath,
-} from './status/stopHookSpool';
-export type {
-  FlightReviewSpoolPayload,
-  SafePointSpoolPayload,
-  StopHookSpoolEvent,
-} from './status/stopHookSpool';
 export type {
   AgentSessionRow,
   AgentSessionEdit,

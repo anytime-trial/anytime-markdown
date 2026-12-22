@@ -4,13 +4,8 @@
 // 遮断そのものは本拡張が配る PreToolUse フック（agent-status-report.mjs gate）が行う。
 // オン・オフと遮断を同じ拡張に置くのは、「停止したと表示されるのに遮断されない」状態を
 // 構成上起こさないため（以前は Trail 拡張にあり、Trail 拡張だけの環境で起きた）。
-//
-// 記録（activity_emergency_log）は daemon へ直接送らず emergency spool へ追記する。
-// ループ検知の自動停止と同じ経路で、Trail 拡張が回収する。Trail 拡張が無い・止まっている
-// 環境でも主効果（台帳）は成立し、記録は spool に残る。
 import * as vscode from 'vscode';
 import {
-  appendEmergencySpool,
   clearEmergencyState,
   readEmergencyState,
   resolveAirspaceDir,
@@ -58,32 +53,6 @@ function requireAirspaceDir(deps: KillSwitchDeps): string | null {
   return dir;
 }
 
-/**
- * 記録は副次効果。主効果（台帳）は成立済みなので失敗で操作を巻き戻さないが、
- * 人が行った発動・解除が実行記録から欠けることは画面でも知らせる（ログだけでは気づけない）。
- */
-function recordEvent(
-  dir: string,
-  event: 'kill_switch_on' | 'kill_switch_off',
-  reason: string,
-  occurredAt: string,
-): void {
-  let failed = false;
-  appendEmergencySpool(
-    dir,
-    { occurredAt, event, reason, actor: 'human', sessionId: null, detailJson: JSON.stringify({ via: 'vscode-agent' }) },
-    (message) => {
-      failed = true;
-      AgentLogger.warn(`[emergency] ${message}`);
-    },
-  );
-  if (failed) {
-    void vscode.window.showWarningMessage(
-      'The Kill Switch change could not be recorded to the emergency log. The change itself has taken effect. See the Anytime Agent output for details.',
-    );
-  }
-}
-
 export async function activateKillSwitch(deps: KillSwitchDeps): Promise<void> {
   const dir = requireAirspaceDir(deps);
   if (dir === null) return;
@@ -98,12 +67,8 @@ export async function activateKillSwitch(deps: KillSwitchDeps): Promise<void> {
     return;
   }
 
-  // 理由は聞かない。理由の正本はタスクの log.md の `緊急操作` で、緊急パネルが発生時刻で
-  // 突き合わせる（spec 31.trail/24 FR-JL-11）。ここでも入力させると同じ情報の入口が 2 つになる。
-  const reason = '';
-  const triggeredAt = nowIso(deps);
   try {
-    writeEmergencyState(dir, { active: true, reason, triggeredBy: 'human', triggeredAt });
+    writeEmergencyState(dir, { active: true, reason: '', triggeredBy: 'human', triggeredAt: nowIso(deps) });
   } catch (err) {
     AgentLogger.error('[emergency] failed to write kill switch ledger', err);
     void vscode.window.showErrorMessage(
@@ -112,7 +77,6 @@ export async function activateKillSwitch(deps: KillSwitchDeps): Promise<void> {
     return;
   }
   AgentLogger.info('[emergency] kill switch ON');
-  recordEvent(dir, 'kill_switch_on', reason, triggeredAt);
   void vscode.window.showInformationMessage('Kill Switch activated. Claude tool execution is now blocked.');
 }
 
@@ -145,8 +109,6 @@ export async function releaseKillSwitch(deps: KillSwitchDeps): Promise<void> {
     return;
   }
   AgentLogger.info('[emergency] kill switch OFF');
-  // 解除の理由は尋ねない。解除の行にも発動時の理由を残し、どの停止を解いたかを記録から追えるようにする。
-  recordEvent(dir, 'kill_switch_off', state.reason, nowIso(deps));
   void vscode.window.showInformationMessage('Kill Switch released.');
 }
 
