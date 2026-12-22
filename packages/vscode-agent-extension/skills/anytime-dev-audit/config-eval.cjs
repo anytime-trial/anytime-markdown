@@ -50,8 +50,9 @@ function assertParentInside(ws, target) {
   if (!isInside(fs.realpathSync(parent), fs.realpathSync(ws))) throw new Error(`作業フォルダの外を指すリンクの先は扱えません: ${path.relative(ws, target)}`);
 }
 
-/** overlay を重ねる。リンクはそのまま写す（絶対パスに直すと、エージェントの書き込みが元の overlay に届く）。 */
+/** overlay を重ね、写したリンクを返す。リンクはそのまま写す（絶対パスに直すと、エージェントの書き込みが元の overlay に届く）。 */
 function copyOverlay(root, ws, rel = '') {
+  const links = [];
   for (const e of fs.readdirSync(path.join(root, rel), { withFileTypes: true })) {
     const p = path.join(rel, e.name);
     if (p === '.git') continue;
@@ -63,7 +64,7 @@ function copyOverlay(root, ws, rel = '') {
       if (current?.isSymbolicLink()) throw new Error(`overlay のフォルダと同じ場所にリンクがあります。remove に加えてください: ${p}`);
       if (current && !current.isDirectory()) fs.rmSync(dest);
       fs.mkdirSync(dest, { recursive: true });
-      copyOverlay(root, ws, p);
+      links.push(...copyOverlay(root, ws, p));
       continue;
     }
     if (current) fs.rmSync(dest, { recursive: true });
@@ -74,6 +75,17 @@ function copyOverlay(root, ws, rel = '') {
     const link = fs.readlinkSync(src);
     if (path.isAbsolute(link) || !isInside(path.resolve(path.dirname(src), link), root)) throw new Error(`overlay の外を指すリンクは使えません: ${p}`);
     fs.symlinkSync(link, dest);
+    links.push(dest);
+  }
+  return links;
+}
+
+/** 起点にあるリンクを経由して外を指す場合があるので、重ね終えた後の実際の行き先を確かめる。 */
+function assertLinksInside(ws, links) {
+  for (const link of links) {
+    const target = path.resolve(fs.realpathSync(path.dirname(link)), fs.readlinkSync(link));
+    assertParentInside(ws, target);
+    if (fs.existsSync(target) && !isInside(fs.realpathSync(target), fs.realpathSync(ws))) throw new Error(`作業フォルダの外を指すリンクになります: ${path.relative(ws, link)}`);
   }
 }
 
@@ -83,7 +95,7 @@ function applyArm(ws, arm) {
     assertParentInside(ws, target);
     fs.rmSync(target, { recursive: true, force: true });
   }
-  if (arm.overlay) copyOverlay(arm.overlay, ws);
+  if (arm.overlay) assertLinksInside(ws, copyOverlay(arm.overlay, ws));
 }
 
 const liveTemps = new Set();
@@ -194,11 +206,11 @@ function runProcess({ file, args, cwd, input = '', timeoutMs, shell = false, env
   });
 }
 
-/** コマンドを順に実行し、失敗したものを返す。すべて成功なら null。broken は、合否を決められない失敗（時間切れ・起動の失敗）。 */
+/** コマンドを順に実行し、失敗したものを返す。すべて成功なら null。broken は、合否を決められない失敗（時間切れ・起動の失敗。126 と 127 はシェルがコマンドを起動できないとき）。 */
 async function firstFailure(commands, ws, timeoutMs) {
   for (const command of commands) {
     const r = await runProcess({ file: command, args: [], shell: true, cwd: ws, timeoutMs, env: commandEnv(process.env) });
-    if (r.code !== 0 || r.aborted) return { command, detail: r.aborted || r.error || `exit ${r.code}`, output: `${r.stdout}\n${r.stderr}`.slice(-2000), broken: Boolean(r.aborted || r.error) };
+    if (r.code !== 0 || r.aborted) return { command, detail: r.aborted || r.error || `exit ${r.code}`, output: `${r.stdout}\n${r.stderr}`.slice(-2000), broken: Boolean(r.aborted || r.error) || r.code === 126 || r.code === 127 };
   }
   return null;
 }
@@ -362,7 +374,7 @@ function resolveRevisions(suite) {
 function forbiddenPaths(suite, given, suitePath, outDir) {
   const worktrees = git(suite.repo, ['worktree', 'list', '--porcelain']).split('\n').filter((l) => l.startsWith('worktree ')).map((l) => l.slice('worktree '.length));
   const gitDir = path.resolve(suite.repo, git(suite.repo, ['rev-parse', '--git-common-dir']).trim());
-  const listed = [given, suite.repo, gitDir, ...worktrees, path.dirname(suitePath), outDir, ...(suite.forbiddenPaths || [])];
+  const listed = [given, suite.repo, gitDir, ...worktrees, path.dirname(suitePath), path.dirname(fs.realpathSync(suitePath)), outDir, ...(suite.forbiddenPaths || [])];
   const real = listed.filter((p) => fs.existsSync(p)).map((p) => fs.realpathSync(p));
   const all = [...new Set([...listed, ...real].map((p) => path.resolve(p)))];
   const tmp = fs.realpathSync(os.tmpdir());
@@ -374,28 +386,14 @@ function forbiddenPaths(suite, given, suitePath, outDir) {
 /** 同じ結果のフォルダへの二重起動を防ぐ。承認した回数と費用の上限を、2 つのプロセスが別々に使うのを避ける。 */
 function acquireLock(outDir) {
   const file = path.join(outDir, 'run.lock');
-  for (let i = 0; i < 2; i++) {
-    try {
-      fs.writeFileSync(file, String(process.pid), { flag: 'wx' });
-      return () => fs.rmSync(file, { force: true });
-    } catch (e) {
-      if (e.code !== 'EEXIST') throw e;
-    }
-    const pid = Number(fs.readFileSync(file, 'utf8'));
-    if (pid > 0 && isAlive(pid)) throw new Error(`別の run が動いています（pid ${pid}）: ${outDir}`);
-    if (!(pid > 0)) throw new Error(`ロックを読めません。ほかに run が動いていなければ削除してください: ${file}`);
-    fs.rmSync(file, { force: true });
-  }
-  throw new Error(`ロックを取れません: ${file}`);
-}
-
-function isAlive(pid) {
   try {
-    process.kill(pid, 0);
-    return true;
+    fs.writeFileSync(file, String(process.pid), { flag: 'wx' });
   } catch (e) {
-    return e.code !== 'ESRCH';
+    if (e.code !== 'EEXIST') throw e;
+    // 古いロックを自動で消すと、同時に起動した 2 つが両方とも取れてしまう。
+    throw new Error(`別の run が動いています（pid ${fs.readFileSync(file, 'utf8')}）。動いていなければ、このファイルを消してください: ${file}`);
   }
+  return () => fs.rmSync(file, { force: true });
 }
 
 function parseArgs(argv) {

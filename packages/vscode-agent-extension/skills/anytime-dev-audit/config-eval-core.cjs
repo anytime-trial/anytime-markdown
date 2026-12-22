@@ -255,8 +255,8 @@ function readTranscript(runner, stdout) {
 function findLeak(actions, forbidden) {
   return forbidden.find((p) => actions.some((a) => {
     for (let i = a.indexOf(p); i !== -1; i = a.indexOf(p, i + 1)) {
-      // `/repo` を探して、`/repo-docs` や `/tmp/x/src/repo` に当たらないようにする。`../../repo` には当てる。
-      if (!/[\w.-]/.test(a[i + p.length] || '') && !/[\w-]/.test(a[i - 1] || '')) return true;
+      // `/repo` を探して、`/repo-docs` や `/tmp/x/src/repo` に当たらないようにする。`../../repo` と `-f/repo` には当てる。
+      if (!/[\w.-]/.test(a[i + p.length] || '') && (!/[\w-]/.test(a[i - 1] || '') || /(?:^|[\s"'])-[\w-]*$/.test(a.slice(Math.max(0, i - 40), i)))) return true;
     }
     return false;
   })) ?? null;

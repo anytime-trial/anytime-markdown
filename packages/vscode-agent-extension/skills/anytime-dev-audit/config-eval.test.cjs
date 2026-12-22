@@ -109,6 +109,8 @@ test('findLeak は元のリポジトリの操作を見つけ、名前が似た�
   expect(ce.findLeak(['{"command":"cat /repo-docs/a /repo/b"}'], ['/repo'])).toBe('/repo');
   expect(ce.findLeak(['cat /tmp/w/src/repo/a.ts', 'https://example.com/me/repo'], ['/repo'])).toBeNull();
   expect(ce.findLeak(['cat ../../repo/a.ts'], ['/repo'])).toBe('/repo');
+  expect(ce.findLeak(['grep -f/repo/patterns x'], ['/repo'])).toBe('/repo');
+  expect(ce.findLeak(['cat my-app/repo/a.ts'], ['/repo'])).toBeNull();
   // 改行の直後のパスも見つける。
   const { actions } = ce.readTranscript('claude', claudeLog({ inputs: [{ command: 'ls\n/repo/run.sh' }] }));
   expect(ce.findLeak(actions, ['/repo'])).toBe('/repo');
@@ -298,6 +300,9 @@ describe('実際の git リポジトリで', () => {
     suite.timeoutMinutes = 0.005;
     suite.tasks[0].verify = ['sleep 5'];
     expect(await run('impl', ({ cwd }) => fix(cwd))).toMatchObject({ status: 'infra' });
+    suite.timeoutMinutes = 1;
+    suite.tasks[0].verify = ['no-such-command-for-test'];
+    expect(await run('impl', ({ cwd }) => fix(cwd))).toMatchObject({ status: 'infra' });
   });
 
   test('リンクをたどって作業フォルダの外を消したり書いたりしない', async () => {
@@ -312,6 +317,11 @@ describe('実際の git リポジトリで', () => {
     expect(await ce.checkTask({ ...suite, arms: [arm('a', { remove: ['.claude/foo'] })] }, task)).toContain('外を指すリンク');
     expect(await ce.checkTask({ ...suite, arms: [arm('a', { overlay })] }, task)).toContain('remove に加えて');
     expect(fs.readdirSync(shared)).toEqual(['foo']);
+    // 起点のリンクを経由して外を指すリンクも拒否する。
+    const viaLink = path.join(dir, 'via');
+    fs.mkdirSync(viaLink);
+    fs.symlinkSync('.claude/foo', path.join(viaLink, 'config'));
+    expect(await ce.checkTask({ ...suite, arms: [arm('a', { overlay: viaLink })] }, task)).toContain('作業フォルダの外を指す');
     // リンクそのものを消してから重ねるのはよい。
     expect(await ce.checkTask({ ...suite, arms: [arm('a', { overlay, remove: ['.claude'] })] }, task)).toBeNull();
     expect(fs.readdirSync(shared)).toEqual(['foo']);
@@ -380,7 +390,7 @@ describe('実際の git リポジトリで', () => {
     // 別の run が動いている間は始めない。
     fs.writeFileSync(path.join(out, 'run.lock'), String(process.pid));
     expect(cli('run', '--approved-runs', '0').stderr).toContain('別の run が動いています');
-    fs.writeFileSync(path.join(out, 'run.lock'), '999999999');
+    fs.rmSync(path.join(out, 'run.lock'));
     expect(cli('run', '--approved-runs', '0').code).toBe(2);
     expect(fs.existsSync(path.join(out, 'run.lock'))).toBe(false);
     fs.writeFileSync(suiteFile, JSON.stringify({ ...suite, runs: 2 }));
