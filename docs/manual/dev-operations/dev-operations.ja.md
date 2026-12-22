@@ -242,11 +242,11 @@ develop へのローカルマージまでは AI が完結し、その先の受�
 
 ### 6. ふりかえり（週次定期 + インシデント）
 
-**利用スキル**（定期の点検一群: Trail 記録の分析 + 環境・設定の診断）: `anytime-dev-retro`（Trail の 2 つの DB を横断した健全性分析・ふりかえり。行動・品質に加え、旧 `anytime-token-budget` を統合したセッション粒度のコスト分析＝Opus 比率・cache_read 膨張・セッション衛生も担う。閾値超シグナルは提案書＋チケットを起票）・`anytime-dev-audit`（PC 環境・Claude Code 設定＝CLAUDE.md / rules / skills / hooks / settings / MCP の read-only 診断。開発活動でなく環境・設定側の点検。影響度×工数マトリクスと最適化プランを提示）・`anytime-proposal`（改善提案・再発防止策の提案書起草）・`anytime-session-exit`（セッション完了報告。達成度などを文章で報告し、完了をタスクの `log.md` へ書く）。
+**利用スキル**（定期の点検一群: Trail 記録の分析 + 環境・設定の診断）: `anytime-dev-retro`（Trail の 2 つの DB を横断した健全性分析・ふりかえり。行動・品質に加え、旧 `anytime-token-budget` を統合したセッション粒度のコスト分析＝Opus 比率・cache_read 膨張・セッション衛生も担う。閾値超シグナルは提案書＋チケットを起票）・`anytime-dev-audit`（PC 環境・Claude Code 設定＝CLAUDE.md / rules / skills / hooks / settings / MCP の read-only 診断。開発活動でなく環境・設定側の点検。影響度×工数マトリクスと最適化プランを提示）・`anytime-proposal`（改善提案・再発防止策の提案書起草）・`anytime-dev-cycle` §6（セッション完了報告。達成度などを文章で報告する）。
 
 **行動・コスト・品質の確認は、Trail Viewer の随時目視ではなく定期・自動の分析で行う。** `anytime-dev-retro` が Trail の記録を横断分析し、閾値を超えたシグナルだけを改善へつなぐ。事故から出た再発防止策も、週次分析から出た改善も、要件書・設計書の改訂としてループ A へ戻る。
 
-1. **セッションの締め**: 作業を締める時に `anytime-session-exit` で達成度・未解決事項・次回の懸念点を報告する。Trail を使う場合は、完了をタスクの `log.md` へ書く（スキルの手順には含まれない）
+1. **セッションの締め**: 作業を締める時に「デブリーフ」と指示し、`anytime-dev-cycle` §6 に沿って達成度・未解決事項・次回の懸念点を報告する。Trail を使う場合は、完了をタスクの `log.md` へ書く（スキルの手順には含まれない）
 2. **インシデント発生時**: 人が重大度と復旧方針を決定 → AI が原因分析（why-why-why 3 段以上）と再発防止策を `anytime-proposal` で起草 → 人が採否を判断する
 3. **週次定期（開発活動）**: `anytime-dev-retro` が Trail の記録（行動・コスト・品質・レビュー指摘・ドリフト）を横断分析して健全性レポート＋コスト詳細を出力し、受入台帳の経路別見逃し率（`caravan_acceptance_records` / miss-rate API）を昇格シグナルへ加える（この retro 側の配線は S5 残件で未実装。現状は farm のリスクルーティングが Level Gate として直接参照している）。閾値を超えるシグナルのみ `anytime-proposal` で改善提案へ昇格させ、**提案 1 件につきチケットを 1 件起票する**（`backlog` / 担当 `user` / ワークスペース `anytime-markdown`）。人はチケットの採否を判断し、着手させるときに担当を `agent` へ変える。例外として**観点の穴クラスタ**（観点 `none` の同種レビュー指摘が 2 回連続のレトロで残存）の昇格チケットは、承認後の反映先が要件書・設計書でなく global スキル `code-review-checklist` への**条文追加**になる（出典 finding_id をインライン記載。条文の効果は次回以降のレポートの章別 30 日窓件数で観測される）
 4. **環境・設定の点検**: `anytime-dev-audit` で PC 環境・Claude Code 設定（CLAUDE.md / rules / skills / hooks / settings / MCP）のドリフトを read-only 診断する。dev-retro（開発活動）とは別レイヤーの定期点検で、影響度×工数マトリクスと段階的最適化プランを得る（改善は同様に提案・チケット化できる）

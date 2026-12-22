@@ -37,4 +37,4 @@ DOM 計測と状態更新を組み合わせる場合、無限ループ防止策�
 - global `~/.claude/rules/code-quality.md` — 汎用コード品質規約（§2 DOM 計測）
 - global スキル `code-review-checklist` — レビュー観点（§10 パフォーマンス）
 - `screen-design` — エディタページのレイアウト・パディング構造
-- `vanilla-ui-conventions` — markdown-editor（脱 React vanilla DOM エディタ）の実装規約
+- `anytime-coding-conventions` の `references/vanilla-ui-conventions.md` — markdown-editor（脱 React vanilla DOM エディタ）の実装規約
