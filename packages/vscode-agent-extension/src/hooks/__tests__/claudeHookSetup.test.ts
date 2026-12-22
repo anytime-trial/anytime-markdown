@@ -1070,6 +1070,20 @@ module.exports = {
       expect(context).not.toContain('record_instruction');
     });
 
+    test('SessionStart は続きの作業で、書く前に前回の記録を読む手順を案内する', () => {
+      const { stdout } = runMode('session-start', { session_id: SID });
+      const context = (JSON.parse(stdout) as { hookSpecificOutput: { additionalContext: string } })
+        .hookSpecificOutput.additionalContext;
+      expect(context).toContain(path.join(docsRoot, 'records', 'tasks') + '/index.md');
+      // 読む → 実際の状態と照合する → 報告する、の順に並び、書き方の案内より前にある
+      const order = ['log.md の末尾のブロックを読む', 'git log', '3 行で利用者に報告', '## YYYY-MM-DD HH:MM 判断ログ'].map((s) =>
+        context.indexOf(s),
+      );
+      expect(order).not.toContain(-1);
+      expect(order).toEqual([...order].sort((a, b) => a - b));
+      expect(context).toContain('検証役');
+    });
+
     test('SessionStart は docsRoot が分からなくても案内を出す（場所は <docsRoot> のまま）', () => {
       fs.rmSync(path.join(tmpWorkspace, 'CLAUDE.md'));
       const { stdout } = runMode('session-start', { session_id: SID });
