@@ -19,6 +19,7 @@
   - `anytime-dev-cycle`: 設計書からの意図的な逸脱の理由を、タスクの `log.md` に残します。スキル・フック・拡張の設定を変えたときは、docsRoot の `guideline` も突き合わせます。
   - `anytime-analysis`: ADR のひな形に「予測した結果」と「見直す条件」を加えました。
   - `anytime-doc-authoring`: 箇条書きを 3 階層まで認め、技術記事の「つまり」での言い換えを勧めるのをやめました。
+  - `anytime-doc-authoring`、`anytime-dev-cycle`: テスト仕様書を、ユーザーの指示がある時に加えて、リリース手順が新機能のぶんを求める時にも作るようにしました。
 
 ## [2.2.0] - 2026-12-22
 

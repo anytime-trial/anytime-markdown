@@ -172,7 +172,7 @@ AI はテスト設計者で、実行と合否判定は人間が行う。成果�
 
 ## 7. テスト仕様書（旧 anytime-test-spec）
 
-実装済みの自動テストが「何を確かめているか」を人がレビューする文書。**ユーザーの指示がある時だけ作成・更新する**。必要と判断しても自分では始めず、提案する。着手前に `references/test-spec.ja.md` を Read する（雛形は `references/test-spec-template.ja.md`、テストの列挙は `.claude/skills/anytime-doc-authoring/scripts/collect-tests.cjs`）。合否・カバレッジ率は載せず、レビュー列は人が埋める。
+実装済みの自動テストが「何を確かめているか」を人がレビューする文書。**リリース手順がリリースに含む新機能のぶんを求める時と、ユーザーの指示がある時に作成・更新する**。ほかの場面では自分で始めず、提案する。着手前に `references/test-spec.ja.md` を Read する（雛形は `references/test-spec-template.ja.md`、テストの列挙は `.claude/skills/anytime-doc-authoring/scripts/collect-tests.cjs`）。合否・カバレッジ率は載せず、レビュー列は人が埋める。
 
 ## 指示の明確さ（clarity）の評価
 

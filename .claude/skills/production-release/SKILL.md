@@ -315,6 +315,21 @@ done
 - `next build` 失敗 → Netlify デプロイで同じエラーが発生する。依存パッケージのバージョン不整合が主な原因。`npm ls <package>` で重複バージョンを確認し、`overrides` で統一する。
 - `webpack` 失敗 → ビルドログの最初のエラーから対処。依存関係の問題なら `npm ci` を再実行。
 
+### Step 5.5: 受け入れ（テスト仕様書の内容確認）
+
+リリースに新機能を含む場合だけ行う。新機能の有無は次で調べる。
+
+```bash
+git log origin/master..develop --no-merges --oneline --grep='^feat'
+```
+
+0 件なら、「新機能なし」と報告して Step 6 へ進む。1 件以上なら次を行う。
+
+1. 新機能ごとに、テスト仕様書を `anytime-doc-authoring` §7 の手順で作る。同じ対象の仕様書があれば更新する。
+2. 仕様書のパスと要確認点を人へ示し、自動テストの内容と、人手でしかできない試験の合否を AskUserQuestion で聞く。結果が全件 PASS でも、この確認は省かない。
+3. 合格なら、タスクの `log.md` に受け入れの記録を残す（`- 決定: <機能> の受け入れは合格（人）。理由: <人が確かめた内容>。テスト仕様書: <パス>@<sourceCommit>`）。
+4. 不合格なら Step 6 へ進まない。テストか実装を直し、Step 5 からやり直す。
+
 ### Step 6: VSIX パッケージ作成
 
 リリース対象に応じて VSIX を生成する:
@@ -592,6 +607,7 @@ Marketplace に公開済みで問題が発覚した場合:
 [ ] E2E カバレッジ出力確認（coverage/coverage-final.json）
 [ ] next build 通過（packages/web-app）
 [ ] webpack ビルド通過（拡張機能 6 本）
+[ ] 新機能のテスト仕様書を人が確認し、受け入れの記録を log.md に残した（新機能が無ければ対象外）
 [ ] VSIX 生成済み（リリース対象の拡張機能・extension pack。trail 系・database 系は ci.yml の build-trail / build-database で各 4 VSIX を CI 生成）
 [ ] ローカルインストール完了（動作確認依頼は不要）
 [ ] コミット・push 済み
