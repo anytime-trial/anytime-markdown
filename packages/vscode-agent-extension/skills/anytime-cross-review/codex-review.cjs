@@ -8,6 +8,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { createHash } = require('node:crypto');
 const { spawn, spawnSync } = require('node:child_process');
 
 const START = '<<<CROSS-REVIEW-START>>>';
@@ -22,6 +23,18 @@ const DEFAULT_CODEX_MODEL = 'gpt-6.3-astra';
 const DEFAULT_CODEX_EFFORT = 'medium';
 /** 5 分では 30 ファイル規模の diff で時間切れになった実績がある。 */
 const DEFAULT_TIMEOUT_MS = 15 * 60 * 1000;
+/** setTimeout が受け付ける上限。超えると即時に発火する。 */
+const MAX_TIMEOUT_MS = 2 ** 31 - 1;
+
+/** CROSS_REVIEW_TIMEOUT_MS を解決する。不正な値は、別の上限で走らせず throw する。 */
+function parseTimeoutMs(raw) {
+  if (raw === undefined || raw === '') return DEFAULT_TIMEOUT_MS;
+  const ms = Number(raw);
+  if (!Number.isInteger(ms) || ms < 1 || ms > MAX_TIMEOUT_MS) {
+    throw new Error(`CROSS_REVIEW_TIMEOUT_MS は 1〜${MAX_TIMEOUT_MS} の整数(ミリ秒)で指定してください: ${raw}`);
+  }
+  return ms;
+}
 
 /**
  * CLI 引数を解決する。`--base x` と `--base=x` の両形式を受理する。
@@ -94,43 +107,66 @@ function buildReviewPrompt(base) {
   ].join('\n');
 }
 
-/** codex stdout からセンチネル間のレビュー本文を取り出す。不在なら null。 */
+/**
+ * codex stdout からセンチネル間のレビュー本文を取り出す。不在なら null。
+ * マーカーは単独の行だけを認め、終了は最後のものを採る(本文がマーカーを引用しても、以降の指摘を落とさない)。
+ */
 function extractReviewSection(stdout) {
-  const s = String(stdout);
-  const i = s.indexOf(START);
-  const j = s.indexOf(END);
-  if (i === -1 || j === -1 || j <= i) return null;
-  return s.slice(i + START.length, j).trim();
+  const lines = String(stdout).split('\n');
+  const marks = lines.map((l) => l.trim());
+  const i = marks.indexOf(START);
+  const j = marks.lastIndexOf(END);
+  if (i === -1 || j <= i) return null;
+  return lines.slice(i + 1, j).join('\n').trim();
 }
 
-/** レビュー本文から {index, severity} 配列を抽出する。 */
-function parseFindings(section) {
-  const text = String(section);
-  const lines = text.split('\n');
-  const findings = [];
-  let current = null;
-  for (const line of lines) {
-    const head = /^###\s+(\d+)\./.exec(line);
-    if (head) {
-      if (current) findings.push(current);
-      current = { index: Number(head[1]), severity: 'info' };
-      continue;
-    }
-    if (current) {
-      const sev = /^[-*]?\s*(?:\*\*)?重大度(?:\*\*)?\s*[：:]\s*(error|warn|warning|info|エラー|警告|軽微)/i.exec(line);
-      if (sev) {
-        const v = sev[1].toLowerCase();
-        current.severity = /error|エラー/.test(v) ? 'error' : /warn|警告/.test(v) ? 'warn' : 'info';
-      }
+/** コードブロックの外にある行と、閉じていないコードブロックの有無を返す。 */
+function proseLines(section) {
+  const lines = [];
+  let fence = null;
+  for (const line of String(section).split('\n')) {
+    const m = /^\s*(`{3,}|~{3,})(.*)$/.exec(line);
+    if (fence === null) {
+      if (m) fence = m[1];
+      else lines.push(line);
+    } else if (m && m[1].startsWith(fence) && !m[2].trim()) {
+      fence = null;
     }
   }
-  if (current) findings.push(current);
+  return { lines, unclosed: fence !== null };
+}
+
+/** レビュー本文から {index, severity} 配列を抽出する。重大度を読めない指摘は severity が null になる。 */
+function parseFindings(section) {
+  const findings = [];
+  for (const line of proseLines(section).lines) {
+    const head = /^###\s+(\d+)\./.exec(line);
+    if (head) {
+      findings.push({ index: Number(head[1]), severity: null });
+      continue;
+    }
+    const current = findings[findings.length - 1];
+    const sev = /^[-*]?\s*(?:\*\*)?重大度(?:\*\*)?\s*[：:]\s*[*`]*(error|warn|warning|info|エラー|警告|軽微)/i.exec(line);
+    if (!current || !sev) continue;
+    const v = sev[1].toLowerCase();
+    current.severity = /error|エラー/.test(v) ? 'error' : /warn|警告/.test(v) ? 'warn' : 'info';
+  }
   return findings;
 }
 
-/** 「指摘なし」とだけ書かれた本文か。書式の崩れた指摘を 0 件の成功と取り違えないために使う。 */
-function isNoFindings(section) {
-  return /^指摘なし[。.]?$/.test(String(section).trim());
+/**
+ * Round 1 の本文が書式に合わない理由を返す。合っていれば null。
+ * 崩れた指摘を数え落としたり軽い重大度にしたりしたまま、成功扱いにしないために使う。
+ */
+function reviewFormatProblem(section, findings) {
+  if (/^指摘なし[。.]?$/.test(section)) return null;
+  if (findings.length === 0) return 'no "### N." heading';
+  const { lines, unclosed } = proseLines(section);
+  if (unclosed) return 'unclosed code block';
+  const stray = lines.find((l) => /^#{1,6}\s/.test(l) && !/^###\s+\d+\./.test(l));
+  if (stray) return `unexpected heading "${stray}"`;
+  const noSeverity = findings.filter((f) => f.severity === null).map((f) => f.index);
+  return noSeverity.length > 0 ? `no severity in finding ${noSeverity.join(', ')}` : null;
 }
 
 /** 指摘群の最大重大度（error > warn > info）。空なら info。 */
@@ -145,10 +181,9 @@ function maxSeverity(findings) {
 
 /**
  * codex 実行前後の worktree fingerprint を比較し変更を検出する。
- * fingerprint は HEAD・ブランチ名 + `git status --porcelain` + `git diff HEAD`(追跡ファイルの内容)を含むため、
- * コミットされて作業ツリーがきれいに戻った変更も、
- * 実行前から dirty だったファイルへの上書きも(内容差で)検出できる。
- * mutated は文字列一致で判定。added は porcelain 行集合の新規分(best-effort・参考用)。
+ * fingerprint は HEAD・ブランチ名・`git status --porcelain`・内容のハッシュを 1 行ずつ並べたもので、
+ * コミットされて作業ツリーがきれいに戻った変更や、実行前から dirty だったファイルへの上書きも検出できる。
+ * mutated は文字列一致で判定。added は新しく現れた行(best-effort・参考用)で、ログに出るため内容を含めない。
  */
 function detectMutation(beforeFingerprint, afterFingerprint) {
   const before = String(beforeFingerprint);
@@ -211,10 +246,12 @@ async function runReview(o) {
     return { ok: false, error: 'no review section (sentinels missing)', mutated: false, findingCount: 0, maxSeverity: 'info', section: null };
   }
   const findings = parseFindings(section);
-  // Round 2(prompt 指定)の本文は confirm / refute の判定なので、指摘の書式は求めない。
-  if (o.prompt === undefined && findings.length === 0 && !isNoFindings(section)) {
-    logger.error(`[cross-review] 本文が指摘の書式に合いません。本文:\n${section}`);
-    return { ok: false, error: 'review format mismatch (no "### N." heading)', mutated: false, findingCount: 0, maxSeverity: 'info', section };
+  // Round 2(prompt 指定)の本文は指摘の一覧ではなく、confirm / refute の判定になる。
+  const roundTwoProblem = /confirm|refute/i.test(section) ? null : 'no confirm / refute verdict';
+  const problem = o.prompt === undefined ? reviewFormatProblem(section, findings) : roundTwoProblem;
+  if (problem) {
+    logger.error(`[cross-review] 本文が決まった書式に合いません(${problem})。本文:\n${section}`);
+    return { ok: false, error: `review format mismatch: ${problem}`, mutated: false, findingCount: 0, maxSeverity: 'info', section };
   }
   return { ok: true, error: null, mutated: false, findingCount: findings.length, maxSeverity: maxSeverity(findings), section };
 }
@@ -248,22 +285,32 @@ function fingerprint(root) {
   const head = runGit(root, ['rev-parse', 'HEAD']);
   // detached HEAD では exit 1 になる。
   const branch = runGit(root, ['symbolic-ref', '--quiet', 'HEAD'], { allowExit: [0, 1] });
-  const status = runGit(root, ['status', '--porcelain']);
-  const diff = runGit(root, ['diff', 'HEAD']);
-  // 未追跡ファイルは内容も含める: porcelain の `?? file` 行は書き換えても変わらず、git diff HEAD にも出ないため。
+  const lines = [`HEAD ${head.trim()}`, `branch ${branch.trim()}`, runGit(root, ['status', '--porcelain'])];
+  lines.push(`(tracked diff) ${sha256(runGit(root, ['diff', 'HEAD', '--binary']))}`);
+  // 未追跡ファイルは内容も比べる: porcelain の `?? file` 行は書き換えても変わらず、git diff HEAD にも出ないため。
   // -z が無いと日本語などのパスがエスケープされ、内容を読めない。
-  let untracked = '';
   for (const f of runGit(root, ['ls-files', '--others', '--exclude-standard', '-z']).split('\0').filter(Boolean)) {
+    const file = path.join(root, f);
+    let digest;
     try {
-      untracked += `\n--- ${f} ---\n` + fs.readFileSync(path.join(root, f), 'utf8');
+      // シンボリックリンクはリンク先の文字列だけを比べ、リポジトリの外の実体を読まない。
+      digest = sha256(fs.lstatSync(file).isSymbolicLink() ? fs.readlinkSync(file) : fs.readFileSync(file));
     } catch (e) {
-      untracked += `\n--- ${f} (read error: ${e.message}) ---\n`;
+      digest = `read error: ${e.code}`;
     }
+    lines.push(`(untracked) ${f} ${digest}`);
   }
-  return `HEAD ${head}branch ${branch}\n${status}\n--- git diff HEAD ---\n${diff}\n--- untracked ---\n${untracked}`;
+  return lines.join('\n');
 }
 
-/** child をリーダーとするプロセスグループへ signal を送る。既に終了していれば何もしない。 */
+function sha256(data) {
+  return createHash('sha256').update(data).digest('hex');
+}
+
+/**
+ * child をリーダーとするプロセスグループへ signal を送る。既に終了していれば何もしない。
+ * Windows では直接の子だけを止める。スキルは単独で配布され、他パッケージの同種の処理を import できない。
+ */
 function killGroup(child, signal) {
   if (child.pid === undefined) return;
   try {
@@ -275,6 +322,7 @@ function killGroup(child, signal) {
 }
 
 const KILL_GRACE_MS = 3000;
+const MAX_OUTPUT_CHARS = 32 * 1024 * 1024;
 
 /**
  * codex を独立したプロセスグループで実行する。時間切れでも正常終了でも、残った子プロセスをグループごと止める
@@ -286,18 +334,25 @@ function runCodexProcess({ args, cwd, prompt, timeoutMs, onSpawn }) {
     onSpawn(child);
     let stdout = '';
     let stderr = '';
-    let timedOut = false;
+    let aborted = null;
     let killTimer;
-    child.stdout.setEncoding('utf8').on('data', (d) => { stdout += d; });
-    child.stderr.setEncoding('utf8').on('data', (d) => { stderr += d; });
+    const abort = (reason) => {
+      if (aborted) return;
+      aborted = reason;
+      killGroup(child, 'SIGTERM');
+      killTimer = setTimeout(() => killGroup(child, 'SIGKILL'), KILL_GRACE_MS);
+    };
+    const withinLimit = () => {
+      if (stdout.length + stderr.length <= MAX_OUTPUT_CHARS) return true;
+      abort(`output exceeded ${MAX_OUTPUT_CHARS} chars`);
+      return false;
+    };
+    child.stdout.setEncoding('utf8').on('data', (d) => { if (withinLimit()) stdout += d; });
+    child.stderr.setEncoding('utf8').on('data', (d) => { if (withinLimit()) stderr += d; });
     // codex が stdin を読み切らずに終わると EPIPE になる。結果は終了コードで判定する。
     child.stdin.on('error', (e) => { stderr += `\ncodex stdin error: ${e.message}`; });
     child.stdin.end(prompt);
-    const timer = setTimeout(() => {
-      timedOut = true;
-      killGroup(child, 'SIGTERM');
-      killTimer = setTimeout(() => killGroup(child, 'SIGKILL'), KILL_GRACE_MS);
-    }, timeoutMs);
+    const timer = setTimeout(() => abort(`timeout ${timeoutMs}ms`), timeoutMs);
     const finish = (result) => {
       clearTimeout(timer);
       clearTimeout(killTimer);
@@ -310,7 +365,7 @@ function runCodexProcess({ args, cwd, prompt, timeoutMs, onSpawn }) {
       setTimeout(() => { child.stdout.destroy(); child.stderr.destroy(); }, KILL_GRACE_MS).unref();
     });
     child.on('close', (code) => {
-      if (timedOut) finish({ code: 1, stdout, stderr: `codex timeout ${timeoutMs}ms` });
+      if (aborted) finish({ code: 1, stdout, stderr: `codex ${aborted}` });
       else finish({ code: code === null ? 1 : code, stdout, stderr });
     });
   });
@@ -318,7 +373,7 @@ function runCodexProcess({ args, cwd, prompt, timeoutMs, onSpawn }) {
 
 module.exports = {
   buildReviewPrompt, TRUST_BOUNDARY, extractReviewSection, parseFindings, maxSeverity, detectMutation, runReview,
-  parseCliArgs, buildCodexArgs, DEFAULT_CODEX_MODEL, DEFAULT_CODEX_EFFORT, START, END,
+  parseCliArgs, parseTimeoutMs, buildCodexArgs, DEFAULT_CODEX_MODEL, DEFAULT_CODEX_EFFORT, START, END,
 };
 
 /** 終了コード: 0 成功 / 2 codex の失敗 / 3 read-only 逸脱 / 4 引数・レビュー対象の誤り(codex は未起動)。 */
@@ -329,8 +384,10 @@ async function main() {
   };
   let options;
   let root;
+  let timeoutMs;
   try {
     options = parseCliArgs(process.argv.slice(2), process.cwd());
+    timeoutMs = parseTimeoutMs(process.env.CROSS_REVIEW_TIMEOUT_MS);
     root = resolveTarget(options);
   } catch (e) {
     logger.error(e.message);
@@ -358,7 +415,7 @@ async function main() {
       args: buildCodexArgs(options),
       cwd: options.cwd,
       prompt: o.prompt,
-      timeoutMs: Number(process.env.CROSS_REVIEW_TIMEOUT_MS) || DEFAULT_TIMEOUT_MS,
+      timeoutMs,
       onSpawn: (c) => { child = c; },
     }),
   });

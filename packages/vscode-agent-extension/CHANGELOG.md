@@ -58,9 +58,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - When Claude is asked to write unrecorded decisions before compaction, the `log.md` location it is given now matches the one Anytime Trail imports. The location comes from the environment variable `MEMORY_CORE_JUDGMENT_LOG_DIR`, then `CLAUDE.md` at the root of the Git repository, then `docs` at the root. In a worktree, the root of the main repository is used. The guidance at session start and the warning about a missing record follow the same rule. Claude is not asked if the chosen location does not exist, or outside a Git repository.
 - Bundled skill `anytime-cross-review`: a Codex review that did not actually take place could be reported as a success with 0 findings.
   - A missing base, a directory outside a Git repository, a target without changes, or an unknown argument now stops with exit code 4 before Codex starts. The forms `--base=<ref>` and `--cwd=<dir>` are now accepted instead of ignored.
-  - Output that does not follow the required format is treated as a failure, not as 0 findings, and is kept in the log.
+  - Output that does not follow the required format, even in part, and an empty cross-check are treated as failures and kept in the log. Findings are no longer dropped when the output quotes the end marker.
   - Commits made by Codex, and changes to untracked files with non-ASCII names, are now detected as writes.
-  - On timeout or interruption, child processes started by Codex are stopped as well. Previously they could remain and change files later.
+  - On timeout or interruption, child processes started by Codex are stopped as well. Previously they could remain and change files later. On Windows, only the directly started process is stopped.
+  - When a write is detected, the log no longer contains file contents.
 
 ## [2.1.0] - 2026-12-21
 
