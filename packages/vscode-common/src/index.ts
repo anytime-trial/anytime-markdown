@@ -1,5 +1,3 @@
-export { ClaudeStatusWatcher, jstDateString } from './claude/ClaudeStatusWatcher';
-export type { Disposable, ClaudeStatus, SessionEdit, StatusChangeCallback, AgentInfo, AgentSource, AgentLastCommit, AgentStatusRow, AgentStatusSource, MultiStatusChangeCallback, TodayStats } from './claude/types';
 export { detectStaleReasons, formatStaleReason, reconcileMcpServerEntry } from './mcp/mcpJsonMerge';
 export type { McpServerEntry, ReconcileResult, StaleReason, StalenessPolicy } from './mcp/mcpJsonMerge';
 export { writeFileAtomic } from './mcp/atomicWrite';

@@ -10,7 +10,7 @@ import {
   resolveRepoRoot,
   restoreCommand,
 } from '@anytime-markdown/agent-core';
-import { ClaudeStatusWatcher, formatLocalDateTime } from '@anytime-markdown/vscode-common';
+import { formatLocalDateTime } from '@anytime-markdown/vscode-common';
 import * as vscode from 'vscode';
 
 import { installAirspaceBundle } from './airspace/installAirspaceBundle';
@@ -39,6 +39,7 @@ import { registerMemoryLayer } from './memory/registerMemoryLayer';
 import { buildNotePageContent } from './notes/noteTemplate';
 import { installClaudeMdGuidance } from './skills/claudeMdGuidance';
 import { aiNoteSkillPath, installWorkspaceSkills } from './skills/installWorkspaceSkills';
+import { ClaudeStatusWatcher } from './status/ClaudeStatusWatcher';
 import { ClaudeUsageClient } from './usage/ClaudeUsageClient';
 import { ClaudeUsageCoordinator } from './usage/ClaudeUsageCoordinator';
 import { AgentLogger } from './utils/AgentLogger';

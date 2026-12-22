@@ -9,8 +9,8 @@ import {
   extractCodexTotalTokens,
 } from '@anytime-markdown/agent-core';
 import type { CodexRateLimitSnapshot } from '@anytime-markdown/agent-core';
-import { jstDateString } from '@anytime-markdown/vscode-common';
-import type { AgentInfo, TodayStats } from '@anytime-markdown/vscode-common';
+import type { AgentInfo, TodayStats } from '../status/types';
+import { jstDateString } from '../utils/jstDate';
 import { isWithinDir, trimTrailingSeparators } from './isWithinDir';
 
 // Codex rollout (`~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl`) を読み取り専用でスキャンし、

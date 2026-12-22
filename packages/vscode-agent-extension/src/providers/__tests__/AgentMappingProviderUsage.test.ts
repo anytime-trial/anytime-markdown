@@ -4,7 +4,8 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { ClaudeUsageCoordinator } from '../../usage/ClaudeUsageCoordinator';
-import type { AgentInfo, ClaudeStatusWatcher } from '@anytime-markdown/vscode-common';
+import type { ClaudeStatusWatcher } from '../../status/ClaudeStatusWatcher';
+import type { AgentInfo } from '../../status/types';
 import type { ClaudeUsageClient, ClaudeUsageResult } from '../../usage/ClaudeUsageClient';
 import type { ClaudeUsageRefreshResult } from '../../usage/ClaudeUsageCoordinator';
 import type { CodexSessionScanner } from '../../codex/CodexSessionScanner';
@@ -29,7 +30,7 @@ const USAGE_ROW = {
 
 function stubWatcher(): ClaudeStatusWatcher {
   const watcher = {
-    onMultiStatusChange: jest.fn(),
+    onAgentsChange: jest.fn(),
     getAllAgents: () => new Map(),
     getTodayStats: () => ({ sessionCount: 0, totalTokens: 0 }),
   };
