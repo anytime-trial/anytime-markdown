@@ -20,9 +20,12 @@ description: "手動起動専用（`/anytime-reverse-spec`。モデルは自動�
 - 章 3 の既存ファイルは、本スキルが生成したものと確かめられない限り上書きしない（「手動編集保護の検証」）。
 - コードから読み取れないことを書かない。
 - 出力はテンプレ（`{skillDir}/templates/`）に従い、`<!-- ガイダンス -->` と `{{placeholder}}` を残さない。
+- 生成物はまず `{stageDir}` に書き、確かめてから `{outputDir}` へ反映する（「成果の受け渡し」）。`dry-run` では、メインもサブエージェントも `{outputDir}` への書き込み・削除・整形をしない。
 - 各 Phase は、手順書を Read してから始める。
 
-`{skillDir}` は `${CLAUDE_SKILL_DIR}`。手順書の中の `{skillDir}` もこの値に読み替える（変数が置き換わらずに見えている環境では、本ファイルのあるディレクトリの絶対パスを使う）。`{workDir}` は、実行開始時に `mktemp -d` で作る中間ファイル置き場である。
+`{skillDir}` は `${CLAUDE_SKILL_DIR}`。手順書の中の `{skillDir}` もこの値に読み替える（変数が置き換わらずに見えている環境では、本ファイルのあるディレクトリの絶対パスを使う）。
+
+`{workDir}` は、実行開始時に `mktemp -d -t anytime-reverse-spec.XXXXXX` で作る中間ファイル置き場、`{stageDir}` は `{workDir}/out` である。作ったら `{workDir}/run.json` に `repoRoot`・`outputDir`・実行オプションを書き、パスを表示する。会話の圧縮後にパスが分からなくなったら、`ls -dt "${TMPDIR:-/tmp}"/anytime-reverse-spec.*` のうち `run.json` が今回の実行と一致するものを使う。
 
 ## モードの選択
 
@@ -32,7 +35,7 @@ description: "手動起動専用（`/anytime-reverse-spec`。モデルは自動�
 | URL、または外部サイトのデザイン抽出・UI/UX 評価の依頼 | 外形リバース | `references/ux-archeologist.ja.md` |
 | それ以外 | 基本設計書の生成（本編） | 下の実行順 |
 
-外形リバースモード（旧 `anytime-ux-archeologist`）は、ソースコードにアクセスできない稼働中の Web アプリを対象に、`DESIGN.md`・`ux-concept.md`・`ux-report.md` を出力する。評価・外形リバースの両モードでは、本編の前提ガードと Phase 0〜5 を実行しない。CSS/Tailwind 設定やスクリーンショットが手元にある場合はスキル `design-md`（あれば）、暗黙知の明文化は `anytime-dev-retro` の doctrine 抽出モードを使う。
+外形リバースモード（旧 `anytime-ux-archeologist`）は、ソースコードにアクセスできない稼働中の Web アプリを対象に、`DESIGN.md`・`ux-concept.md`・`ux-report.md` を出力する。外形リバースモードでは、本編の前提ガードと Phase 0〜5 を実行しない。評価モードでは、ガード 1（`repoRoot` の解決）と `{outputDir}` の解決だけを行い、ほかのガードと Phase 0〜5 は実行しない。CSS/Tailwind 設定やスクリーンショットが手元にある場合はスキル `design-md`（あれば）、暗黙知の明文化は `anytime-dev-retro` の doctrine 抽出モードを使う。
 
 ## 本編の実行順
 
@@ -41,18 +44,19 @@ description: "手動起動専用（`/anytime-reverse-spec`。モデルは自動�
 | 1 | 前提ガード | `references/preconditions.ja.md` | — |
 | 2 | Phase 0 入力の収集 | `references/phase0-input.ja.md` | ガードを通過 |
 | 3 | Phase 1 章 3 機能詳細 | `references/phase1-feature-detail.ja.md` | Phase 0 の委譲が全件完了 |
+| 3b | `_community-map.json` の更新（5-2） | `references/phase5-finalize.ja.md` | 章 3 の反映が完了。ここで更新しないと、中断後の再実行で生成済みの章 3 を手動作成と誤る |
 | 4 | Phase 2・3 章 4 データモデル、章 5 I/F | `references/phase2-4-chapters.ja.md` | Phase 0 の委譲が全件完了（Phase 1 と並行してよい） |
 | 5 | Phase 4 章 1・2・6・8・10・11 | 同上 | Phase 1〜3 が全件完了 |
 | 6 | Phase 4 章 7・9 | 同上 | 章 3・5・6・8 が完了（章 9 は章 8 の用語を使う） |
-| 7 | Phase 5 前半 フロントマター・`_meta.json`・`_community-map.json` | `references/phase5-finalize.ja.md` | 章 1〜11 が完了 |
+| 7 | Phase 5 前半 フロントマターの確認・`_meta.json` | `references/phase5-finalize.ja.md` | 章 1〜11 が完了 |
 | 8 | Phase 4-9 章 0 INDEX | `references/phase2-4-chapters.ja.md` | 章 1〜11 が完了 |
 | 9 | Phase 5 後半 Markdown 検証・完了報告 | `references/phase5-finalize.ja.md` | 全ファイルが出力済み |
 
-`chapter=N` のときは、Phase 0 のうちその章に要るものだけを集め、その章だけを生成する。始める条件は、今回の実行で起動した委譲だけに当てはめる。ほかの章の内容が要る場合は、`{outputDir}` の既存ファイルを読む。
+`chapter=N` のときは、Phase 0 のうちその章に要るものだけを集め、その章だけを生成する。始める条件は、今回の実行で起動した委譲だけに当てはめる。ほかの章の内容が要る場合は、`{outputDir}` の既存ファイルを読む。後処理は `_meta.json` と Markdown 検証（生成したファイルのみ）、章 3 のときは `_community-map.json` の更新も行う。
 
 ## 委譲の決まり
 
-**待ち合わせ**: Claude Code のサブエージェントは既定でバックグラウンドで動き、起動した呼び出しはすぐ戻る。次の順へ進む前に、始める条件にある委譲の**完了通知を全件受け取る**。通知の前に結果を推測して書かない。待つ間のポーリングもしない。完了通知を受けたら、出力ファイルが在ること、空でないことを確かめる。
+**待ち合わせ**: Claude Code のサブエージェントは既定でバックグラウンドで動き、起動した呼び出しはすぐ戻る。次の順へ進む前に、始める条件にある委譲の**完了通知を全件受け取る**。通知の前に結果を推測して書かない。待つ間のポーリングもしない。完了通知を受けたら、「成果の受け渡し」の確認をする。
 
 **モデルと effort**: `Agent` の `model` と `effort` を必ず両方渡す。`effort` 引数は明示的に求められたときだけ使う仕様のため、下表をその明示的な指示とする。ユーザーの指定があれば優先する。`model` を省くと親のモデルを継承する。
 
@@ -71,8 +75,10 @@ description: "手動起動専用（`/anytime-reverse-spec`。モデルは自動�
 **成果の受け渡し**: 結果の本文を返させると、章の全文が親の文脈にたまる。サブエージェントには**担当の出力ファイル 1 件だけ**への書き込みを許し、返答は「出力パス・件数・問題点」の数行に限る。ファイルを書けない `Explore` は使わない。
 
 - 抽出結果の JSON は `{workDir}/<タスク名>.json` に書かせ、後続の委譲にはパスを渡す。
-- 章の Markdown は `{outputDir}` の担当ファイルに書かせる。
-- `dry-run` のときは `{outputDir}` の代わりに `{workDir}/preview/` へ書かせ、`{outputDir}` との差分だけを表示する。
+- 章の Markdown は、`{outputDir}` と同じ相対パスで `{stageDir}` に書かせる。メインが組み立てる章と JSON も同じ場所に書く。手順書の「出力: `{outputDir}/…`」は、反映後の場所を表す。
+- 完了通知のあと、`{stageDir}` のファイルが在り、空でなく、ガイダンスが残っていないことを確かめてから `{outputDir}` へコピーする。確かめられないものはコピーせず失敗として扱う（`{outputDir}` に前回のファイルが在っても、成功とみなさない）。
+- 後続の章が読む入力は `{stageDir}` を優先し、無ければ `{outputDir}` の既存ファイルを使う。
+- `dry-run` のときはコピーせず、`{outputDir}` との差分だけを表示する。`mode=wash-away` の削除も行わず、削除の対象を一覧で示す。
 
 **委譲プロンプトに毎回書くこと**（本スキルの本文も会話も引き継がれないため）:
 
@@ -80,7 +86,8 @@ description: "手動起動専用（`/anytime-reverse-spec`。モデルは自動�
 2. 該当テンプレの絶対パス（`{skillDir}` は展開して渡す）と「Read してから生成する」こと
 3. `<!-- ガイダンス -->` を残さないこと、根拠の無いことを書かないこと
 4. 入力の JSON・章ファイルの絶対パス
-5. 返答は出力パス・件数・問題点だけにすること
+5. フロントマターの値（章 3 は `phase1-feature-detail.ja.md` 1-4、ほかは `phase5-finalize.ja.md` 5-1 の表）
+6. 返答は出力パス・件数・問題点だけにすること
 
 ## オプション
 
@@ -206,3 +213,7 @@ flowchart TD
 
 > [!NOTE]
 > 親エージェントのプロジェクト規約（`CLAUDE.md` / `AGENTS.md` / `GEMINI.md` 等）にロギング規約が定義されている場合は、そちら（時刻フォーマット・出力先・冗長度）を上書き優先する。本セクションは規約が無い環境でのデフォルト挙動。
+
+## スキル本体を改修したとき
+
+`references/verification.ja.md` の検証ステージで動作を確かめる。

@@ -4,9 +4,9 @@
 
 `anytime-reverse-spec` の手順書。`{skillDir}`・`{workDir}`、モデルと effort、待ち合わせ、成果の受け渡しは `SKILL.md`「委譲の決まり」に従う。
 
-## 5-1: 全ファイルにフロントマター付与
+## 5-1: フロントマターの値と確認
 
-各章のフロントマター（`anytime-doc-authoring` §1.5 準拠）を付与。`updated` は本日付（全章共通）。`c4Scope` のパッケージは `phase1-feature-detail.ja.md` 1-4 の決まりで丸める。
+下表の値を委譲プロンプトに含め、章を書く側がフロントマター（`anytime-doc-authoring` §1.5 準拠）も書く。この節では、各ファイルの先頭だけを読んで確認する。`updated` は本日付（全章共通）。`c4Scope` のパッケージは `phase1-feature-detail.ja.md` 1-4 の決まりで丸める。
 
 | ファイル | category | c4Scope | excerpt |
 | --- | --- | --- | --- |
@@ -77,7 +77,7 @@
 }
 ```
 
-`additive` モードでは既存エントリを保持して新規分のみ追加。
+章 3 を `{outputDir}` へ反映した直後に更新する（`SKILL.md` の実行順 3b）。`additive` モードでは既存エントリを保持して新規分のみ追加し、`diff` モードでは再生成した分も更新する。生成に失敗したコミュニティのエントリは追加も変更もしない（`summary_hash` を更新すると、次回の `diff` で対象から外れるため）。
 
 ## 5-3: Markdown 検証
 

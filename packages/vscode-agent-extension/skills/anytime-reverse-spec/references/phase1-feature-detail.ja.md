@@ -67,7 +67,7 @@ slugifyAll() {
 5. テンプレが空セクション省略を許可しているサブセクションは、根拠データが無ければ見出しごと削除可
 
 ## 入力
-- outputFile: {1-2 のスラグで決めた出力先の絶対パス。dry-run なら {workDir}/preview/ 配下}
+- outputFile: {stageDir}/03.feature-detail/{1-2 のスラグ}.ja.md の絶対パス
 - frontmatter: {1-4 の値}
 - communityId: {community_id}
 - name: {community_name}
@@ -170,4 +170,4 @@ summaryHash: "sha256:{hex}"
 
 ## 1-5: 失敗ハンドリング
 
-サブエージェントが失敗した、または完了通知後に出力ファイルが無い・空のコミュニティはスキップしてログに記録。他コミュニティは続行する。
+サブエージェントが失敗した、または完了後の確認（`SKILL.md`「成果の受け渡し」）を通らないコミュニティはスキップしてログに記録。他コミュニティは続行する。

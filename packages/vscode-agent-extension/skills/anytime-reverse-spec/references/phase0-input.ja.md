@@ -124,12 +124,10 @@ for (const e of edges) {
 | テスト / Lint / CI 検出（章 11 用） | `jest.config.*` / `vitest.config.*` / `playwright.config.*` / `cypress.config.*` / `pytest.ini` / `.eslintrc*` / `eslint.config.*` / `biome.json` / `.prettierrc*` / `.github/workflows/*` / `.gitlab-ci.yml` / `.circleci/config.yml` / `Jenkinsfile` | `{testFrameworks: [{name, configPath, scope}], linters: [{name, configPath}], formatters: [{name, configPath}], typeCheckers: [{name, configPath}], ciPlatforms: [{platform, workflowPath, triggers: string[], jobs: string[]}]}`。判定ロジックは設定ファイル存在＋内容から `name` フィールドを特定（`vitest` を含む `vite.config.ts` も Vitest として扱う） |
 | 技術的負債検出（章 11 用） | 全ソースに対する Grep | `{counts: {TODO, FIXME, HACK, XXX}, perFile: [{path, TODO, FIXME, HACK, XXX}]}` を上位 20 ファイルに絞って出力。コマンド: `grep -rn -E '(TODO\|FIXME\|HACK\|XXX)[: ]' --include='*.ts' --include='*.tsx' --include='*.js' --include='*.jsx' --include='*.py' --include='*.rs' --include='*.go' --include='*.java' --include='*.rb' .` |
 | 静的指標集計（章 11 用） | TypeScript / Python / Rust ソース | `{anyTypeCount, consoleCallCount, nonNullAssertionCount, silentCatchCount, hardcodedColorCount}` を全体集計。コマンド例: `grep -rn ': any' --include='*.ts' --include='*.tsx' . \| wc -l` 等。言語別の同等指標（Python の `Any` 型、Rust の `unwrap()` 等）が検出ロジックに無い場合は空欄 |
-| ビジネストランザクション抽出（章 9 用） | Phase 0-4 で抽出済みの I/F エントリ全件 + Phase 1 完了後の章 3 ユースケース | I/F の `description` / `path` / `hasSideEffect` から「業務上完結する取引」を特定し、`{transactionName, actor, triggerIf, sideEffect, relatedCommunities}` に正規化。health check / metrics / 認証エンドポイント等の純技術系は除外。最大 10 件まで集約（多すぎる場合は粒度を上げる） |
 
 各タスクのプロンプトには「書いてよいのは担当の JSON ファイル 1 件だけ」「出力形式: JSON」「種別判定の根拠（マッチした構文断片）を `evidence` フィールドに含める」を明記する。`source` には `repoRoot` 起点の相対パスと行番号を入れる。
 
-> [!NOTE]
-> ビジネストランザクション抽出は章 9 専用で Phase 1（章 3 機能詳細）完了後に実行する必要があるため、本サブエージェント群とは別タイミングで Phase 4-7 内で呼ぶ。他の追加タスク（ビルドシステム検出 / テスト / Lint / CI 検出 / 技術的負債検出 / 静的指標集計）は Phase 0-4 で並列実行可能。
+章 9 用の業務トランザクション抽出は、章 3 と章 5 を入力に使うため、ここでは起動しない（`phase2-4-chapters.ja.md` 4-6）。
 
 ## 0-5: 既存 `_community-map.json` 読み込み
 

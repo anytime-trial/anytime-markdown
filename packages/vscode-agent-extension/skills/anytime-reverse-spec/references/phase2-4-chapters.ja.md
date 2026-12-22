@@ -222,7 +222,11 @@ Phase 0-4 の「画面 / 遷移抽出」結果をテンプレ §1〜§6 に流�
 出力: `{outputDir}/09-business-overview.ja.md`\
 テンプレ: `{skillDir}/templates/09-business-overview.ja.md`
 
-Phase 0-4 「ビジネストランザクション抽出」結果と、章 5 I/F・章 3 ユースケースから、テンプレ §1〜§5 を埋める。サブエージェント（`sonnet` / `medium`）へ委譲し、以下を明示する。
+最初に、業務トランザクションの抽出をサブエージェント（`haiku` / `low`）へ委譲する。入力は 0-4 の I/F の JSON と章 3 の各ファイル、出力は `{workDir}/transactions.json`。
+
+- 抽出の内容: I/F の `description` / `path` / `hasSideEffect` から「業務上完結する取引」を特定し、`{transactionName, actor, triggerIf, sideEffect, relatedCommunities}` に正規化。health check / metrics / 認証エンドポイント等の純技術系は除外。最大 10 件まで集約（多すぎる場合は粒度を上げる）
+
+完了通知を受けてから、その結果と章 5 I/F・章 3 ユースケースを使い、テンプレ §1〜§5 を埋める。サブエージェント（`sonnet` / `medium`）へ委譲し、以下を明示する。
 
 - §1 業務目的: `containerSummaryByPkg`（Phase 0-6-2）と README から 2〜4 段落
 - §2 業務トランザクション: 抽出結果を表に。アクター・トリガー I/F リンク・副作用・関連機能リンクを必ず埋める
