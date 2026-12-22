@@ -1,6 +1,8 @@
 const {
   extractSkillUpdated,
   needsPreflight,
+  computeSkillHash,
+  listOtherLiveSessions,
   classifyOutcome,
   findIncompletePlans,
   parseDocsRoot,
@@ -48,27 +50,109 @@ describe('extractSkillUpdated', () => {
 
 describe('needsPreflight', () => {
   it('マーカーが無ければ初回として実行必須', () => {
-    expect(needsPreflight(null, '2026-07-13')).toEqual({
+    expect(needsPreflight(null, 'aaa')).toEqual({ required: true, reason: 'first-run' });
+  });
+
+  it('skillHash が一致し、前回が ok なら再実行不要', () => {
+    expect(needsPreflight({ skillHash: 'aaa', ok: true }, 'aaa')).toEqual({ required: false, reason: 'cached' });
+  });
+
+  // リグレッション: 更新日で比べると、同じ日に 2 回更新したスキルを「実行済み」と誤判定した。
+  it('更新日が同じでも skillHash が違えば再実行必須', () => {
+    const marker = { skillUpdated: '2026-12-22', skillHash: 'aaa', ok: true };
+    expect(needsPreflight(marker, 'bbb')).toEqual({ required: true, reason: 'skill-updated' });
+  });
+
+  it('skillHash を持たない旧形式・壊れたマーカーは実行必須', () => {
+    expect(needsPreflight({ skillUpdated: '2026-12-22', ok: true }, 'aaa')).toEqual({
       required: true,
-      reason: 'first-run',
+      reason: 'invalid-marker',
     });
   });
 
-  it('skillUpdated が現行 SKILL.md と一致すれば再実行不要', () => {
-    const marker = { checkedAt: '2026-07-13T00:00:00.000Z', skillUpdated: '2026-07-13' };
-    expect(needsPreflight(marker, '2026-07-13')).toEqual({ required: false, reason: 'cached' });
+  it('前回が必須 NG なら実行必須', () => {
+    expect(needsPreflight({ skillHash: 'aaa', ok: false }, 'aaa')).toEqual({ required: true, reason: 'last-failed' });
+  });
+});
+
+describe('computeSkillHash', () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  let dir;
+
+  beforeEach(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'preflight-hash-'));
+    fs.mkdirSync(path.join(dir, 'references'));
+    fs.writeFileSync(path.join(dir, 'SKILL.md'), '更新日: 2026-12-22\n');
+    fs.writeFileSync(path.join(dir, 'references', 'a.md'), 'a');
   });
 
-  it('skillUpdated が不一致（スキル更新後）なら再実行必須', () => {
-    const marker = { checkedAt: '2026-07-01T00:00:00.000Z', skillUpdated: '2026-07-12' };
-    expect(needsPreflight(marker, '2026-07-13')).toEqual({
-      required: true,
-      reason: 'skill-updated',
+  afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  it('内容が同じなら同じ値、references だけの変更でも別の値になる', () => {
+    const before = computeSkillHash(dir);
+    expect(computeSkillHash(dir)).toBe(before);
+    fs.writeFileSync(path.join(dir, 'references', 'a.md'), 'b');
+    expect(computeSkillHash(dir)).not.toBe(before);
+  });
+});
+
+describe('listOtherLiveSessions', () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  let claimsDir;
+  let errorSpy;
+
+  const claim = (sessionId, extra = {}) =>
+    fs.writeFileSync(
+      path.join(claimsDir, `${sessionId}.json`),
+      JSON.stringify({ sessionId, pid: 1, starttime: '1', worktree: '/repo', branch: 'develop', ...extra }),
+    );
+
+  beforeEach(() => {
+    claimsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'preflight-claims-'));
+    errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    errorSpy.mockRestore();
+    fs.rmSync(claimsDir, { recursive: true, force: true });
+  });
+
+  it('同じ worktree を持つ、自分以外の生存セッションだけを返す', () => {
+    claim('me');
+    claim('other');
+    claim('dead', { pid: 2 });
+    claim('elsewhere', { worktree: '/repo/.worktrees/x' });
+    const found = listOtherLiveSessions({
+      claimsDir,
+      worktree: '/repo',
+      selfSessionId: 'me',
+      isLive: (c) => c.pid === 1,
     });
+    expect(found.map((c) => c.sessionId)).toEqual(['other']);
   });
 
-  it('マーカーが壊れていて skillUpdated を持たない場合も実行必須', () => {
-    expect(needsPreflight({}, '2026-07-13')).toEqual({ required: true, reason: 'invalid-marker' });
+  it('台帳が無ければ null（検知できないことと 0 件を区別する）', () => {
+    expect(
+      listOtherLiveSessions({ claimsDir: path.join(claimsDir, 'none'), worktree: '/repo', selfSessionId: 'me' }),
+    ).toBeNull();
+  });
+
+  it('壊れたクレームは警告を出して読み飛ばす', () => {
+    fs.writeFileSync(path.join(claimsDir, 'broken.json'), '{');
+    claim('other');
+    expect(
+      listOtherLiveSessions({ claimsDir, worktree: '/repo', selfSessionId: 'me', isLive: () => true }),
+    ).toHaveLength(1);
+    expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('broken.json'));
+  });
+
+  it('既定の生存判定は、starttime が違うプロセスを生存と見なさない', () => {
+    claim('reused', { pid: process.pid, starttime: 'not-a-real-starttime' });
+    expect(listOtherLiveSessions({ claimsDir, worktree: '/repo', selfSessionId: 'me' })).toEqual([]);
   });
 });
 
@@ -138,6 +222,8 @@ describe('collectChecks: skill-integrity（統合・tmp dir）', () => {
       'delegation.md',
       'codex-cli.md',
       'stopping-rules-playbook.md',
+      'model-effort.md',
+      'review-log.md',
     ]) {
       fs.writeFileSync(path.join(skillDir, 'references', f), '# stub\n');
     }

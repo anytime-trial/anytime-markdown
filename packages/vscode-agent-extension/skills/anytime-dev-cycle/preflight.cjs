@@ -3,17 +3,18 @@
 //
 // 実行環境の前提（git/develop・docs リポ・スキル完全性・委譲先 CLI 等）と事前調査
 // （未完了プラン・git 概況）を検査し、結果を <workspace>/.anytime/dev-cycle-preflight.json
-// へ保存する。マーカーが無い・skillUpdated が SKILL.md 更新日と異なる場合が「初回」で、
-// スキルはどの入口モードでも本編前に本スクリプトを実行する。
+// へ保存する。マーカーが無い・スキルの内容（skillHash）が変わった場合が「初回」で、
+// --if-needed を付けると、初回でなければ環境検査を省いて並行セッションだけを報告する。
 //
 // 使い方（ワークスペースルートで実行）:
-//   node .claude/skills/anytime-dev-cycle/preflight.cjs [--json] [--workspace <dir>] [--docs-root <dir>]
+//   node .claude/skills/anytime-dev-cycle/preflight.cjs [--if-needed] [--json] [--workspace <dir>] [--docs-root <dir>]
 //
 // docs リポジトリのルートは --docs-root > <workspace>/CLAUDE.md の「- docsRoot: <path>」定義
 // の順で解決する（絶対パスを本スクリプトへハードコードしない）。
 //
 // 終了コード: 0 = 必須すべて pass（任意 NG は縮退として続行可）/ 1 = 必須 NG（サイクル開始不可）
 
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
@@ -24,6 +25,8 @@ const REFERENCE_FILES = [
   'delegation.md',
   'codex-cli.md',
   'stopping-rules-playbook.md',
+  'model-effort.md',
+  'review-log.md',
 ];
 const DELEGATION_SCRIPTS = ['delegation-triage.cjs'];
 
@@ -46,13 +49,31 @@ function extractSkillUpdated(markdown) {
   return m ? m[1] : null;
 }
 
-/** マーカーと現行 SKILL.md 更新日からプリフライト再実行の要否を判定する。 */
-function needsPreflight(marker, currentSkillUpdated) {
-  if (marker === null || marker === undefined) return { required: true, reason: 'first-run' };
-  if (typeof marker.skillUpdated !== 'string') return { required: true, reason: 'invalid-marker' };
-  if (marker.skillUpdated !== currentSkillUpdated) {
-    return { required: true, reason: 'skill-updated' };
+/**
+ * スキル一式（テストを除く全ファイル）の内容ハッシュ。
+ * Why not: 更新日では比べない — 同じ日に 2 回更新すると、新しい版を「実行済み」と誤判定する。
+ */
+function computeSkillHash(skillDir) {
+  const files = fs
+    .readdirSync(skillDir, { recursive: true, withFileTypes: true })
+    .filter((e) => e.isFile() && !e.name.endsWith('.test.cjs'))
+    .map((e) => path.join(e.parentPath, e.name))
+    .sort();
+  const hash = crypto.createHash('sha256');
+  for (const file of files) {
+    hash.update(`${path.relative(skillDir, file)}\0`);
+    hash.update(fs.readFileSync(file));
+    hash.update('\0');
   }
+  return hash.digest('hex').slice(0, 16);
+}
+
+/** マーカーと現行スキルの内容ハッシュからプリフライト再実行の要否を判定する。 */
+function needsPreflight(marker, currentSkillHash) {
+  if (marker === null || marker === undefined) return { required: true, reason: 'first-run' };
+  if (typeof marker.skillHash !== 'string') return { required: true, reason: 'invalid-marker' };
+  if (marker.skillHash !== currentSkillHash) return { required: true, reason: 'skill-updated' };
+  if (marker.ok !== true) return { required: true, reason: 'last-failed' };
   return { required: false, reason: 'cached' };
 }
 
@@ -101,6 +122,56 @@ function tryExec(cmd, args, options = {}) {
     }
     return null;
   }
+}
+
+/**
+ * クレームの持ち主が生きているか。更新時刻ではなくプロセスの実在で見る
+ * （agent-core の isClaimLive と同じ 4 条件: 実在・comm が claude・非ゾンビ・starttime 一致）。
+ */
+function isClaimLive(claim) {
+  try {
+    if (!fs.readFileSync(`/proc/${claim.pid}/comm`, 'utf8').startsWith('claude')) return false;
+    const stat = fs.readFileSync(`/proc/${claim.pid}/stat`, 'utf8');
+    // comm は空白や括弧を含み得るため、最後の `)` より後ろだけを分割する。
+    const fields = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
+    return fields[0] !== 'Z' && fields[19] === claim.starttime;
+  } catch {
+    // プロセスが無い（ENOENT）のは「終了済み」という正常な結果なのでログを出さない。
+    return false;
+  }
+}
+
+/** 同じ worktree を使う自分以外の生存セッション。台帳が無く検知できない場合は null。 */
+function listOtherLiveSessions({ claimsDir, worktree, selfSessionId, isLive = isClaimLive }) {
+  if (claimsDir === null || !fs.existsSync(claimsDir) || !fs.existsSync('/proc')) return null;
+  const claims = [];
+  for (const name of fs.readdirSync(claimsDir).filter((f) => f.endsWith('.json'))) {
+    try {
+      claims.push(JSON.parse(fs.readFileSync(path.join(claimsDir, name), 'utf8')));
+    } catch (err) {
+      console.error(`[${new Date().toISOString()}] [WARN] preflight: クレームを読めません: ${name} — ${err.message}`);
+    }
+  }
+  return claims.filter((c) => c.sessionId !== selfSessionId && c.worktree === worktree && isLive(c));
+}
+
+function checkSessions(workspaceRoot) {
+  const commonDir = tryExec('git', ['-C', workspaceRoot, 'rev-parse', '--git-common-dir']);
+  const sessions = listOtherLiveSessions({
+    claimsDir: commonDir === null ? null : path.resolve(workspaceRoot, commonDir, 'anytime', 'claims'),
+    worktree: tryExec('git', ['-C', workspaceRoot, 'rev-parse', '--show-toplevel']) ?? workspaceRoot,
+    selfSessionId: process.env.CLAUDE_CODE_SESSION_ID,
+  });
+  let detail;
+  if (sessions === null) {
+    detail = '台帳（.git/anytime/claims）か /proc が無く検知できない（手動で確認する）';
+  } else if (sessions.length === 0) {
+    detail = '同じ worktree を使う他の生存セッションなし';
+  } else {
+    const names = sessions.map((c) => `${c.sessionId}（${c.branch}）`).join(', ');
+    detail = `同じ worktree に他の生存セッション ${sessions.length} 件: ${names}。git worktree add で分離する`;
+  }
+  return { id: 'session-claims', kind: 'optional', passed: sessions !== null, detail };
 }
 
 /** 副作用のある収集系。checks（必須/任意）と info（事前調査）を返す。 */
@@ -167,19 +238,7 @@ function collectChecks({ workspaceRoot, docsRoot, skillDir }) {
       : 'agent-core なし（回転は手動合算・タスク数上限でフォールバック）',
   });
 
-  const vscodeDir = path.join(workspaceRoot, '.vscode');
-  const statusFiles = fs.existsSync(vscodeDir)
-    ? fs.readdirSync(vscodeDir).filter((f) => /^claude-code-status-.*\.json$/.test(f))
-    : null;
-  checks.push({
-    id: 'session-status',
-    kind: 'optional',
-    passed: statusFiles !== null,
-    detail:
-      statusFiles === null
-        ? '.vscode なし（並行セッション検知は手動確認）'
-        : `status ファイル ${statusFiles.length} 件`,
-  });
+  checks.push(checkSessions(workspaceRoot));
 
   const planDir = docsRoot ? path.join(docsRoot, 'plan') : null;
   const PLAN_LIST_CAP = 20;
@@ -227,6 +286,7 @@ function runPreflight({ workspaceRoot, docsRoot }) {
   const marker = {
     checkedAt: new Date().toISOString(),
     skillUpdated,
+    skillHash: computeSkillHash(skillDir),
     ok: outcome.ok,
     requiredFailures: outcome.requiredFailures,
     degraded: outcome.degraded,
@@ -239,6 +299,18 @@ function runPreflight({ workspaceRoot, docsRoot }) {
   return { marker, markerPath };
 }
 
+/** 保存済みマーカーを読む。無い・壊れている場合は null（＝初回として実行し直す）。 */
+function readMarker(workspaceRoot) {
+  const markerPath = path.join(workspaceRoot, MARKER_RELPATH);
+  if (!fs.existsSync(markerPath)) return null;
+  try {
+    return JSON.parse(fs.readFileSync(markerPath, 'utf8'));
+  } catch (err) {
+    console.error(`[${new Date().toISOString()}] [WARN] preflight: マーカーを読めません: ${markerPath} — ${err.message}`);
+    return null;
+  }
+}
+
 function main(argv) {
   const args = argv.slice(2);
   const readOpt = (name, fallback) => {
@@ -248,6 +320,22 @@ function main(argv) {
   const workspaceRoot = path.resolve(readOpt('--workspace', process.cwd()));
   const docsRoot = readOpt('--docs-root', null) ?? readWorkspaceDocsRoot(workspaceRoot);
   const asJson = args.includes('--json');
+
+  if (args.includes('--if-needed')) {
+    const cached = readMarker(workspaceRoot);
+    if (!needsPreflight(cached, computeSkillHash(__dirname)).required) {
+      // 並行セッションは刻々と変わるため、キャッシュせず毎回調べる。
+      const sessions = checkSessions(workspaceRoot);
+      const degraded = cached.degraded.filter((id) => id !== sessions.id);
+      if (asJson) {
+        console.log(JSON.stringify({ cached: true, checkedAt: cached.checkedAt, ok: true, degraded, sessions }, null, 2));
+      } else {
+        console.log(`[dev-cycle preflight] OK（${cached.checkedAt} に検査済み。縮退: ${degraded.join(', ') || 'なし'}）`);
+        console.log(`  - ${sessions.id}: ${sessions.detail}`);
+      }
+      return 0;
+    }
+  }
 
   const { marker, markerPath } = runPreflight({ workspaceRoot, docsRoot });
   if (asJson) {
@@ -279,7 +367,9 @@ module.exports = {
   parseDocsRoot,
   readWorkspaceDocsRoot,
   extractSkillUpdated,
+  computeSkillHash,
   needsPreflight,
+  listOtherLiveSessions,
   classifyOutcome,
   findIncompletePlans,
   collectChecks,

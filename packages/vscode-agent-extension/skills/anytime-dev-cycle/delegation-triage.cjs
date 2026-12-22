@@ -118,34 +118,46 @@ function unquote(value) {
   return trimmed;
 }
 
+function verifyResult(available) {
+  return { available, checked: true, status: available ? 'ok' : 'ng' };
+}
+
 /** 検証コマンドを機械検査し、認識不能な書式は checked=false で通過させる。 */
 function checkVerifyCommand(command, workspace) {
   if (typeof command !== 'string' || command.trim() === '') {
     return { available: false, checked: false, status: 'ng' };
   }
+  const unchecked = { available: true, checked: false, status: 'unchecked' };
 
-  // `npm run <script> -w <pkg>` に加え、lifecycle 省略形（`npm test -w <pkg>` 等）も解決する。
+  // 先頭の `cd <dir> &&` だけは移動先を起点にして読む。それ以外の連結は一部しか
+  // 検査できないため、ok と言わず unchecked にする。
+  const cdMatch = /^cd\s+(\S+)\s*&&\s*(.+)$/.exec(command.trim());
+  const baseDir = cdMatch ? path.resolve(workspace, unquote(cdMatch[1])) : workspace;
+  const body = cdMatch ? cdMatch[2].trim() : command.trim();
+  if (!fs.existsSync(baseDir)) return verifyResult(false);
+  if (/[;|&]/.test(body)) return unchecked;
+
+  // `npm run <script>` に加え、lifecycle 省略形（`npm test` 等）も解決する。
   // Why not: 省略形を任意の語へ広げない — `npm install -w <pkg>` を script 名と誤読し、
   // scripts に install が無いだけで E3（検証手段なし）へ倒れてしまうため、集合で限定する。
-  const npmMatch = /^npm\s+(run\s+)?(\S+)\s+-w\s+(\S+)\s*$/.exec(command.trim());
+  const npmMatch = /^npm\s+(run\s+)?([^\s-]\S*)(?:\s+(?:-w|--workspace)(?:\s+|=)(\S+))?(?:\s+--(?:\s.*)?)?$/.exec(body);
   if (npmMatch && (npmMatch[1] !== undefined || NPM_LIFECYCLE_SHORTHANDS.has(npmMatch[2]))) {
-    const packageJson = findWorkspacePackage(workspace, unquote(npmMatch[3]));
-    const available = typeof packageJson?.scripts?.[npmMatch[2]] === 'string';
-    return { available, checked: true, status: available ? 'ok' : 'ng' };
+    const packageJson =
+      npmMatch[3] === undefined
+        ? readPackageJson(path.join(baseDir, 'package.json'))
+        : findWorkspacePackage(workspace, unquote(npmMatch[3]));
+    return verifyResult(typeof packageJson?.scripts?.[npmMatch[2]] === 'string');
   }
 
   // Why not: `(.+)$` で受けない — 対象パスの後ろに続くフラグ（`-p tsconfig.json --noEmit`・
   // `jest <path> --coverage`）までキャプチャに入り、実在するファイルを不在と誤判定して
   // E3（検証手段が実行不能）へ倒れる。パス相当の 1 トークンだけを実在チェックに使う。
-  const jestMatch = /^npx\s+jest\s+(\S+)/.exec(command.trim());
-  const tscMatch = /^npx\s+tsc\s+(?:--noEmit\s+)?-p\s+(\S+)/.exec(command.trim());
+  const jestMatch = /^npx\s+jest\s+(\S+)/.exec(body);
+  const tscMatch = /^npx\s+tsc\s+(?:--noEmit\s+)?-p\s+(\S+)/.exec(body);
   const target = jestMatch?.[1] ?? tscMatch?.[1];
-  if (target !== undefined) {
-    const available = fs.existsSync(path.resolve(workspace, unquote(target)));
-    return { available, checked: true, status: available ? 'ok' : 'ng' };
-  }
+  if (target !== undefined) return verifyResult(fs.existsSync(path.resolve(baseDir, unquote(target))));
 
-  return { available: true, checked: false, status: 'unchecked' };
+  return unchecked;
 }
 
 /** E1 → E5 → E3 → E4 → E2 の順で委譲可否を判定する。 */
@@ -186,7 +198,11 @@ const EXCLUSION_DESCRIPTIONS = {
 /** ルート宣言へ貼れる日本語 1 行を組み立てる。 */
 function formatLine(result, inputs) {
   const detail = `files=${inputs.files} lines=${inputs.lines} severity=${inputs.severity} verify=${result.verifyStatus}`;
-  if (result.decision === 'codex') return `実行手段: codex — 除外なし（${detail}）`;
+  if (result.decision === 'codex') {
+    const caution =
+      result.verifyStatus === 'unchecked' ? '※検証コマンドは未検査。委譲前に実行できることを確かめる' : '';
+    return `実行手段: codex — 除外なし（${detail}）${caution}`;
+  }
   return `実行手段: main[${result.exclusion}] — ${EXCLUSION_DESCRIPTIONS[result.exclusion]}（${detail}）`;
 }
 

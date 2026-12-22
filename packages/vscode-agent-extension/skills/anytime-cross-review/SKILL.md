@@ -22,7 +22,7 @@ develop マージ前の品質ゲートを Claude と Codex の**二者独立レ�
 
 - **ゲート判定はその場の統合サマリで行う**（§5）。
 - ラッパは、環境によらず `--dangerously-bypass-approvals-and-sandbox` を付けて Codex を起動する（サンドボックスを起動できない環境でも動かすため）。Codex の書き込みと通信は機構では止まらない。レビューは read-only とし、書き込みは事後の fingerprint で検出する。
-- **Codex のモデルはラッパが `-m gpt-6-astra -c model_reasoning_effort=medium` を既定で付ける**。本スキルは高重大度の変更にだけ適用するため、`anytime-dev-cycle` SKILL.md §3.1「コードレビュー（高重大度）」の opus 相当段を使う（`~/.codex/config.toml` の既定モデルには任せない）。変えるときは `--model <slug>` / `--effort <level>`（`--model=<slug>` 形式も可）を渡す。実行したモデルは stderr の `codex model=... effort=...` に出る。
+- **Codex のモデルはラッパが `-m gpt-6.3-astra -c model_reasoning_effort=medium` を既定で付ける**。本スキルは高重大度の変更にだけ適用するため、`anytime-dev-cycle/references/model-effort.md`「コードレビュー（高重大度）」の opus 相当段を使う（`~/.codex/config.toml` の既定モデルには任せない）。変えるときは `--model <slug>` / `--effort <level>`（`--model=<slug>` 形式も可）を渡す。実行したモデルは stderr の `codex model=... effort=...` に出る。
 - **worktree から起動するときはラッパを本体チェックアウトの絶対パスで呼ぶ**。`.claude/skills/` は git 追跡外（拡張が本体チェックアウトへ配置する複製）だと worktree には存在せず、相対パスの起動は `MODULE_NOT_FOUND` で落ちる。
 
   ```bash
@@ -65,7 +65,7 @@ develop マージ前の品質ゲートを Claude と Codex の**二者独立レ�
 
 - 合意集合（双方が挙げた / 一方が挙げ他方が confirm）と係争（一方が挙げ他方が refute）を分類する。
 - `<docsRoot>/review/<YYYYMMDD>-<branch-slug>-cross-review.ja.md`（`type: report`・`<branch-slug>` は上記正規化）に出力: サマリ / 合意指摘（採用） / 係争（人手判断） / 採用アクション。`type: review` にはしない（同じ指摘を 2 つの review doc に重複させないため）。
-- 解消した指摘・見送った指摘は、`anytime-dev-cycle` §2.4 の書式でタスクの `log.md` に記録する。
+- 解消した指摘・見送った指摘は、`anytime-dev-cycle/references/review-log.md` の書式でタスクの `log.md` に記録する。
 - 採用した error / warn を解消してから develop へマージする（マージ・コミットは Claude が実施。Codex には委任しない）。
 
 ### 6. ガードレール

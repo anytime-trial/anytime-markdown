@@ -137,14 +137,14 @@ test('runReview は空文字列 prompt を既定プロンプトへフォール�
   assert.strictEqual(calls.length, 0);
 });
 
-test('resolveCodexOptions は未指定なら高重大度レビュー向けの gpt-6-astra / medium を返す', () => {
-  assert.deepStrictEqual(cr.resolveCodexOptions(['--base', 'develop']), { model: 'gpt-6-astra', effort: 'medium' });
+test('resolveCodexOptions は未指定なら高重大度レビュー向けの gpt-6.3-astra / medium を返す', () => {
+  assert.deepStrictEqual(cr.resolveCodexOptions(['--base', 'develop']), { model: 'gpt-6.3-astra', effort: 'medium' });
 });
 
 test('resolveCodexOptions は --model / --effort で上書きできる', () => {
   assert.deepStrictEqual(
-    cr.resolveCodexOptions(['--model', 'gpt-6-sol', '--effort', 'low']),
-    { model: 'gpt-6-sol', effort: 'low' },
+    cr.resolveCodexOptions(['--model', 'gpt-6.2-sol', '--effort', 'low']),
+    { model: 'gpt-6.2-sol', effort: 'low' },
   );
 });
 
@@ -156,15 +156,15 @@ test('resolveCodexOptions は値の欠けた --model / --effort を既定へフ�
 
 test('buildCodexArgs は -m と model_reasoning_effort を必ず付け、プロンプトは stdin から読む', () => {
   assert.deepStrictEqual(
-    cr.buildCodexArgs({ model: 'gpt-6-astra', effort: 'medium' }),
-    ['exec', '--dangerously-bypass-approvals-and-sandbox', '-m', 'gpt-6-astra', '-c', 'model_reasoning_effort=medium', '-'],
+    cr.buildCodexArgs({ model: 'gpt-6.3-astra', effort: 'medium' }),
+    ['exec', '--dangerously-bypass-approvals-and-sandbox', '-m', 'gpt-6.3-astra', '-c', 'model_reasoning_effort=medium', '-'],
   );
 });
 
 test('resolveCodexOptions は --model=<slug> / --effort=<level> 形式も受理し、既定へ黙って戻さない', () => {
   assert.deepStrictEqual(
-    cr.resolveCodexOptions(['--model=gpt-6-sol', '--effort=high']),
-    { model: 'gpt-6-sol', effort: 'high' },
+    cr.resolveCodexOptions(['--model=gpt-6.2-sol', '--effort=high']),
+    { model: 'gpt-6.2-sol', effort: 'high' },
   );
   assert.throws(() => cr.resolveCodexOptions(['--model=']), /--model/);
 });

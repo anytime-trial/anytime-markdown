@@ -21,6 +21,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - The `anytimeAgent.tickets.workspace` setting now accepts any project name instead of three fixed values. `anytime-loop-start` reports how many tickets it skipped for each `workspace` value.
 - The last activity in the worktree tooltip now uses the same format as the other views (for example, `2026/7/19 23:57`).
 - Bundled skill `anytime-dev-cycle`: how pre-merge review findings were handled is now recorded in the task `log.md` (§2.4). `anytime-cross-review` uses the same format.
+- Bundled skill `anytime-dev-cycle`: brought in line with Claude Code 2.1.355 and shortened to about half. The required gates are now at the top, so they remain after the conversation is compacted.
+  - The model and effort tables moved to `references/model-effort.md`, and the review log format to `references/review-log.md`.
+  - Subagents are started with both `model` and `effort`. The rule that forced a new subagent when its model differed from the main one is gone, because Claude Code keeps the model when a subagent is resumed.
+  - The skill no longer sets `effort: medium`, which overrode the level chosen with `/effort`.
+  - The preflight check now detects skill updates by content instead of date, and reports other live sessions in the same worktree.
+  - The delegation check now also verifies `--workspace` and `cd <dir> &&` commands, and warns when it could not verify a command.
+- Bundled skills `anytime-dev-cycle` and `anytime-cross-review`: the Codex models are now `gpt-6.2-sol` and `gpt-6.3-astra`. A Codex CLI that offers these models is required.
 - The bundled skill `anytime-loop-start` is now manual-only (`disable-model-invocation: true`). Run it as `/anytime-loop-start`. After the first run, the ticket loop still repeats automatically.
 - Bundled skill `anytime-analysis`: the description is shorter, to reduce the startup context. Trigger phrases and steps are unchanged.
 - Bundled skill `anytime-doc-authoring`: the format of findings in review documents is now shown with an example and the allowed values.
