@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
-// 本番ホームへ書き込まないよう homedir を差し替える（claudeHookSetup.test.ts と同じ方式）。
+// 本番ホームへ書き込まないよう homedir を差し替える（vscode-agent-extension の claudeHookSetup.test.ts と同じ方式）。
 jest.mock('node:os', () => {
   const actual: typeof import('node:os') = jest.requireActual('node:os');
   return {
