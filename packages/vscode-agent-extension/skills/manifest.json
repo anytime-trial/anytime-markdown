@@ -1,5 +1,5 @@
 {
-  "anytime-doc-authoring": 26,
+  "anytime-doc-authoring": 27,
   "anytime-cross-review": 15,
   "anytime-loop-start": 27,
   "anytime-loop-stop": 4,
@@ -7,6 +7,5 @@
   "anytime-dev-cycle": 43,
   "anytime-analysis": 21,
   "anytime-note": 2,
-  "anytime-test-spec": 2,
   "anytime-reverse-spec": 13
 }

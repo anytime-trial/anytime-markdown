@@ -36,6 +36,16 @@ describe('BUNDLED_STATIC_SKILLS', () => {
     expect(devCycle?.oldNames).toEqual(expect.arrayContaining(['anytime-session-exit', 'anytime-debrief']));
   });
 
+  it('統合した anytime-test-spec の旧 dir を掃除し、手順・雛形・列挙スクリプトを統合先に同梱する', () => {
+    const docAuthoring = BUNDLED_STATIC_SKILLS.find((s) => s.name === 'anytime-doc-authoring');
+    expect(docAuthoring?.oldNames).toContain('anytime-test-spec');
+    const body = fs.readFileSync(path.join(skillsDir, 'anytime-doc-authoring', 'SKILL.md'), 'utf-8');
+    for (const rel of ['references/test-spec.ja.md', 'references/test-spec-template.ja.md', 'scripts/collect-tests.cjs']) {
+      expect(fs.existsSync(path.join(skillsDir, 'anytime-doc-authoring', rel))).toBe(true);
+      expect(body).toContain(rel);
+    }
+  });
+
   it('markdown 拡張から移した anytime-reverse-spec を配置し、markdown 拡張の同梱には残さない', () => {
     expect(BUNDLED_STATIC_SKILLS.map((s) => s.name)).toContain('anytime-reverse-spec');
     // 2 つの拡張が同名の dir を配置すると、別々の版数ゲートで上書きし合う。
@@ -66,7 +76,7 @@ describe('BUNDLED_STATIC_SKILLS', () => {
 describe('手動起動専用スキルの自己再発火', () => {
   const read = (name: string) => fs.readFileSync(path.join(skillsDir, name, 'SKILL.md'), 'utf-8');
 
-  it.each(['anytime-loop-start', 'anytime-loop-stop', 'anytime-test-spec'])('%s は手動起動専用である', (name) => {
+  it.each(['anytime-loop-start', 'anytime-loop-stop'])('%s は手動起動専用である', (name) => {
     expect(read(name).split('---')[1]).toMatch(/^disable-model-invocation: true$/m);
   });
 

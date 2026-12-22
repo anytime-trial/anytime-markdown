@@ -20,12 +20,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 - The last activity in the worktree tooltip now uses the same format as the other views (for example, `2026/7/19 23:57`).
 - Bundled skill `anytime-dev-cycle`: how pre-merge review findings were handled is now recorded in the task `log.md` (§2.4). `anytime-cross-review` uses the same format.
-- The bundled skills `anytime-test-spec` and `anytime-loop-start` are now manual-only (`disable-model-invocation: true`). Run them as `/anytime-test-spec` and `/anytime-loop-start`. After the first run, the ticket loop still repeats automatically.
+- The bundled skill `anytime-loop-start` is now manual-only (`disable-model-invocation: true`). Run it as `/anytime-loop-start`. After the first run, the ticket loop still repeats automatically.
 - Bundled skill `anytime-doc-authoring`: the format of findings in review documents is now shown with an example and the allowed values.
 
 ### Removed
 
 - Loop detections, section lock violations and Kill Switch operations are no longer recorded for the Anytime Trail extension. Warnings and blocking work as before.
+- Bundled skill `anytime-test-spec`: merged into §7 (test specification) of `anytime-doc-authoring`. Run it as `/anytime-doc-authoring テスト仕様書 <target>`. `.claude/skills/anytime-test-spec/` is deleted on activation.
 - Bundled skill `anytime-session-exit`: merged into the completion report of `anytime-dev-cycle` (§6). `.claude/skills/anytime-session-exit/` is deleted on activation. The `debrief` block that Anytime Trail imported is no longer output; the degree of completion, unresolved items and next concerns are written as ordinary text. The step that wrote the completion to the task `log.md` is gone as well.
 - The bundled development-process skills no longer refer to Anytime Trail. `anytime-analysis`, `anytime-cross-review` and `anytime-dev-cycle` use the Git history, review documents and searches of the design documents instead of the Trail databases and MCP server.
 - Bundled skill `anytime-dev-audit`: the diagnosis of Anytime Trail ingestion (D1–D5) and its scripts were removed. The check for settings that still point to another project (formerly D7) remains as a written step.

@@ -20,12 +20,13 @@
 
 - 作業ツリーのツールチップの最終活動を、ほかの表示と同じ書式（例: `2026/7/19 23:57`）にしました。
 - 同梱スキル `anytime-dev-cycle`: マージ前レビューの指摘への対処を、タスクの `log.md` に記録するようにしました（§2.4）。`anytime-cross-review` も同じ書式を使います。
-- 同梱スキル `anytime-test-spec` と `anytime-loop-start` を手動起動専用（`disable-model-invocation: true`）にしました。`/anytime-test-spec`・`/anytime-loop-start` で起動します。チケットループの 2 回目以降は、これまでどおり自動で実行されます。
+- 同梱スキル `anytime-loop-start` を手動起動専用（`disable-model-invocation: true`）にしました。`/anytime-loop-start` で起動します。チケットループの 2 回目以降は、これまでどおり自動で実行されます。
 - 同梱スキル `anytime-doc-authoring`: レビュー文書に書く指摘の書式を、例と許容値で示しました。
 
 ### 削除
 
 - ループ検知・節ロック違反・Kill Switch の操作を Anytime Trail 拡張へ渡す記録を廃止しました。警告と遮断の動作は変わりません。
+- 同梱スキル `anytime-test-spec`: `anytime-doc-authoring` の §7（テスト仕様書）へ統合しました。`/anytime-doc-authoring テスト仕様書 <対象>` で起動します。`.claude/skills/anytime-test-spec/` は有効化時に削除します。
 - 同梱スキル `anytime-session-exit`: `anytime-dev-cycle` の完了通知（§6）へ統合しました。`.claude/skills/anytime-session-exit/` は有効化時に削除します。Anytime Trail が取り込んでいた `debrief` ブロックの出力をやめ、達成度・未解決事項・次回の懸念点を通常の文章で書くようにしました。タスクの `log.md` へ完了を書く手順も外しました。
 - 開発工程の同梱スキルから Anytime Trail への参照を外しました。`anytime-analysis`・`anytime-cross-review`・`anytime-dev-cycle` は、Trail の DB や MCP の代わりに Git の履歴・レビュー文書・設計書の検索を使います。
 - 同梱スキル `anytime-dev-audit`: Anytime Trail の取込を調べる診断（D1〜D5）とスクリプトを削除しました。設定に残った他プロジェクトのパスの点検（旧 D7）は、手順として残しています。
