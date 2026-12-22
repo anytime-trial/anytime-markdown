@@ -282,7 +282,7 @@ describe('installSkills', () => {
       const skillsDest = path.join(ws, '.claude', 'skills');
       fs.mkdirSync(path.join(skillsDest, 'anytime-spec-lookup'), { recursive: true });
       fs.writeFileSync(path.join(skillsDest, 'anytime-spec-lookup', 'SKILL.md'), '# old\n');
-      // usage は版数一致で install 計画なし・廃止削除だけが起きる状況
+      // 同梱スキルは版数一致で install 計画なし・廃止削除だけが起きる状況
       fs.writeFileSync(
         path.join(skillsDest, SKILL_MARKER),
         JSON.stringify({ 'anytime-spec-lookup': 3, 'anytime-markdown-output': 6 }),

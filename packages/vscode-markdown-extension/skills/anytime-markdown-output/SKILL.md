@@ -1,7 +1,7 @@
 ---
 name: anytime-markdown-output
 effort: low
-description: "<docsRoot>/ 配下の Markdown（spec/tech/test/manual/proposal/plan/review/report）を出力・編集する際の構文・フロントマター・整形規約と、出力後の検証手順（旧 anytime-markdown-check）。見出し・テーブル・コードブロック・脚注・アドモニション・図表・frontmatter（type/c4Scope 等）を書く時、Markdown 出力仕様を確認する時、出力後の検証時に使用。設計書（<docsRoot>/spec）や Markdown を検索・調査・参照・部分編集する時、「どの spec を読むべきか」を判断する時、mcp-markdown（get_outline / get_section / update_section 等）を使う時、検索を委譲する時にも使用（旧 anytime-markdown-usage。references/markdown-usage.md）。README やチャットの応答も含め、Mermaid 図（flowchart / block-beta / stateDiagram-v2 等）を作成・修正・図解する時にも使用（旧 anytime-mermaid。references/mermaid.md）。"
+description: "<docsRoot>/ 配下の Markdown（spec/tech/test/manual/proposal/plan/review/report）を出力・編集する際の構文・フロントマター・整形規約と、出力後の検証手順（旧 anytime-markdown-check）。見出し・テーブル・コードブロック・脚注・アドモニション・図表・frontmatter（type/c4Scope 等）を書く時、Markdown 出力仕様を確認する時、出力後の検証時に使用。設計書（<docsRoot>/spec）や Markdown を検索・調査・参照・部分編集する時、「どの spec を読むべきか」を判断する時、mcp-markdown（get_outline / get_section / update_section 等）を使う時、検索を委譲する時、文書を読むトークンを抑えたい時にも使用（旧 anytime-markdown-usage。references/markdown-usage.md）。README やチャットの応答も含め、Mermaid 図（flowchart / block-beta / stateDiagram-v2 等）を作成・修正・図解する時にも使用（旧 anytime-mermaid。references/mermaid.md）。"
 ---
 
 # Claude Code Markdown の参照と出力
@@ -14,7 +14,7 @@ description: "<docsRoot>/ 配下の Markdown（spec/tech/test/manual/proposal/pl
 
 | 用途 | 読むもの |
 | --- | --- |
-| 既存の文書を探す・読む・部分的に直す、検索を委譲する | `references/markdown-usage.md`。探す・読むだけなら、本書の §1 以降は適用しない |
+| 既存の文書を探す・読む・部分的に直す、検索を委譲する | `references/markdown-usage.md`。探す・読むだけなら、本書の §1 以降は適用しない。直した時は §2（`updated`）と §10 も適用する |
 | 文書を新しく書く・内容を変える | 本書の §1〜§10。既存の文書を直す時は、上の行のファイルも読む |
 | Mermaid 図だけを書く | `references/mermaid.md`（§5） |
 
