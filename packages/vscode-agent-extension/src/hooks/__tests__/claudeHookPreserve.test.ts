@@ -68,8 +68,8 @@ describe('利用者が書いたフックを残す', () => {
   const write = (hooks: unknown): void => fs.writeFileSync(settingsPath(), JSON.stringify({ hooks }));
   const read = (): Hooks => JSON.parse(raw()).hooks;
   const setupBoth = (): void => {
-    const agent = require('../claude/claudeHookSetup') as typeof import('../claude/claudeHookSetup');
-    const trail = require('../claude/trailHookSetup') as typeof import('../claude/trailHookSetup');
+    const agent = require('../claudeHookSetup') as typeof import('../claudeHookSetup');
+    const trail = require('@anytime-markdown/vscode-common') as typeof import('@anytime-markdown/vscode-common');
     expect(agent.setupClaudeHooks()).toBe(true);
     expect(trail.setupTrailHooks()).toBe(true);
   };

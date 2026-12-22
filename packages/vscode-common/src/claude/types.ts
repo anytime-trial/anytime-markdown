@@ -41,7 +41,7 @@ export interface AgentLastCommit {
  *
  * NOTE: agent-core `src/mapping/types.ts` の AgentSource と同内容のローカルミラー。
  * vscode-common は agent-core の CJS バレル（node:sqlite 含む）を import しないため複製している。
- * 値を追加・削除するときは **両方同時に更新** すること（codex/parseCodexRollout.ts のミラー注記と同じ理由）。
+ * 値を追加・削除するときは **両方同時に更新** すること。
  */
 export type AgentSource = 'claude' | 'codex';
 
@@ -102,14 +102,4 @@ export interface AgentStatusRow {
 export interface AgentStatusSource {
   queryAll(): Promise<readonly AgentStatusRow[]>;
   deleteSession(sessionId: string): Promise<boolean>;
-}
-
-export interface ClaudeUsageSnapshot {
-  readonly version: 1;
-  readonly rows: readonly import('./parseClaudeUsage').UsageLimitRow[];
-  /** UTC ISO 8601 */
-  readonly fetchedAt: string;
-  /** UTC ISO 8601 */
-  readonly backoffUntil: string | null;
-  readonly failureCount: number;
 }

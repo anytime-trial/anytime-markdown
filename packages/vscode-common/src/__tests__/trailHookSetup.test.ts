@@ -48,8 +48,6 @@ describe('setupTrailHooks', () => {
   const bashCmd = (name: string): string => `bash ${path.join('~', '.claude', 'scripts', name)}`;
   const setupTrail = (): boolean =>
     (require('../claude/trailHookSetup') as typeof import('../claude/trailHookSetup')).setupTrailHooks();
-  const setupAgent = (): boolean =>
-    (require('../claude/claudeHookSetup') as typeof import('../claude/claudeHookSetup')).setupClaudeHooks();
 
   test('Trail 専用の 3 本だけを登録し、スクリプトと spool ライブラリを配置する', () => {
     expect(setupTrail()).toBe(true);
@@ -64,35 +62,6 @@ describe('setupTrailHooks', () => {
     expect(fs.existsSync(scriptPath('lib/trail-server-url.cjs'))).toBe(true);
     expect(fs.existsSync(scriptPath('lib/stop-hook-spool.sh'))).toBe(true);
     expect(fs.existsSync(scriptPath('agent-status-report.mjs'))).toBe(false);
-  });
-
-  test.each([
-    ['Agent → Trail', ['agent', 'trail']],
-    ['Trail → Agent', ['trail', 'agent']],
-    ['交互に繰り返し', ['agent', 'trail', 'agent', 'trail']],
-  ])('両方の拡張が登録しても 1 本ずつになる: %s', (_name, order) => {
-    for (const who of order) expect(who === 'agent' ? setupAgent() : setupTrail()).toBe(true);
-    const s = read();
-    for (const name of TRAIL_STOP) {
-      expect(commands(s, 'Stop').filter((c) => c.includes(name))).toHaveLength(1);
-    }
-    const prompts = commands(s, 'UserPromptSubmit');
-    expect(prompts.filter((c) => c.includes('user-feedback.sh'))).toHaveLength(1);
-    expect(prompts.filter((c) => c.includes('handoff-inject.sh'))).toHaveLength(1);
-    expect(s.hooks.PreToolUse.length).toBeGreaterThan(0);
-  });
-
-  test.each([
-    ['Agent が先', ['agent', 'trail']],
-    ['Trail が先', ['trail', 'agent']],
-  ])('両方の登録が済めば、以後どちらが起動しても settings.json は変わらない: %s', (_name, order) => {
-    const setup = (who: string): boolean => (who === 'agent' ? setupAgent() : setupTrail());
-    order.forEach(setup);
-    const settled = fs.readFileSync(settingsPath(), 'utf-8');
-    for (const who of ['agent', 'trail', 'trail', 'agent']) {
-      setup(who);
-      expect(fs.readFileSync(settingsPath(), 'utf-8')).toBe(settled);
-    }
   });
 
   test('利用者の設定と他のフックを残し、旧名の登録とスクリプトを消す', () => {

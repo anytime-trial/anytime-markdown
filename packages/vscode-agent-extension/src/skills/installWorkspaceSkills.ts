@@ -3,11 +3,11 @@ import * as path from 'node:path';
 
 import {
   installStaticSkillDir,
-  installTemplatedSkill,
   readBundledSkillManifest,
   readSkillVersionMarker,
 } from '@anytime-markdown/vscode-common';
 
+import { installTemplatedSkill } from './installTemplatedSkill';
 import { AgentLogger } from '../utils/AgentLogger';
 import { AGENT_SKILL_MARKER, BUNDLED_STATIC_SKILLS, OBSOLETE_AGENT_SKILL_NAMES } from './bundledSkills';
 

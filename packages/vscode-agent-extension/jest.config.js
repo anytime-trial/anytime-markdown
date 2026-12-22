@@ -8,6 +8,8 @@ module.exports = {
   moduleFileExtensions: ['ts', 'tsx', 'js', 'cjs', 'json'],
   moduleNameMapper: {
     '^vscode$': '<rootDir>/src/__mocks__/vscode.ts',
+    // ビルド済みの out/ が古くても、ソースを見て検証する。
+    '^@anytime-markdown/vscode-common$': '<rootDir>/../vscode-common/src/index.ts',
   },
   // skills/ 配下の同梱スクリプト(.cjs)もテスト対象に含める。
   roots: ['<rootDir>/src', '<rootDir>/skills'],

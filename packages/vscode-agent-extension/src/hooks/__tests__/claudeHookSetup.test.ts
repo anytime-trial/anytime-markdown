@@ -54,8 +54,8 @@ describe('setupClaudeHooks', () => {
     fs.rmSync(tmpWorkspace, { recursive: true, force: true });
   });
 
-  function loadModule(): typeof import('../claude/claudeHookSetup') {
-    return require('../claude/claudeHookSetup');
+  function loadModule(): typeof import('../claudeHookSetup') {
+    return require('../claudeHookSetup');
   }
 
   // 保護領域リテラル（チルダ home 配下の設定ディレクトリ）を避けるため path.join で組み立てる。

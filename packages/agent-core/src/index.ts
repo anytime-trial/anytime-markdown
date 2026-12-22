@@ -20,8 +20,10 @@ export {
   parseCodexSessionMeta,
   extractCodexContextTokens,
   extractCodexLastActivity,
+  extractCodexRateLimits,
+  extractCodexTotalTokens,
 } from './codex/parseCodexRollout';
-export type { CodexSessionMeta } from './codex/parseCodexRollout';
+export type { CodexSessionMeta, CodexRateLimitRow, CodexRateLimitSnapshot, CodexUsageSeverity } from './codex/parseCodexRollout';
 // agent-status: ワーカー単一所有モデルのステータスストア／クライアント。
 // AgentStatusStore / AgentStatusWorker は node:sqlite を import するためワーカープロセス専用。
 // AgentStatusClient は SQLite 非依存で、どの拡張からも import 一行で利用できる公開 API。
