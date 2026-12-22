@@ -1,15 +1,11 @@
----
-name: anytime-markdown-usage
-effort: low
-description: "anytime-markdown の Markdown ドキュメント・設計書（<docsRoot>/spec）を検索・調査・参照・編集する時、「どの spec を読むべきか」を判断する時、トークン（cache_read）を抑えたい時に使用。mcp-markdown（get_outline / get_section / update_section / get_frontmatter / update_frontmatter / format_markdown）の使い方、索引→frontmatter→related を辿る progressive disclosure、検索委譲時の委任プロンプト雛形。"
----
-
 # Markdown 利用ガイド（検索・編集・設計書ナビのトークン削減）
 
-更新日: 2026-12-20（文書検索 `catalog.db` と検索系 4 ツールの廃止を反映。2026-08-22 に旧 `anytime-spec-lookup`（設計書ナビゲーション）を §D へ統合。どちらも「Markdown をメイン文脈に載せない」同一原則の適用のため）
+更新日: 2026-12-22
+
+`anytime-markdown-output` の §0 から参照する（旧 `anytime-markdown-usage` スキル）。
 
 原則: 加重コストの本丸は「文脈サイズ × 再読込（cache_read）」。**Markdown 本文をメイン文脈に載せない**ことが削減の核心。
-mcp-markdown ツールはそれを実現する手段（[[markdown-ext-bundle-mcp-markdown]]）。
+mcp-markdown ツールはそれを実現する手段である。
 
 ## A. 検索・編集の使い分け（目的 → ツール）
 
@@ -38,7 +34,7 @@ mcp-markdown ツールはそれを実現する手段（[[markdown-ext-bundle-mcp
 ## C. サブエージェントへの委譲（検索・調査）
 
 検索・トリアージ・ログ解析は Haiku サブエージェントへ委譲し、メイン（Opus）文脈を保護する。
-**サブエージェントは CLAUDE.md を継承するが、本スキルの本文は継承しない**（2026-09-23 実測）。本文を返さないルールは本スキル固有のため、委任プロンプトに必ず明記する。
+**サブエージェントは CLAUDE.md を継承するが、スキルの本文は継承しない**（2026-09-23 実測）。本文を返さないルールは本書に固有のため、委任プロンプトに必ず明記する。
 
 委任プロンプト雛形:
 
@@ -54,7 +50,7 @@ mcp-markdown ツールはそれを実現する手段（[[markdown-ext-bundle-mcp
 
 ## D. 設計書ナビゲーション（spec を progressive disclosure で辿る）
 
-設計書（`<docsRoot>/spec`・約 170 ファイル / 42k 行）を**全 Read せず**、索引と frontmatter の型付き関係で必要箇所だけ辿る（旧 `anytime-spec-lookup`）。
+設計書（`<docsRoot>/spec`・約 170 ファイル / 42k 行）を**全 Read せず**、索引と frontmatter の型付き関係で必要箇所だけ辿る。
 
 ### 前提: 関係は frontmatter が単一ソース
 
@@ -91,7 +87,7 @@ related:
 
 ### 索引の再生成
 
-索引は生成物のため手で編集しない。再生成コマンド・運用（type 別 `npm run spec:index` 等・再生成必須の条件)は `anytime-doc-authoring` スキル（Anytime Agent 拡張が配る）§1.2 に集約した（書き手側の運用。本節は読み手側ナビに徹する）。
+索引は生成物のため手で編集しない。再生成コマンド・運用（type 別 `npm run spec:index` 等・再生成必須の条件）は `anytime-doc-authoring` スキル（Anytime Agent 拡張が配る）§1.2 に集約した（書き手側の運用。本節は読み手側ナビに徹する）。
 
 ## よくある失敗
 
