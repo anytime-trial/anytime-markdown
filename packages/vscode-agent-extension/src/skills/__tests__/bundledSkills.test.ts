@@ -46,6 +46,14 @@ describe('BUNDLED_STATIC_SKILLS', () => {
     }
   });
 
+  it('anytime-doc-authoring の本文が案内する参照ファイルをすべて同梱し、同梱した参照ファイルをすべて案内する', () => {
+    const dir = path.join(skillsDir, 'anytime-doc-authoring');
+    const body = fs.readFileSync(path.join(dir, 'SKILL.md'), 'utf-8');
+    // `anytime-dev-cycle` の references/delegation.md は別スキルのファイル
+    const mentioned = new Set([...body.matchAll(/references\/([\w.-]+\.ja\.md)/g)].map((m) => m[1]));
+    expect([...mentioned].sort()).toEqual(fs.readdirSync(path.join(dir, 'references')).sort());
+  });
+
   it('markdown 拡張から移した anytime-reverse-spec を配置し、markdown 拡張の同梱には残さない', () => {
     expect(BUNDLED_STATIC_SKILLS.map((s) => s.name)).toContain('anytime-reverse-spec');
     // 2 つの拡張が同名の dir を配置すると、別々の版数ゲートで上書きし合う。
