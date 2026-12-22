@@ -91,7 +91,7 @@ related:
 
 ### 索引の再生成
 
-索引は生成物のため手で編集しない。再生成コマンド・運用（type 別 `npm run spec:index` 等・再生成必須の条件)は `anytime-doc-authoring` スキル §1.2 に集約した（書き手側の運用。本節は読み手側ナビに徹する）。
+索引は生成物のため手で編集しない。再生成コマンド・運用（type 別 `npm run spec:index` 等・再生成必須の条件)は `anytime-doc-authoring` スキル（Anytime Agent 拡張が配る）§1.2 に集約した（書き手側の運用。本節は読み手側ナビに徹する）。
 
 ## よくある失敗
 

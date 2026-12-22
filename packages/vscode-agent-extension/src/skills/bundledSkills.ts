@@ -24,8 +24,11 @@ export interface BundledSkill {
  */
 export const BUNDLED_STATIC_SKILLS: readonly BundledSkill[] = [
   { name: 'anytime-cross-review' },
+  // 開発工程で作る文書（設計書・プラン・試験設計など）の記載内容。2026-12-22 に markdown 拡張から移した。
+  // 配置済みコピーは agent marker に記録が無いため、初回の activate で上書きする。
+  { name: 'anytime-doc-authoring' },
   // 受け入れ試験の「自動テストの内容確認」用に、実装済みテストの内容をレビューするテスト仕様書を
-  // 新規作成・更新する。実装前の試験設計（markdown 拡張の anytime-doc-authoring §5）とは向きが逆。
+  // 新規作成・更新する。実装前の試験設計（anytime-doc-authoring §5）とは向きが逆。
   { name: 'anytime-test-spec' },
   // セッション終了時の自己評価。
   // 2026-08-05 に anytime-debrief からリネーム（出力形式でなく発火タイミングを名前に出した）。
@@ -50,7 +53,7 @@ export const BUNDLED_STATIC_SKILLS: readonly BundledSkill[] = [
     ],
   },
   // rotation / delegation は anytime-dev-cycle の references へ統合した。
-  // anytime-impl-test-design は 2026-08-22 に markdown 拡張の anytime-doc-authoring §6 へ統合した。
+  // anytime-impl-test-design は 2026-08-22 に anytime-doc-authoring §6 へ統合した。
   // anytime-ux-archeologist（旧名 ux-archeologist）も 2026-08-22 に markdown 拡張の
   // anytime-reverse-spec 外形リバースモードへ統合した。いずれも統合先は別名スキルのため
   // （stock-cooccurrence と違い）同名 dir が移設先に残ることはなく、配布元である本拡張が

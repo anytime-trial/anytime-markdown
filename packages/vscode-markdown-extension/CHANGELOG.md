@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Removed
+
+- The bundled skill `anytime-doc-authoring`, the Claude Code Stop hook that asks for a review of edited Markdown, and the setting `anytimeMarkdown.claudeDocCheckHook` moved to the Anytime Agent extension. Install that extension to keep using them.
+  - Already deployed copies are not deleted. If you no longer need them, delete `.claude/skills/anytime-doc-authoring/` and the `Stop` hook that calls `doc-check.cjs` in `.claude/settings.local.json`.
+
 ## [1.29.0] - 2026-12-21
 
 ### Removed

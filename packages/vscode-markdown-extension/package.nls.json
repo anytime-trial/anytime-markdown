@@ -31,7 +31,6 @@
   "command.regenerateDocIndexes": "Regenerate Doc Folder Indexes (index.<lang>.md)",
   "command.reinstallSkills": "Reinstall Markdown Skills (.claude/skills)",
   "configuration.docsRoot.description": "Used to generate folder indexes and display the note graph panel. When empty, index generation is disabled.",
-  "configuration.claudeDocCheckHook.description": "Register a Claude Code Stop hook in .claude/settings.local.json that asks Claude to review edited Markdown against the anytime-doc-authoring simplicity rules.",
   "command.selectPlantUmlJar": "Anytime Markdown: Select PlantUML jar",
   "configuration.plantuml.renderer.description": "How PlantUML diagrams are rendered. \"server\" sends the diagram source to www.plantuml.com (asks for consent first). \"local\" renders with the plantuml.jar set in anytimeMarkdown.plantuml.jarPath, without sending anything externally (requires Java; disabled in Restricted Mode).",
   "configuration.plantuml.renderer.server": "Render on the PlantUML web server (www.plantuml.com)",

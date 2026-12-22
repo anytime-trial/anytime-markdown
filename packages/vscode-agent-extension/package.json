@@ -324,6 +324,12 @@
           "default": true,
           "markdownDescription": "%configuration.claudeMdGuidance.markdownDescription%"
         },
+        "anytimeAgent.docCheckHook": {
+          "type": "boolean",
+          "default": true,
+          "scope": "resource",
+          "markdownDescription": "%configuration.docCheckHook.markdownDescription%"
+        },
         "anytimeAgent.tickets.directory": {
           "type": "string",
           "default": "",

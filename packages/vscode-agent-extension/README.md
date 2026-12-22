@@ -135,6 +135,7 @@ The extension installs Claude Code skills into your workspace `.claude/skills/` 
 | `anytime-note` | Lets the AI read AI Note pages (images / tables / notes) and act on them |
 | `anytime-dev-cycle` | Base development skill that combines the full development flow with subagent rotation and Codex delegation |
 | `anytime-cross-review` | Claude and Codex review the same diff independently and cross-check each other's findings |
+| `anytime-doc-authoring` | Writing guide defining what to write per document type (spec / tech / proposal, etc.) and how to maintain the index; includes the requirements-definition template and post-implementation test design (formerly `anytime-impl-test-design`) |
 | `anytime-test-spec` | Inventories the implemented automated tests and creates or updates a test specification for reviewing what each test checks, not its results |
 | `anytime-analysis` | Analyzes a subject with a thinking-method guide and outputs the result as a proposal (RFC / ADR / lightweight) or a co-occurrence graph (`.cooc.json`) |
 | `anytime-session-exit` | Closes out a session by reporting progress, open items and concerns |
@@ -169,6 +170,7 @@ The extension installs Claude Code skills into your workspace `.claude/skills/` 
 | Setting | Default | Description |
 | --- | --- | --- |
 | `anytimeAgent.claudeMdGuidance` | `true` | On activation, upsert a managed block into the workspace `CLAUDE.md` that makes `anytime-dev-cycle` the base skill for development instructions. Only the marked block is rewritten; the rest of the file is untouched |
+| `anytimeAgent.docCheckHook` | `true` | Register a Claude Code Stop hook in `.claude/settings.local.json` that asks Claude to review edited Markdown against the simplicity rules of `anytime-doc-authoring`. While not set, the former setting `anytimeMarkdown.claudeDocCheckHook` is honored |
 | `anytimeAgent.tickets.directory` | `""` | Location of the ticket repository used by `anytime-loop-start`. When unset, resolution falls back to `.tickets/` at the workspace root, then the `ANYTIME_TICKETS_DIR` environment variable |
 | `anytimeAgent.tickets.workspace` | `""` | Workspace identifier used to scope automatic execution. When unset, the workspace root directory name is used, so this is usually not needed |
 

@@ -18,6 +18,7 @@ import { registerHandoffSessionCommand } from './commands/handoffSession';
 import { registerKillSwitchCommands } from './commands/killSwitch';
 import { CodexSessionScanner } from './codex/CodexSessionScanner';
 import { setupClaudeHooks } from './hooks/claudeHookSetup';
+import { registerDocCheckHook } from './hooks/registerDocCheckHook';
 import { SessionTreeItem } from './providers/AgentMappingItem';
 import { AgentMappingProvider } from './providers/AgentMappingProvider';
 import { AiNoteItem, AiNoteProvider } from './providers/AiNoteProvider';
@@ -189,6 +190,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       extensionPath: context.extensionUri.fsPath,
       noteStorageDir,
     });
+    registerDocCheckHook(context, workspaceRootForNotes);
     // 開発指示の基本スキルを anytime-dev-cycle にする管理ブロックを CLAUDE.md へ upsert する
     const claudeMdGuidance = vscode.workspace
       .getConfiguration('anytimeAgent')

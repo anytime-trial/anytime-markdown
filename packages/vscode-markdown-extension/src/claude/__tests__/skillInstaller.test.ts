@@ -65,17 +65,17 @@ describe('installSkills', () => {
   it('copies reference subfiles (references/) alongside SKILL.md', () => {
     const ext = fs.mkdtempSync(path.join(os.tmpdir(), 'ext-'));
     const skillsDir = path.join(ext, 'skills');
-    fs.mkdirSync(path.join(skillsDir, 'anytime-doc-authoring', 'references'), { recursive: true });
-    fs.writeFileSync(path.join(skillsDir, 'manifest.json'), JSON.stringify({ 'anytime-doc-authoring': 1 }));
-    fs.writeFileSync(path.join(skillsDir, 'anytime-doc-authoring', 'SKILL.md'), '# doc-authoring\n');
+    fs.mkdirSync(path.join(skillsDir, 'anytime-reverse-spec', 'references'), { recursive: true });
+    fs.writeFileSync(path.join(skillsDir, 'manifest.json'), JSON.stringify({ 'anytime-reverse-spec': 1 }));
+    fs.writeFileSync(path.join(skillsDir, 'anytime-reverse-spec', 'SKILL.md'), '# reverse-spec\n');
     fs.writeFileSync(
-      path.join(skillsDir, 'anytime-doc-authoring', 'references', 'writing-standards.ja.md'),
+      path.join(skillsDir, 'anytime-reverse-spec', 'references', 'sample.ja.md'),
       '# 文章規範\n',
     );
     const ws = fs.mkdtempSync(path.join(os.tmpdir(), 'ws-'));
     try {
       installSkills({ extensionFsPath: ext, workspaceFsPath: ws, log: () => {} });
-      const ref = path.join(ws, '.claude', 'skills', 'anytime-doc-authoring', 'references', 'writing-standards.ja.md');
+      const ref = path.join(ws, '.claude', 'skills', 'anytime-reverse-spec', 'references', 'sample.ja.md');
       expect(fs.existsSync(ref)).toBe(true);
       expect(fs.readFileSync(ref, 'utf8')).toContain('文章規範');
     } finally {
@@ -204,6 +204,24 @@ describe('installSkills', () => {
       const dest = path.join(ws, '.claude', 'skills', 'anytime-markdown-usage', 'SKILL.md');
       expect(fs.existsSync(dest)).toBe(true);
       expect(logs.some(([l, m]) => l === 'error' && m.includes('anytime-markdown-usage'))).toBe(true);
+    } finally {
+      fs.rmSync(ext, { recursive: true });
+      fs.rmSync(ws, { recursive: true });
+    }
+  });
+
+  it('agent 拡張へ移した anytime-doc-authoring は、本拡張の配置記録が残っていても消さない', () => {
+    const ext = setupExtension({ 'anytime-markdown-usage': 6 });
+    const ws = fs.mkdtempSync(path.join(os.tmpdir(), 'ws-'));
+    try {
+      const skillsDest = path.join(ws, '.claude', 'skills');
+      const moved = path.join(skillsDest, 'anytime-doc-authoring', 'SKILL.md');
+      fs.mkdirSync(path.dirname(moved), { recursive: true });
+      fs.writeFileSync(moved, '# agent 拡張が配置した版\n');
+      fs.writeFileSync(path.join(skillsDest, SKILL_MARKER), JSON.stringify({ 'anytime-doc-authoring': 24 }));
+
+      installSkills({ extensionFsPath: ext, workspaceFsPath: ws, force: true, log: () => {} });
+      expect(fs.readFileSync(moved, 'utf8')).toBe('# agent 拡張が配置した版\n');
     } finally {
       fs.rmSync(ext, { recursive: true });
       fs.rmSync(ws, { recursive: true });

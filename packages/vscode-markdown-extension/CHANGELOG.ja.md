@@ -6,6 +6,11 @@
 
 ## [Unreleased]
 
+### 削除
+
+- 同梱スキル `anytime-doc-authoring` と、編集した Markdown の点検を求める Claude Code の Stop フック、設定 `anytimeMarkdown.claudeDocCheckHook` を、Anytime Agent 拡張へ移しました。引き続き使うには Anytime Agent 拡張を入れてください。
+  - 配置済みのスキルとフックは消しません。不要なら `.claude/skills/anytime-doc-authoring/` と、`.claude/settings.local.json` の `doc-check.cjs` を呼ぶ `Stop` フックを削除してください。
+
 ## [1.29.0] - 2026-12-21
 
 ### 削除
