@@ -136,7 +136,7 @@ describe('installSkills', () => {
   });
 
   it('removes obsolete skill dirs and their marker entries', () => {
-    const ext = setupExtension({ 'anytime-markdown-usage': 6 });
+    const ext = setupExtension({ 'anytime-markdown-output': 6 });
     const ws = fs.mkdtempSync(path.join(os.tmpdir(), 'ws-'));
     try {
       const skillsDest = path.join(ws, '.claude', 'skills');
@@ -144,7 +144,7 @@ describe('installSkills', () => {
       fs.writeFileSync(path.join(skillsDest, 'anytime-spec-lookup', 'SKILL.md'), '# old\n');
       fs.writeFileSync(
         path.join(skillsDest, SKILL_MARKER),
-        JSON.stringify({ 'anytime-spec-lookup': 3, 'anytime-markdown-usage': 5 }),
+        JSON.stringify({ 'anytime-spec-lookup': 3, 'anytime-markdown-output': 5 }),
       );
       const res = installSkills({
         extensionFsPath: ext,
@@ -156,7 +156,7 @@ describe('installSkills', () => {
       expect(fs.existsSync(path.join(skillsDest, 'anytime-spec-lookup'))).toBe(false);
       const marker = JSON.parse(fs.readFileSync(path.join(skillsDest, SKILL_MARKER), 'utf8'));
       expect(marker['anytime-spec-lookup']).toBeUndefined();
-      expect(marker['anytime-markdown-usage']).toBe(6);
+      expect(marker['anytime-markdown-output']).toBe(6);
     } finally {
       fs.rmSync(ext, { recursive: true });
       fs.rmSync(ws, { recursive: true });
@@ -164,7 +164,7 @@ describe('installSkills', () => {
   });
 
   it('cleans obsolete marker entries even when no install is needed', () => {
-    const ext = setupExtension({ 'anytime-markdown-usage': 6 });
+    const ext = setupExtension({ 'anytime-markdown-output': 6 });
     const ws = fs.mkdtempSync(path.join(os.tmpdir(), 'ws-'));
     try {
       const skillsDest = path.join(ws, '.claude', 'skills');
@@ -172,7 +172,7 @@ describe('installSkills', () => {
       // dir は既に無く marker 残留だけがあるケース。install 計画も空（版数一致）。
       fs.writeFileSync(
         path.join(skillsDest, SKILL_MARKER),
-        JSON.stringify({ 'anytime-spec-lookup': 3, 'anytime-markdown-usage': 6 }),
+        JSON.stringify({ 'anytime-spec-lookup': 3, 'anytime-markdown-output': 6 }),
       );
       const res = installSkills({
         extensionFsPath: ext,
@@ -191,19 +191,19 @@ describe('installSkills', () => {
   });
 
   it('never removes an obsolete name that is still in the bundled manifest', () => {
-    const ext = setupExtension({ 'anytime-markdown-usage': 6 });
+    const ext = setupExtension({ 'anytime-markdown-output': 6 });
     const ws = fs.mkdtempSync(path.join(os.tmpdir(), 'ws-'));
     try {
       const logs: Array<[string, string]> = [];
       installSkills({
         extensionFsPath: ext,
         workspaceFsPath: ws,
-        obsoleteSkillNames: ['anytime-markdown-usage'],
+        obsoleteSkillNames: ['anytime-markdown-output'],
         log: (l, m) => logs.push([l, m]),
       });
-      const dest = path.join(ws, '.claude', 'skills', 'anytime-markdown-usage', 'SKILL.md');
+      const dest = path.join(ws, '.claude', 'skills', 'anytime-markdown-output', 'SKILL.md');
       expect(fs.existsSync(dest)).toBe(true);
-      expect(logs.some(([l, m]) => l === 'error' && m.includes('anytime-markdown-usage'))).toBe(true);
+      expect(logs.some(([l, m]) => l === 'error' && m.includes('anytime-markdown-output'))).toBe(true);
     } finally {
       fs.rmSync(ext, { recursive: true });
       fs.rmSync(ws, { recursive: true });
@@ -211,7 +211,7 @@ describe('installSkills', () => {
   });
 
   it('agent 拡張へ移した anytime-doc-authoring は、本拡張の配置記録が残っていても消さない', () => {
-    const ext = setupExtension({ 'anytime-markdown-usage': 6 });
+    const ext = setupExtension({ 'anytime-markdown-output': 6 });
     const ws = fs.mkdtempSync(path.join(os.tmpdir(), 'ws-'));
     try {
       const skillsDest = path.join(ws, '.claude', 'skills');
@@ -234,7 +234,9 @@ describe('installSkills', () => {
     expect(OBSOLETE_SKILL_NAMES).toContain('anytime-markdown-check');
     // 2026-12-22: anytime-markdown-output の references/mermaid.md へ統合。
     expect(OBSOLETE_SKILL_NAMES).toContain('anytime-mermaid');
-    const ext = setupExtension({ 'anytime-markdown-usage': 6 });
+    // 2026-12-22: anytime-markdown-output の references/markdown-usage.md へ統合。
+    expect(OBSOLETE_SKILL_NAMES).toContain('anytime-markdown-usage');
+    const ext = setupExtension({ 'anytime-markdown-output': 6 });
     const ws = fs.mkdtempSync(path.join(os.tmpdir(), 'ws-'));
     try {
       const skillsDest = path.join(ws, '.claude', 'skills');
@@ -253,7 +255,7 @@ describe('installSkills', () => {
   it('leaves an obsolete-named dir untouched when the marker has no record of installing it', () => {
     // 本拡張が配置した記録（marker エントリ）が無い同名 dir は、ユーザー自作や他経路の
     // 配置物とみなして削除しない。
-    const ext = setupExtension({ 'anytime-markdown-usage': 6 });
+    const ext = setupExtension({ 'anytime-markdown-output': 6 });
     const ws = fs.mkdtempSync(path.join(os.tmpdir(), 'ws-'));
     try {
       const skillsDest = path.join(ws, '.claude', 'skills');
@@ -274,7 +276,7 @@ describe('installSkills', () => {
   });
 
   it('does not print the up-to-date message when it only removed an obsolete skill', () => {
-    const ext = setupExtension({ 'anytime-markdown-usage': 6 });
+    const ext = setupExtension({ 'anytime-markdown-output': 6 });
     const ws = fs.mkdtempSync(path.join(os.tmpdir(), 'ws-'));
     try {
       const skillsDest = path.join(ws, '.claude', 'skills');
@@ -283,7 +285,7 @@ describe('installSkills', () => {
       // usage は版数一致で install 計画なし・廃止削除だけが起きる状況
       fs.writeFileSync(
         path.join(skillsDest, SKILL_MARKER),
-        JSON.stringify({ 'anytime-spec-lookup': 3, 'anytime-markdown-usage': 6 }),
+        JSON.stringify({ 'anytime-spec-lookup': 3, 'anytime-markdown-output': 6 }),
       );
       const logs: string[] = [];
       installSkills({

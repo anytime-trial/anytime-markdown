@@ -1,14 +1,22 @@
 ---
 name: anytime-markdown-output
 effort: low
-description: "<docsRoot>/ 配下の Markdown（spec/tech/test/manual/proposal/plan/review/report）を出力・編集する際の構文・フロントマター・整形規約と、出力後の検証手順（旧 anytime-markdown-check）。見出し・テーブル・コードブロック・脚注・アドモニション・図表・frontmatter（type/c4Scope 等）を書く時、Markdown 出力仕様を確認する時、出力後の検証時に使用。README やチャットの応答も含め、Mermaid 図（flowchart / block-beta / stateDiagram-v2 等）を作成・修正・図解する時にも使用（旧 anytime-mermaid。references/mermaid.md）。"
+description: "<docsRoot>/ 配下の Markdown（spec/tech/test/manual/proposal/plan/review/report）を出力・編集する際の構文・フロントマター・整形規約と、出力後の検証手順（旧 anytime-markdown-check）。見出し・テーブル・コードブロック・脚注・アドモニション・図表・frontmatter（type/c4Scope 等）を書く時、Markdown 出力仕様を確認する時、出力後の検証時に使用。設計書（<docsRoot>/spec）や Markdown を検索・調査・参照・部分編集する時、「どの spec を読むべきか」を判断する時、mcp-markdown（get_outline / get_section / update_section 等）を使う時、検索を委譲する時にも使用（旧 anytime-markdown-usage。references/markdown-usage.md）。README やチャットの応答も含め、Mermaid 図（flowchart / block-beta / stateDiagram-v2 等）を作成・修正・図解する時にも使用（旧 anytime-mermaid。references/mermaid.md）。"
 ---
 
-# Claude Code Markdown 出力仕様
+# Claude Code Markdown の参照と出力
 
 更新日: 2026-12-22
 
-> type 別の記載内容（何を書くか）・索引 `index.[lang].md` 運用は `anytime-doc-authoring` スキル、既存設計書の読み方・低トークン検索は `anytime-markdown-usage` スキル（旧 `anytime-spec-lookup` を統合）を参照。`anytime-doc-authoring` は Anytime Agent 拡張が配る（入っていなければ、本スキルの規約だけに従う）。本スキルは構文・フロントマター・整形（どう書くか）と、出力後の検証（§10。旧 `anytime-markdown-check` を統合）を扱う。
+> type 別の記載内容（何を書くか）・索引 `index.[lang].md` 運用は `anytime-doc-authoring` スキルを参照。`anytime-doc-authoring` は Anytime Agent 拡張が配る（入っていなければ、本スキルの規約だけに従う）。本スキルは構文・フロントマター・整形（どう書くか）と、出力後の検証（§10。旧 `anytime-markdown-check` を統合）を扱う。
+
+## 0. 用途ごとに読む範囲
+
+| 用途 | 読むもの |
+| --- | --- |
+| 既存の文書を探す・読む・部分的に直す、検索を委譲する | `references/markdown-usage.md`。探す・読むだけなら、本書の §1 以降は適用しない |
+| 文書を新しく書く・内容を変える | 本書の §1〜§10。既存の文書を直す時は、上の行のファイルも読む |
+| Mermaid 図だけを書く | `references/mermaid.md`（§5） |
 
 ## 1. ファイル命名規則
 

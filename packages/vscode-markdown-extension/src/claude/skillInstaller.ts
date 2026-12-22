@@ -38,12 +38,14 @@ export const SKILL_MARKER = '.anytime-skills.json';
  * 載せると agent 拡張が配置した同名の dir を消す。
  */
 export const OBSOLETE_SKILL_NAMES: readonly string[] = [
-  // 2026-08-22: anytime-markdown-usage §D へ統合（トークン軽減の利用手順として一本化）
+  // 2026-08-22: anytime-markdown-usage §D へ統合（同スキルは下記のとおり 2026-12-22 に再統合）
   'anytime-spec-lookup',
   // 2026-08-22: anytime-markdown-output §10（出力後の検証）へ統合
   'anytime-markdown-check',
   // 2026-12-22: anytime-markdown-output の references/mermaid.md へ統合
   'anytime-mermaid',
+  // 2026-12-22: anytime-markdown-output の references/markdown-usage.md へ統合
+  'anytime-markdown-usage',
 ];
 
 /**
