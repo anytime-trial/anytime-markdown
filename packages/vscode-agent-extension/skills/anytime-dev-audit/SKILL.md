@@ -1,12 +1,12 @@
 ---
 name: anytime-dev-audit
-argument-hint: "[導入|adopt]"
+argument-hint: "[導入|adopt|検証|verify]"
 disable-model-invocation: true
 effort: medium
-description: "手動起動専用（`/anytime-dev-audit`。モデルは自動起動しない）。PC 環境と Claude Code 設定（CLAUDE.md / rules / skills / hooks / settings / MCP / メモリ）を read-only で診断し、影響度×工数マトリクスと最適化プランを提示する。引数「導入」では、新規・既存プロジェクトへの Claude Code と開発基盤（指示ファイル・docsRoot・develop・権限）の導入を計画し、承認した項目だけを作る。「セットアップ監査」「環境監査」「環境診断」「setup audit」「CLAUDE.md の見直し」「CLAUDE.md レビュー」「導入」「初期設定」「/anytime-dev-audit」で使用。"
+description: "手動起動専用（`/anytime-dev-audit`。モデルは自動起動しない）。PC 環境と Claude Code 設定（CLAUDE.md / rules / skills / hooks / settings / MCP / メモリ）を read-only で診断し、影響度×工数マトリクスと最適化プランを提示する。引数「導入」では、新規・既存プロジェクトへの Claude Code と開発基盤（指示ファイル・docsRoot・develop・権限）の導入を計画し、承認した項目だけを作る。引数「検証」では、モデル・effort・指示ファイル・スキルの違いを、同じタスクの繰り返し実行で比べる。「セットアップ監査」「環境監査」「環境診断」「setup audit」「CLAUDE.md の見直し」「CLAUDE.md レビュー」「導入」「初期設定」「設定の効果を検証」「effort を比べて」「/anytime-dev-audit」で使用。"
 ---
 
-# anytime-dev-audit — セットアップ監査と導入（Claude Code 環境）
+# anytime-dev-audit — セットアップ監査・導入・設定の検証（Claude Code 環境）
 
 更新日: 2026-12-22
 
@@ -16,8 +16,9 @@ description: "手動起動専用（`/anytime-dev-audit`。モデルは自動起�
 | --- | --- | --- |
 | 診断（既定） | 引数なし、または監査・診断・見直しの依頼 | §0〜§4 を行う。変更しない |
 | 導入 | 引数が「導入」か `adopt`、または初期設定・セットアップの依頼 | `references/adoption.md` を読み、それに従う。§0〜§5 の手順は行わない |
+| 検証 | 引数が「検証」か `verify`、または設定を変えた効果を比べる依頼 | `references/config-eval.md` を読み、それに従う。§0〜§5 の手順は行わない |
 
-どちらか決められないときだけ 1 回聞く。診断の途中で導入が必要と分かっても、切り替えずに提案にとどめる。
+どちらか決められないときだけ 1 回聞く。診断の途中で導入や検証が必要と分かっても、切り替えずに提案にとどめる。
 
 以下は診断モードの手順である。
 
@@ -44,7 +45,7 @@ PC 環境（ディレクトリ構造＋Claude Code 設定の全レイヤー）�
 | MCP | .mcp.json と settings の enable リストの整合・未使用サーバー・権限過多。**enable リストに無くても実セッションで接続されている場合がある**ため「実接続」と突合して断定する。スコープ選択（機密を含む個人用サーバーの project スコープ誤コミット）・Tool Search の意図しない無効化・`alwaysLoad` の濫用・外部コンテンツ取得系のプロンプトインジェクション評価 |
 | settings 各スコープ | user / project / local / managed。permissions（allow/deny/ask）と defaultMode（未設定の対話セッションは v2.1.284+ で auto モード開始。project / local の `auto`・`bypassPermissions` は無効なので、効いていない設定として指摘する）。deny → ask → allow の評価順を踏まえたルール設計・`bypassPermissions` の隔離環境外利用（要警告。allow ルールは意味を失い、deny ルールは効く）・sandbox 有効化と認証情報（`~/.ssh` 等）の読み取り遮断・project 共有 settings.json の不在（local 偏重）も指摘対象 |
 | プラグイン | インストール済み・マーケットプレイス・キャッシュ旧世代の GC 漏れ・**供給経路の棚卸し**（§1.2 末尾） |
-| モデル運用 | タスク別使い分け（メイン既定/サブエージェント委譲の model 明示）・effort 方針・`fallbackModel` の活用余地 |
+| モデル運用 | タスク別使い分け（メイン既定/サブエージェント委譲の model 明示）・effort 方針・`fallbackModel` の活用余地・設定を変えた効果を検証した記録の有無（無ければ検証モードを提案する） |
 | コンテキスト効率 | always-on 合計（CLAUDE.md+rules+MEMORY.md 索引）の推定トークン・/compact 運用・compaction で失われる要素（会話内でのみ伝えた口頭指示等）の永続化漏れ・委譲すべき重い処理 |
 | 自動化 | CI（workflows）・git hooks（pre-commit の set -e 有無まで見る）・npm scripts・スケジュール実行 |
 | Git ワークフロー | コミット規約・レビュー・承認フロー・worktree 運用 |

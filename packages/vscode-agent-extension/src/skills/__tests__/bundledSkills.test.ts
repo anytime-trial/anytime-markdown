@@ -59,6 +59,7 @@ describe('BUNDLED_STATIC_SKILLS', () => {
     const body = fs.readFileSync(path.join(dir, 'SKILL.md'), 'utf-8');
     const mentioned = new Set([...body.matchAll(/references\/([\w.-]+\.md)/g)].map((m) => m[1]));
     expect(mentioned).toContain('adoption.md');
+    expect(mentioned).toContain('config-eval.md');
     expect([...mentioned].sort()).toEqual(fs.readdirSync(path.join(dir, 'references')).sort());
   });
 
@@ -69,6 +70,15 @@ describe('BUNDLED_STATIC_SKILLS', () => {
       path.join(skillsDir, 'anytime-dev-cycle', 'preflight.cjs'),
     );
     expect(parseDocsRoot(template)).toBe('/path/to/<project>-docs');
+  });
+
+  it('検証モードの手順書にあるタスク集の例が、スクリプトの検査を通る', () => {
+    const guide = fs.readFileSync(path.join(skillsDir, 'anytime-dev-audit', 'references', 'config-eval.md'), 'utf-8');
+    const example = /```json\n([\s\S]*?)```/.exec(guide)?.[1] ?? '';
+    const { suiteProblems } = jest.requireActual<{ suiteProblems: (suite: unknown, suitePath: string) => string[] }>(
+      path.join(skillsDir, 'anytime-dev-audit', 'config-eval.cjs'),
+    );
+    expect(suiteProblems(JSON.parse(example), '/path/to/evals/suite.json')).toEqual([]);
   });
 
   it('markdown 拡張から移した anytime-reverse-spec を配置し、markdown 拡張の同梱には残さない', () => {

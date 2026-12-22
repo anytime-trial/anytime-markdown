@@ -138,7 +138,7 @@ The extension installs Claude Code skills into your workspace `.claude/skills/` 
 | `anytime-doc-authoring` | Writing guide defining what to write per document type (spec / tech / proposal, etc.) and how to maintain the index; includes the requirements-definition template, post-implementation test design (formerly `anytime-impl-test-design`), and the test specification for reviewing what the automated tests check (formerly `anytime-test-spec`) |
 | `anytime-reverse-spec` | Generates a full set of basic design documents from the code graph, DB schema, external I/F, and screen definitions (requires the Anytime Trail extension). Its exterior-reverse mode extracts DESIGN.md / UX concept / UX evaluation reports from running web apps without source access (requires the Playwright MCP server) |
 | `anytime-analysis` | Analyzes a subject with a thinking-method guide and outputs the result as a proposal (RFC / ADR / lightweight) |
-| `anytime-dev-audit` | Diagnoses the PC environment and Claude Code configuration read-only and proposes an optimization plan. `/anytime-dev-audit adopt` plans the setup of Claude Code and the development baseline in a project, and creates only the items you approve |
+| `anytime-dev-audit` | Diagnoses the PC environment and Claude Code configuration read-only and proposes an optimization plan. `/anytime-dev-audit adopt` plans the setup of Claude Code and the development baseline in a project, and creates only the items you approve. `/anytime-dev-audit verify` compares models, effort levels, instruction files, and skills by running the same tasks repeatedly |
 | `anytime-loop-start` / `anytime-loop-stop` | Starts/stops a loop that automatically executes `.tickets/` tickets one at a time |
 
 
