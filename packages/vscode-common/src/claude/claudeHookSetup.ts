@@ -254,7 +254,7 @@ let gitExecutable;
 
 // git を絶対パスへ解決する。コマンド名だけで起動すると、Windows はカレントディレクトリを
 // PATH より先に探すため、リポジトリ直下に置かれた git.exe を実行してしまう。
-// trail-activity の resolveGitExecutable と同じ規則（このスクリプトは単体で動くため import できない）。
+// process-core の resolveGitExecutable と同じ規則（このスクリプトは単体で動くため import できない）。
 function resolveGit() {
   if (gitExecutable !== undefined) return gitExecutable;
   const override = process.env.ANYTIME_GIT_PATH;

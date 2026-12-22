@@ -2,7 +2,7 @@
 // anytime-dev-audit — ingest 配線診断の外部プロセス起動（実行ファイル解決と失敗種別）。
 //
 // 監査対象は任意のユーザーリポジトリなので、コマンド名だけで起動しない。解決規則の根拠は
-// trail-activity の gitExecutable.ts にある（本スクリプトは拡張へバンドルされず単体展開される
+// process-core の gitExecutable.ts にある（本スクリプトは拡張へバンドルされず単体展開される
 // ため、同等の解決を自己完結で持つ）。
 
 const fs = require('node:fs');
@@ -20,7 +20,7 @@ function logWarn(message) {
  * CreateProcess はカレントディレクトリを PATH より先に探すため、監査対象のリポジトリに
  * コミットされた git.exe が実行され得る。POSIX でも PATH の空要素・相対要素は cwd を指す。
  * 本スクリプトはユーザー設定と lep.json から来た任意のディレクトリを -C に渡して git を回すので、
- * この経路は現実に開く。trail-activity の gitExecutable.ts が同じ理由で同じ対策を採っており、
+ * この経路は現実に開く。process-core の gitExecutable.ts が同じ理由で同じ対策を採っており、
  * 本スクリプトは拡張へバンドルされず単体展開されるため、同等の解決を自己完結で持つ。
  * git は ANYTIME_GIT_PATH（絶対パス）で差し替えられる。
  */
