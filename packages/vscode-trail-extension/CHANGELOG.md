@@ -16,6 +16,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - The token budget notifications were removed, together with the `anytimeTrail.budget.*` settings. The former Anytime Agent settings `anytimeAgent.budget.*` are no longer read either. The Claude Code Stop hook `token-budget.sh` is removed from `~/.claude/settings.json` and `~/.claude/scripts/` on the next activation.
 - "Export to Agent Note" was removed from the context menu of the C4 diagram. Notes you already created are kept.
 
+### Fixed
+
+- When a worktree is open, judgment logs (`log.md`) are now imported from the location of the main repository. Previously, the worktree itself was searched if `docsRoot` was relative or not set.
+
 ## [2.1.1] - 2026-12-21
 
 ### Changed

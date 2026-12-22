@@ -31,7 +31,9 @@ interface Case {
   readonly expected: string;
   readonly env?: boolean;
   readonly cwd?: string;
-  readonly gitFile?: boolean;
+  /** Trail に渡すルート。省略時は git ルート */
+  readonly trailRoot?: string;
+  readonly submodule?: boolean;
 }
 
 const ENV_DIR = 'env-tasks';
@@ -47,7 +49,10 @@ const cases: Case[] = [
   { name: 'docsRoot 行が無い', claudeMd: () => '# x\n', expected: LOCAL },
   { name: 'CLAUDE.md が無い', claudeMd: null, expected: LOCAL },
   { name: 'サブフォルダに別の CLAUDE.md と docs がある', claudeMd: relative, cwd: 'sub', expected: CHOSEN },
-  { name: 'worktree（.git がファイル）', claudeMd: relative, gitFile: true, expected: CHOSEN },
+  { name: 'submodule（.git がファイルで commondir が無い）', claudeMd: relative, submodule: true, expected: CHOSEN },
+  { name: 'worktree で docsRoot が相対パス', claudeMd: relative, cwd: 'wt', expected: CHOSEN },
+  { name: 'worktree で docsRoot 行が無い', claudeMd: () => '# x\n', cwd: 'wt', expected: LOCAL },
+  { name: 'Trail も worktree をルートとして受け取る', claudeMd: relative, cwd: 'wt', trailRoot: 'wt', expected: CHOSEN },
 ];
 
 describe('判断ログの場所の契約', () => {
@@ -93,21 +98,32 @@ describe('判断ログの場所の契約', () => {
     return line!.slice('場所: '.length, -'/<TASK-ID>/log.md'.length);
   }
 
-  test.each(cases)('$name', ({ claudeMd, expected, env, cwd = '.', gitFile }) => {
-    if (gitFile) fs.writeFileSync(path.join(root, '.git'), 'gitdir: /tmp/unused\n');
-    else fs.mkdirSync(path.join(root, '.git'));
+  test.each(cases)('$name', ({ claudeMd, expected, env, cwd = '.', trailRoot = '.', submodule }) => {
+    if (submodule) {
+      fs.mkdirSync(path.join(root, 'modules'));
+      fs.writeFileSync(path.join(root, '.git'), 'gitdir: modules\n');
+    } else {
+      // git worktree add が作る形: worktree 側の .git ファイル → 本体の .git/worktrees/<名前>/commondir
+      const gitdir = path.join(root, '.git', 'worktrees', 'wt');
+      fs.mkdirSync(gitdir, { recursive: true });
+      fs.writeFileSync(path.join(gitdir, 'commondir'), '../..\n');
+      fs.mkdirSync(path.join(root, 'wt'));
+      fs.writeFileSync(path.join(root, 'wt', '.git'), `gitdir: ${gitdir}\n`);
+    }
     // 選ばれるべきでない候補も実在させ、取り違えたら落ちるようにする。
-    for (const dir of [ENV_DIR, CHOSEN, LOCAL, `sub/${LOCAL}`]) {
+    for (const dir of [ENV_DIR, CHOSEN, LOCAL, `sub/${LOCAL}`, `wt/${LOCAL}`, `wt/${CHOSEN}`]) {
       fs.mkdirSync(path.join(root, dir), { recursive: true });
     }
     fs.writeFileSync(path.join(root, 'sub', 'CLAUDE.md'), '- docsRoot: docs\n');
-    if (claudeMd !== null) fs.writeFileSync(path.join(root, 'CLAUDE.md'), claudeMd(root));
+    if (claudeMd !== null) {
+      for (const dir of ['.', 'wt']) fs.writeFileSync(path.join(root, dir, 'CLAUDE.md'), claudeMd(root));
+    }
 
     const start = path.join(root, cwd);
     const envDir = env ? path.join(root, ENV_DIR) : undefined;
     const envObject = { MEMORY_CORE_JUDGMENT_LOG_DIR: envDir };
     expect({
-      trail: resolveJudgmentLogTasksDir({ gitRoot: root, env: envObject }),
+      trail: resolveJudgmentLogTasksDir({ gitRoot: path.join(root, trailRoot), env: envObject }),
       judgmentHook: hookDir(start, envDir),
       memoryHook: findTaskRecordsDir(start, undefined, envObject),
     }).toEqual({

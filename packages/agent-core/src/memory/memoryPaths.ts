@@ -2,7 +2,7 @@
 
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, isAbsolute, join, resolve, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 
 const MAX_WALK_DEPTH = 64;
 const TASK_LOG_PATH = /\/records\/tasks\/[^/]+\/log\.md$/;
@@ -69,15 +69,37 @@ function readDocsRoot(dir: string, onError?: (claudeMd: string, err: unknown) =>
   }
 }
 
-/** 作業ツリーのルート。worktree では `.git` がファイルなので、種類は問わない。 */
-function findGitRoot(startDir: string): string | null {
-  // ホームでは打ち切らない（Trail のフックと同じ範囲を辿る）。
-  return walkUp(startDir, '', (dir) => (existsSync(join(dir, '.git')) ? dir : null));
+/**
+ * git worktree なら本体リポジトリのルートを返す。Trail は記録を本体から取り込むため。
+ * それ以外（通常のリポジトリ・submodule・bare リポジトリの worktree）は dir のまま返す。
+ */
+function mainWorktreeRoot(dir: string): string {
+  const dotGit = join(dir, '.git');
+  if (isDirectory(dotGit)) return dir;
+  const gitdirLine = /^gitdir:\s*(.+)$/m.exec(readFileSync(dotGit, 'utf8'))?.[1]?.trim();
+  if (!gitdirLine) return dir;
+  const gitdir = resolve(dir, gitdirLine);
+  const commondirFile = join(gitdir, 'commondir');
+  if (!existsSync(commondirFile)) return dir;
+  const commonDir = resolve(gitdir, readFileSync(commondirFile, 'utf8').trim());
+  return basename(commonDir) === '.git' ? dirname(commonDir) : dir;
+}
+
+function findGitRoot(startDir: string, onError?: (file: string, err: unknown) => void): string | null {
+  // ホームでは打ち切らない（判断ログのフックと同じ範囲を辿る）。
+  const root = walkUp(startDir, '', (dir) => (existsSync(join(dir, '.git')) ? dir : null));
+  if (root === null) return null;
+  try {
+    return mainWorktreeRoot(root);
+  } catch (err) {
+    onError?.(join(root, '.git'), err);
+    return root;
+  }
 }
 
 /**
  * タスクの記録を置く `records/tasks` を返す。優先順は環境変数 MEMORY_CORE_JUDGMENT_LOG_DIR、
- * git ルートの CLAUDE.md の docsRoot 行、git ルートの `docs`。Trail の取り込みと判断ログのフックも
+ * git ルートの CLAUDE.md の docsRoot 行、git ルートの `docs`。worktree では本体のルートを使う。Trail の取り込みと判断ログのフックも
  * 同じ規則を別々に持ち、agent 拡張の taskRecordsDirContract.test.ts が 3 つを比べる。
  *
  * 選んだ場所が無ければ null を返し、別の候補へは落とさない（Trail が読まない場所へ書かせない。
@@ -86,12 +108,12 @@ function findGitRoot(startDir: string): string | null {
  */
 export function findTaskRecordsDir(
   startDir: string,
-  onError?: (claudeMd: string, err: unknown) => void,
+  onError?: (file: string, err: unknown) => void,
   env: NodeJS.ProcessEnv = process.env,
 ): string | null {
   const fromEnv = env.MEMORY_CORE_JUDGMENT_LOG_DIR;
   if (fromEnv) return isDirectory(fromEnv) ? fromEnv : null;
-  const gitRoot = findGitRoot(startDir);
+  const gitRoot = findGitRoot(startDir, onError);
   if (gitRoot === null) return null;
   const docsRoot = readDocsRoot(gitRoot, onError);
   if (docsRoot !== null) return isDirectory(docsRoot) ? join(docsRoot, 'records', 'tasks') : null;

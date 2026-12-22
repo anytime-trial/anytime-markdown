@@ -72,7 +72,7 @@ function onPreToolUse({ raw, cwd }: HookInput): object | null {
 const isHeadless = (entrypoint: string | undefined): boolean => entrypoint?.startsWith('sdk-') === true;
 
 function locateRecordsDir(cwd: string, warn: (message: string) => void): string | null {
-  return findTaskRecordsDir(cwd, (claudeMd, err) => warn(`read ${claudeMd} failed: ${String(err)}`));
+  return findTaskRecordsDir(cwd, (file, err) => warn(`read ${file} failed: ${String(err)}`));
 }
 
 function onStop(

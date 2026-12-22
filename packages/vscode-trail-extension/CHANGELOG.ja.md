@@ -16,6 +16,10 @@
 - トークン予算の通知を削除しました。設定 `anytimeTrail.budget.*` も削除しています。旧 Anytime Agent 拡張の設定 `anytimeAgent.budget.*` も読まなくなりました。Claude Code の Stop フック `token-budget.sh` は、次の起動時に `~/.claude/settings.json` と `~/.claude/scripts/` から外します。
 - C4 図の右クリックメニューから「Agent Note に出力」を削除しました。作成済みのノートはそのまま残ります。
 
+### 修正
+
+- worktree で開いたときも、判断ログ（`log.md`）を本体リポジトリの置き場所から取り込むようにしました。`docsRoot` が相対パスか未設定のときに、worktree の中を見ていました。
+
 ## [2.1.1] - 2026-12-21
 
 ### 変更
