@@ -142,8 +142,6 @@ Claude Code の長期記憶（`~/.claude/projects/*/memory/`）と、タスク�
 | `anytime-dev-audit` | PC 環境と Claude Code 設定を read-only で診断し、最適化プランを提示する |
 | `anytime-loop-start` / `anytime-loop-stop` | `.tickets/` のチケットを 1 件ずつ自動実行するループを開始・停止する |
 
-構文と整形の規約（`anytime-markdown-output`・`anytime-mermaid`）と文書検索の手順（`anytime-markdown-usage`）は、Anytime Markdown 拡張が配置します。`anytime-doc-authoring` などから参照するため、併用をおすすめします。
-
 
 ## 8. 設定
 

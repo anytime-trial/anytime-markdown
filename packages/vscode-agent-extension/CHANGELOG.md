@@ -9,7 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 ### Added
 
 - Commands to engage and release the Kill Switch by hand: `Anytime Agent: Kill Switch` / `Release Kill Switch`. They moved here from the Anytime Trail extension, so the commands now live in the same extension as the blocking hook.
-- Added the bundled skill `anytime-doc-authoring` and the Claude Code Stop hook that asks for a review of edited Markdown. Both moved from the Anytime Markdown extension unchanged.
+- Added the bundled skill `anytime-doc-authoring` and the Claude Code Stop hook that asks for a review of edited Markdown. Both moved from the Anytime Markdown extension.
   - The setting is `anytimeAgent.docCheckHook` (default `true`). While it is not set, the former setting `anytimeMarkdown.claudeDocCheckHook` is honored.
   - Update the Anytime Markdown extension as well. Running "Reinstall Markdown Skills" from 1.29.0 or earlier puts the older version of the skill back. Those versions also register or remove the hook based only on the former setting, so set both settings to `false` to turn it off while using them.
 
@@ -19,6 +19,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - Bundled skill `anytime-session-exit`: it no longer outputs the `debrief` block that Anytime Trail imported. The degree of completion, unresolved items and next concerns are now written as ordinary text. The step that wrote the completion to the task `log.md` is gone as well.
 - Bundled skills no longer refer to Anytime Trail. `anytime-analysis`, `anytime-cross-review` and `anytime-dev-cycle` use the Git history, review documents and searches of the design documents instead of the Trail databases and MCP server.
 - Bundled skill `anytime-dev-audit`: the diagnosis of Anytime Trail ingestion (D1–D5) and its scripts were removed. The check for settings that still point to another project (formerly D7) remains as a written step.
+- Bundled skills no longer refer to the skills of the Anytime Markdown extension (`anytime-markdown-output`, `anytime-markdown-usage`, `anytime-mermaid`). The rules for front matter, output folders and the check after writing are now in `anytime-doc-authoring`, so the skills work with this extension alone.
 
 ## [2.1.0] - 2026-12-21
 
