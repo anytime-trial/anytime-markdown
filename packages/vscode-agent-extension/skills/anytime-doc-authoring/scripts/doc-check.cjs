@@ -26,6 +26,118 @@ function isUserUtterance(entry) {
   return Array.isArray(content) && content.some((c) => c?.type === 'text');
 }
 
+/** シェルのコマンド列を単純コマンドごとの語へ分ける。ヒアドキュメントの本文とコメントは捨てる。 */
+function splitCommands(source) {
+  const commands = [];
+  let words = [];
+  let word = null;
+  const heredocs = [];
+  const endWord = () => { if (word !== null) words.push({ text: word }); word = null; };
+  const endCommand = () => { endWord(); if (words.length > 0) commands.push(words); words = []; };
+  let i = 0;
+  while (i < source.length) {
+    const ch = source[i];
+    if (ch === '\\') {
+      if (source[i + 1] !== '\n') word = (word ?? '') + (source[i + 1] ?? '');
+      i += 2;
+    } else if (ch === "'" || ch === '"') {
+      word = word ?? '';
+      i++;
+      while (i < source.length && source[i] !== ch) {
+        if (ch === '"' && source[i] === '\\') i++;
+        word += source[i] ?? '';
+        i++;
+      }
+      i++;
+    } else if (ch === '\n') {
+      endCommand();
+      i++;
+      while (heredocs.length > 0) {
+        const { delimiter, stripTabs } = heredocs.shift();
+        while (i < source.length) {
+          const next = source.indexOf('\n', i);
+          const end = next === -1 ? source.length : next;
+          const text = source.slice(i, end);
+          i = end + 1;
+          if ((stripTabs ? text.replace(/^\t+/, '') : text) === delimiter) break;
+        }
+      }
+    } else if (ch === '#' && word === null) {
+      while (i < source.length && source[i] !== '\n') i++;
+    } else if (ch === '<' || ch === '>') {
+      const heredoc = /^<<(-?)\s*(?:'([^'\n]*)'|"([^"\n]*)"|\\?([\w.-]+))/.exec(source.slice(i, i + 200));
+      endWord();
+      if (heredoc && source[i + 2] !== '<') {
+        heredocs.push({ delimiter: heredoc[2] ?? heredoc[3] ?? heredoc[4], stripTabs: heredoc[1] === '-' });
+        i += heredoc[0].length;
+      } else {
+        const operator = /^(?:<<<|<|>>|>\||>)/.exec(source.slice(i, i + 3))[0];
+        words.push({ operator });
+        i += operator.length;
+      }
+    } else if (/[;&|()]/.test(ch)) {
+      // '&>' は出力のリダイレクトなので、コマンドの区切りにしない
+      if (ch === '&' && source[i + 1] === '>') endWord();
+      else endCommand();
+      i++;
+    } else if (/\s/.test(ch)) {
+      endWord();
+      i++;
+    } else {
+      word = (word ?? '') + ch;
+      i++;
+    }
+  }
+  endCommand();
+  return commands;
+}
+
+/**
+ * Bash のコマンド列が書き換える文書を集める。対象は sed -i・出力のリダイレクト・tee だけで、
+ * スクリプト（node -e 等）の中での書き込みは分からない。
+ * 除外パスを見分けるため、同じコマンド列の中の変数の代入と cd だけは解決する。
+ */
+function collectBashDocs(command) {
+  if (typeof command !== 'string' || !/\.md/i.test(command)) return [];
+  const found = [];
+  const vars = new Map();
+  let dir = '';
+  const expand = (text) => text.replace(/\$(?:\{(\w+)\}|(\w+))/g, (raw, braced, bare) => vars.get(braced ?? bare) ?? raw);
+  const addDocs = (targets) => {
+    for (const target of targets) {
+      const isRooted = /^(?:[/~$]|[A-Za-z]:)/.test(target);
+      const filePath = dir === '' || isRooted ? target : `${dir.replace(/\/+$/, '')}/${target}`;
+      if (isTargetDoc(filePath)) found.push(filePath);
+    }
+  };
+  for (const words of splitCommands(command)) {
+    const args = [];
+    for (let i = 0; i < words.length; i++) {
+      if (words[i].operator === undefined) { args.push(expand(words[i].text)); continue; }
+      const target = words[++i]?.text;
+      if (target !== undefined && words[i - 1].operator.startsWith('>')) addDocs([expand(target)]);
+    }
+    for (const arg of args) {
+      const assignment = /^(\w+)=(.*)$/s.exec(arg);
+      if (!assignment) break;
+      vars.set(assignment[1], assignment[2]);
+    }
+    if (args[0] === 'cd' && args[1]) dir = /^[/~$]/.test(args[1]) || dir === '' ? args[1] : `${dir}/${args[1]}`;
+    const sed = args.indexOf('sed');
+    if (sed !== -1 && args.slice(sed).some((a) => /^(?:-[nErsuz]*i|--in-place)/.test(a))) addDocs(args.slice(sed + 1));
+    const tee = args.indexOf('tee');
+    if (tee !== -1) addDocs(args.slice(tee + 1));
+  }
+  return found;
+}
+
+function changedDocsOf(toolUse) {
+  if (toolUse?.type !== 'tool_use') return [];
+  if (toolUse.name === 'Bash') return collectBashDocs(toolUse.input?.command);
+  if (!EDIT_TOOLS.has(toolUse.name)) return [];
+  return [toolUse.input?.file_path].filter(isTargetDoc);
+}
+
 function collectChangedDocs(lines) {
   const found = [];
   for (let i = lines.length - 1; i >= 0; i--) {
@@ -36,11 +148,7 @@ function collectChangedDocs(lines) {
     if (isUserUtterance(entry)) break;
     const content = entry.message?.content;
     if (entry.type !== 'assistant' || !Array.isArray(content)) continue;
-    for (const c of content) {
-      if (c?.type !== 'tool_use' || !EDIT_TOOLS.has(c.name)) continue;
-      const filePath = c.input?.file_path;
-      if (isTargetDoc(filePath)) found.push(filePath);
-    }
+    for (const c of content) found.push(...changedDocsOf(c));
   }
   return [...new Set(found.reverse())];
 }

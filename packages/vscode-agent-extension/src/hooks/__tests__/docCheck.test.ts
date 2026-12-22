@@ -40,6 +40,40 @@ describe('doc-check target selection', () => {
   });
 });
 
+describe('doc-check Bash edits', () => {
+  const bash = (command: unknown) => assistant({ type: 'tool_use', name: 'Bash', input: { command } });
+
+  it.each([
+    ['sed -i', "sed -i 's/a/b/' docs/a.md", ['docs/a.md']],
+    ['sed -i with a suffix, combined flags and several files', "sed -Ei.bak -e 's#a#b.md#' a.md b.md", ['a.md', 'b.md']],
+    ['sed --in-place', "sed --in-place 's/a/b/' a.md", ['a.md']],
+    ['redirection', 'echo x > a.md && echo y >>b.md', ['a.md', 'b.md']],
+    ['a quoted path with a space', 'echo x > "my doc.md"', ['my doc.md']],
+    ['tee', 'echo x | tee -a a.md b.md >/dev/null', ['a.md', 'b.md']],
+    ['a heredoc', "cat > a.md <<'EOF'\nrun: echo x > inner.md\nEOF\necho y > b.md", ['a.md', 'b.md']],
+    ['a command after cd', "cd docs\nsed -i 's/a/b/' a.md", ['docs/a.md']],
+    ['an absolute path after cd', 'cd docs && echo x > /repo/a.md', ['/repo/a.md']],
+    ['a path held in a variable', "D=/docs; T=$D/sub\nsed -i 's/a/b/' ${T}/a.md", ['/docs/sub/a.md']],
+    ['an unknown variable, kept as written', "sed -i 's/a/b/' $D/a.md", ['$D/a.md']],
+  ])('collects documents written by %s', (_name, command, expected) => {
+    expect([...check.collectChangedDocs([bash(command)])].sort()).toEqual(expected);
+  });
+
+  it.each([
+    ['reads', "cat a.md; sed -n '1,5p' b.md; grep x c.md"],
+    ['an input redirection', 'wc -l < a.md'],
+    ['quoted text', 'git commit -m "docs: a > b.md"'],
+    ['comments', 'ls # echo x > a.md'],
+    ['other file types', 'echo x > a.txt'],
+    ['excluded paths', 'echo x > /repo/scratchpad/a.md'],
+    ['excluded paths behind a variable', 'S=/tmp/x/scratchpad; echo x > $S/a.md'],
+    ['excluded paths behind cd', 'cd /home/u/.claude/projects/p/memory && echo x >> MEMORY.md'],
+    ['a missing command', undefined],
+  ])('ignores %s', (_name, command) => {
+    expect(check.collectChangedDocs([bash(command)])).toEqual([]);
+  });
+});
+
 describe('doc-check decision', () => {
   const transcript = assistant(tool('Edit', 'docs/a.md'));
   const deps = (projectDir?: string) => ({
