@@ -1081,7 +1081,21 @@ module.exports = {
       );
       expect(order).not.toContain(-1);
       expect(order).toEqual([...order].sort((a, b) => a - b));
-      expect(context).toContain('検証役');
+      expect(context).toContain('新しいタスクと、レビューなどの検証役のセッションでは読みません');
+      expect(context).toContain('_context.md があれば');
+      expect(context).toContain('全部は読まない');
+      expect(context).toContain('非対話の実行では聞かず');
+      expect(context).toContain('既に済んでいないか');
+      expect(context).toContain('「訂正」を足す');
+    });
+
+    // 圧縮直後は作業の途中。3 行の報告や利用者への質問で自律作業を止めない。
+    test('SessionStart は会話の圧縮直後には前回の記録を読む手順を出さず、書き方だけを案内する', () => {
+      const { stdout } = runMode('session-start', { session_id: SID, source: 'compact' });
+      const context = (JSON.parse(stdout) as { hookSpecificOutput: { additionalContext: string } })
+        .hookSpecificOutput.additionalContext;
+      expect(context).not.toContain('前回の記録');
+      expect(context).toContain('## YYYY-MM-DD HH:MM 判断ログ');
     });
 
     test('SessionStart は docsRoot が分からなくても案内を出す（場所は <docsRoot> のまま）', () => {

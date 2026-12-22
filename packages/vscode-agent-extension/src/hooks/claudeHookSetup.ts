@@ -504,7 +504,7 @@ function resolveJudgmentLogTasksDir(cwd) {
   return { tasksDir: path.join(docsRoot ?? path.join(gitRoot, 'docs'), 'records', 'tasks'), docsRoot };
 }
 
-function judgmentLogPrompt(sessionId, cwd) {
+function judgmentLogPrompt(sessionId, cwd, source) {
   let resolved = null;
   try {
     resolved = resolveJudgmentLogTasksDir(cwd);
@@ -517,14 +517,18 @@ function judgmentLogPrompt(sessionId, cwd) {
   const formatDoc = resolved !== null && resolved.docsRoot !== null
     ? path.join(resolved.docsRoot, 'guideline', 'agent-dev-process', 'document-definition', 'judgment-log.ja.md')
     : '<docsRoot>/guideline/agent-dev-process/document-definition/judgment-log.ja.md';
+  // 会話の圧縮直後は作業の途中なので出さない（3 行の報告や利用者への質問で作業が止まるため）。
+  const resumeSteps = source === 'compact' ? [] : [
+    '続きの作業なら、始める前に前回の記録を読んでください（新しいタスクと、レビューなどの検証役のセッションでは読みません）:',
+    '1. ' + tasksDir + '/index.md か mcp-trail の list_open_instructions（未完了のタスク）で対象のタスクを選び、log.md の末尾のブロックを読む（全部は読まない。_context.md があればそちらを先に読む）。対象が分からなければ利用者に聞く（非対話の実行では聞かず、分からないことを報告に書く）。',
+    '2. 次のアクションが既に済んでいないかと、作業場所（リポジトリ・ブランチ・worktree）が記録と合うかを、git log と実際の状態で確かめる。食い違えば log.md に「訂正」を足す。',
+    '3. 現在地・次のアクション・未解決の論点を、3 行で利用者に報告してから始める。',
+    '',
+  ];
   return [
     'Trail の判断ログ: このセッションの指示・判断は、タスクの log.md に書いてください（Trail はそこから取り込みます）。',
     '場所: ' + tasksDir + '/<TASK-ID>/log.md',
-    '続きの作業なら、始める前に前回の記録を読んでください（新しいタスクと、レビューなどの検証役のセッションでは読みません）:',
-    '1. ' + tasksDir + '/index.md で対象のタスクを選び、log.md の末尾のブロックを読む（全部は読まない）。対象が分からなければ利用者に聞く。',
-    '2. 次のアクションが済んでいないかと、作業場所（リポジトリ・ブランチ・worktree）が記録と合うかを、git log と実際の状態で確かめる。食い違えば log.md に「訂正」を足す。',
-    '3. 現在地・次のアクション・未解決の論点を、3 行で利用者に報告してから始める。',
-    '',
+    ...resumeSteps,
     '作業を始めたら、次のブロックを log.md に追記します（時刻は UTC）:',
     '',
     '## YYYY-MM-DD HH:MM 判断ログ',
@@ -533,7 +537,7 @@ function judgmentLogPrompt(sessionId, cwd) {
     '',
     '- 目的: <指示の 1 行要約>   ← 新しいタスクのときだけ（タスクの最初のブロックに 1 回）',
     '',
-    '- 続きの作業なら、既存タスクの log.md に同じ見出しとセッション ID のブロックを足します（未完了のタスクは mcp-trail の list_open_instructions で引けます）。',
+    '- 続きの作業なら、既存タスクの log.md に同じ見出しとセッション ID のブロックを足します。',
     '- 承認・決定・却下・訂正・drift 解決・レビュー対処・緊急操作・振り返り訂正・残り・完了の書式: ' + formatDoc + ' §4',
     '- What 承認の前に mcp-trail の evaluate_doctrine_gate で代行の可否を評価し、結果を log.md に「承認」として書きます（このツールは記録しません）。',
   ].join('\\n');
@@ -821,7 +825,7 @@ async function main() {
   if (mode === 'session-start') {
     const parts = [];
     if (airspaceReason) parts.push(airspaceReason);
-    parts.push(judgmentLogPrompt(input && input.session_id, cwd));
+    parts.push(judgmentLogPrompt(input && input.session_id, cwd, input && input.source));
     process.stdout.write(JSON.stringify({
       hookSpecificOutput: {
         hookEventName: 'SessionStart',

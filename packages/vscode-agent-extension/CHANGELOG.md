@@ -13,7 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Changed
 
-- The guidance shown to Claude Code at session start now tells Claude to read the previous record before continuing earlier work: read the last block of the task's `log.md`, check it against `git log` and the actual working location, and report the current state, next action, and open issues in three lines. It does not apply to new tasks or review sessions.
+- The guidance shown to Claude Code at session start now tells Claude to read the previous record before continuing earlier work: read the last block of the task's `log.md`, check it against `git log` and the actual working location, and report the current state, next action, and open issues in three lines. It does not apply to new tasks or review sessions, and it is not shown right after a conversation is compacted.
 
 ## [2.2.0] - 2026-12-22
 
