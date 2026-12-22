@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 ### Added
 
 - Added a verification mode to the bundled skill `anytime-dev-audit`. `/anytime-dev-audit verify` compares models, effort levels, instruction files, and skills by running the same tasks (implementation and review) repeatedly, and tabulates the success rate, cost per success, and time. Because agent runs cost money, it shows the number of runs and the cost limit and starts only after you approve. It does not change your settings.
+- Added a warning for missing task records. If Claude commits but does not update the task's `log.md`, a warning appears on your screen at the end of the response. It appears once until the record is updated, and it does not stop Claude. It is not shown in non-interactive runs such as `claude -p`.
 - Added a setup mode to the bundled skill `anytime-dev-audit`. `/anytime-dev-audit adopt` checks what a new or existing project is missing (`CLAUDE.md`, docsRoot, the `develop` branch, permissions, and so on), shows a plan, and creates only the items you approve. Without an argument, the skill still diagnoses without changing anything.
 
 ### Changed
