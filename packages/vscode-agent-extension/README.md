@@ -107,7 +107,7 @@ Protects Claude Code's long-term memory (`~/.claude/projects/*/memory/`) and tas
 
 - **History** — while VS Code is open, memory changes are saved every minute to a local Git history. Nothing is sent anywhere. `Anytime Agent: Show Memory History` in the Command Palette copies a command that restores an earlier version
 - **Secret check** — rejects writes of API keys and similar values. If a secret is written through the shell, that memory is left out of the history and you get a warning. Only known formats are detected
-- **Missing records** — if Claude commits without updating the task's `log.md`, a warning appears on your screen at the end of the response, once until the record is updated
+- **Missing records** — if Claude commits without updating the task's `log.md`, a warning appears on your screen at the end of the response, once until the record is updated. This applies only to projects with task records (see Compaction for where they are)
 - **Compaction** — when the context passes the threshold, Claude is asked to write unrecorded decisions to `log.md`. Just before compaction, key points are saved to `.anytime/agent/precompact/` and deleted after 14 days. Claude is asked only in projects that have a `- docsRoot:` line in `CLAUDE.md` or a `docs/records/tasks/` folder
 
 

@@ -36,6 +36,10 @@ describe('Stop フックのコミット記録チェック', () => {
       encoding: 'utf8',
       env: {
         ...process.env,
+        // Git フックの中で実行されても、本物のリポジトリへコミットしない。
+        GIT_DIR: undefined,
+        GIT_WORK_TREE: undefined,
+        GIT_INDEX_FILE: undefined,
         GIT_CONFIG_GLOBAL: '/dev/null',
         GIT_CONFIG_NOSYSTEM: '1',
         GIT_COMMITTER_DATE: date,
@@ -50,12 +54,12 @@ describe('Stop フックのコミット記録チェック', () => {
     runGit(['commit', '--quiet', '--allow-empty', '-m', message], new Date(Date.now() - 60_000).toISOString());
   }
 
-  function toolUse(command: string, id: string, time: number, isSidechain = false): string {
+  function toolUse(command: string, id: string, time: number, isSidechain = false, background = false): string {
     return JSON.stringify({
       type: 'assistant',
       timestamp: new Date(time).toISOString(),
       isSidechain,
-      message: { content: [{ type: 'tool_use', name: 'Bash', id, input: { command } }] },
+      message: { content: [{ type: 'tool_use', name: 'Bash', id, input: { command, run_in_background: background } }] },
     });
   }
 
@@ -82,7 +86,7 @@ describe('Stop フックのコミット記録チェック', () => {
 
   function record(sessionId = 'sess-1'): void {
     now += 1000;
-    writeFileSync(logFile, `## 判断ログ\n\n- セッション ID: ${sessionId}\n記録を更新\n`);
+    writeFileSync(logFile, `## 判断ログ\n\n- セッション ID: ${sessionId}\n記録を更新 ${now}\n`);
     const timestamp = new Date(now);
     utimesSync(logFile, timestamp, timestamp);
   }
@@ -162,7 +166,7 @@ describe('Stop フックのコミット記録チェック', () => {
     expect(stop()).toBeNull();
     expect(JSON.parse(readFileSync(stateFile, 'utf8'))).toEqual({
       offset: readFileSync(transcript).length,
-      since: now,
+      blocks: expect.any(Array),
       warned: false,
     });
     expect(stop()).toBeNull();
@@ -284,14 +288,14 @@ describe('Stop フックのコミット記録チェック', () => {
     expect(existsSync(previous)).toBe(false);
   });
 
-  test.each(['{', '{"offset":"0","since":0,"warned":false}'])('壊れた状態 %s を初期化する', (broken) => {
+  test.each(['{', '{"offset":"0","blocks":[],"warned":false}', '{"offset":0,"blocks":[1],"warned":false}'])('壊れた状態 %s を初期化する', (broken) => {
     record();
     expect(stop()).toBeNull();
     writeFileSync(stateFile, broken);
     expect(stop()).toBeNull();
     expect(JSON.parse(readFileSync(stateFile, 'utf8'))).toEqual({
       offset: readFileSync(transcript).length,
-      since: now,
+      blocks: expect.any(Array),
       warned: false,
     });
     const commit = bash(['commit', '--quiet', '--allow-empty', '-m', 'after reset']);
@@ -322,5 +326,71 @@ describe('Stop フックのコミット記録チェック', () => {
     });
     expect(readFileSync(stateFile, 'utf8')).toBe(state);
     expectWarning(stop({ flushThreshold: 100, active: true }), commit);
+  });
+
+  test('バックグラウンドの Bash は、結果がすぐ返っても、応答の終わりまでに作ったコミットを数える', async () => {
+    record();
+    expect(stop()).toBeNull();
+    const start = Date.now() - 5000;
+    git('commit', '--quiet', '--allow-empty', '-m', 'background');
+    appendFileSync(transcript, [
+      toolUse('npm test && git commit -m x', 'bg', start, false, true),
+      toolResult('bg', start + 200),
+      '',
+    ].join('\n'));
+    expectWarning(stop(), git('rev-parse', 'HEAD'));
+  });
+
+  test.each([
+    ['git merge-base main HEAD && npm test', false],
+    ['git log --grep commit', false],
+    ['git commit-tree abc', false],
+    ['git show HEAD:commit.txt; echo "git commit"', false],
+    ['git -c user.name="A B" -C "/tmp/a b" commit -m x', true],
+    ['cd x && git --no-pager commit;', true],
+    ['(git cherry-pick abc)', true],
+    ['GIT_EDITOR=true /usr/bin/git \\\n  merge --no-ff topic', true],
+    ['git status\ngit commit', true],
+  ])('コマンド %j の実行中のコミットを数える: %s', (command, counted) => {
+    record();
+    expect(stop()).toBeNull();
+    const start = Date.now();
+    git('commit', '--quiet', '--allow-empty', '-m', 'parallel');
+    appendFileSync(transcript, `${toolUse(command, 'c', start)}\n${toolResult('c', Date.now())}\n`);
+    const result = stop();
+    if (counted) expectWarning(result, git('rev-parse', 'HEAD'));
+    else expect(result).toBeNull();
+  });
+
+  test('log.md の更新時刻だけが変わっても、別のセッションが追記しても、記録したとみなさない', () => {
+    record();
+    expect(stop()).toBeNull();
+    const commit = bash(['commit', '--quiet', '--allow-empty', '-m', 'unrecorded']);
+    appendFileSync(logFile, '\n## 2026-12-22 14:00 判断ログ\n\nセッション ID: sess-2（時刻は UTC）\n\n- 決定: y\n');
+    const future = new Date(Date.now() + 5000);
+    utimesSync(logFile, future, future);
+    expectWarning(stop(), commit);
+  });
+
+  test('記録がブランチ切替などで一度消えて戻っても、記録したとみなさない', () => {
+    record();
+    const body = readFileSync(logFile, 'utf8');
+    expect(stop()).toBeNull();
+    rmSync(logFile);
+    expect(stop()).toBeNull();
+    writeFileSync(logFile, body);
+    const commit = bash(['commit', '--quiet', '--allow-empty', '-m', 'restored']);
+    expectWarning(stop(), commit);
+  });
+
+  test('記録を確かめた時点で途中だった会話ログの行を、次に読む', () => {
+    record();
+    const start = Date.now();
+    git('commit', '--quiet', '--allow-empty', '-m', 'split');
+    const line = toolUse('git commit', 'split', start);
+    appendFileSync(transcript, line.slice(0, 20));
+    expect(stop()).toBeNull();
+    appendFileSync(transcript, `${line.slice(20)}\n${toolResult('split', Date.now())}\n`);
+    expectWarning(stop(), git('rev-parse', 'HEAD'));
   });
 });

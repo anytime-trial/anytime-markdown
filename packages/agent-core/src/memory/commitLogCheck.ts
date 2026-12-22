@@ -3,6 +3,7 @@
 // 同じリポジトリで複数のセッションが動くため、reflog だけでは誰のコミットか分からない。
 // 会話ログにある Bash の実行時刻と突き合わせ、このセッションのコミットだけを数える。
 
+import { createHash } from 'node:crypto';
 import {
   closeSync,
   fstatSync,
@@ -22,15 +23,19 @@ import { type FlushContext, readTail, removeExpired } from './compactionFlush';
 import { asRecord, asString } from './memoryGuard';
 
 const REFLOG_TAIL_BYTES = 1024 * 1024;
-const GIT_WORD = /\bgit\b/;
-const COMMIT_COMMAND = /\b(?:commit|merge|cherry-pick|revert|am)\b/;
+const COMMIT_SUBCOMMANDS = new Set(['commit', 'merge', 'cherry-pick', 'revert', 'am']);
+/** 次の語を値に取る、サブコマンドより前の git のオプション。 */
+const GIT_OPTIONS_WITH_VALUE = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace']);
+const QUOTED = /"[^"\n]*"|'[^'\n]*'/g;
+const SHELL_SEPARATOR = /[;&|()`\n]/;
 const REFLOG_HEADER = /^[a-f0-9]+ ([a-f0-9]+) [^<>]* <[^<>]*> (\d+) [+-]\d{4}\t/;
 const COMMIT_MESSAGE = /^(?:commit|cherry-pick|revert|am)(?: \([^)]*\))?:/;
 const MERGE_MESSAGE = /^merge .*: Merge made by/;
 
 interface CommitLogState {
   readonly offset: number;
-  readonly since: number;
+  /** 確かめた記録（このセッションのブロック）のハッシュ。 */
+  readonly blocks: readonly string[];
   readonly warned: boolean;
 }
 
@@ -62,11 +67,11 @@ function parseRecord(line: string): Record<string, unknown> {
 
 function readState(path: string): CommitLogState | null {
   if (!statSync(path, { throwIfNoEntry: false })?.isFile()) return null;
-  const { offset, since, warned } = parseRecord(readFileSync(path, 'utf8'));
+  const { offset, blocks, warned } = parseRecord(readFileSync(path, 'utf8'));
   if (typeof offset !== 'number' || !Number.isSafeInteger(offset) || offset < 0) return null;
-  if (typeof since !== 'number' || !Number.isFinite(since) || since < 0) return null;
+  if (!Array.isArray(blocks) || !blocks.every((hash): hash is string => typeof hash === 'string')) return null;
   if (typeof warned !== 'boolean') return null;
-  return { offset, since, warned };
+  return { offset, blocks, warned };
 }
 
 function writeState(path: string, state: CommitLogState, now: number): void {
@@ -82,17 +87,22 @@ function writeState(path: string, state: CommitLogState, now: number): void {
   }
 }
 
-function hasTaskLog(recordsDir: string, sessionId: string, since: number): boolean {
+/**
+ * このセッションが書いたブロックのハッシュ。ファイルの更新時刻は、Git の操作や別のセッションの
+ * 追記でも変わるため使わない。
+ */
+function recordedBlocks(recordsDir: string, sessionId: string): string[] {
   // 「（時刻は UTC）」などの注記が続くことがある。前方が同じだけの別の ID とは区別する。
   const marker = new RegExp(`セッション ID: ${sessionId}(?![\\w-])`);
+  const hashes: string[] = [];
   for (const task of readdirSync(recordsDir, { withFileTypes: true })) {
-    if (!task.isDirectory()) continue;
     const path = join(recordsDir, task.name, 'log.md');
-    const stat = statSync(path, { throwIfNoEntry: false });
-    if (!stat?.isFile() || stat.mtimeMs <= since) continue;
-    if (marker.test(readFileSync(path, 'utf8'))) return true;
+    if (!task.isDirectory() || !statSync(path, { throwIfNoEntry: false })?.isFile()) continue;
+    for (const block of readFileSync(path, 'utf8').split('\n## ')) {
+      if (marker.test(block)) hashes.push(createHash('sha256').update(block.trim()).digest('hex').slice(0, 16));
+    }
   }
-  return false;
+  return hashes;
 }
 
 function readTranscript(path: string, offset: number): { readonly text: string; readonly offset: number } {
@@ -124,18 +134,34 @@ function* transcriptItems(text: string): Generator<TranscriptItem> {
   }
 }
 
-function isCommitCommand(item: Record<string, unknown>): boolean {
-  if (item.type !== 'tool_use' || item.name !== 'Bash') return false;
-  const command = asString(asRecord(item.input).command);
-  return GIT_WORD.test(command) && COMMIT_COMMAND.test(command);
+/** `git merge-base` や `git log --grep commit` を含めないよう、サブコマンドの位置の語だけを見る。 */
+function startsWithGitCommit(segment: string): boolean {
+  const words = segment.split(/\s+/).filter(Boolean);
+  let i = words.findIndex((word) => word === 'git' || word.endsWith('/git')) + 1;
+  if (i === 0) return false;
+  while (words[i]?.startsWith('-')) i += GIT_OPTIONS_WITH_VALUE.has(words[i]) ? 2 : 1;
+  return COMMIT_SUBCOMMANDS.has(words[i] ?? '');
 }
+
+function runsGitCommit(command: string): boolean {
+  // 引用符の中の空白や区切り文字で、語が分かれないようにする。
+  const plain = command.replaceAll('\\\n', ' ').replaceAll(QUOTED, '_');
+  return plain.split(SHELL_SEPARATOR).some(startsWithGitCommit);
+}
+
+const isCommitRun = (item: Record<string, unknown>): boolean =>
+  item.type === 'tool_use' && item.name === 'Bash' && runsGitCommit(asString(asRecord(item.input).command));
+
+/** バックグラウンドの結果は起動直後に返り、終わった時刻を示さない。結果と対応させず、今までを区間とする。 */
+const runKey = (item: Record<string, unknown>): string =>
+  asRecord(item.input).run_in_background === true ? `background:${asString(item.id)}` : asString(item.id);
 
 function executionWindows(text: string, now: number): ExecutionWindow[] {
   const starts = new Map<string, number>();
   const windows: ExecutionWindow[] = [];
   for (const { type, timestamp, item } of transcriptItems(text)) {
     if (type === 'assistant') {
-      if (isCommitCommand(item)) starts.set(asString(item.id), timestamp);
+      if (isCommitRun(item)) starts.set(runKey(item), timestamp);
       continue;
     }
     if (item.type !== 'tool_result') continue;
@@ -210,8 +236,11 @@ export function checkCommitLog({
 
   const path = join(flush.agentHome, 'commit-log', `${flush.sessionId}.json`);
   const state = readState(path);
-  if (hasTaskLog(recordsDir, flush.sessionId, state?.since ?? -Infinity)) {
-    writeState(path, { offset: transcript.size, since: now, warned: false }, now);
+  const seen = new Set(state?.blocks);
+  const added = recordedBlocks(recordsDir, flush.sessionId).filter((hash) => !seen.has(hash));
+  if (added.length > 0) {
+    const { offset } = readTranscript(transcriptPath, state?.offset ?? 0);
+    writeState(path, { offset, blocks: [...seen, ...added], warned: false }, now);
     return null;
   }
   if (state === null || state.warned) return null;
@@ -220,7 +249,7 @@ export function checkCommitLog({
   const windows = executionWindows(text, now);
   const commonDir = windows.length > 0 ? gitCommonDir() : '';
   const commits = commonDir ? findCommits(commonDir, windows) : { count: 0, last: '' };
-  writeState(path, { offset, since: state.since, warned: commits.count > 0 }, now);
+  writeState(path, { offset, blocks: state.blocks, warned: commits.count > 0 }, now);
   if (commits.count === 0) return null;
   return {
     systemMessage: `[memory] タスクの記録を更新していない間に Git コミットが ${commits.count} 件ありました` +
