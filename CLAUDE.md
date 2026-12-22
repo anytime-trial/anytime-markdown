@@ -14,7 +14,7 @@
 
 - ticketsRoot: /Shared/anytime-ticket（独立 git リポジトリ・ブランチ `main`）。正本は `<ticketsRoot>/.tickets/*.md`、アーカイブは `.tickets/archive/`。
 - 本リポジトリに `.tickets/` を作らない。
-- ID はリポジトリ全体で通番。起票前に既存の最大 ID を確認する（`tickets-core` の `nextTicketId` に既存 ID 配列を渡す）。ticketsRoot は複数ワークスペース共有で、frontmatter `workspace`（`anytime-markdown` / `anytime-trade` / `other`）で区別する。
+- ID はリポジトリ全体で通番。起票前に既存の最大 ID を確認する（`tickets-core` の `nextTicketId` に既存 ID 配列を渡す）。ticketsRoot は複数ワークスペース共有で、frontmatter `workspace`（対象プロジェクトのフォルダ名。例: `anytime-markdown`）で区別する。
 - 起票後は `npx tsx` で `tickets-core` の `parseTicketMarkdown` + `validateTicketFrontmatter` に全件通し、ID 重複と `dependencies` の実在を確認する。
 
 ## Claude 固有のドキュメント参照

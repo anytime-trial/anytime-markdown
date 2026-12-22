@@ -49,7 +49,8 @@ const ISO_UTC_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/;
 const NUMBER_RE = /^-?\d+(?:\.\d+)?$/;
 // frontmatter は 1 行 1 スカラーの自前フォーマットのため、値・キーに制御文字（改行等）が入ると
 // 別キー・別行を注入できる。パーサは `\n` を復元しない（往復不能）ので、エスケープではなく拒否する。
-const CONTROL_CHARS_RE = new RegExp('[\\u0000-\\u001f]');
+// U+2028 / U+2029 は正規表現の `.` に一致せず、パーサがその行ごと読み飛ばすため同じく拒否する。
+const CONTROL_CHARS_RE = new RegExp('[\\u0000-\\u001f\\u2028\\u2029]');
 // パーサのキー規則（parseTicketMarkdown の `^([A-Za-z_][\w-]*):`）と一致させる。
 const SAFE_KEY_RE = /^[A-Za-z_][\w-]*$/;
 // 2026-07-17 に廃止した `labels` / `progress` は意図的に含めない。未知キーとして extras へ落ち、

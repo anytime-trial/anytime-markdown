@@ -386,7 +386,7 @@ Claude Code（対話セッション・ヘッドレスの委譲セッションと
    ```
 
    - `tickets.directory`: チケットリポジトリのルートまたは `.tickets/` 自体（絶対パスまたはワークスペース相対）
-   - `tickets.workspace`: チケットの `workspace` と完全一致で照合する自ワークスペース識別子（enum: `anytime-markdown` / `anytime-trade` / `other`）。**worktree 配下や別名クローンではディレクトリ名が enum と一致せず全チケットが対象外になる**ため、明示設定が必須
+   - `tickets.workspace`: チケットの `workspace` と完全一致で照合する自ワークスペース識別子（任意の文字列。未設定時はフォルダ名）。**worktree 配下や別名クローンではフォルダ名がチケットの `workspace` と一致せず全チケットが対象外になる**ため、明示設定が必須
 3. **ループの起動・停止**: Claude Code で `/anytime-loop-start` を 1 回実行すると 20 分間隔の cron が自己確保され、以後自動で tick が回る。停止は `/anytime-loop-stop`。cron はセッション限り（Claude 終了で消え、次回 `/anytime-loop-start` で再確保）
 4. **チケット返却通知（任意・LINE）**: 子セッションがチケットを手離した（担当が `user` へ戻った）ことを LINE へ push 通知する。
 

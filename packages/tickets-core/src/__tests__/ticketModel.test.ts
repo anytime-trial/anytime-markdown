@@ -163,7 +163,7 @@ describe('validateTicketFrontmatter', () => {
     },
   );
 
-  it.each([[''], [' my-app'], ['my-app '], ['a\nstatus: completed'], [2026], [[]], [null]])(
+  it.each([[''], [' my-app'], ['my-app '], ['a\nstatus: completed'], ['a\u2028b'], ['a\u2029b'], [2026], [[]], [null]])(
     '不正な workspace を拒否する: %j',
     (workspace) => {
       const result = validateTicketFrontmatter({ ...VALID_FM, workspace });
