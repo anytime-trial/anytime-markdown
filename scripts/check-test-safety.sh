@@ -31,10 +31,13 @@ set -euo pipefail
 # サブディレクトリから呼ばれても表記が揃うようルートへ移動する。
 cd "$(git rev-parse --show-toplevel)"
 
-# マーカーによる例外を許可するファイル（ガード自体・副作用メタテスト）。
+# マーカーによる例外を許可するファイル（ガード自体・副作用メタテスト・フックのコマンド文字列の照合）。
 MARKER_ALLOWED_FILES=(
   "packages/trail-db/src/__tests__/TrailDatabase.guard.test.ts"
   "packages/vscode-trail-extension/src/__tests__/no-side-effects.meta.test.ts"
+  # 登録・削除するフックのコマンド文字列を照合する（HOME は一時ディレクトリへ差し替える）。
+  "packages/vscode-agent-extension/src/hooks/__tests__/memoryHookSetup.test.ts"
+  "packages/vscode-trail-extension/src/hooks/__tests__/removeTrailHooks.test.ts"
 )
 
 MODE="${1:---staged}"
