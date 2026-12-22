@@ -364,12 +364,17 @@ export class CaravanDbSession implements CaravanBookScopeRunner {
   }
 
   // ── judgment log (log.md → 判断・指示・drift の解決・レビュー対処・振り返りの訂正) ──────────
-  async runJudgmentLog(): Promise<ScopeResult> {
+  runJudgmentLog(): Promise<ScopeResult> {
+    // 取り込みは同期処理。executor 内の例外は reject になり、他の scope と同じ契約を保つ。
+    return new Promise((resolve) => resolve(this.ingestJudgmentLog()));
+  }
+
+  private ingestJudgmentLog(): ScopeResult {
     const { memDb } = this.deps;
     const tasksDir = this.resolveTasksDir();
     this.status?.start(JUDGMENT_LOG_SCOPE);
     try {
-      const result = await runJudgmentLogIncremental({
+      const result = runJudgmentLogIncremental({
         db: memDb.db,
         tasksDir,
         // worktree の daemon でも main checkout のパスで記録する（読み手 list_open_instructions と同じ正規化）

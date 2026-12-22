@@ -160,7 +160,7 @@ function ratchetPoints(declared: readonly string[] | undefined, previous: Derive
   return { effective: [...own, ...dropped], resolved, dropped };
 }
 
-export async function handleEvaluateDoctrineGate(input: EvaluateDoctrineGateInput): Promise<EvaluateDoctrineGateResult> {
+export function handleEvaluateDoctrineGate(input: EvaluateDoctrineGateInput): EvaluateDoctrineGateResult {
   const citations = resolveCitations(
     input.citations.map((c) => ({ docPath: c.doc_path, section: c.section, quote: c.quote })),
     readTextFile,

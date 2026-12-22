@@ -82,7 +82,7 @@ interface Totals {
   warnings: number;
 }
 
-export async function runJudgmentLogIncremental(input: RunJudgmentLogIncrementalInput): Promise<JudgmentLogIncrementalResult> {
+export function runJudgmentLogIncremental(input: RunJudgmentLogIncrementalInput): JudgmentLogIncrementalResult {
   const { db, tasksDir } = input;
   const logger = input.logger ?? noopLogger;
   const now = input.now ?? (() => new Date().toISOString());
@@ -156,6 +156,12 @@ function readDocFromFs(logger: CaravanLogger): (docPath: string) => string | nul
   };
 }
 
+/** 取り込み順をロケールに依存させないため、localeCompare は使わない。 */
+function compareCodeUnits(a: string, b: string): number {
+  if (a < b) return -1;
+  return a > b ? 1 : 0;
+}
+
 function listLogFiles(tasksDir: string, logger: CaravanLogger): string[] {
   try {
     return fs
@@ -163,7 +169,7 @@ function listLogFiles(tasksDir: string, logger: CaravanLogger): string[] {
       .filter((d) => d.isDirectory())
       .map((d) => path.join(tasksDir, d.name, 'log.md'))
       .filter((p) => fs.existsSync(p))
-      .sort();
+      .sort(compareCodeUnits);
   } catch (err) {
     logger.error(`[judgment-log] failed to list tasksDir=${tasksDir}`, err);
     throw err;

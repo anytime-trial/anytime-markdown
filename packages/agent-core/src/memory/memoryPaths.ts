@@ -76,7 +76,7 @@ function readDocsRoot(dir: string, onError?: (claudeMd: string, err: unknown) =>
 function mainWorktreeRoot(dir: string): string {
   const dotGit = join(dir, '.git');
   if (isDirectory(dotGit)) return dir;
-  const gitdirLine = /^gitdir:\s*(.+)$/m.exec(readFileSync(dotGit, 'utf8'))?.[1]?.trim();
+  const gitdirLine = /^gitdir:(.+)$/m.exec(readFileSync(dotGit, 'utf8'))?.[1]?.trim();
   if (!gitdirLine) return dir;
   const gitdir = resolve(dir, gitdirLine);
   const commondirFile = join(gitdir, 'commondir');

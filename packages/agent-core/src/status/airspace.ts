@@ -706,6 +706,13 @@ function changeDir(command: readonly string[], state: DirState, stack: DirState[
   };
 }
 
+/** 末尾の空白と `)` を落とす。`/[\s)]+$/` の置換は、途中に長い空白があると計算量が 2 乗になる。 */
+function trimTrailingClosers(text: string): string {
+  let end = text.length;
+  while (end > 0 && /[\s)]/.test(text[end - 1])) end -= 1;
+  return text.slice(0, end);
+}
+
 /**
  * 複合コマンドを 1 つずつ取り出し、それぞれの実行ディレクトリを添えて返す。
  *
@@ -737,7 +744,7 @@ function walkCommands(command: string, cwd: string): WalkedCommand[] {
       outer.length + opened,
       Math.max(0, unquoted.split(')').length - unquoted.split('(').length),
     );
-    const tokens = tokenize(closed === 0 ? inner : inner.replace(/[\s)]+$/, ''));
+    const tokens = tokenize(closed === 0 ? inner : trimTrailingClosers(inner));
     const opensBlock = BLOCK_OPENERS.has(tokens[0]);
     if (opensBlock) blockDepth += 1;
     if (BLOCK_CLOSERS.has(tokens[0])) blockDepth = Math.max(0, blockDepth - 1);

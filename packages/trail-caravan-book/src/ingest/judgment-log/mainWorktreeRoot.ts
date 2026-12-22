@@ -18,7 +18,7 @@ export function resolveMainWorktreeRoot(dir: string): string {
   try {
     const dotGit = path.join(dir, '.git');
     if (!fs.existsSync(dotGit) || fs.statSync(dotGit).isDirectory()) return dir;
-    const gitdirLine = /^gitdir:\s*(.+)$/m.exec(fs.readFileSync(dotGit, 'utf8'))?.[1]?.trim();
+    const gitdirLine = /^gitdir:(.+)$/m.exec(fs.readFileSync(dotGit, 'utf8'))?.[1]?.trim();
     if (!gitdirLine) return dir;
     const gitdir = path.resolve(dir, gitdirLine);
     const commondirFile = path.join(gitdir, 'commondir');

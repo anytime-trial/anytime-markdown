@@ -329,7 +329,7 @@ function toDecision(detail: ApprovalDetail, at: string): DerivedDecision {
 export function parseTaskIndex(markdown: string): ReadonlyMap<string, string> {
   const map = new Map<string, string>();
   for (const line of markdown.split(/\r?\n/)) {
-    const m = /^- \[(TASK-\d{8}-[^\]]+)\]\([^)]*\):\s*(.+)$/.exec(line.trimEnd());
+    const m = /^- \[(TASK-\d{8}-[^\]]+)\]\([^)]*\):(.+)$/.exec(line.trimEnd());
     if (m) map.set(m[1], m[2].trim());
   }
   return map;
