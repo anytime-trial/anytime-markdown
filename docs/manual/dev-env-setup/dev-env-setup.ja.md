@@ -259,7 +259,7 @@ claude    # 初回起動でログイン（サブスクリプションまたは A
 
 拡張の activate 時に以下が自動セットアップされる。
 
-- **Agent 拡張**: ワークスペースの `.claude/skills/` へ同梱スキルを展開する。`anytime-dev-cycle`（開発基本）・`anytime-cross-review`（相互レビュー）・`anytime-analysis`（旧 `anytime-proposal`）・`anytime-loop-start` / `anytime-loop-stop`（チケットループ）・`anytime-dev-audit`・`anytime-note` が含まれる。設定がまだ無いプロジェクトでは、`/anytime-dev-audit 導入` で `CLAUDE.md`・docsRoot・`develop`・権限を整えられる
+- **Agent 拡張**: ワークスペースの `.claude/skills/` へ同梱スキルを展開する。`anytime-dev-cycle`（開発基本）・`anytime-cross-review`（相互レビュー）・`anytime-analysis`（旧 `anytime-proposal`）・`anytime-loop-start` / `anytime-loop-stop`（チケットループ）・`anytime-dev-audit`・`anytime-note` が含まれる。設定がまだ無いプロジェクトでは、`/anytime-dev-audit 導入` で `CLAUDE.md`・docsRoot・`develop`・権限を整えられる。モデルや effort などの設定の違いは、`/anytime-dev-audit 検証` で比べられる
 - **Agent 拡張**: `~/.claude/settings.json` へ Claude Code hooks（編集状態・コミットの記録など）を登録する
 
 展開結果を確認する。
