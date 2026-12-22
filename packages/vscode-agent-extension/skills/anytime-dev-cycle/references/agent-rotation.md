@@ -45,7 +45,7 @@
   - 独立・機械的タスクは always-fresh + バッチ化 + haiku が安い(policy が本丸)。
   - 継続は累積トランスクリプト再読で約28K/ステップの文脈税。
   - threshold 妥当値 ≈ 累積90〜100K。subagent_tokens が per-call の環境では自前合算。
-  - 長時間/単一セッション(/goal)はメインも肥大→周期 /compact。compact 前にループ状態を外部退避。
+  - 長時間/単一セッション(/goal)はメインも肥大→自動圧縮に備え、ループ状態を区切りごとに外部退避。
 
 ■ オプション
   --help / help   このヘルプを表示(ループは開始しない)
@@ -114,15 +114,15 @@ import type { RotationPolicy, HandoffState } from '@anytime-markdown/agent-core'
 ## 回転ループ手順
 
 1. **初期化**: `state` = 初期 `HandoffState`（`goal`=タスク概要, `branch`=現在ブランチ, 配列は空・total=0, `narrative`=null）。`tasks` = 段階リスト。`policy` と `threshold` を決める。
-2. **起動**: `agentId = Agent(buildSeedPrompt(state, tasks[0]) + buildReturnContract(), model=haiku)`。中断規則（`.claude/skills/anytime-dev-cycle/references/stopping-rules-playbook.md`。委譲先を問わない共通資産）の該当セクションを prompt に同梱し、タスク固有の中断条件があれば足す。
+2. **起動**: `agentId = Agent(buildSeedPrompt(state, tasks[0]) + buildReturnContract(), model=haiku, effort=low)`（`model` と `effort` は `model-effort.md` の表から選ぶ）。中断規則（`.claude/skills/anytime-dev-cycle/references/stopping-rules-playbook.md`。委譲先を問わない共通資産）の該当セクションを prompt に同梱し、タスク固有の中断条件があれば足す。
 3. **受領**: `parsed = parseRunningState(返却テキスト)`。
    - `ok`（`taskStatus` 省略 or `"completed"`）→ `state` 更新（永続化アダプタ有効なら worker upsert）。
    - `ok` かつ `taskStatus: "abstained"` → **同タスクを別ワーカーへ機械的に再委任しない**（無評価の再委任は too-late の再生産）。`abstainReason` を親が評価し、(a) 前提を修正して再委任 / (b) タスクをスキップして続行 / (c) ユーザーへエスカレーション のいずれかを明示的に選ぶ。判断と理由をログに残す。
    - `error` → `SendMessage(agentId, "返却契約どおり末尾に ```json ブロックだけを出力して")` を **1 回だけ** 再要求。なお `error` なら **`state` を据置し警告ログを出して続行**（silent にしない・A9）。
 4. **終了判定**: 残タスク無し or 親予算到達 → 終了。
-5. **継続 / 回転**: `shouldRotate(返却 subagent_tokens, { threshold, policy, delegatedModel, parentModel })`。`delegatedModel`（起動時に渡した `model`）と `parentModel`（このセッションのモデル）を必ず渡す — 系統が違えば継続はモデル指定を失うため、閾値未満でも `true` が返る。
+5. **継続 / 回転**: `shouldRotate(返却 subagent_tokens, { threshold, policy })`。
    - `false` → `SendMessage(agentId, 次タスク)`（同一ワーカー継続・文脈保持）。
-   - `true` → `agentId` 破棄 → `Agent(buildSeedPrompt(state, 次タスク) + buildReturnContract(), model=haiku)`（fresh 回転）。
+   - `true` → `agentId` 破棄 → `Agent(buildSeedPrompt(state, 次タスク) + buildReturnContract(), model=haiku, effort=low)`（fresh 回転）。
 6. 3 へ戻る。
 
 ## subagent_tokens の前提とフォールバック（A6）
@@ -160,7 +160,7 @@ Claude/拡張文脈では受領した `state` を既存 worker 経路（用途(a
 
 > [!NOTE]
 > **agent 拡張（vscode-agent-extension）があると開放される機能**。上記 worker は agent 拡張が fork して常駐させる（`AgentStatusWorkerHost`）。拡張がある環境では、この任意アダプタが以下を実体化する:
-> - **跨 compact / 跨セッションの復元**: `summary` が DB に永続化されるため、`/compact` 後や別セッションからでも `HandoffState` を読み戻して再開できる（下記「compact 条件」の復元元）。
+> - **跨 compact / 跨セッションの復元**: `summary` が DB に永続化されるため、`/compact` 後や別セッションからでも `HandoffState` を読み戻して再開できる（下記「メイン文脈の圧縮への備え」の復元元）。
 > - **多セッション管理**: `agent_sessions` が `session_id` 主キーで、複数の回転ループ/引き継ぎを並行追跡。
 > - **可視化**: 拡張の agent ツリー UI がセッション/ブランチ/worktree と `handoff_at` を表示。
 > - **自動掃除**: `sessionRetentionDays`（既定7）で `updated_at` 期限超の行を prune。
@@ -169,18 +169,8 @@ Claude/拡張文脈では受領した `state` を既存 worker 経路（用途(a
 
 ## コスト注意（threshold 調整の根拠）
 
-- **`SendMessage` 継続はモデル指定を運べない（構造的制約）**。ツールスキーマが `to` / `message` /
-  `summary` しか持たないため、継続には `model` を渡す手段が無く、以後は**親セッションのモデル**
-  （メイン既定＝高コスト側）で走る。`model=haiku` と宣言した回転ループでも、閾値未満で継続を選んだ
-  瞬間に宣言と実際が食い違い、記録にもそう残らない。
-  - **回避**: モデル指定が意味を持つ場面では継続を選ばない。`shouldRotate` に `delegatedModel` と
-    `parentModel` を渡すと、**系統が食い違う場合は閾値に関係なく `true`（fresh 回転）** を返す
-    （`continuationLosesModelOverride`。系統は haiku / sonnet / opus / fable で比較するため
-    `haiku` と `claude-haiku-4-5-20251001` は同一と扱う）。両モデルを渡さない既存の呼び出しは
-    従来どおり閾値だけで判定する。
-  - 親モデルで走ってよいタスク（＝モデルを下げる意図が無い継続）だけが、継続を選んでよい対象である。
-  - 切替後は cache_read が支配的になり、実コストは出力トークンの見た目以上に増える。継続後のモデルは
-    版によって変わり得るため、本ガードは予防として扱う。起動時の `model` 指定は効く。
+- **`SendMessage` 継続はモデルと effort を保つ**。起動時に `Agent` へ渡した値のまま再開するため、モデルを理由に
+  回転させない。継続か回転かは、文脈の要否と累積トークンだけで決める。
 - サブエージェント基底 ≈ **37K トークンの床**。回転＝haiku で安いが 37K を再払いする。
 - **継続の文脈税**: 継続 resume は累積トランスクリプトを読み直すため、ステップが進むほど 1 回あたりの
   入力が膨らむ（実測 ≈ **28K/ステップ**）。継続が得なのは累積税が回転の床（≈37K）を下回る間だけ。
@@ -200,26 +190,24 @@ Claude/拡張文脈では受領した `state` を既存 worker 経路（用途(a
 - ただし **threshold は二次的なつまみ**。総コストを最も左右するのは policy 選択（独立タスクなら
   `always-fresh`）とバッチ化であり、continue を選んだ時点で文脈税は閾値調整では消せない。
 
-## オーケストレータの compact 条件（長時間ループ）
+## メイン文脈の圧縮への備え（長時間ループ）
 
 回転（rotation）が捨てるのは**サブエージェント層**の肥大だけ。**オーケストレータ（メイン session）自身**は
 ループ反復ごとに各ワーカーの圧縮返却・判断ログ・ツール結果を溜め続けるため、回転だけでは止血できない。
-長時間ループでは**メイン文脈を周期的に `/compact` で圧縮**する。`/goal` 等で単一セッションを止めず走らせる
-場合は (a) セッション引き継ぎが使えない（Stop フックが session スコープで新 session に移るとゴールが外れる）
-ため、**`/compact` が唯一のメイン肥大対策**になる。
 
-### compact のトリガ条件（いずれか満たしたら compact）
+**Claude は `/compact` を自分では起動できない**。圧縮が起きるのは、文脈が上限に近づいたときの自動圧縮か、
+ユーザーが `/compact` を打ったときだけで、時期を選べない。いつ圧縮されても再開できるよう、次の時点で
+毎回ループ制御状態を退避する。
 
-- **回数ベース**: N 回の回転/タスクごと（目安 **5〜8 タスク**）。最も単純で確実。`threshold` と独立に持つ。
-- **メイン文脈量ベース**: オーケストレータの累積コンテキストがハーネスの auto-compact 閾値の手前に達したとき。
-- **チェックポイント**: バッチ/フェーズの区切り（次フェーズ開始前）。
-- **回転と同時**: `shouldRotate` が `true`（ワーカーを捨てる）タイミングは、メイン側も区切りとして compact を
-  検討する自然な好機。
+- **回数**: 5〜8 タスクごと
+- **チェックポイント**: バッチ/フェーズの区切り（次フェーズ開始前）
+- **回転と同時**: `shouldRotate` が `true` を返したとき
 
-### compact 前に必須（ループ制御状態の外部化）
+ユーザーが付いている長時間ループでは、フェーズの区切りで `/compact` の実行を提案してよい。
 
-`/compact` は会話の詳細を落とすため、**ループの制御状態を会話の外へ退避してから** compact する。退避しないと
-compact 後にループ制御が失われ再開不能になる。退避対象:
+### 退避するもの（ループ制御状態の外部化）
+
+圧縮は会話の詳細を落とすため、退避していないループ制御は失われて再開できなくなる。退避対象:
 
 - 現在の `HandoffState`（直近ワーカーの返却＝次 seed の素）
 - 残タスクリストと現在位置
@@ -227,11 +215,12 @@ compact 後にループ制御が失われ再開不能になる。退避対象:
 - `policy` / `threshold`
 
 退避先は永続化アダプタ（worker `POST /summary`・上記「永続化アダプタ」）か、無ければプランファイル等の
-外部ファイル。compact 後のオーケストレータは**復元経路**でこれを読み戻して**ループ手順3 から再開**する:
-agent 拡張がある環境なら `AgentStatusClient` で `session_id` の `summary` を取得（拡張が無ければ退避ファイルを
-読む）→ `HandoffState` に戻す。これはサブエージェントの compact-seed（`buildSeedPrompt`）と同じ「圧縮ステートで
-継続」を**メイン session 自身に適用**したもので、用途(a)/(b)/(c) が同一 `HandoffState` を共有する設計の帰結。
-退避だけして復元経路を欠くと compact 条件節は片肺になる（書いたら必ず読み戻す）。
+外部ファイル。圧縮後は、まず `anytime-dev-cycle` スキルを起動し直し（スキル本文も先頭しか残らない）、次に
+**復元経路**で退避した状態を読み戻して**ループ手順3 から再開**する: agent 拡張がある環境なら
+`AgentStatusClient` で `session_id` の `summary` を取得（拡張が無ければ退避ファイルを読む）→ `HandoffState` に戻す。
+これはサブエージェントの compact-seed（`buildSeedPrompt`）と同じ「圧縮ステートで継続」を**メイン session 自身に
+適用**したもので、用途(a)/(b)/(c) が同一 `HandoffState` を共有する設計の帰結。
+退避したら必ず読み戻す（復元しなければ退避の意味が無い）。
 
 ## 受入条件
 
@@ -240,4 +229,4 @@ agent 拡張がある環境なら `AgentStatusClient` で `session_id` の `summ
 - [ ] `taskStatus: "abstained"` の返却は機械的に再委任せず、`abstainReason` を評価して再委任/スキップ/エスカレーションを明示的に選ぶ。
 - [ ] 返却 JSON が **2 回目も不正なら state 据置＋警告ログで続行**（クラッシュ・silent skip いずれも禁止）。
 - [ ] `subagent_tokens` 累積が取れない環境では `always-fresh` かタスク数上限のフォールバックを明示。
-- [ ] 長時間ループ（特に `/goal` 等の単一セッション）では compact 条件（回数/文脈量/チェックポイント）を持ち、`/compact` 前にループ制御状態（`HandoffState`/残タスク/累積トークン/`policy`）を外部化する。
+- [ ] 長時間ループ（特に `/goal` 等の単一セッション）では、退避の条件（回数/チェックポイント/回転）を満たすたびにループ制御状態（`HandoffState`/残タスク/累積トークン/`policy`）を外部化する。

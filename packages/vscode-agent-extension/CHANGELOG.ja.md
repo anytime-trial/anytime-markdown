@@ -21,6 +21,13 @@
 - 設定 `anytimeAgent.tickets.workspace` に、任意のプロジェクト名を指定できるようにしました。これまでは決まった 3 つの値しか選べませんでした。`anytime-loop-start` は、対象から外したチケットの件数を `workspace` の値ごとに報告します。
 - 作業ツリーのツールチップの最終活動を、ほかの表示と同じ書式（例: `2026/7/19 23:57`）にしました。
 - 同梱スキル `anytime-dev-cycle`: マージ前レビューの指摘への対処を、タスクの `log.md` に記録するようにしました（§2.4）。`anytime-cross-review` も同じ書式を使います。
+- 同梱スキル `anytime-dev-cycle`: Claude Code 2.1.355 の仕様に合わせ、本文を約半分に短くしました。会話が圧縮されても残るよう、必須ゲートを先頭に置きました。
+  - モデルと effort の表を `references/model-effort.md` へ、レビュー記録の書式を `references/review-log.md` へ移しました。
+  - サブエージェントの起動時に `model` と `effort` を両方渡すようにしました。Claude Code は再開後もモデルを保つため、メインとモデルが違うサブエージェントを必ず作り直す決まりは廃止しました。
+  - `/effort` で選んだレベルを上書きしていた `effort: medium` の指定を外しました。
+  - 事前チェックは、スキルの更新を日付ではなく内容で判定し、同じ作業ツリーを使う他の生存セッションを報告します。拡張が `CLAUDE.md` に書く案内も、毎回実行する内容に改めました。
+  - 委譲の判定は、`--workspace` と `cd <dir> &&` 付きの検証コマンドも確かめ、確かめられない場合は警告します。
+- 同梱スキル `anytime-dev-cycle`・`anytime-cross-review`: Codex のモデルを `gpt-6.2-sol` と `gpt-6.3-astra` に更新しました。これらのモデルを使える Codex CLI が必要です。
 - 同梱スキル `anytime-loop-start` を手動起動専用（`disable-model-invocation: true`）にしました。`/anytime-loop-start` で起動します。チケットループの 2 回目以降は、これまでどおり自動で実行されます。
 - 同梱スキル `anytime-analysis`: 起動時の文脈を減らすため、説明文を短くしました。起動の言葉と手順は変わりません。
 - 同梱スキル `anytime-doc-authoring`: レビュー文書に書く指摘の書式を、例と許容値で示しました。

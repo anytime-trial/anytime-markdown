@@ -124,6 +124,41 @@ describe('checkVerifyCommand', () => {
     });
   });
 
+  it('--workspace 形式（空白・=）も scripts で解決する', () => {
+    for (const flag of ['--workspace anytime-agent', '--workspace=anytime-agent', '-w=anytime-agent']) {
+      expect(checkVerifyCommand(`npm run compile ${flag}`, workspace).status).toBe('ok');
+      expect(checkVerifyCommand(`npm run missing ${flag}`, workspace).status).toBe('ng');
+    }
+  });
+
+  it('-- 以降の引数が付いていても scripts で解決する', () => {
+    expect(checkVerifyCommand('npm test -w anytime-agent -- foo', workspace).status).toBe('ok');
+  });
+
+  it('cd <dir> && 付きは、移動先を起点に検査する', () => {
+    expect(checkVerifyCommand('cd packages/agent-dir && npm test', workspace).status).toBe('ok');
+    expect(checkVerifyCommand('cd packages/agent-dir && npm run missing', workspace).status).toBe('ng');
+    expect(checkVerifyCommand('cd tests && npx jest unit.test.cjs', workspace).status).toBe('ok');
+    expect(checkVerifyCommand('cd packages/none && npx jest x', workspace).status).toBe('ng');
+  });
+
+  it('-w にはディレクトリのパスも指定できる', () => {
+    expect(checkVerifyCommand('npm test -w packages/agent-dir', workspace).status).toBe('ok');
+    expect(checkVerifyCommand('npm test --workspace ./packages/agent-dir', workspace).status).toBe('ok');
+    expect(checkVerifyCommand('npm test -w packages/none', workspace).status).toBe('ng');
+  });
+
+  it('jest の引数がフラグやテスト名のパターンなら、パスと見なさず unchecked にする', () => {
+    for (const args of ['--coverage', '-c jest.config.js', 'rotation']) {
+      expect(checkVerifyCommand(`npx jest ${args}`, workspace).status).toBe('unchecked');
+    }
+    expect(checkVerifyCommand('npx jest tests/missing.test.cjs', workspace).status).toBe('ng');
+  });
+
+  it('連結したコマンドは一部だけを見て ok にせず unchecked にする', () => {
+    expect(checkVerifyCommand('npx jest tests/unit.test.cjs && node other.cjs', workspace).status).toBe('unchecked');
+  });
+
   // リグレッション（マージ前レビュー指摘 1）: 対象パスの後ろに続くフラグまで
   // キャプチャすると、実在するファイルを不在と誤判定して E3 へ倒れる。
   it('対象パスの後ろにフラグが続いても実在するパスを ok と判定する', () => {
@@ -213,6 +248,12 @@ describe('formatLine', () => {
       ),
     ).toBe('実行手段: main[E2] — 小規模変更（files=1 lines=19 severity=low verify=unchecked）');
   });
+
+  it('検証コマンドが未検査のまま codex を選ぶときは警告を付ける', () => {
+    expect(formatLine({ decision: 'codex', exclusion: null, verifyStatus: 'unchecked' }, inputs())).toBe(
+      '実行手段: codex — 除外なし（files=3 lines=120 severity=low verify=unchecked）※検証コマンドは未検査。委譲前に実行できることを確かめる',
+    );
+  });
 });
 
 describe('CLI', () => {
@@ -239,7 +280,7 @@ describe('CLI', () => {
         verify: 'custom verify',
         interactiveDesign: null,
       },
-      line: '実行手段: codex — 除外なし（files=3 lines=120 severity=low verify=unchecked）',
+      line: '実行手段: codex — 除外なし（files=3 lines=120 severity=low verify=unchecked）※検証コマンドは未検査。委譲前に実行できることを確かめる',
     });
   });
 

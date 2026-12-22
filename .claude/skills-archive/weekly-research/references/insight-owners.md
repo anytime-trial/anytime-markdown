@@ -14,8 +14,8 @@ Why not: オーナーを `themes.json` 側に持たせない。`themes.json` は
 | --- | --- |
 | `subagent` | `~/.claude/CLAUDE.md`「サブエージェント」節 / `packages/vscode-agent-extension/skills/anytime-dev-cycle/SKILL.md` §3 |
 | `context-memory` | `~/.claude/CLAUDE.md`「コンテキスト・ツール効率」「メモリ運用」節 |
-| `token-cost` | `~/.claude/CLAUDE.md`「トークン・コスト効率」節 / `packages/vscode-agent-extension/skills/anytime-dev-cycle/SKILL.md` §3.1 |
-| `model-generation` | `~/.claude/CLAUDE.md`「モデル階層化」「モデル更新時の差分レビュー」 / `packages/vscode-agent-extension/skills/anytime-dev-cycle/SKILL.md` §3.1 |
+| `token-cost` | `~/.claude/CLAUDE.md`「トークン・コスト効率」節 / `packages/vscode-agent-extension/skills/anytime-dev-cycle/references/model-effort.md` |
+| `model-generation` | `~/.claude/CLAUDE.md`「モデル階層化」「モデル更新時の差分レビュー」 / `packages/vscode-agent-extension/skills/anytime-dev-cycle/references/model-effort.md` |
 | `reasoning` | `~/.claude/CLAUDE.md`「effort の調整」 |
 | `skills-plugins` | `packages/vscode-agent-extension/skills/anytime-dev-audit/SKILL.md` |
 | `hooks-automation` | `~/.claude/settings-fragments/*.settings.json` / `packages/vscode-agent-extension/skills/anytime-dev-audit/SKILL.md` |

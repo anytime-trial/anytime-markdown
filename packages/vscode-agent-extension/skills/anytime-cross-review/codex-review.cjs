@@ -11,10 +11,10 @@ const END = '<<<CROSS-REVIEW-END>>>';
 
 /**
  * 既定の Codex モデル・effort。本スキルは高重大度の変更にだけ適用されるため、
- * anytime-dev-cycle SKILL.md §3.1「コードレビュー（高重大度）」の opus 相当段を使う。
+ * anytime-dev-cycle references/model-effort.md「コードレビュー（高重大度）」の opus 相当段を使う。
  * config.toml の既定モデルに任せない(既定が変わると委譲先が黙って入れ替わるため)。
  */
-const DEFAULT_CODEX_MODEL = 'gpt-6-astra';
+const DEFAULT_CODEX_MODEL = 'gpt-6.3-astra';
 const DEFAULT_CODEX_EFFORT = 'medium';
 
 /**
@@ -22,7 +22,7 @@ const DEFAULT_CODEX_EFFORT = 'medium';
  * (意図と違うモデルで silent にレビューされる事故を防ぐ)。
  */
 function resolveCodexOptions(argv) {
-  // `--model gpt-6-sol` と `--model=gpt-6-sol` の両形式を受理する。`=` 形式を無視すると既定モデルで silent に走るため。
+  // `--model gpt-6.2-sol` と `--model=gpt-6.2-sol` の両形式を受理する。`=` 形式を無視すると既定モデルで silent に走るため。
   const pick = (flag, fallback) => {
     const eq = argv.find((a) => a.startsWith(`${flag}=`));
     const i = argv.indexOf(flag);

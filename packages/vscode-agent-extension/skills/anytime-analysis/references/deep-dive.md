@@ -7,7 +7,7 @@ SKILL.md §8 から外部化した（progressive disclosure）。起動条件と
 起動前チェック:
 
 - `free -h` で利用可能メモリを確認し並行数を決める（通常 4〜6。逼迫時は絞る）
-- サブエージェント起動時は `model` を必ず明示する。**モデル名は本スキルに固定しない** — 下表の「モデル階層」（軽量 / 標準）を、正本 `anytime-dev-cycle` §3.1「モデル・effort 階層」の表で解決する（`.claude/skills/anytime-dev-cycle/SKILL.md` を全文 Read せず、Grep で §3.1 の表のみ抽出する）。表を取得できない場合の安全既定は 軽量=haiku / 標準=sonnet（親モデル継承によるコスト超過を防ぐ）
+- サブエージェント起動時は `model` を必ず明示する。**モデル名は本スキルに固定しない** — 下表の「モデル階層」（軽量 / 標準）を、正本 `anytime-dev-cycle` の「初期割当（モデル × effort）」の表で解決し、`effort` も同じ表の値を渡す（`.claude/skills/anytime-dev-cycle/references/model-effort.md` を全文 Read せず、Grep で表のみ抽出する）。表を取得できない場合の安全既定は 軽量=haiku / 標準=sonnet（親モデル継承によるコスト超過を防ぐ）
 - サブエージェントは `CLAUDE.md` と rules を継承する（`Explore`・`Plan` は継承しないため、必要な規約をプロンプトに書く）。対象スコープ・変更禁止範囲は会話文脈にしか無く継承されないため、プロンプトに明記する
 
 委譲の 3 点契約（すべての委任プロンプト冒頭に置く。欠けたら手順違反）:
