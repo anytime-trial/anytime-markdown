@@ -15,6 +15,8 @@ const config = {
     "^.+\\.md$": "<rootDir>/__mocks__/mdTransformer.js",
   },
   testMatch: ["<rootDir>/src/__tests__/**/*.test.ts", "<rootDir>/src/__tests__/**/*.test.tsx"],
+  // jsdom が require する parse5 8 系（と依存の entities）は ESM 専用のため、CommonJS へ変換する。
+  transformIgnorePatterns: ["/node_modules/(?!(parse5|entities)/)"],
   moduleFileExtensions: ["ts", "tsx", "js", "jsx", "json"],
   moduleNameMapper: {
     // @anytime-markdown/markdown-* → vendored ソースへ解決（共有 alias ヘルパ）

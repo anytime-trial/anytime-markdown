@@ -6,10 +6,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
-### Changed
-
-- Bundled skill `anytime-dev-retro`: references to documents, scripts and paths that exist only in the developer's environment were removed, so the skill applies to any project. The ticket `workspace` is now taken from the settings or the folder name instead of a fixed name.
-
 ### Removed
 
 - The check for design documents left behind by code changes was removed: the "Spec Alignment" view, the command `Anytime Trail: Check Spec Alignment (Working Tree)` and the MCP tool `check_alignment`.
@@ -17,6 +13,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   - Commit counts and changed-line totals no longer include design documents.
   - Review findings about design documents are no longer marked as addressed automatically after a fix.
   - To keep importing the commits, list your code repository first in `sources.gitRoots`, then the design document repository. The first entry is analyzed as the main repository. The added repository also becomes a target of code analysis.
+
+## [2.2.0] - 2026-12-22
+
+### Changed
+
+- Bundled skill `anytime-dev-retro`: references to documents, scripts and paths that exist only in the developer's environment were removed, so the skill applies to any project. The ticket `workspace` is now taken from the settings or the folder name instead of a fixed name.
+
+### Removed
+
 - The Kill Switch commands (`Anytime Trail: Kill Switch` / `Release Kill Switch`) were removed. Use `Anytime Agent: Kill Switch` / `Release Kill Switch` in the Anytime Agent extension instead. The blocking hook comes from the Agent extension, so with only the Trail extension installed, engaging the Kill Switch did not block anything.
 - The emergency panel in Trail Viewer (the Kill Switch status in the bottom right corner, with the lists of emergency events and safe points) was removed. Rolling back is still available with `Anytime Trail: Rollback to Safe Point`.
 - Session debriefs, safe points and post-hoc corrections are no longer recorded automatically. The Claude Code hooks `flight-review.sh`, `safe-point.sh` and `user-feedback.sh` are removed from `~/.claude/settings.json` and `~/.claude/scripts/` on the next activation. Existing records are kept and can still be viewed. Safe points can be recorded by hand with `Anytime Trail: Record Safe Point`.
@@ -25,12 +30,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - The token budget notifications were removed, together with the `anytimeTrail.budget.*` settings. The former Anytime Agent settings `anytimeAgent.budget.*` are no longer read either. The Claude Code Stop hook `token-budget.sh` is removed from `~/.claude/settings.json` and `~/.claude/scripts/` on the next activation.
 - "Export to Agent Note" was removed from the context menu of the C4 diagram. Notes you already created are kept.
 - The bundled skill `anytime-trail-review` was removed. `.claude/skills/anytime-trail-review/` is deleted on activation. Record how you handled review findings in the task `log.md`; the format is in `anytime-dev-cycle` of the Anytime Agent extension. Findings in reviews written in the established format are still imported.
+- **Breaking:** Manual editing of the C4 diagram (adding and editing elements, relationships and groups) was removed. The diagram is now built only from code analysis. **Data you entered by hand is deleted from `activity.db` the first time the new version starts, and cannot be restored.** Copy `activity.db` before updating if you need it.
+- The record of verification commands (verification ledger) and its display in the instruction list were removed. Existing records are also deleted from `activity.db` the first time the new version starts.
+- The history of memory searches and the list of agent queries were removed. Stored history is also deleted from `caravan-book.db`. Search itself is unchanged.
+- Design documents (specs) are no longer imported.
+- The viewer actions for correcting debriefs by hand and for resolving drift were removed. Write them in the task `log.md` and they are imported.
+- `list_groups`, `get_verification_status` and the recording tools `record_instruction`, `record_doctrine_judgment`, `record_human_decision`, `record_delegated_approval`, `resolve_underspecified_points`, `resolve_drift`, `link_review_to_commit` were removed from the bundled MCP server. Write instructions, judgments, drift resolutions and responses to reviews in `log.md`, and use `evaluate_doctrine_gate`, which records nothing, to check whether a decision can be delegated.
 
 ### Fixed
 
 - Blocks in the judgment log (`log.md`) headed `承認記録` or `レビュー記録` are now imported. Previously only blocks headed `判断ログ` were read and the others were skipped.
 - The severity (`重大度`) written in review documents is now imported. Previously it was ignored and guessed from the words in the text, so `error` and `warn` findings could be stored as `info`.
 - When a worktree is open, judgment logs (`log.md`) are now imported from the location of the main repository. Previously, the worktree itself was searched if `docsRoot` was relative or not set.
+
+### Added
+
+- Judgments, instructions, drift resolutions and responses to reviews are now imported from the task `log.md`. With Anytime Agent 2.2.0 or later installed as well, a Claude Code Stop hook reminds you once if you forget to write them.
 
 ## [2.1.1] - 2026-12-21
 
