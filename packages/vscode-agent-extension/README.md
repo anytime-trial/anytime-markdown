@@ -137,7 +137,7 @@ The extension installs Claude Code skills into your workspace `.claude/skills/` 
 | `anytime-cross-review` | Claude and Codex review the same diff independently and cross-check each other's findings |
 | `anytime-test-spec` | Inventories the implemented automated tests and creates or updates a test specification for reviewing what each test checks, not its results |
 | `anytime-analysis` | Analyzes a subject with a thinking-method guide and outputs the result as a proposal (RFC / ADR / lightweight) or a co-occurrence graph (`.cooc.json`) |
-| `anytime-session-exit` | Closes out a session by reporting progress, open items and concerns, and writing the completion to the task record |
+| `anytime-session-exit` | Closes out a session by reporting progress, open items and concerns |
 | `anytime-dev-audit` | Diagnoses the PC environment and Claude Code configuration read-only and proposes an optimization plan |
 | `anytime-loop-start` / `anytime-loop-stop` | Starts/stops a loop that automatically executes `.tickets/` tickets one at a time |
 

@@ -27,12 +27,28 @@ export const BUNDLED_STATIC_SKILLS: readonly BundledSkill[] = [
   // 受け入れ試験の「自動テストの内容確認」用に、実装済みテストの内容をレビューするテスト仕様書を
   // 新規作成・更新する。実装前の試験設計（markdown 拡張の anytime-doc-authoring §5）とは向きが逆。
   { name: 'anytime-test-spec' },
-  // セッション終了時の自己評価と、タスクの log.md への完了の記録。
+  // セッション終了時の自己評価。
   // 2026-08-05 に anytime-debrief からリネーム（出力形式でなく発火タイミングを名前に出した）。
   { name: 'anytime-session-exit', oldNames: ['anytime-debrief'] },
   // 環境・設定の read-only 診断。trail の DB・MCP に依存しないため、2026-07-16 に
   // trail 拡張同梱から移動した（配置済みコピーは agent marker 未記録 → 初回 activate で上書き）。
-  { name: 'anytime-dev-audit' },
+  {
+    name: 'anytime-dev-audit',
+    // 2026-12-22 に廃止した Trail の取込配線診断。
+    obsoleteFiles: [
+      'ingest-wiring-check.cjs',
+      'ingest-wiring-check.test.cjs',
+      'ingest-wiring-collect.cjs',
+      'ingest-wiring-collect.test.cjs',
+      'ingest-wiring-exec.cjs',
+      'ingest-wiring-exec.test.cjs',
+      'ingest-wiring-judge.cjs',
+      'ingest-wiring-judge.test.cjs',
+      'ingest-wiring-settings.cjs',
+      'ingest-wiring-settings.test.cjs',
+      'ingest-wiring-sql.test.cjs',
+    ],
+  },
   // rotation / delegation は anytime-dev-cycle の references へ統合した。
   // anytime-impl-test-design は 2026-08-22 に markdown 拡張の anytime-doc-authoring §6 へ統合した。
   // anytime-ux-archeologist（旧名 ux-archeologist）も 2026-08-22 に markdown 拡張の

@@ -13,7 +13,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 ### Removed
 
 - Loop detections, section lock violations and Kill Switch operations are no longer recorded for the Anytime Trail extension. Warnings and blocking work as before.
-- Bundled skill `anytime-session-exit`: it no longer outputs the `debrief` block that Anytime Trail imported. The degree of completion, unresolved items and next concerns are now written as ordinary text.
+- Bundled skill `anytime-session-exit`: it no longer outputs the `debrief` block that Anytime Trail imported. The degree of completion, unresolved items and next concerns are now written as ordinary text. The step that wrote the completion to the task `log.md` is gone as well.
+- Bundled skills no longer refer to Anytime Trail. `anytime-analysis`, `anytime-cross-review` and `anytime-dev-cycle` use the Git history, review documents and searches of the design documents instead of the Trail databases and MCP server.
+- Bundled skill `anytime-dev-audit`: the diagnosis of Anytime Trail ingestion (D1–D5) and its scripts were removed. The check for settings that still point to another project (formerly D7) remains as a written step.
 
 ## [2.1.0] - 2026-12-21
 

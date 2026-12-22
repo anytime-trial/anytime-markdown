@@ -4,11 +4,11 @@
 const assert = require('node:assert');
 const cr = require('./codex-review.cjs');
 
-test('buildReviewPrompt は anytime-trail-review とセンチネルと read-only 制約と diff 指示を含む', () => {
+test('buildReviewPrompt は指摘の書式とセンチネルと read-only 制約と diff 指示を含む', () => {
   const p = cr.buildReviewPrompt('develop');
   assert.match(p, /git diff develop\.\.\.HEAD/);
   assert.match(p, /### N\. タイトル/);
-  // ingest パーサ(parseReviewDoc)が要求する bold マーカーを強制していること。
+  // 指摘の書式を揃える bold マーカーを強制していること。
   assert.match(p, /- \*\*重大度\*\*: error \| warn \| info/);
   assert.match(p, /\*\*問題:\*\*/);
   assert.match(p, /\*\*提案:\*\*/);

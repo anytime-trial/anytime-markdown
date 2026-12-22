@@ -1,6 +1,6 @@
 ---
 name: anytime-session-exit
-description: "セッションの作業を締めて完了報告を書く時、完了・部分完了・未達を報告する時、「デブリーフ」「debrief」「振り返り」の指示で使用。最終応答に達成度・未解決事項・次回の懸念点を書き、指示が完了していればタスクの判断ログ（log.md）へ完了を記録する。"
+description: "セッションの作業を締めて完了報告を書く時、完了・部分完了・未達を報告する時、「デブリーフ」「debrief」「振り返り」の指示で使用。最終応答に達成度・未解決事項・次回の懸念点を書く。"
 ---
 
 # anytime-session-exit — セッション終了時の自己評価
@@ -19,10 +19,4 @@ description: "セッションの作業を締めて完了報告を書く時、完
 
 自己評価は誇張しない。検証していない成果を「達成」にしない。
 
-以前の `debrief` コードブロック（JSON）は出力しない。Trail による自動取り込みは廃止した。
-
-## 指示の完了
-
-このセッションが属する指示（タスク）が完了していれば、タスクの log.md（`<docsRoot>/records/tasks/<タスク ID>/log.md`）に `- 完了: <完了した内容>` を追記する。Trail はこの行を取り込んで指示を閉じる。タスク ID が不明なら mcp-trail `list_open_instructions` で探す。書き忘れると指示は開いたまま残る。継続予定の指示には書かない。
-
-追記は `## YYYY-MM-DD HH:MM 判断ログ`（UTC）の見出しと `セッション ID: <uuid>` の行の下に置く。書式の正本は `<docsRoot>/guideline/agent-dev-process/document-definition/judgment-log.ja.md` §4。
+以前の `debrief` コードブロック（JSON）は出力しない。
