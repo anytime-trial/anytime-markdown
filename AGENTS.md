@@ -51,7 +51,7 @@
 - マージ前レビュー: `~/.claude/docs/pre-merge-review.md`、レビュー観点: `~/.claude/skills/code-review-checklist/SKILL.md`
 - 外部取得コンテンツ: `~/.claude/rules/untrusted-content.md`
 - 委譲契約 6 点・中断規則: `packages/vscode-agent-extension/skills/anytime-dev-cycle/references/delegation.md` / `stopping-rules-playbook.md`
-- 作業別のプロジェクト規約: `.claude/skills/<name>/SKILL.md`（UI: `screen-design`、i18n: `i18n-naming`、ProseMirror: `prosemirror-conventions`、SQLite: `sqlite-table-definition-trail-activity`、Supabase: `supabase-schema-sync`、vanilla UI: `vanilla-ui-conventions`、レビュー書式: `anytime-trail-review`、リリース: `production-release`）。90 日発火ゼロの `prosemirror-conventions` / `supabase-schema-sync` / `deploy-cms-remote` / `weekly-research` / `daily-research` は `.claude/skills-archive/<name>/SKILL.md` に退避してあり自動発火しない。該当作業ではパス指定で Read する。ドキュメント執筆は `packages/vscode-markdown-extension/skills/` の `anytime-doc-authoring` / `anytime-markdown-output` / `anytime-markdown-usage`。
+- 作業別のプロジェクト規約: `.claude/skills/<name>/SKILL.md`（UI: `screen-design`、i18n / vanilla UI / SQLite（trail-activity）: `anytime-coding-conventions` の `references/`、ProseMirror: `prosemirror-conventions`、Supabase: `supabase-schema-sync`、レビュー書式: `anytime-trail-review`、リリース: `production-release`）。90 日発火ゼロの `prosemirror-conventions` / `supabase-schema-sync` / `deploy-cms-remote` / `weekly-research` / `daily-research` は `.claude/skills-archive/<name>/SKILL.md` に退避してあり自動発火しない。該当作業ではパス指定で Read する。ドキュメント執筆は `packages/vscode-markdown-extension/skills/` の `anytime-doc-authoring` / `anytime-markdown-output` / `anytime-markdown-usage`。
 
 ### 応答・報告
 
@@ -85,7 +85,7 @@
 
 - `packages/*` の npm workspace 構成。
 - VS Code 拡張と Web アプリで使うロジック・UI は共通パッケージに配置し、確認なしに片側だけ実装・修正しない。
-- i18n キーの追加・変更は `.claude/skills/i18n-naming/SKILL.md` に従う。
+- i18n キーの追加・変更は `.claude/skills/anytime-coding-conventions/references/i18n-naming.md` に従う。
 - 検証コマンドの実在確認: `jq -r '.scripts | keys[]' packages/<pkg>/package.json`、`jq -r '.devDependencies | keys[]' packages/<pkg>/package.json`、`<pkg>/jest.config.js` の `testMatch` が `.tsx` を含むか、root `package.json` に該当 script があるか。
 
 ## Git 基本ルール

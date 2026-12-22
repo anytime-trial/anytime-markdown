@@ -200,7 +200,7 @@ const name = reader.session.user.name;
 **提案:**
 
 `types.ts` / `ja.ts` / `en.ts` の 3 ファイルに同時追加。命名規則は
-`i18n-naming` スキルを参照。
+プロジェクトの i18n 規約を参照。
 ```
 
 ## 4. 注意が要る形式（フォールバック挙動と取りこぼし）

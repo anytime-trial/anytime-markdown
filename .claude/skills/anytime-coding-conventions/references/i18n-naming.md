@@ -1,12 +1,6 @@
----
-name: i18n-naming
-effort: low
-description: anytime-markdown の i18n キー（packages/<viewer>/src/i18n/{ja,en}.ts、package.nls*.json）を追加・変更・リネームする際の命名規則。階層構造（2〜4段）・top namespace の選び方・サフィックス規則・単数/複数・命名スタイル・新規追加チェックリストを定義。i18n キーを追加/変更/リネームする時に使用する。
----
-
 # i18n キー命名規則
 
-更新日: 2026-07-16
+更新日: 2026-12-22
 
 anytime-markdown の i18n でキーを追加・変更する際の命名規則。パッケージによって実装形式が異なり、本ルール（ドット区切り階層キー・`types.ts`・`ja.ts`/`en.ts`）は **trail-viewer にのみ全面適用される**。他パッケージはフラット `{en,ja}.json` 形式または web-app の next-intl 方式であり、階層キー原則は適用されない（詳細は下表・各節の注記を参照）。VS Code 拡張の `package.nls*.json` (NLS) は別フォーマットだが基本原則は参考にできる。
 
