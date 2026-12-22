@@ -13,6 +13,10 @@
   - 設定は `anytimeAgent.docCheckHook`（既定 `true`）です。未設定の間は、旧設定 `anytimeMarkdown.claudeDocCheckHook` に従います。
   - Anytime Markdown 拡張も更新してください。1.29.0 以前の「Markdown スキルを再配置」を実行すると、スキルが古い版に戻ります。また、1.29.0 以前は旧設定だけを見てフックを登録・削除するため、併用中に無効にするには両方の設定を `false` にしてください。
 
+### 変更
+
+- 作業ツリーのツールチップの最終活動を、ほかの表示と同じ書式（例: `2026/7/19 23:57`）にしました。
+
 ### 削除
 
 - ループ検知・節ロック違反・Kill Switch の操作を Anytime Trail 拡張へ渡す記録を廃止しました。警告と遮断の動作は変わりません。
@@ -20,6 +24,10 @@
 - 同梱スキルから Anytime Trail への参照を外しました。`anytime-analysis`・`anytime-cross-review`・`anytime-dev-cycle` は、Trail の DB や MCP の代わりに Git の履歴・レビュー文書・設計書の検索を使います。
 - 同梱スキル `anytime-dev-audit`: Anytime Trail の取込を調べる診断（D1〜D5）とスクリプトを削除しました。設定に残った他プロジェクトのパスの点検（旧 D7）は、手順として残しています。
 - 同梱スキルから Anytime Markdown 拡張のスキル（`anytime-markdown-output`・`anytime-markdown-usage`・`anytime-mermaid`）への参照を外しました。frontmatter・出力先・出力後の点検の決まりは `anytime-doc-authoring` に書いたため、本拡張だけで使えます。
+
+### 修正
+
+- 会話の圧縮前に未記録の決定を書くよう促すとき、案内する `log.md` の場所を Anytime Trail が取り込む場所とそろえました。環境変数 `MEMORY_CORE_JUDGMENT_LOG_DIR`、Git リポジトリのルートの `CLAUDE.md`、ルートの `docs` の順に決めます。worktree では、本体リポジトリのルートを使います。セッション開始時の案内と書き忘れの警告も同じです。選んだ場所が無いときと、Git リポジトリの外では促しません。
 
 ## [2.1.0] - 2026-12-21
 

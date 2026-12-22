@@ -443,7 +443,8 @@ function airspaceVerdict(mode, input, cwd) {
 // Stop で書き忘れを警告する（§6.2 pre-mortem: 書き忘れは何も表示されないため）。
 //
 // tasks ディレクトリの解決は trail-caravan-book の resolveJudgmentLogTasksDir と同じ優先順
-// （env MEMORY_CORE_JUDGMENT_LOG_DIR > <gitRoot>/CLAUDE.md の "- docsRoot:" 行 > <gitRoot>/docs）。
+// （env MEMORY_CORE_JUDGMENT_LOG_DIR > <gitRoot>/CLAUDE.md の "- docsRoot:" 行 > <gitRoot>/docs。
+// worktree では本体の gitRoot）。一致は taskRecordsDirContract.test.ts が確かめる。
 // フックは拡張のバンドルを読めないため複製する。lep.json の docsRoot は読まない（daemon の設定で、
 // フックからは場所が分からない）。
 const JUDGMENT_LOG_DIR_ENV = 'MEMORY_CORE_JUDGMENT_LOG_DIR';
@@ -464,12 +465,31 @@ function findGitRoot(startDir) {
   }
 }
 
+/** git worktree なら本体リポジトリのルートを返す（Trail は記録を本体から取り込む）。それ以外は dir のまま。 */
+function mainWorktreeRoot(dir) {
+  try {
+    const dotGit = path.join(dir, '.git');
+    if (fs.statSync(dotGit).isDirectory()) return dir;
+    const m = /^gitdir:\\s*(.+)$/m.exec(fs.readFileSync(dotGit, 'utf8'));
+    if (!m) return dir;
+    const gitdir = path.resolve(dir, m[1].trim());
+    const commondirFile = path.join(gitdir, 'commondir');
+    if (!fs.existsSync(commondirFile)) return dir;
+    const commonDir = path.resolve(gitdir, fs.readFileSync(commondirFile, 'utf8').trim());
+    return path.basename(commonDir) === '.git' ? path.dirname(commonDir) : dir;
+  } catch (err) {
+    warn('resolve main worktree of ' + dir + ' failed: ' + err.message);
+    return dir;
+  }
+}
+
 /** { tasksDir, docsRoot } を返す。docsRoot は CLAUDE.md から読めたときだけ。git 外なら null。 */
 function resolveJudgmentLogTasksDir(cwd) {
   const fromEnv = process.env[JUDGMENT_LOG_DIR_ENV];
   if (fromEnv) return { tasksDir: fromEnv, docsRoot: null };
-  const gitRoot = findGitRoot(cwd);
-  if (gitRoot === null) return null;
+  const foundRoot = findGitRoot(cwd);
+  if (foundRoot === null) return null;
+  const gitRoot = mainWorktreeRoot(foundRoot);
   let docsRoot = null;
   const claudeMd = path.join(gitRoot, 'CLAUDE.md');
   if (fs.existsSync(claudeMd)) {
