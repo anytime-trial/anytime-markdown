@@ -41,7 +41,7 @@ describe('memoryHookSetup', () => {
   const settingsPath = (): string => path.join(home, '.claude', 'settings.json');
   const scriptPath = (): string => path.join(home, '.claude', 'scripts', 'memory-hook.cjs');
   const read = (): Settings => JSON.parse(fs.readFileSync(settingsPath(), 'utf-8'));
-  const load = (): typeof import('../claude/memoryHookSetup') => require('../claude/memoryHookSetup');
+  const load = (): typeof import('../memoryHookSetup') => require('../memoryHookSetup');
   const commands = (event: string): string[] =>
     (read().hooks[event] ?? []).flatMap((e) => e.hooks.map((h) => h.command));
   const ownHook = { hooks: [{ type: 'command', command: 'bash ~/own.sh' }] };
@@ -86,8 +86,8 @@ describe('memoryHookSetup', () => {
   });
 
   test('Agent 拡張と Trail 拡張のフックと共存する', () => {
-    const { setupClaudeHooks } = require('../claude/claudeHookSetup') as typeof import('../claude/claudeHookSetup');
-    const { setupTrailHooks } = require('../claude/trailHookSetup') as typeof import('../claude/trailHookSetup');
+    const { setupClaudeHooks } = require('../claudeHookSetup') as typeof import('../claudeHookSetup');
+    const { setupTrailHooks } = require('@anytime-markdown/vscode-common') as typeof import('@anytime-markdown/vscode-common');
     const startAll = (): void => {
       setupTrailHooks();
       setupClaudeHooks();
