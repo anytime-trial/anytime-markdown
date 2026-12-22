@@ -1,13 +1,25 @@
 ---
 name: anytime-dev-audit
+argument-hint: "[導入|adopt]"
 disable-model-invocation: true
 effort: medium
-description: "手動起動専用（`/anytime-dev-audit`。モデルは自動起動しない）。PC 環境と Claude Code 設定（CLAUDE.md / rules / skills / hooks / settings / MCP / メモリ）を read-only で診断し、影響度×工数マトリクスと最適化プランを提示する。「セットアップ監査」「環境監査」「環境診断」「setup audit」「CLAUDE.md の見直し」「CLAUDE.md レビュー」「/anytime-dev-audit」で使用。"
+description: "手動起動専用（`/anytime-dev-audit`。モデルは自動起動しない）。PC 環境と Claude Code 設定（CLAUDE.md / rules / skills / hooks / settings / MCP / メモリ）を read-only で診断し、影響度×工数マトリクスと最適化プランを提示する。引数「導入」では、新規・既存プロジェクトへの Claude Code と開発基盤（指示ファイル・docsRoot・develop・権限）の導入を計画し、承認した項目だけを作る。「セットアップ監査」「環境監査」「環境診断」「setup audit」「CLAUDE.md の見直し」「CLAUDE.md レビュー」「導入」「初期設定」「/anytime-dev-audit」で使用。"
 ---
 
-# anytime-dev-audit — セットアップ監査（Claude Code 環境の read-only 診断）
+# anytime-dev-audit — セットアップ監査と導入（Claude Code 環境）
 
 更新日: 2026-12-22
+
+## モード
+
+| モード | 選ぶ条件 | 動き |
+| --- | --- | --- |
+| 診断（既定） | 引数なし、または監査・診断・見直しの依頼 | §0〜§4 を行う。変更しない |
+| 導入 | 引数が「導入」か `adopt`、または初期設定・セットアップの依頼 | `references/adoption.md` を読み、それに従う。§0〜§5 の手順は行わない |
+
+どちらか決められないときだけ 1 回聞く。診断の途中で導入が必要と分かっても、切り替えずに提案にとどめる。
+
+以下は診断モードの手順である。
 
 PC 環境（ディレクトリ構造＋Claude Code 設定の全レイヤー）を read-only で診断し、影響度×工数マトリクスと段階的最適化プランを提示する。見るのは「**環境・設定**の健全性」で、開発活動（コミット・不具合・レビュー）の分析は扱わない。Claude Code 標準の `/doctor`（v2.1.205+。旧 `/checkup`）とは役割分担する: インストール健全性・未使用 skill/MCP のコスト対比・CLAUDE.md トリム提案は `/doctor` の実行を推奨事項として提示し、本スキルで再実装しない（本スキルはディレクトリ構造・プロジェクト固有運用まで含む広域監査を担う）。`/doctor` は確認後に修正まで行うため、診断フェーズでは報告だけを受け取り、修正の適用は断る。
 

@@ -54,6 +54,23 @@ describe('BUNDLED_STATIC_SKILLS', () => {
     expect([...mentioned].sort()).toEqual(fs.readdirSync(path.join(dir, 'references')).sort());
   });
 
+  it('anytime-dev-audit の本文が案内する参照ファイルをすべて同梱し、同梱した参照ファイルをすべて案内する', () => {
+    const dir = path.join(skillsDir, 'anytime-dev-audit');
+    const body = fs.readFileSync(path.join(dir, 'SKILL.md'), 'utf-8');
+    const mentioned = new Set([...body.matchAll(/references\/([\w.-]+\.md)/g)].map((m) => m[1]));
+    expect(mentioned).toContain('adoption.md');
+    expect([...mentioned].sort()).toEqual(fs.readdirSync(path.join(dir, 'references')).sort());
+  });
+
+  it('導入モードの CLAUDE.md の雛形から、anytime-dev-cycle の事前チェックが docsRoot を読み取れる', () => {
+    const adoption = fs.readFileSync(path.join(skillsDir, 'anytime-dev-audit', 'references', 'adoption.md'), 'utf-8');
+    const template = /```markdown\n([\s\S]*?)```/.exec(adoption)?.[1];
+    const { parseDocsRoot } = jest.requireActual<{ parseDocsRoot: (markdown?: string) => string | null }>(
+      path.join(skillsDir, 'anytime-dev-cycle', 'preflight.cjs'),
+    );
+    expect(parseDocsRoot(template)).toBe('/path/to/<project>-docs');
+  });
+
   it('markdown 拡張から移した anytime-reverse-spec を配置し、markdown 拡張の同梱には残さない', () => {
     expect(BUNDLED_STATIC_SKILLS.map((s) => s.name)).toContain('anytime-reverse-spec');
     // 2 つの拡張が同名の dir を配置すると、別々の版数ゲートで上書きし合う。
