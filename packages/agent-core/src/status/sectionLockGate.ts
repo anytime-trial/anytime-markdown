@@ -13,19 +13,12 @@ import {
   type LockViolation,
 } from '@anytime-markdown/section-lock-core';
 
-export interface SectionLockSpoolEvent {
-  event: 'section_lock_denied' | 'section_lock_tamper';
-  reason: string;
-  detailJson: string;
-}
-
 export interface SectionLockVerdict {
   kind: 'pass' | 'warn' | 'deny';
   reason?: string;
-  spoolEvents: SectionLockSpoolEvent[];
 }
 
-const PASS: SectionLockVerdict = { kind: 'pass', spoolEvents: [] };
+const PASS: SectionLockVerdict = { kind: 'pass' };
 
 /** ロック保有 md への変更を合成できない Serena 変更系（regex 方言差のため保守的 deny） */
 const SERENA_WRITE_TOOLS = new Set([
@@ -88,22 +81,6 @@ function denyVerdict(
   return {
     kind: 'deny',
     reason,
-    spoolEvents: [
-      {
-        event: 'section_lock_denied',
-        reason: `section lock violation denied (${toolName})`,
-        detailJson: JSON.stringify({
-          kind: 'section_lock_denied',
-          tool: toolName,
-          file: filePath,
-          violations: violations.map((v) => ({
-            kind: v.kind,
-            path: v.entry.path,
-            occurrence: v.entry.occurrence,
-          })),
-        }),
-      },
-    ],
   };
 }
 
@@ -118,18 +95,6 @@ function tamperVerdict(
     reason:
       `[Section Lock] ${filePath} のロック節 ${paths} がロック外経路で変更されています` +
       '（ハッシュ不一致）。エディタでロック状態を確認してください。',
-    spoolEvents: [
-      {
-        event: 'section_lock_tamper',
-        reason: `section lock tamper detected (${toolName})`,
-        detailJson: JSON.stringify({
-          kind: 'section_lock_tamper',
-          tool: toolName,
-          file: filePath,
-          sections: tampers.map((t) => ({ path: t.path, occurrence: t.occurrence })),
-        }),
-      },
-    ],
   };
 }
 
@@ -215,18 +180,6 @@ function denyLockKeyFrontmatterChange(
     reason:
       `[Section Lock] frontmatter の lockedSections は人間が管理する領域です。` +
       `AI からの変更（${filePath}）は拒否します。${UNLOCK_GUIDANCE}`,
-    spoolEvents: [
-      {
-        event: 'section_lock_denied',
-        reason: `lockedSections frontmatter change denied (${toolName})`,
-        detailJson: JSON.stringify({
-          kind: 'section_lock_denied',
-          tool: toolName,
-          file: filePath,
-          violations: [{ kind: 'lock_entry_altered' }],
-        }),
-      },
-    ],
   };
 }
 
@@ -285,18 +238,6 @@ export function evaluateSectionLockGate(
         reason:
           `[Section Lock] ${filePath} にはロック節があり、${toolName} の変更結果を検証できません。` +
           `Edit / Write ツールを使用してください。${UNLOCK_GUIDANCE}`,
-        spoolEvents: [
-          {
-            event: 'section_lock_denied',
-            reason: `unverifiable edit on locked file denied (${toolName})`,
-            detailJson: JSON.stringify({
-              kind: 'section_lock_denied',
-              tool: toolName,
-              file: filePath,
-              violations: [],
-            }),
-          },
-        ],
       };
     }
 

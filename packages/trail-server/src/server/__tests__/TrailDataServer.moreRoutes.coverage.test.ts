@@ -388,7 +388,7 @@ describe('POST /api/trail/token-budget — malformed body', () => {
       headers: { 'Content-Type': 'application/json' },
       body: 'not-json',
     });
-    // handleTokenBudget catches all errors and returns 200 ok
+    // handleSessionUsage catches all errors and returns 200 ok
     expect(res.status).toBe(200);
   });
 });

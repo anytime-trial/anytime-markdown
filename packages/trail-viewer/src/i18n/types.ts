@@ -51,7 +51,6 @@ export interface TrailI18n {
   'stats.cacheRead': string;
   'stats.duration': string;
   'stats.messages': string;
-  // tokenBudget
   // message
   'message.noMessages': string;
   'message.collapse': string;
@@ -379,7 +378,6 @@ export interface TrailI18n {
   'c4.clearFrameFilter': string;
   'c4.copyPath': string;
   'c4.contextMenu.openScatter': string;
-  'c4.contextMenu.exportToNote': string;
   'c4.scatter.title': string;
   'c4.scatter.empty': string;
   'c4.scatter.tooltipFanIn': string;
@@ -516,9 +514,8 @@ export interface TrailI18n {
   'flightRecord.drift.unresolvedOnly': string;
   'flightRecord.drift.filterSeverity': string;
   'flightRecord.drift.filterType': string;
-  'flightRecord.drift.resolve': string;
   'flightRecord.drift.resolved': string;
-  'flightRecord.drift.resolutionNote': string;
+  'flightRecord.drift.resolveHint': string;
   'flightRecord.drift.detail': string;
   'flightRecord.drift.typeDescription.spec_vs_code': string;
   'flightRecord.drift.typeDescription.conv_vs_code': string;
@@ -621,37 +618,6 @@ export interface TrailI18n {
   'c4.callHierarchy.excludeTests': string;
   'c4.callHierarchy.revisited': string;
   // logs (extension/daemon log streaming)
-  // emergency (Phase 5 S5: Kill Switch / EmergencyPanel)
-  'emergency.fab.label': string;
-  'emergency.status.active': string;
-  'emergency.status.inactive': string;
-  'emergency.status.unknown': string;
-  'emergency.panel.title': string;
-  'emergency.panel.close': string;
-  'emergency.activeSince': string;
-  'emergency.triggeredBy': string;
-  'emergency.reason.label': string;
-  'emergency.reason.placeholder': string;
-  'emergency.reason.required': string;
-  'emergency.action.activate': string;
-  'emergency.action.release': string;
-  'emergency.confirm.activateTitle': string;
-  'emergency.confirm.activateBody': string;
-  'emergency.confirm.releaseTitle': string;
-  'emergency.confirm.releaseBody': string;
-  'emergency.confirm.rollbackTitle': string;
-  'emergency.confirm.rollbackBody': string;
-  'emergency.confirm.ok': string;
-  'emergency.confirm.cancel': string;
-  'emergency.feedback.cancelled': string;
-  'emergency.feedback.activated': string;
-  'emergency.feedback.released': string;
-  'emergency.feedback.rolledBack': string;
-  'emergency.feedback.failed': string;
-  'emergency.safePoints.title': string;
-  'emergency.safePoints.empty': string;
-  'emergency.safePoints.autoLabel': string;
-  'emergency.unknown.notice': string;
   // flightReview (Phase 6 S3: Flight Review UI)
   'viewer.tab.flightRecord': string;
   'viewer.tab.knowledgeGraph': string;
@@ -673,10 +639,6 @@ export interface TrailI18n {
   /** ego 表示中の件数表示。{{label}} = 中心実体・{{shown}} = ノード数。 */
   'knowledgeGraph.egoShownCount': string;
   'knowledgeGraph.egoClear': string;
-  'knowledgeGraph.agentSearches': string;
-  'knowledgeGraph.agentSearchesEmpty': string;
-  'knowledgeGraph.agentSearchesFailed': string;
-  'knowledgeGraph.agentSearchHitCount': string;
   'knowledgeGraph.entityNotFound': string;
   'flightRecord.filter.outcome': string;
   'flightRecord.filter.outcomeAll': string;
@@ -703,7 +665,6 @@ export interface TrailI18n {
   'flightRecord.column.workspace': string;
   'flightRecord.column.sessions': string;
   'flightRecord.column.deliverables': string;
-  'flightRecord.column.verifications': string;
   'flightRecord.column.tokens': string;
   'flightRecord.column.cost': string;
   'flightRecord.undeclared': string;
@@ -711,8 +672,6 @@ export interface TrailI18n {
   'flightRecord.deliverableCounts': string;
   'flightRecord.detail.startedAt': string;
   'flightRecord.detail.deliverables': string;
-  'flightRecord.detail.verifications': string;
-  'flightRecord.verification.dirtyTree': string;
   'flightRecord.detail.uncommitted': string;
   'flightRecord.detail.bugFixed': string;
   'flightRecord.detail.bugFixedAll': string;
@@ -783,16 +742,10 @@ export interface TrailI18n {
   'flightRecord.detail.lessonCandidates': string;
   'flightRecord.detail.userFeedback': string;
   'flightRecord.detail.none': string;
-  'flightRecord.edit.title': string;
-  'flightRecord.edit.outcome': string;
-  'flightRecord.edit.keepCurrent': string;
-  'flightRecord.edit.tags': string;
-  'flightRecord.edit.tagsPlaceholder': string;
-  'flightRecord.edit.notes': string;
-  'flightRecord.edit.save': string;
-  'flightRecord.edit.saving': string;
-  'flightRecord.edit.saveSuccess': string;
-  'flightRecord.edit.saveError': string;
+  'flightRecord.correction.title': string;
+  'flightRecord.correction.tags': string;
+  'flightRecord.correction.notes': string;
+  'flightRecord.correction.hint': string;
   // flightReview rationale audit (Phase 6 S4)
   'flightRecord.column.audit': string;
   'flightRecord.audit.label': string;

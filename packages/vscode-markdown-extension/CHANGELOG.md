@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.30.0] - 2026-12-22
+
+### Changed
+
+- Bundled skill `anytime-markdown-output`: references to documents, scripts and paths that exist only in the developer's environment were removed, so the skill applies to any project.
+- The edit lock check no longer reads Claude Code conversation logs (`~/.claude/projects/`). The lock behaves as before.
+- The bundled skills `anytime-mermaid` and `anytime-markdown-usage` were merged into `anytime-markdown-output`. The copies deployed by this extension in `.claude/skills/` are deleted on activation.
+- The bundled skill `anytime-markdown-output` is shorter. General Markdown syntax was removed, and the details of `c4Scope` and chart design moved to `references/`, so they are read only when needed.
+
+### Removed
+
+- The bundled skill `anytime-doc-authoring`, the Claude Code Stop hook that asks for a review of edited Markdown, and the setting `anytimeMarkdown.claudeDocCheckHook` moved to the Anytime Agent extension. Install that extension to keep using them.
+  - Already deployed copies are not deleted. If you no longer need them, delete `.claude/skills/anytime-doc-authoring/` and the `Stop` hook that calls `doc-check.cjs` in `.claude/settings.local.json`.
+- The bundled skill `anytime-reverse-spec` moved to the Anytime Agent extension. Install that extension to keep receiving updates. Already deployed copies are not deleted. If you no longer need the skill, delete `.claude/skills/anytime-reverse-spec/`.
+
 ## [1.29.0] - 2026-12-21
 
 ### Removed

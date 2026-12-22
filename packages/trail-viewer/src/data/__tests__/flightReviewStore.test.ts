@@ -171,31 +171,31 @@ describe('flightReviewStore', () => {
     store.dispose();
   });
 
-  it('saveManual は PATCH を送り、失敗時はサーバーの理由を返す（FR-17）', async () => {
+  it('saveRationaleAudit は監査ステータスだけを PATCH し、失敗時はサーバーの理由を返す', async () => {
     const { calls } = stubFetch((url, init) => {
       if (init?.method === 'PATCH') {
-        return jsonResponse({ error: 'invalid outcome' }, 400);
+        return jsonResponse({ error: 'invalid rationaleAuditStatus' }, 400);
       }
       return jsonResponse({ flightReviews: [] });
     });
     const store = createFlightReviewStore('http://x');
-    const result = await store.saveManual('sess-1', { outcome: 'achieved' });
+    const result = await store.saveRationaleAudit('sess-1', 'valid');
 
     expect(result.ok).toBe(false);
-    expect(result.error).toBe('invalid outcome');
+    expect(result.error).toBe('invalid rationaleAuditStatus');
     const patchCall = calls.find((c) => c.init?.method === 'PATCH');
     expect(patchCall?.url).toBe('http://x/api/trail/flight-reviews/sess-1');
-    expect(patchCall?.init?.body).toBe(JSON.stringify({ outcome: 'achieved' }));
+    expect(patchCall?.init?.body).toBe(JSON.stringify({ rationaleAuditStatus: 'valid' }));
     store.dispose();
   });
 
-  it('saveManual 成功で editing が解除され一覧を再取得する（FR-17）', async () => {
+  it('saveRationaleAudit 成功で editing が解除され一覧を再取得する', async () => {
     const { calls } = stubFetch((_url, init) =>
       init?.method === 'PATCH' ? jsonResponse({ ok: true }) : jsonResponse({ flightReviews: [review()] }),
     );
     const store = createFlightReviewStore('http://x');
     store.setEditing(true);
-    const result = await store.saveManual('sess-1', { tags: ['release'] });
+    const result = await store.saveRationaleAudit('sess-1', 'needs_fix');
 
     expect(result.ok).toBe(true);
     expect(store.getState().editing).toBe(false);

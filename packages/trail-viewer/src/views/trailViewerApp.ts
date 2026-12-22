@@ -25,13 +25,10 @@ import { DEFAULT_TOOL_CATEGORIES, DEFAULT_TOOL_CATEGORY_LABELS, resolveToolCateg
 import { DEFAULT_SKILL_CATEGORIES, DEFAULT_SKILL_CATEGORY_LABELS, resolveSkillCategory } from '@anytime-markdown/trail-activity/skillCategories';
 
 import type { TrailFilter } from '../domain/parser/types';
-import type { ElementFormData, RelationshipFormData } from '../c4/components/dialogs/C4EditDialogs';
 import { mountTrailViewer } from './trailViewer';
 import type { TrailViewerViewProps } from './trailViewer';
 import { isC4RelatedTab } from '../components/trailTabs';
 import { createTrailI18n } from '../i18n/createTrailI18n';
-import { createEmergencyStore, type EmergencyStore } from '../data/emergencyStore';
-import { mountEmergencyPanel, type EmergencyPanelProps } from './emergencyPanel';
 
 // ---------------------------------------------------------------------------
 // Public props contract
@@ -42,19 +39,10 @@ export interface TrailViewerAppViewProps {
   readonly isDark?: boolean;
   readonly locale?: TrailLocale;
   readonly containerHeight?: string;
-  readonly editable?: boolean;
   readonly onDocLinkClick?: (doc: DocLink) => void;
   readonly initialTab?: number;
   readonly initialC4Level?: number;
   readonly disableWebSocket?: boolean;
-  /**
-   * Phase 5 S5: フローティング Kill Switch（EmergencyPanel）を出すか。既定 false。
-   *
-   * この viewer は web-app（公開デプロイ）にも埋め込まれる。Kill Switch はローカル機の
-   * `.git/anytime/emergency.json` と git を操作するため、standalone（TrailDataServer 同居）
-   * でのみ有効にする。`disableWebSocket` を代理条件に使わない（WS の有無と緊急 UI の可否は別軸）。
-   */
-  readonly emergencyEnabled?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -241,7 +229,6 @@ export function mountTrailViewerApp(
     const skillCategory = buildSkillCategoryContext(skillCategories, skillCategoryLabels, tokens.skillCategoryColors, isDark);
     const commitCategory = buildCommitCategoryContext(commitCategories, commitCategoryLabels, tokens.commitCategoryColors, isDark);
 
-    const effectiveEditable = (props.editable ?? false) && !!c4.selectedRepo;
 
     const handleDocLinkClick = (doc: DocLink) => {
       if (props.onDocLinkClick) {
@@ -273,29 +260,12 @@ export function mountTrailViewerApp(
       onReleaseSelect: c4.setSelectedRelease,
       selectedRepo: c4.selectedRepo,
       onRepoSelect: c4.setSelectedRepo,
-      onAddElement: effectiveEditable
-        ? (data: ElementFormData) => void c4.addElement({ type: data.type, name: data.name, description: data.description || undefined, external: data.external, parentId: data.parentId ?? null, serviceType: data.serviceType })
-        : undefined,
-      onUpdateElement: effectiveEditable
-        ? (id: string, data: ElementFormData) => void c4.updateElement(id, { name: data.name, description: data.description || undefined, external: data.external })
-        : undefined,
-      onAddRelationship: effectiveEditable
-        ? (data: RelationshipFormData) => void c4.addRelationship({ fromId: data.from, toId: data.to, label: data.label || undefined, technology: data.technology || undefined })
-        : undefined,
-      onRemoveElement: effectiveEditable
-        ? (id: string) => void c4.removeElement(id)
-        : undefined,
       onDocLinkClick: handleDocLinkClick,
       onOpenFile: (filePath: string) => { c4.sendCommand('open-file', { filePath }); },
-      // Web 単体モード（WebSocket 無効）では未配線にしてメニュー項目を出さない
-      onExportToNote: props.disableWebSocket
-        ? undefined
-        : (payload: { title: string; contextMarkdown: string; imageDataUrl?: string }) => { c4.sendCommand('add-note-page', payload); },
       serverUrl: props.serverUrl,
       claudeActivity: c4.claudeActivity,
       multiAgentActivity: c4.multiAgentActivity,
       onResetClaudeActivity: () => { c4.sendCommand('reset-claude-activity'); },
-      manualGroups: c4.manualGroups,
       initialLevel: props.initialC4Level,
     };
 
@@ -373,46 +343,6 @@ export function mountTrailViewerApp(
   // ── Initial inner mount ──
   let innerHandle = mountTrailViewer(container, buildViewerProps());
 
-  // ── Emergency (Phase 5 S5) ──
-  // FAB は position:fixed なので DOM 上の位置に依存しない。inner viewer の外へ並べて
-  // マウントし、TrailViewerViewProps へ緊急系の props を通さずに済ませる。
-  const emergencyStore: EmergencyStore | null = props.emergencyEnabled
-    ? createEmergencyStore(props.serverUrl, { enabled: true })
-    : null;
-  let emergencyHandle: VanillaViewHandle<EmergencyPanelProps> | null = null;
-  let unsubEmergency: (() => void) | null = null;
-
-  function buildEmergencyProps(store: EmergencyStore): EmergencyPanelProps {
-    const isDark = props.isDark ?? true;
-    return {
-      isDark,
-      tokens: getTokens(isDark),
-      t: createTrailI18n(props.locale),
-      state: store.getState(),
-      // 操作後は即座に状態を取り直す（10 秒ポーリングを待たせない）
-      onActivate: async (reason: string) => {
-        const result = await store.activate(reason);
-        await store.refresh();
-        return result;
-      },
-      onRelease: async (reason: string) => {
-        const result = await store.release(reason);
-        await store.refresh();
-        return result;
-      },
-      onRollback: (commitHash: string) => store.rollback(commitHash),
-      fetchSafePoints: () => store.fetchSafePoints(),
-    };
-  }
-
-  if (emergencyStore !== null) {
-    emergencyHandle = mountEmergencyPanel(container, buildEmergencyProps(emergencyStore));
-    unsubEmergency = emergencyStore.subscribe(() => {
-      if (destroyed) return;
-      emergencyHandle?.update(buildEmergencyProps(emergencyStore));
-    });
-  }
-
   /** initialTab===1 のとき最初のセッションを一度だけ自動選択する（旧 didAutoSelect ロジック）。 */
   function maybeAutoSelectFirstSession(): void {
     if (didAutoSelect || props.initialTab !== 1 || selectedSessionId) return;
@@ -428,8 +358,6 @@ export function mountTrailViewerApp(
     if (destroyed) return;
     maybeAutoSelectFirstSession();
     innerHandle.update(buildViewerProps());
-    // テーマ・ロケール変更を FAB へも波及させる（store の状態変化は subscribe 側で拾う）
-    if (emergencyStore !== null) emergencyHandle?.update(buildEmergencyProps(emergencyStore));
   }
 
   return {
@@ -449,9 +377,6 @@ export function mountTrailViewerApp(
       trailStore.dispose();
       c4Store.dispose();
       traceStore.dispose();
-      unsubEmergency?.();
-      emergencyHandle?.destroy();
-      emergencyStore?.dispose();
       innerHandle.destroy();
     },
   };

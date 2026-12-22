@@ -6,6 +6,21 @@
 
 ## [Unreleased]
 
+## [1.30.0] - 2026-12-22
+
+### 変更
+
+- 同梱スキル `anytime-markdown-output`: 開発元の環境だけにある資料・スクリプト・パスへの参照を外し、どのプロジェクトでも使える記述にしました。
+- 編集ロックの確認で、Claude Code の会話ログ（`~/.claude/projects/`）を読まないようにしました。ロックの動作は変わりません。
+- 同梱スキル `anytime-mermaid` と `anytime-markdown-usage` を `anytime-markdown-output` へ統合しました。この拡張が `.claude/skills/` に配置した旧スキルは、有効化時に削除します。
+- 同梱スキル `anytime-markdown-output` を短くしました。一般的な Markdown 構文の説明を削り、`c4Scope` と図表の詳しい決まりは `references/` へ移して、必要な時だけ読むようにしました。
+
+### 削除
+
+- 同梱スキル `anytime-doc-authoring` と、編集した Markdown の点検を求める Claude Code の Stop フック、設定 `anytimeMarkdown.claudeDocCheckHook` を、Anytime Agent 拡張へ移しました。引き続き使うには Anytime Agent 拡張を入れてください。
+  - 配置済みのスキルとフックは消しません。不要なら `.claude/skills/anytime-doc-authoring/` と、`.claude/settings.local.json` の `doc-check.cjs` を呼ぶ `Stop` フックを削除してください。
+- 同梱スキル `anytime-reverse-spec` を、Anytime Agent 拡張へ移しました。引き続き更新を受け取るには Anytime Agent 拡張を入れてください。配置済みのスキルは消しません。不要なら `.claude/skills/anytime-reverse-spec/` を削除してください。
+
 ## [1.29.0] - 2026-12-21
 
 ### 削除

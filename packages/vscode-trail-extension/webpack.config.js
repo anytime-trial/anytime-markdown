@@ -127,7 +127,7 @@ const extensionConfig = {
     rules: [
       {
         test: /\.ts$/,
-        exclude: /node_modules[\\/](?!@anytime-markdown[\\/]trail-activity)/,
+        exclude: /node_modules[\\/](?!@anytime-markdown[\\/](?:trail-activity|process-core))/,
         use: [{
           loader: 'ts-loader',
           options: {
@@ -241,7 +241,7 @@ const trailStandaloneConfig = {
     rules: [
       {
         test: /\.tsx?$/,
-        exclude: /node_modules[\\/](?!@anytime-markdown[\\/](?:graph-core|trail-activity|trail-viewer|markdown-core|spreadsheet-viewer|spreadsheet-core))/,
+        exclude: /node_modules[\\/](?!@anytime-markdown[\\/](?:graph-core|trail-activity|process-core|trail-viewer|markdown-core|spreadsheet-viewer|spreadsheet-core))/,
         use: [{
           loader: 'ts-loader',
           options: {

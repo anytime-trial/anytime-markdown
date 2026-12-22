@@ -102,17 +102,6 @@ export interface FlightReviewFilter {
 }
 
 /**
- * 手動訂正の部分更新入力（Phase 6 S3）。
- * outcome に 'unknown' は指定できない — 手動訂正は人間の判断の記録であり、
- * 「不明に戻す」操作は提供しない（unknown は機械集計の初期値専用）。
- */
-export interface FlightReviewManualPatch {
-  outcome?: Exclude<FlightOutcome, 'unknown'>;
-  tags?: string[];
-  notes?: string;
-}
-
-/**
  * コミットに紐付く決定根拠ノード（Phase 6 S4。memory.db の rationale_for エッジ由来・読み取り専用）。
  * confidenceLabel は caravan_edges の CHECK 3 値をそのまま通す（現運用の rationale は EXTRACTED 固定）。
  */

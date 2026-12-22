@@ -24,10 +24,10 @@ export const TRAIL_BUNDLED_SKILLS: readonly TrailBundledSkill[] = [
 		oldNames: ['build-code-graph', 'trail-design', 'anytime-reverse-engineer'],
 	},
 	// anytime-reverse-spec は 2026-08-22 に markdown 拡張の同梱へ移管した（外形リバースモード
-	// （旧 anytime-ux-archeologist）統合と同時）。配置済みコピーは markdown 拡張 marker に未記録
+	// （旧 anytime-ux-archeologist）統合と同時）。2026-12-22 からは agent 拡張が同梱する。配置済みコピーは移管先の marker に未記録
 	// のため初回 activate で上書きされる（anytime-dev-audit の trail → agent 移管と同じ方式）。
 	// 本拡張のどの oldNames にも 'anytime-reverse-spec' を載せないこと: installStaticSkillDir の
-	// oldNames 削除は marker 前提条件なしで毎 activate 発火するため、markdown 拡張が配置した
+	// oldNames 削除は marker 前提条件なしで毎 activate 発火するため、agent 拡張が配置した
 	// 統合版まで消し続ける（stock-cooccurrence で確認済みの罠）。代償として trail 拡張のみの
 	// 環境では旧配置が更新されず残る（削除はされない）。旧名 anytime-basic-design の掃除登録も
 	// 移管とともに落とす（markdown 拡張の廃止削除は自拡張 marker 記録が前提条件で発火しない）。
@@ -35,9 +35,15 @@ export const TRAIL_BUNDLED_SKILLS: readonly TrailBundledSkill[] = [
 	// 統合）を吸収。旧 dir は oldNames で配置済みコピーを掃除する。
 	{
 		name: 'anytime-dev-retro',
-		oldNames: ['anytime-dev-health', 'anytime-token-budget', 'anytime-reverse-doctrine'],
+		oldNames: [
+			'anytime-dev-health',
+			'anytime-token-budget',
+			'anytime-reverse-doctrine',
+			// 2026-12-22 に廃止したレビュー指摘の書式スキルと、その旧名。指摘への対処は log.md に書く
+			// （agent 拡張の anytime-dev-cycle §2.4）。後継スキルが無いため、ここで配置済みコピーを消す。
+			'anytime-trail-review',
+			'anytime-review',
+			'review-finding-format',
+		],
 	},
-	// レビュー指摘書式（trail-caravan-book ingest パーサとの機械契約）。契約とパーサ実装を同じ
-	// trail リリース単位に置くため trail 拡張が配布する。
-	{ name: 'anytime-trail-review', oldNames: ['anytime-review', 'review-finding-format'] },
 ];

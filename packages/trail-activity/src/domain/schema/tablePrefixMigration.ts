@@ -28,9 +28,6 @@ function withPrefix(prefix: string, names: readonly string[]): readonly TableRen
 export const ACTIVITY_TABLE_RENAMES: readonly TableRename[] = withPrefix('activity_', [
   'boundary_drift_runs',
   'boundary_drift_warnings',
-  'c4_manual_elements',
-  'c4_manual_groups',
-  'c4_manual_relationships',
   'code_decision_comments',
   'commit_code_graphs',
   'commit_files',
@@ -64,7 +61,6 @@ export const ACTIVITY_TABLE_RENAMES: readonly TableRename[] = withPrefix('activi
   'sessions',
   'skill_models',
   'user_feedback_entries',
-  'verification_runs',
 ]);
 
 /** caravan-book.db 所在の Flight Record 系（runner の _migrations 管理外のため、

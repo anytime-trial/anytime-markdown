@@ -1,16 +1,15 @@
 /**
- * emergencyCommands — Phase 5 S5 の FR-S5-5 / FR-S5-6。
+ * emergencyCommands — Phase 5 S5 の FR-S5-5 / FR-S5-6（セーフポイント・ロールバック）。
  *
- * S1 の実機受け入れ（要件書 §16）で「理由入力を Esc で閉じると無言キャンセルになり、
- * 発動したつもりが空振りする」事故が実際に起きた。キャンセルの明示フィードバックと、
- * 記録失敗の OutputChannel 記録を回帰として固定する。
+ * S1 の実機受け入れ（要件書 §16）で「入力を Esc で閉じると無言キャンセルになり、
+ * 実行したつもりが空振りする」事故が実際に起きた。キャンセルの明示フィードバックと、
+ * 記録失敗の OutputChannel 記録を回帰として固定する。Kill Switch は Agent 拡張へ移した。
  */
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
 import { execFileSync } from 'node:child_process';
-import { readEmergencyState, resolveAirspaceDir } from '@anytime-markdown/agent-core';
 import * as vscode from 'vscode';
 
 import { registerEmergencyCommands } from '../emergencyCommands';
@@ -45,7 +44,6 @@ function collectCommands(workspacePath: string): Map<string, CommandHandler> {
 
 describe('emergencyCommands', () => {
   let repoRoot: string;
-  let airspaceDir: string;
   let commands: Map<string, CommandHandler>;
   const originalFetch = globalThis.fetch;
 
@@ -54,7 +52,6 @@ describe('emergencyCommands', () => {
     serverUrl = 'http://localhost:19842';
     repoRoot = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'emergency-cmd-')));
     execFileSync('git', ['init'], { cwd: repoRoot, stdio: 'pipe' });
-    airspaceDir = resolveAirspaceDir(repoRoot) as string;
     commands = collectCommands(repoRoot);
     // 記録 POST は本テストの対象外。既定は成功させる。
     globalThis.fetch = (() => Promise.resolve({ ok: true } as Response)) as typeof fetch;
@@ -65,108 +62,79 @@ describe('emergencyCommands', () => {
     fs.rmSync(repoRoot, { recursive: true, force: true });
   });
 
+  it('Kill Switch のオン・オフは登録しない（Agent 拡張へ移した）', () => {
+    expect(commands.has('anytime-trail.killSwitch')).toBe(false);
+    expect(commands.has('anytime-trail.releaseKillSwitch')).toBe(false);
+    expect([...commands.keys()].sort()).toEqual([
+      'anytime-trail.recordSafePoint',
+      'anytime-trail.rollbackToSafePoint',
+    ]);
+  });
+
   describe('FR-S5-5: キャンセルの明示フィードバック', () => {
-    it('理由入力を Esc で閉じたら通知を出し、台帳を書かない', async () => {
-      mockedWindow.showWarningMessage.mockResolvedValue('Activate');
+    it('セーフポイントのラベル入力を Esc で閉じたら通知を出し、記録しない', async () => {
+      const fetchSpy = jest.fn();
+      globalThis.fetch = fetchSpy as unknown as typeof fetch;
       mockedWindow.showInputBox.mockResolvedValue(undefined); // Esc
 
-      await commands.get('anytime-trail.killSwitch')?.();
+      await commands.get('anytime-trail.recordSafePoint')?.();
 
-      expect(readEmergencyState(airspaceDir)).toBeNull();
-      // 「発動したつもり」を防ぐため、キャンセルしたことを必ず知らせる
+      expect(fetchSpy).not.toHaveBeenCalled();
       expect(mockedWindow.showInformationMessage).toHaveBeenCalledWith(
         expect.stringMatching(/cancel/i),
       );
-    });
-
-    it('確認ダイアログを閉じた場合も通知を出す', async () => {
-      mockedWindow.showWarningMessage.mockResolvedValue(undefined); // Esc
-
-      await commands.get('anytime-trail.killSwitch')?.();
-
-      expect(readEmergencyState(airspaceDir)).toBeNull();
-      expect(mockedWindow.showInformationMessage).toHaveBeenCalledWith(
-        expect.stringMatching(/cancel/i),
-      );
-    });
-
-    it('解除の確認を閉じた場合も通知を出し、台帳を消さない', async () => {
-      mockedWindow.showWarningMessage.mockResolvedValueOnce('Activate');
-      mockedWindow.showInputBox.mockResolvedValueOnce('runaway');
-      await commands.get('anytime-trail.killSwitch')?.();
-      expect(readEmergencyState(airspaceDir)?.active).toBe(true);
-      jest.clearAllMocks();
-
-      mockedWindow.showWarningMessage.mockResolvedValue(undefined); // Esc
-      await commands.get('anytime-trail.releaseKillSwitch')?.();
-
-      expect(readEmergencyState(airspaceDir)?.active).toBe(true);
-      expect(mockedWindow.showInformationMessage).toHaveBeenCalledWith(
-        expect.stringMatching(/cancel/i),
-      );
-    });
-
-    it('正常に発動したときはキャンセル通知を出さない', async () => {
-      mockedWindow.showWarningMessage.mockResolvedValue('Activate');
-      mockedWindow.showInputBox.mockResolvedValue('runaway');
-
-      await commands.get('anytime-trail.killSwitch')?.();
-
-      expect(readEmergencyState(airspaceDir)?.active).toBe(true);
-      const messages = mockedWindow.showInformationMessage.mock.calls.map((c) => String(c[0]));
-      expect(messages.some((m) => /cancel/i.test(m))).toBe(false);
     });
   });
 
   describe('FR-S5-6: 記録失敗を OutputChannel へ残す', () => {
+    beforeEach(() => {
+      execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', 'init'], {
+        cwd: repoRoot,
+        stdio: 'pipe',
+      });
+      mockedWindow.showInputBox.mockResolvedValue('before risky change');
+    });
+
     it('サーバーが非 200 を返したときもログへ残す（例外にならないので見落としやすい）', async () => {
-      const errorSpy = jest.spyOn(TrailLogger, 'error').mockImplementation(() => undefined);
       const warnSpy = jest.spyOn(TrailLogger, 'warn').mockImplementation(() => undefined);
       // fetch は成功し res.ok だけが false。例外経路と違い catch に落ちないため、
       // ここが「トーストのみで OutputChannel に残らない」実際の穴だった（要件書 §16 の所見）。
       globalThis.fetch = (() =>
         Promise.resolve({ ok: false, status: 500 } as Response)) as typeof fetch;
-      mockedWindow.showWarningMessage.mockResolvedValue('Activate');
-      mockedWindow.showInputBox.mockResolvedValue('runaway');
 
-      await commands.get('anytime-trail.killSwitch')?.();
+      await commands.get('anytime-trail.recordSafePoint')?.();
 
-      expect(readEmergencyState(airspaceDir)?.active).toBe(true);
-      expect(errorSpy.mock.calls.length + warnSpy.mock.calls.length).toBeGreaterThan(0);
+      expect(warnSpy).toHaveBeenCalledWith(expect.stringMatching(/HTTP 500/));
+      expect(mockedWindow.showErrorMessage).toHaveBeenCalled();
     });
 
-    it('activity_emergency_log の記録に失敗したらトーストだけでなくログにも残す', async () => {
+    it('送信が例外で失敗したらトーストだけでなくログにも残す', async () => {
       const errorSpy = jest.spyOn(TrailLogger, 'error').mockImplementation(() => undefined);
-      const warnSpy = jest.spyOn(TrailLogger, 'warn').mockImplementation(() => undefined);
       globalThis.fetch = (() => Promise.reject(new Error('ECONNREFUSED'))) as typeof fetch;
-      mockedWindow.showWarningMessage.mockResolvedValue('Activate');
-      mockedWindow.showInputBox.mockResolvedValue('runaway');
 
-      await commands.get('anytime-trail.killSwitch')?.();
+      await commands.get('anytime-trail.recordSafePoint')?.();
 
-      // 主効果（台帳）は成立させる。記録失敗で操作を巻き戻さない
-      expect(readEmergencyState(airspaceDir)?.active).toBe(true);
-      expect(mockedWindow.showWarningMessage).toHaveBeenCalledWith(
-        expect.stringMatching(/log|record/i),
-      );
-      // トーストは消える。恒久記録が無いと後から追えない
-      expect(errorSpy.mock.calls.length + warnSpy.mock.calls.length).toBeGreaterThan(0);
+      expect(mockedWindow.showErrorMessage).toHaveBeenCalled();
+      expect(errorSpy).toHaveBeenCalled();
     });
   });
 
   describe('daemon の接続先', () => {
     it('未接続なら設定ポートで代用せず、送信しないで記録失敗を知らせる', async () => {
+      execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', 'init'], {
+        cwd: repoRoot,
+        stdio: 'pipe',
+      });
       serverUrl = undefined;
+      commands = collectCommands(repoRoot);
       const fetchSpy = jest.fn();
       globalThis.fetch = fetchSpy as unknown as typeof fetch;
-      mockedWindow.showWarningMessage.mockResolvedValue('Activate');
-      mockedWindow.showInputBox.mockResolvedValue('runaway');
+      mockedWindow.showInputBox.mockResolvedValue('label');
 
-      await commands.get('anytime-trail.killSwitch')?.();
+      await commands.get('anytime-trail.recordSafePoint')?.();
 
-      expect(readEmergencyState(airspaceDir)?.active).toBe(true);
       expect(fetchSpy).not.toHaveBeenCalled();
-      expect(mockedWindow.showWarningMessage).toHaveBeenCalledWith(expect.stringMatching(/could not be recorded/i));
+      expect(mockedWindow.showErrorMessage).toHaveBeenCalledWith(expect.stringMatching(/daemon/i));
     });
   });
 
@@ -181,7 +149,7 @@ describe('emergencyCommands', () => {
       const commitHash = git('rev-parse', 'HEAD');
       fs.writeFileSync(path.join(repoRoot, 'f.txt'), 'new');
       git('commit', '-q', '-a', '-m', 'new');
-      const safePoints = [{ id: 1, createdAt: '2026-12-20T00:00:00.000Z', commitHash, branch: 'b', worktree: '', label: '', source: 'manual', sessionId: null }];
+      const safePoints = [{ id: 1, createdAt: '2026-12-20T00:00:00.000Z', commitHash, branch: 'b', worktree: '', label: 'before risky change', source: 'manual', sessionId: null }];
       globalThis.fetch = (() =>
         Promise.resolve({ ok: true, json: () => Promise.resolve({ safePoints }) } as Response)) as typeof fetch;
       mockedWindow.showQuickPick.mockImplementation(async (items: unknown[]) => items[0]);
@@ -208,6 +176,27 @@ describe('emergencyCommands', () => {
       expect(git('rev-parse', '--abbrev-ref', 'HEAD')).toMatch(/^recover-/);
       expect(fs.readFileSync(path.join(repoRoot, 'f.txt'), 'utf8')).toBe('old');
       expect(fs.readFileSync(path.join(repoRoot, 'wip.txt'), 'utf8')).toBe('wip');
+    });
+
+    // 理由の正本はタスクの log.md の `緊急操作`（spec 31.trail/24 FR-JL-11）。コマンドは理由を聞かず、
+    // セーフポイントのラベルを理由へ流用もしない（流用すると log.md の理由が「記入済み」に隠れる）
+    it('理由を尋ねず、理由を空にしてイベントだけを記録する', async () => {
+      const posted: Array<Record<string, unknown>> = [];
+      const listFetch = globalThis.fetch;
+      globalThis.fetch = ((url: string, init?: RequestInit) => {
+        if (init?.method === 'POST') {
+          posted.push(JSON.parse(String(init.body)) as Record<string, unknown>);
+          return Promise.resolve({ ok: true } as Response);
+        }
+        return listFetch(url, init);
+      }) as typeof fetch;
+      mockedWindow.showWarningMessage.mockResolvedValue('Create and Switch');
+
+      await commands.get('anytime-trail.rollbackToSafePoint')?.();
+
+      expect(mockedWindow.showInputBox).not.toHaveBeenCalled();
+      expect(posted).toHaveLength(1);
+      expect(posted[0]).toMatchObject({ event: 'rollback_executed', reason: '', actor: 'human' });
     });
   });
 });

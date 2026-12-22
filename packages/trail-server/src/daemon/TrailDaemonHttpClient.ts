@@ -11,8 +11,6 @@ import type { TrailDaemonHost } from './TrailDaemonHost';
 import type {
   SerializableHttpServerOptions,
   SerializableSetDocsPathRequest,
-  SerializableTokenBudgetConfig,
-  SerializableTokenBudgetExceededPayload,
 } from './trailDaemonProtocol';
 
 export class TrailDaemonHttpClient {
@@ -46,14 +44,6 @@ export class TrailDaemonHttpClient {
   }
 
   /**
-   * daemon 内の TrailDataServer にトークン予算設定を反映する。
-   * startHttpServer() 完了後に呼ぶこと。
-   */
-  async setTokenBudgetConfig(config: SerializableTokenBudgetConfig): Promise<void> {
-    await this.host.call('setTokenBudgetConfig', config);
-  }
-
-  /**
    * `openDocLink` イベントを購読する。
    * daemon 内の TrailDataServer.onOpenDocLink が呼ばれると発火する。
    * extension 側で VS Code API (vscode.commands.executeCommand 等) を呼ぶ。
@@ -71,26 +61,6 @@ export class TrailDaemonHttpClient {
    */
   onOpenFile(cb: (payload: { filePath: string; line?: number }) => void): () => void {
     return this.host.on('openFile', cb);
-  }
-
-  /**
-   * `addNotePage` イベントを購読する。
-   * daemon 内の TrailDataServer.onAddNotePage が呼ばれると発火する。
-   * extension 側で anytime-agent.addAiNotePage コマンドを実行する。
-   * @returns unsubscribe 関数。
-   */
-  onAddNotePage(cb: (payload: { title: string; contextMarkdown: string; imageDataUrl?: string }) => void): () => void {
-    return this.host.on('addNotePage', cb);
-  }
-
-  /**
-   * `tokenBudgetExceeded` イベントを購読する。
-   * daemon 内の TrailDataServer.onTokenBudgetExceeded が呼ばれると発火する。
-   * extension 側で VS Code 通知 (vscode.window.showWarningMessage 等) を表示する。
-   * @returns unsubscribe 関数。
-   */
-  onTokenBudgetExceeded(cb: (status: SerializableTokenBudgetExceededPayload) => void): () => void {
-    return this.host.on('tokenBudgetExceeded', cb);
   }
 
   /** daemon の書き込みでグラフが大きく縮んだときの警告を購読する。戻り値は unsubscribe 関数。 */

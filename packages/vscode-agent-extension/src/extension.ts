@@ -10,18 +10,15 @@ import {
   resolveRepoRoot,
   restoreCommand,
 } from '@anytime-markdown/agent-core';
-import {
-  ClaudeStatusWatcher,
-  ClaudeUsageClient,
-  ClaudeUsageCoordinator,
-  CodexSessionScanner,
-  formatLocalDateTime,
-  setupClaudeHooks,
-} from '@anytime-markdown/vscode-common';
+import { formatLocalDateTime } from '@anytime-markdown/vscode-common';
 import * as vscode from 'vscode';
 
 import { installAirspaceBundle } from './airspace/installAirspaceBundle';
 import { registerHandoffSessionCommand } from './commands/handoffSession';
+import { registerKillSwitchCommands } from './commands/killSwitch';
+import { CodexSessionScanner } from './codex/CodexSessionScanner';
+import { setupClaudeHooks } from './hooks/claudeHookSetup';
+import { registerDocCheckHook } from './hooks/registerDocCheckHook';
 import { SessionTreeItem } from './providers/AgentMappingItem';
 import { AgentMappingProvider } from './providers/AgentMappingProvider';
 import { AiNoteItem, AiNoteProvider } from './providers/AiNoteProvider';
@@ -42,7 +39,9 @@ import { registerMemoryLayer } from './memory/registerMemoryLayer';
 import { buildNotePageContent } from './notes/noteTemplate';
 import { installClaudeMdGuidance } from './skills/claudeMdGuidance';
 import { aiNoteSkillPath, installWorkspaceSkills } from './skills/installWorkspaceSkills';
-import { registerTicketsFeature } from './tickets/registerTickets';
+import { ClaudeStatusWatcher } from './status/ClaudeStatusWatcher';
+import { ClaudeUsageClient } from './usage/ClaudeUsageClient';
+import { ClaudeUsageCoordinator } from './usage/ClaudeUsageCoordinator';
 import { AgentLogger } from './utils/AgentLogger';
 import {
   AgentStatusWorkerHost,
@@ -52,7 +51,7 @@ import { normalizeSnapshotIntervalMs, retentionCutoffIso } from './workSnapshotS
 
 /**
  * anytime-agent.addAiNotePage のコマンド引数。
- * trail-viewer の「Agent Note に出力」（add-note-page 連携）が指定する。
+ * 2.1.1 以前の Anytime Trail 拡張の「Agent Note に出力」が指定する（以後の版は呼び出さない）。
  * 省略時（サイドバーの「ページ追加」）は空ページを作成する。
  */
 export interface AddAiNotePageArgs {
@@ -192,6 +191,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       extensionPath: context.extensionUri.fsPath,
       noteStorageDir,
     });
+    registerDocCheckHook(context, workspaceRootForNotes);
     // 開発指示の基本スキルを anytime-dev-cycle にする管理ブロックを CLAUDE.md へ upsert する
     const claudeMdGuidance = vscode.workspace
       .getConfiguration('anytimeAgent')
@@ -616,6 +616,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   void vscode.commands.executeCommand('setContext', 'anytimeAgent.mapping.filterActive', false);
 
   registerHandoffSessionCommand(context);
+  registerKillSwitchCommands(context, {
+    getWorkspacePath: () => vscode.workspace.workspaceFolders?.[0]?.uri.fsPath,
+  });
 
   context.subscriptions.push(
     vscode.commands.registerCommand('anytime-agent.mapping.refresh', () => {
@@ -639,10 +642,6 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       void mappingProvider.deleteSessionFile(item.session.sessionId);
     }),
   );
-
-  // チケット管理（TreeView のボタン → カンバンボードの webview）。
-  // GitHub アクセストークンは拡張ホスト内に閉じ、webview へは渡さない。
-  registerTicketsFeature(context, AgentLogger);
 
   void path.resolve;
 }

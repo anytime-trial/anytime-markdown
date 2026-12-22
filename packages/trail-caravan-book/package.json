@@ -16,6 +16,7 @@
   "dependencies": {
     "@anytime-markdown/database-core": "*",
     "@anytime-markdown/markdown-catalog": "*",
+    "@anytime-markdown/process-core": "*",
     "@anytime-markdown/trail-activity": "*",
     "better-sqlite3": "12.4.1",
     "zod": "4.6.7"

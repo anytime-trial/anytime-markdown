@@ -17,8 +17,6 @@ const WATCHED_TABLES = [
   'activity_sessions',
   'activity_messages',
   'activity_current_graphs',
-  'activity_c4_manual_elements',
-  'activity_c4_manual_relationships',
 ] as const;
 
 type WatchedTable = typeof WATCHED_TABLES[number];

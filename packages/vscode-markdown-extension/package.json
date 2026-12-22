@@ -2,7 +2,7 @@
   "name": "anytime-markdown",
   "displayName": "%displayName%",
   "description": "%description%",
-  "version": "1.29.0",
+  "version": "1.30.0",
   "license": "MIT",
   "publisher": "anytime-trial",
   "repository": {
@@ -246,11 +246,6 @@
           "type": "string",
           "default": "",
           "description": "%configuration.docsRoot.description%"
-        },
-        "anytimeMarkdown.claudeDocCheckHook": {
-          "type": "boolean",
-          "default": true,
-          "description": "%configuration.claudeDocCheckHook.description%"
         }
       }
     },

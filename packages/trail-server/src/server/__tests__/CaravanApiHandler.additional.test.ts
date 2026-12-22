@@ -3,7 +3,6 @@ jest.mock('@anytime-markdown/trail-caravan-book', () => {
   const actual = jest.requireActual('@anytime-markdown/trail-caravan-book');
   return {
     ...actual,
-    resolveDrift: jest.fn(() => ({ resolved: true })),
   };
 });
 
@@ -277,19 +276,6 @@ describe('CaravanApiHandler — additional coverage', () => {
     it('returns null for unknown bug entity', async () => {
       const result = await handler.getBugCausalInfo('nonexistent-entity');
       expect(result).toBeNull();
-    });
-  });
-
-  describe('resolveDriftEvent', () => {
-    it('calls resolveDrift and returns ok:true on success', async () => {
-      const result = await handler.resolveDriftEvent('drift-a', 'fixed by test', 'fixed');
-      expect(result).toEqual({ ok: true });
-    });
-
-    it('returns ok:false when db not available', async () => {
-      const h = new CaravanApiHandler(makeMockLogger(), path.join(tmpDir, 'no-such.db'));
-      const result = await h.resolveDriftEvent('drift-a', 'note', null);
-      expect(result).toEqual({ ok: false });
     });
   });
 

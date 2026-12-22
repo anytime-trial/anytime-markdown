@@ -11,9 +11,9 @@ import { topoSortByDependsOn } from '@anytime-markdown/trail-caravan-book';
 import { BugHistoryCaravanAnalyzer } from '../BugHistoryCaravanAnalyzer';
 import { CodeCaravanAnalyzer } from '../CodeCaravanAnalyzer';
 import { DriftCaravanAnalyzer } from '../DriftCaravanAnalyzer';
+import { JudgmentLogCaravanAnalyzer } from '../JudgmentLogCaravanAnalyzer';
 import { CaravanWaveSessionProvider } from '../CaravanWaveSessionProvider';
 import { ReviewFindingCaravanAnalyzer } from '../ReviewFindingCaravanAnalyzer';
-import { SpecCaravanAnalyzer } from '../SpecCaravanAnalyzer';
 import { CaravanAnalyzerBase } from '../CaravanAnalyzerBase';
 import { createCaravanAnalyzers } from '../index';
 
@@ -29,8 +29,8 @@ function makeFakeSession(overrides: Partial<Record<keyof CaravanDbSession, () =>
     runCode: async () => (calls.push('code'), ok('code_incremental')),
     runBugHistory: async () => (calls.push('bugHistory'), ok('bug_history_incremental')),
     runReview: async () => (calls.push('review'), ok('review_incremental')),
-    runSpec: async () => (calls.push('spec'), ok('spec_incremental')),
     runDrift: async () => (calls.push('drift'), ok('drift_detection')),
+    runJudgmentLog: async () => (calls.push('judgmentLog'), ok('judgment_log_incremental')),
     close: () => {
       closed = true;
     },
@@ -59,10 +59,10 @@ describe('memory analyzers', () => {
     await new CodeCaravanAnalyzer(provider).onEvent(primaryEvent, ctx);
     await new BugHistoryCaravanAnalyzer(provider).onEvent(primaryEvent, ctx);
     await new ReviewFindingCaravanAnalyzer(provider).onEvent(primaryEvent, ctx);
-    await new SpecCaravanAnalyzer(provider).onEvent(primaryEvent, ctx);
     await new DriftCaravanAnalyzer(provider).onEvent(primaryEvent, ctx);
+    await new JudgmentLogCaravanAnalyzer(provider).onEvent(primaryEvent, ctx);
 
-    expect(calls).toEqual(['code', 'bugHistory', 'review', 'spec', 'drift']);
+    expect(calls).toEqual(['code', 'bugHistory', 'review', 'drift', 'judgmentLog']);
   });
 
   it('only acts on wave_start:memory (ignores other waves/events)', async () => {
@@ -142,7 +142,6 @@ describe('memory analyzers', () => {
       new CodeCaravanAnalyzer(provider),
       new BugHistoryCaravanAnalyzer(provider),
       new ReviewFindingCaravanAnalyzer(provider),
-      new SpecCaravanAnalyzer(provider),
     ];
     const ordered: string[] = topoSortByDependsOn(analyzers).map((a) => a.id);
     const driftIdx = ordered.indexOf('DriftCaravanAnalyzer');
@@ -150,11 +149,21 @@ describe('memory analyzers', () => {
       'CodeCaravanAnalyzer',
       'BugHistoryCaravanAnalyzer',
       'ReviewFindingCaravanAnalyzer',
-      'SpecCaravanAnalyzer',
     ]) {
       expect(ordered.indexOf(contentId)).toBeLessThan(driftIdx);
     }
     expect(driftIdx).toBe(ordered.length - 1);
+  });
+
+  it('dependsOn ordering: JudgmentLog after Review and Drift', () => {
+    const provider = new CaravanWaveSessionProvider(async () => null);
+    const ordered = topoSortByDependsOn([
+      new JudgmentLogCaravanAnalyzer(provider),
+      new DriftCaravanAnalyzer(provider),
+      new ReviewFindingCaravanAnalyzer(provider),
+    ]).map((a) => a.id);
+    expect(ordered.indexOf('JudgmentLogCaravanAnalyzer')).toBeGreaterThan(ordered.indexOf('DriftCaravanAnalyzer'));
+    expect(ordered.indexOf('JudgmentLogCaravanAnalyzer')).toBeGreaterThan(ordered.indexOf('ReviewFindingCaravanAnalyzer'));
   });
 });
 
@@ -175,12 +184,12 @@ describe('createCaravanAnalyzers', () => {
   it('filters out disabled analyzer ids', () => {
     const svc = makeCaravanBookService();
     const { analyzers } = createCaravanAnalyzers(svc, {
-      disabledAnalyzerIds: ['CodeCaravanAnalyzer', 'SpecCaravanAnalyzer'],
+      disabledAnalyzerIds: ['CodeCaravanAnalyzer', 'BugHistoryCaravanAnalyzer'],
     });
     expect(analyzers).toHaveLength(3);
     const ids = analyzers.map((a) => a.id);
     expect(ids).not.toContain('CodeCaravanAnalyzer');
-    expect(ids).not.toContain('SpecCaravanAnalyzer');
+    expect(ids).not.toContain('BugHistoryCaravanAnalyzer');
   });
 
   it('provider.ensure() delegates to caravanBookService.openScopeSession()', async () => {

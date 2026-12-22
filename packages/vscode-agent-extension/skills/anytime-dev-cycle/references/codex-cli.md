@@ -1,6 +1,6 @@
 # Codex CLI の起動作法
 
-更新日: 2026-10-05
+更新日: 2026-12-22
 
 `codex exec` を Claude Code から起動するときの環境制約とコマンド形。委譲（同ディレクトリの `delegation.md` §3）とレビュー（`anytime-cross-review`）が共通で参照する。
 
@@ -10,18 +10,18 @@
 timeout --kill-after=60 5400 codex exec --dangerously-bypass-approvals-and-sandbox -m <slug> -c model_reasoning_effort=<level> "<プロンプト>" < /dev/null
 ```
 
-- **`timeout --kill-after=60 5400`（壁時計 90 分）で包む（必須）**。サンドボックスと承認を外して走らせるため、暴走（子エージェントの増殖・ループ）を止める外側の仕組みが他に無い。特にバックグラウンド実行は Bash ツールの 10 分タイムアウトも効かず、無期限に走り得る（2026-07 に OpenAI Codex の 1 プロンプトが子エージェント 826 個を起動して $78,000 を消費した事案が根拠）。終了コード 124（SIGKILL 昇格時は 137）は時間上限による打ち切りであり、結果は検証せず捨て、作業を分割して委譲し直すか Claude 側で実施する。90 分を超える見込みの作業は委譲前に分割する。上限値は `anytime-loop-start` の子セッション上限（90 分）と揃えている。レビュー経路（`anytime-cross-review` の `codex-review.cjs`）は本起動形を使わず、`spawnSync` の `timeout`（既定 5 分・env `CROSS_REVIEW_TIMEOUT_MS`）で別管理している
+- **`timeout --kill-after=60 5400`（壁時計 90 分）で包む（必須）**。サンドボックスと承認を外して走らせる場合、暴走（子エージェントの増殖・ループ）を止める外側の仕組みが他に無い。特にバックグラウンド実行は Bash ツールの 10 分タイムアウトも効かず、無期限に走り得る（2026-07 に OpenAI Codex の 1 プロンプトが子エージェント 826 個を起動して $78,000 を消費した事案が根拠）。終了コード 124（SIGKILL 昇格時は 137）は時間上限による打ち切りであり、結果は検証せず捨て、作業を分割して委譲し直すか Claude 側で実施する。90 分を超える見込みの作業は委譲前に分割する。上限値は `anytime-loop-start` の子セッション上限（90 分）と揃えている。レビュー経路（`anytime-cross-review` の `codex-review.cjs`）は本起動形を使わず、ラッパ自身の上限（既定 15 分・env `CROSS_REVIEW_TIMEOUT_MS`。時間切れでプロセスグループごと止める）で別管理している
 
-- **`-m <slug>` と `-c model_reasoning_effort=<level>` を毎回付ける**。値は作業に応じて dev-cycle `SKILL.md` §3.1 の表から引く（例: 定型実装は `-m gpt-6-sol -c model_reasoning_effort=low`）。省略すると `~/.codex/config.toml` の既定で走り、作業に見合わない段のモデルが選ばれる
+- **`-m <slug>` と `-c model_reasoning_effort=<level>` を毎回付ける**。値は作業に応じて `model-effort.md` の表から引く（例: 定型実装は `-m gpt-6.2-sol -c model_reasoning_effort=low`）。省略すると `~/.codex/config.toml` の既定で走り、作業に見合わない段のモデルが選ばれる
 
-- **`< /dev/null` で stdin を閉じる（必須）**。閉じないと `codex exec` は `Reading additional input from stdin...` で**永久にブロックする**。Claude Code の Bash ツールは stdin をパイプで開いたまま渡すため EOF が来ない。前景実行では 10 分のタイムアウトで、バックグラウンド実行では無限に、いずれも**ファイルを 1 つも書かずに沈黙する**（2026-07-13 実測。「Codex が遅い」に見えるが実際は入力待ち）
+- **`< /dev/null` で stdin を閉じる（必須）**。閉じないと `codex exec` は `Reading additional input from stdin...` で**永久にブロックする**。Claude Code の Bash ツールは stdin をパイプで開いたまま渡すため EOF が来ない。前景実行では 10 分のタイムアウトで、バックグラウンド実行では無限に、いずれも**ファイルを 1 つも書かずに沈黙する**（「Codex が遅い」に見えるが実際は入力待ち）
 - **サブコマンドは `exec`**（非対話・headless）。対話モードは Claude からは使わない
-- **`--dangerously-bypass-approvals-and-sandbox` は必須**。この環境は bwrap（bubblewrap）が使えず、Codex 既定のサンドボックス起動が失敗するため。フラグ名のとおり承認とサンドボックスを外すので、**渡すプロンプトの側で対象と変更禁止範囲を縛る**（委譲契約 6 点）
-- **サンドボックスの代わりに次の 3 点を必ず行う（補償統制）**。プロンプトの縛りは Codex が守るかどうかに依存し、機構として何も止めないため（AI事業者ガイドライン第1.2版 本編「セキュリティ確保」は、脆弱性を完全には排除できない前提で合理的な対策を講じることを求める。proposal `20261005-skills-ai-guideline-alignment`）
+- **`--dangerously-bypass-approvals-and-sandbox` は、サンドボックスを起動できない環境でだけ使う**（bwrap〔bubblewrap〕が使えないコンテナ等）。起動できる環境では、上の起動形のこのフラグを `--sandbox workspace-write` に置き換える。フラグ名のとおり承認とサンドボックスを外すので、使う場合は**渡すプロンプトの側で対象と変更禁止範囲を縛る**（委譲契約 6 点）
+- **次の 3 点を必ず行う（サンドボックスを外す場合の補償統制。使う場合も省かない）**。プロンプトの縛りは Codex が守るかどうかに依存し、機構として何も止めないため（AI事業者ガイドライン第1.2版 本編「セキュリティ確保」は、脆弱性を完全には排除できない前提で合理的な対策を講じることを求める）
   1. **専用 worktree で実行する**: 実装委譲は `git worktree add` で切った作業専用の worktree を cwd にして起動する。他セッションの未コミット差分や main チェックアウトを巻き込まない。レビュー委譲（`anytime-cross-review`）は対象 worktree を read-only で扱い、事後の fingerprint で書き込みを検出する
   2. **機密ファイルを事前に確認する**: 起動前に cwd 配下の `.env*`・`*.pem`・`*.key`・`credentials*`・`.npmrc` を `git ls-files --others --ignored --exclude-standard` と `find` で列挙する。あれば委任プロンプトの変更禁止範囲に「読まない・出力に含めない」と明記する。Codex 自身がネットワークへ出られる状態のため、読めるものは送られ得る前提で扱う
   3. **コミット前に Claude が差分を確認する**: Codex はコミットしない（`delegation.md` §3.2「委任しない作業」）。Claude が `git status` と `git diff` で、変更禁止範囲・設定ファイル（`.claude/`・`.github/workflows/`・`package.json` の依存・hooks）への変更がないかを確認する。想定外の変更は統合せず差し戻す
-- Codex が読む指示ファイルはリポジトリの `AGENTS.md`（と存在すれば `~/.codex/AGENTS.md`）だけ。`~/.codex/rules/` は実行許可ルールで指示ファイルではなく、CLAUDE.md・`~/.claude/rules/` は読まれない（2026-09-13 実測）。**Claude の現セッション文脈も継承しない**ため、前提はプロンプトに明示する
+- Codex が読む指示ファイルはリポジトリの `AGENTS.md`（と存在すれば `~/.codex/AGENTS.md`）だけ。`~/.codex/rules/` は実行許可ルールで指示ファイルではなく、CLAUDE.md・`~/.claude/rules/` は読まれない。**Claude の現セッション文脈も継承しない**ため、前提はプロンプトに明示する
 - **husky 導入リポジトリでは「husky コマンドの実行禁止」を委任プロンプトに明記する**。Codex が検証目的で `husky --version` を実行すると、husky v9 が「--version」を init ディレクトリ引数と解釈して `core.hooksPath` を `--version/_` に書き換え、リポジトリ直下に `--version/` を生成し、以後の commit が `sh: 0: Illegal option --` で失敗する（2026-07-13 実例）。復旧は `git config core.hooksPath '.husky/_'` と残骸ディレクトリの削除
 
 ## 実装例

@@ -30,4 +30,4 @@ anytime-markdown の Supabase 永続化における**プロジェクト固有の
 
 - global `~/.claude/rules/code-quality.md` — 汎用コード品質規約
 - global `sqlite-table-definition` — 汎用 SQLite テーブル定義ルール
-- `sqlite-table-definition-trail-activity` — activity.db（ローカル SQLite）側の規約。本スキルとは方針が異なる
+- `anytime-coding-conventions` の `references/sqlite-table-definition-trail-activity.md` — activity.db（ローカル SQLite）側の規約。本スキルとは方針が異なる

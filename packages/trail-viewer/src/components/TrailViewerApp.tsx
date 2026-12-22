@@ -18,12 +18,6 @@ export interface TrailViewerAppProps {
   readonly locale?: TrailLocale;
   readonly containerHeight?: string;
   /**
-   * C4 編集コマンドを WebSocket 経由でサーバに送信する。
-   * 拡張機能では true（C4Panel で受け取って永続化）、web アプリでは false（read-only）。
-   * デフォルト false。
-   */
-  readonly editable?: boolean;
-  /**
    * Doc link クリック時のコールバック。
    * 拡張機能では VS Code に通知、web アプリでは新規タブで開く等の挙動を上書きできる。
    */
@@ -38,11 +32,6 @@ export interface TrailViewerAppProps {
    * デフォルト false（拡張機能モード）。
    */
   readonly disableWebSocket?: boolean;
-  /**
-   * Phase 5 S5: フローティング Kill Switch（EmergencyPanel）を出すか。既定 false。
-   * ローカル機の緊急停止を操作するため、standalone（TrailDataServer 同居）でのみ true にする。
-   */
-  readonly emergencyEnabled?: boolean;
 }
 
 export function TrailViewerApp(props: Readonly<TrailViewerAppProps>) {

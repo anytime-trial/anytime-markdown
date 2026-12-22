@@ -1,12 +1,24 @@
 ---
 name: anytime-coding-conventions
 effort: low
-description: "anytime-markdown の TypeScript を実装・修正・レビューする際の暗黙規約（doctrine 昇格分）: fail-open / fail-closed の使い分け・状態ファイルの atomic write・kind discriminated union・readonly id 判別子・MCP ツールの zod スキーマ・テストの mkdtempSync 隔離。エラー処理/ゲート/スプール、状態・設定ファイルの永続化、判定結果やアダプタの型設計、MCP ツール追加、一時リソースを使うテスト、コードレビュー時に使用。"
+description: "anytime-markdown のコードを実装・修正・レビューする際の規約。TypeScript 共通（fail-open / fail-closed・状態ファイルの atomic write・kind discriminated union・readonly id 判別子・MCP ツールの zod スキーマ・テストの mkdtempSync 隔離）に加え、i18n キーの追加・変更・リネーム（src/i18n、package.nls*.json）、vanilla UI（markdown-editor の components-vanilla、他パッケージの ui-vanilla・editor.on 購読・コメント状態）、trail-activity の SQLite テーブル・インデックス・マイグレーション変更の時に使用。"
 ---
 
-# anytime-markdown コーディング規約（doctrine 昇格分）
+# anytime-markdown コーディング規約
 
-更新日: 2026-08-02
+更新日: 2026-12-22
+
+## 0. 触る対象ごとの規約（着手前に Read する）
+
+次の対象を実装・修正・レビューする時は、コードを書く前に対応するファイルを Read する。該当しないファイルは読まない。
+
+| 対象 | 読むファイル |
+| --- | --- |
+| i18n キーの追加・変更・リネーム（`packages/<pkg>/src/i18n/`、`package.nls*.json`） | `references/i18n-naming.md` |
+| vanilla UI（`packages/markdown-editor/src/components-vanilla/`、および `spreadsheet-viewer` など他パッケージの `ui-vanilla/`）、`editor.on` の購読、コメント状態の変更・クリア | `references/vanilla-ui-conventions.md` |
+| `activity.db`（`packages/trail-activity`）のテーブル・制約・インデックス・マイグレーション | `references/sqlite-table-definition-trail-activity.md` |
+
+§1 以降は、対象を問わず適用する TypeScript の共通規約である。
 
 `anytime-reverse-doctrine`（現 `anytime-dev-retro` の doctrine 抽出モード。2026-08-22 統合）初回実証（2026-08-02）で抽出した未明文規約のうち、確度=原則の 6 件を昇格したもの。抽出根拠・逐語引用は `<docsRoot>/spec/92.doctrine/conventions.ja.md` を参照する。
 

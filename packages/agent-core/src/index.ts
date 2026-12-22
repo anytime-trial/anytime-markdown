@@ -20,8 +20,10 @@ export {
   parseCodexSessionMeta,
   extractCodexContextTokens,
   extractCodexLastActivity,
+  extractCodexRateLimits,
+  extractCodexTotalTokens,
 } from './codex/parseCodexRollout';
-export type { CodexSessionMeta } from './codex/parseCodexRollout';
+export type { CodexSessionMeta, CodexRateLimitRow, CodexRateLimitSnapshot, CodexUsageSeverity } from './codex/parseCodexRollout';
 // agent-status: ワーカー単一所有モデルのステータスストア／クライアント。
 // AgentStatusStore / AgentStatusWorker は node:sqlite を import するためワーカープロセス専用。
 // AgentStatusClient は SQLite 非依存で、どの拡張からも import 一行で利用できる公開 API。
@@ -67,7 +69,7 @@ export {
 } from './status/emergency';
 export type { EmergencyState } from './status/emergency';
 export { evaluateSectionLockGate } from './status/sectionLockGate';
-export type { SectionLockSpoolEvent, SectionLockVerdict } from './status/sectionLockGate';
+export type { SectionLockVerdict } from './status/sectionLockGate';
 export {
   KILL_CONSECUTIVE,
   LOOP_WINDOW,
@@ -81,27 +83,6 @@ export {
   writeLoopState,
 } from './status/loopDetector';
 export type { LoopState, LoopVerdict } from './status/loopDetector';
-export {
-  EMERGENCY_SPOOL_MAX,
-  appendEmergencySpool,
-  claimEmergencySpool,
-  emergencySpoolPath,
-} from './status/emergencySpool';
-export type { EmergencySpoolEvent } from './status/emergencySpool';
-export type { JsonlSpoolClaim } from './status/jsonlSpool';
-export {
-  STOP_HOOK_SPOOL_MAX,
-  appendStopHookSpool,
-  consolidateStopHookSpoolEvents,
-  claimStopHookSpool,
-  isStopHookSpoolEvent,
-  stopHookSpoolPath,
-} from './status/stopHookSpool';
-export type {
-  FlightReviewSpoolPayload,
-  SafePointSpoolPayload,
-  StopHookSpoolEvent,
-} from './status/stopHookSpool';
 export type {
   AgentSessionRow,
   AgentSessionEdit,
@@ -144,8 +125,6 @@ export type { GeneratedCodexHandoff, GenerateCodexHandoffOptions } from './hando
 // サブエージェント回転 / 毎タスク compact-seed（RFC 用途 (b)/(c)）の純粋ヘルパ（runtime 非依存）。
 export {
   shouldRotate,
-  continuationLosesModelOverride,
-  modelFamily,
   buildSeedPrompt,
   parseRunningState,
   buildReturnContract,

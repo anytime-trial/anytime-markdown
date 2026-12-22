@@ -45,32 +45,6 @@ function gatherConversationSource(
   return null;
 }
 
-function gatherSpecSource(
-  db: CaravanDbConnection,
-  subjectEntityId: string,
-  specValue: string | null,
-): DriftSourceEvidence | null {
-  const specRows = db.exec(
-    `SELECT sd.rel_path, sd.title, sd.summary, sde.line_hint
-     FROM caravan_spec_documents sd
-     JOIN caravan_spec_doc_entities sde ON sde.spec_doc_id = sd.id
-     WHERE sde.entity_id = ?
-     LIMIT 3`,
-    [subjectEntityId],
-  );
-  const items = (specRows[0]?.values ?? []).map((r) => ({
-    rel_path: r[0] as string,
-    title: r[1] as string,
-    summary: r[2] as string,
-    line_hint: r[3] as number | null,
-    value: specValue ?? undefined,
-  }));
-  if (items.length > 0 || specValue) {
-    return { source: 'spec', items: specValue && items.length === 0 ? [{ value: specValue }] : items };
-  }
-  return null;
-}
-
 function gatherCodeSource(
   db: CaravanDbConnection,
   subjectEntityId: string,
@@ -150,8 +124,9 @@ function gatherReviewSource(
 }
 
 /**
- * 5 ソース（conversation / spec / code / bug history / review）の根拠行を集め、
- * DB 行が無くても値が入っているソースは値だけの項目で補う。
+ * 4 ソース（conversation / code / bug history / review）の根拠行を集め、
+ * DB 行が無くても値が入っているソースは値だけの項目で補う。spec は設計書の取り込みを
+ * 削除したため根拠行を持たず、過去のイベントが持つ spec_value を値だけの項目で返す。
  *
  * 取得元ごとの失敗はその取得元だけを欠かし、section_failed で申告する（FR-23）。
  * 黙って落とすと「この取得元に根拠なし」と読まれる。イベント本体の失敗は呼び出し側で投げる。
@@ -165,7 +140,6 @@ function collectDriftSources(args: {
   const { db, subjectEntityId, values, logger } = args;
   const gatherers: readonly [DriftSource, () => DriftSourceEvidence | null][] = [
     ['conversation', () => gatherConversationSource(db, subjectEntityId, values.conv)],
-    ['spec', () => gatherSpecSource(db, subjectEntityId, values.spec)],
     ['code', () => gatherCodeSource(db, subjectEntityId, values.code)],
     ['bug_history', () => gatherBugHistorySource(db, subjectEntityId)],
     ['review', () => gatherReviewSource(db, subjectEntityId)],

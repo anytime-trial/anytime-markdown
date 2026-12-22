@@ -98,9 +98,9 @@ export function evaluateEmergencyGate(
   return {
     kind: 'deny',
     reason:
-      `Kill Switch 発動中のためツール実行を停止しています。理由: ${state.reason}` +
+      `Kill Switch 発動中のためツール実行を停止しています。理由: ${state.reason || '未記入'}` +
       `（発動: ${state.triggeredBy} / ${state.triggeredAt}）。` +
-      `解除するには VS Code コマンド「Anytime Trail: Kill Switch 解除」を実行するか、` +
+      `解除するには VS Code コマンド「Anytime Agent: Kill Switch 解除」を実行するか、` +
       `台帳 ${ledger} を削除してください。`,
   };
 }

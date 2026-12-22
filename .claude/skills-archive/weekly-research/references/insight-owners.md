@@ -14,8 +14,8 @@ Why not: オーナーを `themes.json` 側に持たせない。`themes.json` は
 | --- | --- |
 | `subagent` | `~/.claude/CLAUDE.md`「サブエージェント」節 / `packages/vscode-agent-extension/skills/anytime-dev-cycle/SKILL.md` §3 |
 | `context-memory` | `~/.claude/CLAUDE.md`「コンテキスト・ツール効率」「メモリ運用」節 |
-| `token-cost` | `~/.claude/CLAUDE.md`「トークン・コスト効率」節 / `packages/vscode-agent-extension/skills/anytime-dev-cycle/SKILL.md` §3.1 |
-| `model-generation` | `~/.claude/CLAUDE.md`「モデル階層化」「モデル更新時の差分レビュー」 / `packages/vscode-agent-extension/skills/anytime-dev-cycle/SKILL.md` §3.1 |
+| `token-cost` | `~/.claude/CLAUDE.md`「トークン・コスト効率」節 / `packages/vscode-agent-extension/skills/anytime-dev-cycle/references/model-effort.md` |
+| `model-generation` | `~/.claude/CLAUDE.md`「モデル階層化」「モデル更新時の差分レビュー」 / `packages/vscode-agent-extension/skills/anytime-dev-cycle/references/model-effort.md` |
 | `reasoning` | `~/.claude/CLAUDE.md`「effort の調整」 |
 | `skills-plugins` | `packages/vscode-agent-extension/skills/anytime-dev-audit/SKILL.md` |
 | `hooks-automation` | `~/.claude/settings-fragments/*.settings.json` / `packages/vscode-agent-extension/skills/anytime-dev-audit/SKILL.md` |
@@ -31,7 +31,7 @@ Why not: オーナーを `themes.json` 側に持たせない。`themes.json` は
 | `prompting` | `~/.claude/CLAUDE.md`「応答」節 |
 | `local-llm` | `packages/vscode-agent-extension/skills/anytime-dev-cycle/references/delegation.md` |
 | `competitors` | `packages/vscode-agent-extension/skills/anytime-dev-cycle/references/delegation.md`（Codex 委譲） |
-| `dev-tooling` | ルートと各パッケージの `package.json`（依存の版） / `packages/vscode-markdown-extension/skills/anytime-mermaid/SKILL.md`（mermaid） |
+| `dev-tooling` | ルートと各パッケージの `package.json`（依存の版） / `packages/vscode-markdown-extension/skills/anytime-markdown-output/references/mermaid.md`（mermaid） |
 | `mcp` | `.mcp.json` / `CLAUDE.md`「Trail DB」節 |
 | `rag-search` | 本スキルのトピック 11（Trail 機能改善提案）へ回す |
 | `evaluation` / `api-sdk` / `ide-terminal` / `enterprise` / `regulation` / `labor` / `dev-culture` | オーナーなし（観測のみ。突合しない） |

@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.4.6] - 2026-12-22
+
+### Changed
+
+- `create_ticket` now accepts any project name as `workspace`.
+
 ## [0.4.5] - 2026-11-30
 
 ### Security

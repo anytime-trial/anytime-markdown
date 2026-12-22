@@ -1,8 +1,8 @@
 # テンプレート（anytime-analysis SKILL.md §5 の外部化）
 
 本ファイルは `anytime-analysis` スキルの提案書テンプレート全文（ADR / RFC / 軽量提案）。\
-SKILL.md §5 から外部化した（progressive disclosure。proposal 20260730-anytime-analysis-skill-improvement 採択による）。\
-文中の「§n」参照は SKILL.md の節番号を指す。
+SKILL.md §5 から外部化した（progressive disclosure）。\
+文中の「§n」参照は SKILL.md の節番号を指す（§2.1・§2.2 の本文は `references/thinking-lenses.md`、§2.3 は `references/causal-analysis.md`）。
 
 
 ### 5.1 ADR
@@ -61,8 +61,7 @@ SKILL.md §5 から外部化した（progressive disclosure。proposal 20260730-
 
 ## 詳細設計（Detailed design）
 
-提案の具体。API / データモデル / フロー。複雑な分岐・順序は Mermaid 図で示す
-（`anytime-mermaid` スキルに従う）。
+提案の具体。API / データモデル / フロー。複雑な分岐・順序は Mermaid 図で示す。
 
 ## 欠点（Drawbacks）
 
@@ -90,7 +89,7 @@ SKILL.md §5 から外部化した（progressive disclosure。proposal 20260730-
 
 この提案が解くべき問いを 1 文で（論点思考）。\
 「そもそも今これが最優先の論点か」をボトルネック分析で点検する。\
-問いは**対象期間・母数と該当件数・程度**で定量固定する（SKILL.md §2.3 (1)）。
+問いは**対象期間・母数と該当件数・程度**で定量固定する（`references/causal-analysis.md` (1)）。
 「いつも遅れる」ではなく「直近 4 PJ 中 3 PJ が納期遅延、最大 1 ヶ月超過（2026-05〜07）」と書く。
 埋まらなかった項目は「未確定」と明示する（推定値を確定値として書かない）。
 
@@ -106,7 +105,7 @@ SKILL.md §5 から外部化した（progressive disclosure。proposal 20260730-
 ## 根本原因
 
 Why思考で why-why-why を 3 段以上掘り下げ、因果関係分析・システム思考で構造（ループ）を示す
-（再発防止提案では必須。global `CLAUDE.md` ルール）。\
+（再発防止提案では必須）。\
 氷山モデル（できごと→パターン→構造→メンタルモデル）で深層に降り、**レバレッジ点**（最小介入で最大効果の一点）を特定する。
 
 掘り方は SKILL.md §2.3 の因果分解の規律に従う。本文には次を残す。
@@ -125,7 +124,7 @@ Why思考で why-why-why を 3 段以上掘り下げ、因果関係分析・シ�
 
 ## 原因の優先順位
 
-● 対策可・◐ 要検証のノードを 3 軸・各 3 点で採点し、合計の降順で並べる（SKILL.md §2.3 (8)）。
+● 対策可・◐ 要検証のノードを 3 軸・各 3 点で採点し、合計の降順で並べる（`references/causal-analysis.md` (8)）。
 インパクトは「論点」で定量固定した値をどれだけ動かすかで測る。
 
 | 順位 | 原因ノード | 分類 | インパクト | 実行容易性 | 波及 | 合計 | 打ち手（◐ は検証方法と判定基準） |

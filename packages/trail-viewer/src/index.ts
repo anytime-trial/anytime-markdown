@@ -67,7 +67,5 @@ export { CoverageCanvas } from './c4/components/canvases/CoverageCanvas';
 export { C4ElementTree } from './c4/components/panels/C4ElementTree';
 export { useC4DataSource } from './c4/hooks/useC4DataSource';
 export type { AnalysisProgress } from './c4/hooks/useC4DataSource';
-export { AddElementDialog, AddRelationshipDialog } from './c4/components/dialogs/C4EditDialogs';
-export type { ElementFormData, RelationshipFormData, ElementOption } from './c4/components/dialogs/C4EditDialogs';
 export { C4ViewerCore } from './c4/components/C4ViewerCore';
 export type { C4ViewerCoreProps } from './c4/components/C4ViewerCore';

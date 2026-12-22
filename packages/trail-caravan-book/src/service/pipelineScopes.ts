@@ -10,8 +10,8 @@ export const PIPELINE_SCOPES = [
   'code_reconciliation',
   'bug_history_incremental',
   'review_incremental',
-  'spec_incremental',
   'drift_detection',
+  'judgment_log_incremental',
 ] as const;
 
 /** `PIPELINE_SCOPES` のいずれか。台帳へ skip を書くときの scope 名もこの集合に閉じる。 */
@@ -27,4 +27,5 @@ export const RETIRED_PIPELINE_SCOPES: readonly string[] = [
   'conversation_failed_items_retry',
   'embedding_backfill',
   'review_finding_extraction',
+  'spec_incremental',
 ];

@@ -9,6 +9,7 @@
     "types": ["node", "jest"],
     "paths": {
       "@anytime-markdown/trail-activity": ["../trail-activity/src/index.ts"],
+      "@anytime-markdown/process-core": ["../process-core/src/index.ts"],
       "@anytime-markdown/trail-db": ["../trail-db/src/index.ts"],
       "@anytime-markdown/trail-db/*": ["../trail-db/src/*"],
       "@anytime-markdown/trail-activity/*": ["../trail-activity/src/*"],
@@ -17,8 +18,7 @@
       "@anytime-markdown/trail-viewer": ["../trail-viewer/src/index.ts"],
       "@anytime-markdown/trail-viewer/*": ["../trail-viewer/src/*"],
       "@anytime-markdown/trace-core/c4Sequence": ["../trace-core/src/c4Sequence.ts"],
-      "@anytime-markdown/trail-caravan-book": ["../trail-caravan-book/src/index.ts"],
-      "@anytime-markdown/agent-core": ["../agent-core/src/index.ts"]
+      "@anytime-markdown/trail-caravan-book": ["../trail-caravan-book/src/index.ts"]
     }
   },
   "include": ["src/**/*"],

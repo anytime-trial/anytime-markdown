@@ -6,7 +6,7 @@
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
-import { currentProcessIdentity, isProcessAlive } from './processIdentity';
+import { currentProcessIdentity, isProcessAlive } from '@anytime-markdown/process-core';
 
 const ENDPOINT_FILENAME = 'trail-server.json';
 const LOCAL_HOSTNAMES: ReadonlySet<string> = new Set(['localhost', '127.0.0.1', '[::1]']);

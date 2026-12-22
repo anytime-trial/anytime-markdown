@@ -9,7 +9,6 @@ export type {
   FileConflict,
   MultiAgentActivityState,
 } from './c4WsMessages';
-export type { AddElementRequest, AddRelationshipRequest } from './useC4Mutations';
 
 export type { C4DataSourceResult as C4DataSourceResultType } from './stores/c4DataStore';
 

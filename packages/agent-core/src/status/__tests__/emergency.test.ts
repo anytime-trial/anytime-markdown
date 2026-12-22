@@ -76,4 +76,18 @@ describe('evaluateEmergencyGate', () => {
       expect(verdict.reason).toContain(join('/ws/.git/anytime', 'emergency.json'));
     }
   });
+
+  // 手動発動は理由を聞かない（spec 31.trail/24 FR-JL-11）。空の理由を「理由: 」のまま出さない
+  it('says the reason is not recorded when the ledger reason is empty', () => {
+    const verdict = evaluateEmergencyGate({ ...STATE, reason: '' }, '/ws/.git/anytime');
+    if (verdict.kind !== 'deny') throw new Error('expected deny');
+    expect(verdict.reason).toContain('理由: 未記入');
+  });
+
+  it('points to the Agent extension release command (the Trail command no longer exists)', () => {
+    const verdict = evaluateEmergencyGate(STATE, '/ws/.git/anytime');
+    if (verdict.kind !== 'deny') throw new Error('expected deny');
+    expect(verdict.reason).toContain('Anytime Agent: Kill Switch 解除');
+    expect(verdict.reason).not.toContain('Anytime Trail');
+  });
 });

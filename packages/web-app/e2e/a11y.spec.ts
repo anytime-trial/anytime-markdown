@@ -34,7 +34,6 @@ const PAGES = [
   "/",
   "/markdown",
   "/docs/view",
-  "/tickets",
   "/timeline",
   "/test-status",
   "/report",

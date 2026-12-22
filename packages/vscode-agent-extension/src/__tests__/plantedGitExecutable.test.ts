@@ -1,10 +1,9 @@
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { GIT_PATH_ENV, resetGitExecutableCacheForTest } from '@anytime-markdown/trail-activity/gitExecutable';
+import { GIT_PATH_ENV, resetGitExecutableCacheForTest } from '@anytime-markdown/process-core';
 
 import { AgentMappingProvider } from '../providers/AgentMappingProvider';
-import { createLocalGitIo } from '../tickets/localGitIo';
 
 /**
  * git をコマンド名で起動せず、絶対パスへ解決してから起動することを確かめる。
@@ -43,8 +42,4 @@ posixOnly('git は resolveGitExecutable で解決した絶対パスで起動す�
     expect(fs.existsSync(marker)).toBe(true);
   });
 
-  it('createLocalGitIo', async () => {
-    await createLocalGitIo(dir).git(['--version']);
-    expect(fs.existsSync(marker)).toBe(true);
-  });
 });

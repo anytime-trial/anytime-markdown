@@ -76,10 +76,10 @@ describe('R3: 解析の時点を meta に載せる', () => {
   });
 
   it('配列応答は { items, meta } になる', async () => {
-    jest.spyOn(router, 'route').mockResolvedValue([{ id: 'g1', name: 'G', memberIds: [] }]);
-    const body = await call('list_groups');
+    jest.spyOn(router, 'route').mockResolvedValue({ model: { elements: [{ id: 'e1', type: 'system', name: 'E' }] } });
+    const body = await call('list_elements');
     expect(body).toEqual({
-      items: [{ id: 'g1', name: 'G', memberIds: [] }],
+      items: [{ id: 'e1', type: 'system', name: 'E' }],
       meta: { asOf: GRAPH_AT, asOfSource: 'code_graph' },
     });
   });

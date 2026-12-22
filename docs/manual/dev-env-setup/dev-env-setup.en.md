@@ -1,7 +1,7 @@
 ---
 title: "Development Environment Setup"
 date: "2026-07-17"
-updated: "2026-10-25"
+updated: "2026-12-22"
 type: "manual"
 lang: "en"
 author: "Claude Code v2.1.212"
@@ -251,13 +251,13 @@ The `customizations.vscode.extensions` from step 6 auto-installs the three exten
 | Extension | ID | Role |
 | --- | --- | --- |
 | Anytime Agent | `anytime-trial.anytime-agent` | Session list (Agent Mapping), session handoff, AI Note, bundled development skills |
-| Anytime Trail | `anytime-trial.anytime-trail` | Session/commit records (Trail Viewer), C4 structure visibility, token budget monitoring |
+| Anytime Trail | `anytime-trial.anytime-trail` | Session/commit records (Trail Viewer), C4 structure visibility |
 | Anytime Markdown | `anytime-trial.anytime-markdown` | Markdown WYSIWYG editor, auto-lock while AI edits, change highlight |
 
 On activation, the extensions set up the following automatically.
 
-- **Agent extension**: deploys bundled skills into the workspace `.claude/skills/` — including `anytime-dev-cycle` (base development), `anytime-cross-review` (mutual review), `anytime-analysis` (formerly `anytime-proposal`), `anytime-loop-start` / `anytime-loop-stop` (ticket loop), `anytime-session-exit`, `anytime-dev-audit`, and `anytime-note`
-- **Trail / Agent extensions**: register Claude Code hooks in `~/.claude/settings.json` (recording edit state, commits, and token consumption)
+- **Agent extension**: deploys bundled skills into the workspace `.claude/skills/` — including `anytime-dev-cycle` (base development), `anytime-cross-review` (mutual review), `anytime-analysis` (formerly `anytime-proposal`), `anytime-loop-start` / `anytime-loop-stop` (ticket loop), `anytime-dev-audit`, and `anytime-note`. In a project with no settings yet, run `/anytime-dev-audit adopt` to set up `CLAUDE.md`, docsRoot, `develop`, and permissions
+- **Agent extension**: registers Claude Code hooks in `~/.claude/settings.json` (recording edit state, commits, and more)
 
 Verify the deployment.
 

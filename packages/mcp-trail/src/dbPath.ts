@@ -84,12 +84,12 @@ export function resolveCaravanDbPath(opts: { workspacePath?: string }): string {
 }
 
 /**
- * Flight Record 直書き（record_instruction）用の caravan-book.db 解決。
+ * caravan-book.db へ書くツール（record_plan_snapshot）用の caravan-book.db 解決。
  *
  * 読み取り系の resolveCaravanDbPath と異なり、**同ディレクトリに activity.db が実在する
  * 既存ワークスペースに限り、caravan-book.db 未作成でもパスを返す**（作成は
  * openCaravanDb の readwrite が行う）。拡張が caravan-book.db を作るより先に
- * セッション開始の宣言が届くと記録が落ちる、という移設起因の隙間を塞ぐ。
+ * 書き込みが届くと記録が落ちる、という移設起因の隙間を塞ぐ。
  * activity.db も無いディレクトリは未初期化ワークスペースなので従来どおり throw する
  * （場所違いに空 DB を作る偽陰性を防ぐ fail-closed は維持）。
  */

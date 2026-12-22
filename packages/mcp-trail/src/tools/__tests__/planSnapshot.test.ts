@@ -6,15 +6,14 @@ import * as path from 'node:path';
 import BetterSqlite3 from 'better-sqlite3';
 
 import { handleRecordPlanSnapshot, handleVerifyPlanSnapshot } from '../planSnapshot';
-import { ensureInstructionTables, openInstructionDirect } from '../../sqlite/instructions';
+import { insertInstructionRow } from '../../__tests__/helpers/judgmentFixtures';
 
 function createWorkspace(): { root: string; planPath: string; cleanup(): void } {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mcp-trail-plan-snapshot-'));
   const dbDir = path.join(root, '.anytime', 'trail', 'db');
   fs.mkdirSync(dbDir, { recursive: true });
   const db = new BetterSqlite3(path.join(dbDir, 'caravan-book.db'));
-  ensureInstructionTables(db);
-  openInstructionDirect(db, { sessionId: 'sess-1', summary: '優先 3', originPrompt: '優先 3 に着手して', workspacePath: root });
+  insertInstructionRow(db, { id: 'TASK-20261221-priority3', sessionIds: ['sess-1'], summary: '優先 3', workspacePath: root });
   db.close();
   const planPath = path.join(root, 'plan.md');
   fs.writeFileSync(planPath, '# 計画\n\n## タスク\n\n### T1\n\n- [ ] A\n\n### T2\n\n- [ ] B\n', 'utf8');
@@ -37,7 +36,7 @@ describe('plan snapshot tools', () => {
 
   it('記録はセッションの指示 ID を解決し、改変後の照合が changed / added を返す', async () => {
     const recorded = await handleRecordPlanSnapshot({ plan_path: ws.planPath, session_id: 'sess-1', workspacePath: ws.root });
-    expect(recorded.instructionId).not.toBeNull();
+    expect(recorded.instructionId).toBe('TASK-20261221-priority3');
     expect(recorded.sectionCount).toBe(4);
 
     const same = await handleVerifyPlanSnapshot({ plan_path: ws.planPath, workspacePath: ws.root });

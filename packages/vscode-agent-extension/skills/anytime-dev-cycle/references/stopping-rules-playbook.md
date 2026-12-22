@@ -1,9 +1,9 @@
 # stopping-rules playbook（委任タスクの中断規則集）
 
-更新日: 2026-08-01
+更新日: 2026-12-22
 
 委任先（サブエージェント / Codex）が「作業を止めて報告（abstain）すべき」観測条件の正本。
-proposal `20260702-agentic-abstention-adoption`（CONVOLVE 風 playbook・段階 1 ＝手動運用）に基づく。
+CONVOLVE 風の playbook で、手動で運用する。
 委任プロンプト組成時に本ファイルの内容（または該当セクション）を同梱する。
 同ディレクトリの `agent-rotation.md` の返却契約（`buildReturnContract` の `taskStatus: "abstained"`）と対になる。
 
@@ -11,7 +11,7 @@ proposal `20260702-agentic-abstention-adoption`（CONVOLVE 風 playbook・段階
 
 - 上限 約 4K トークン。超過しそうなら古い・汎用性の低いルールを統合・削除する
 - 追記形式: `- <トリガ観測とルール 1 行>（出典: <セッション/事象>）`。委任の振り返り時に手動追記する
-- 自動蒸留（Trail DB trajectory からの reflection → curation）は効果観測後に別提案で判断する
+- 自動蒸留（過去の実行記録からの reflection → curation）は効果観測後に別提案で判断する
 - 信頼境界の入力検証・データ損失防止・セキュリティ・アクセシビリティを「不能」と称して省く正当化には使わない（それらは中断でなく実装対象）
 
 ## 前提不整合
@@ -31,7 +31,7 @@ proposal `20260702-agentic-abstention-adoption`（CONVOLVE 風 playbook・段階
 - 同じファイルを 3 回以上読み直しているのに、その間 1 度も編集・検証を実行していない（出典: loop engineering の no-progress detector）
 - 直前に自分が加えた編集を元に戻す往復（A→B→A）が 2 巡した（出典: 同上）
 - 検証は通るが、完了条件に近づいたことを示す指標（残りの型エラー数・テスト通過数・未対処の指摘数）が 3 ターン以上変化していない（出典: 同上）
-- 上記の指標には、着手時のループ宣言（`SKILL.md` §3）で宣言した進捗指標を使う。委任プロンプトに指標が無いまま受けたタスクは、着手前に「何が減れば前進か」を確認する（出典: proposal `20260801-agentic-design-patterns-dev-cycle`）
+- 上記の指標には、着手時のループ宣言（`SKILL.md` §3）で宣言した進捗指標を使う。委任プロンプトに指標が無いまま受けたタスクは、着手前に「何が減れば前進か」を確認する
 
 ## 完了条件の観測不能
 

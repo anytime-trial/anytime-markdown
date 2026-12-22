@@ -1,7 +1,7 @@
 ---
 title: "開発環境構築手順"
 date: "2026-07-17"
-updated: "2026-10-25"
+updated: "2026-12-22"
 type: "manual"
 lang: "ja"
 author: "Claude Code v2.1.212"
@@ -254,13 +254,13 @@ claude    # 初回起動でログイン（サブスクリプションまたは A
 | 拡張 | ID | 役割 |
 | --- | --- | --- |
 | Anytime Agent | `anytime-trial.anytime-agent` | セッション一覧（Agent Mapping）・セッション引き継ぎ・AI Note・開発スキル同梱 |
-| Anytime Trail | `anytime-trial.anytime-trail` | セッション/コミット記録（Trail Viewer）・C4 構造可視化・トークン予算監視 |
+| Anytime Trail | `anytime-trial.anytime-trail` | セッション/コミット記録（Trail Viewer）・C4 構造可視化 |
 | Anytime Markdown | `anytime-trial.anytime-markdown` | Markdown WYSIWYG エディタ・AI 編集中の自動ロック・変更ハイライト |
 
 拡張の activate 時に以下が自動セットアップされる。
 
-- **Agent 拡張**: ワークスペースの `.claude/skills/` へ同梱スキルを展開する。`anytime-dev-cycle`（開発基本）・`anytime-cross-review`（相互レビュー）・`anytime-analysis`（旧 `anytime-proposal`）・`anytime-loop-start` / `anytime-loop-stop`（チケットループ）・`anytime-session-exit`・`anytime-dev-audit`・`anytime-note` が含まれる
-- **Trail / Agent 拡張**: `~/.claude/settings.json` へ Claude Code hooks（編集状態・コミット・トークン消費の記録）を登録する
+- **Agent 拡張**: ワークスペースの `.claude/skills/` へ同梱スキルを展開する。`anytime-dev-cycle`（開発基本）・`anytime-cross-review`（相互レビュー）・`anytime-analysis`（旧 `anytime-proposal`）・`anytime-loop-start` / `anytime-loop-stop`（チケットループ）・`anytime-dev-audit`・`anytime-note` が含まれる。設定がまだ無いプロジェクトでは、`/anytime-dev-audit 導入` で `CLAUDE.md`・docsRoot・`develop`・権限を整えられる
+- **Agent 拡張**: `~/.claude/settings.json` へ Claude Code hooks（編集状態・コミットの記録など）を登録する
 
 展開結果を確認する。
 
@@ -301,7 +301,7 @@ claude
 | --- | --- | --- |
 | 10. Google Drive「アプリで開く」 | Drive から web-app エディタを起動 | GCP コンソール・Marketplace |
 | 11. Google Drive Reader（サービスアカウント） | Claude Code / チケットループが非公開 Google ドキュメントを読む | GCP コンソール・`.env.local`・許可リスト |
-| 12. チケット管理・チケットループ | `.tickets/` 正本のカンバンと AI 自動実行 | `.vscode/settings.json`・チケットリポジトリ |
+| 12. チケットループ | `.tickets/` 正本のチケットを AI が自動実行 | `.vscode/settings.json`・チケットリポジトリ |
 | 13. Supabase リモート同期 | Trail データのリモート集約 | `.vscode/settings.json` |
 
 ### 10. Google Drive「アプリで開く」連携（web-app）
@@ -371,9 +371,9 @@ Claude Code（対話セッション・ヘッドレスの委譲セッションと
 
 **確認**: 対話セッションで `read_google_doc` に対象ドキュメントの URL または ID を渡し、本文が返ることを確認する。未設定（`GOOGLE_SERVICE_ACCOUNT_KEY_PATH` なし）の場合はツール自体が登録されない。
 
-### 12. チケット管理・チケットループ（anytime-agent 拡張）
+### 12. チケットループ（anytime-agent 拡張）
 
-`.tickets/` 配下の Markdown を正本とするチケット管理（web-app `/tickets` ボード）と、担当 `agent` のチケットを AI が自動実行するチケットループの前提設定である。
+`.tickets/` 配下の Markdown を正本とし、担当 `agent` のチケットを AI が自動実行するチケットループの前提設定である。
 
 1. **チケットリポジトリのクローン**: チケット正本リポジトリをローカルへクローンする（コミット・push 権限が必須。ループは着手宣言・進捗・手離しを都度 push する）
 2. **ワークスペース設定**（`.vscode/settings.json`）:
@@ -386,7 +386,7 @@ Claude Code（対話セッション・ヘッドレスの委譲セッションと
    ```
 
    - `tickets.directory`: チケットリポジトリのルートまたは `.tickets/` 自体（絶対パスまたはワークスペース相対）
-   - `tickets.workspace`: チケットの `workspace` と完全一致で照合する自ワークスペース識別子（enum: `anytime-markdown` / `anytime-trade` / `other`）。**worktree 配下や別名クローンではディレクトリ名が enum と一致せず全チケットが対象外になる**ため、明示設定が必須
+   - `tickets.workspace`: チケットの `workspace` と完全一致で照合する自ワークスペース識別子（任意の文字列。未設定時はフォルダ名）。**worktree 配下や別名クローンではフォルダ名がチケットの `workspace` と一致せず全チケットが対象外になる**ため、明示設定が必須
 3. **ループの起動・停止**: Claude Code で `/anytime-loop-start` を 1 回実行すると 20 分間隔の cron が自己確保され、以後自動で tick が回る。停止は `/anytime-loop-stop`。cron はセッション限り（Claude 終了で消え、次回 `/anytime-loop-start` で再確保）
 4. **チケット返却通知（任意・LINE）**: 子セッションがチケットを手離した（担当が `user` へ戻った）ことを LINE へ push 通知する。
 

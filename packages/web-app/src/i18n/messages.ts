@@ -2,8 +2,6 @@ import {
   enMessages as markdownCoreEnMessages,
   jaMessages as markdownCoreJaMessages,
 } from '@anytime-markdown/markdown-editor/i18n/messages';
-import { ticketsMessagesEn } from '@anytime-markdown/tickets-viewer/i18n/en';
-import { ticketsMessagesJa } from '@anytime-markdown/tickets-viewer/i18n/ja';
 
 import architectureEnMessages from '../app/[locale]/architecture/i18n/en.json';
 import architectureJaMessages from '../app/[locale]/architecture/i18n/ja.json';
@@ -44,7 +42,6 @@ const mergedJa = {
   press: pressJaMessages,
   PrivacyServices: privacyServicesJaMessages,
   Report: reportJaMessages,
-  tickets: ticketsMessagesJa,
 };
 const mergedEn = {
   ...markdownCoreEnMessages,
@@ -55,7 +52,6 @@ const mergedEn = {
   press: pressEnMessages,
   PrivacyServices: privacyServicesEnMessages,
   Report: reportEnMessages,
-  tickets: ticketsMessagesEn,
 };
 
 export const messagesByLocale: Record<Locale, typeof mergedJa> = {

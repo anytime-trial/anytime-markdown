@@ -6,6 +6,80 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Added
+
+- Added a setup mode to the bundled skill `anytime-dev-audit`. `/anytime-dev-audit adopt` checks what a new or existing project is missing (`CLAUDE.md`, docsRoot, the `develop` branch, permissions, and so on), shows a plan, and creates only the items you approve. Without an argument, the skill still diagnoses without changing anything.
+
+## [2.2.0] - 2026-12-22
+
+### Added
+
+- Commands to engage and release the Kill Switch by hand: `Anytime Agent: Kill Switch` / `Release Kill Switch`. They moved here from the Anytime Trail extension, so the commands now live in the same extension as the blocking hook.
+- Added the bundled skill `anytime-doc-authoring` and the Claude Code Stop hook that asks for a review of edited Markdown. Both moved from the Anytime Markdown extension.
+  - The setting is `anytimeAgent.docCheckHook` (default `true`). While it is not set, the former setting `anytimeMarkdown.claudeDocCheckHook` is honored.
+  - Update the Anytime Markdown extension as well. Versions 1.29.0 and earlier can put the older version of the skill back when you run "Reinstall Markdown Skills" or open a workspace where they have not installed the skill yet. Those versions also register or remove the hook based only on the former setting, so set both settings to `false` to turn it off while using them.
+- Added the bundled skill `anytime-reverse-spec`, which moved from the Anytime Markdown extension. Generating the basic design documents still requires the Anytime Trail extension.
+  - The `c4Scope` of generated documents now follows the rules of `anytime-doc-authoring`: only `sys_…` for the whole system and `pkg_…` for packages. Previously, IDs of elements smaller than a package were also written.
+  - Update the Anytime Markdown extension as well. Versions 1.29.0 and earlier can put the older version of the skill back when you run "Reinstall Markdown Skills" or open a workspace where they have not installed the skill yet.
+
+### Changed
+
+- Bundled skill `anytime-reverse-spec`: reworked for Claude Code 2.1.355.
+  - The main file is about one fifth of its former length, and the steps of each phase moved to `references/`. The rules and the order of work now remain after the conversation is compacted.
+  - Each phase now waits for its subagents to finish, and subagents are started with both `model` and `effort`.
+  - Subagents write chapters 3–5 and 8–11 and the evaluation scores to files, and return only the key points to the main conversation.
+  - Output is checked in a working folder before it is copied to the output folder. `dry-run` leaves the output folder unchanged.
+  - When `anytimeTrail.workspace.path` is not set and `repoRoot` is not given, the skill checks that the Trail DB has a code graph for the current Git repository, and stops if it does not. Previously it analyzed the current folder without checking.
+- The `anytimeAgent.tickets.workspace` setting now accepts any project name instead of three fixed values. `anytime-loop-start` reports how many tickets it skipped for each `workspace` value.
+- The last activity in the worktree tooltip now uses the same format as the other views (for example, `2026/7/19 23:57`).
+- Bundled skill `anytime-dev-cycle`: how pre-merge review findings were handled is now recorded in the task `log.md` (§2.4). `anytime-cross-review` uses the same format.
+- Bundled skill `anytime-dev-cycle`: brought in line with Claude Code 2.1.355 and shortened to about half. The required gates are now at the top, so they remain after the conversation is compacted.
+  - The model and effort tables moved to `references/model-effort.md`, and the review log format to `references/review-log.md`.
+  - Subagents are started with both `model` and `effort`. The rule that forced a new subagent when its model differed from the main one is gone, because Claude Code keeps the model when a subagent is resumed.
+  - The skill no longer sets `effort: medium`, which overrode the level chosen with `/effort`.
+  - The preflight check now detects skill updates by content instead of date, and reports other live sessions in the same worktree. The block the extension manages in `CLAUDE.md` now asks to run it every time.
+  - The delegation check now also verifies `--workspace` and `cd <dir> &&` commands, and warns when it could not verify a command.
+- Bundled skills `anytime-dev-cycle` and `anytime-cross-review`: the Codex models are now `gpt-6.2-sol` and `gpt-6.3-astra`. A Codex CLI that offers these models is required.
+- Bundled skill `anytime-cross-review`: updated for Claude Code 2.1.355.
+  - Claude and Codex both run in the background, and the cross-check starts only after both have finished. The conditions for stopping are now at the top so that they survive conversation compaction.
+  - Removed the `effort: medium` setting that overrode the level chosen with `/effort`.
+  - Changes to rule files are judged by the rules before the change, and duplicates of existing code are reported as `info`.
+  - The default time limit for Codex is now 15 minutes instead of 5.
+- The bundled skill `anytime-loop-start` is now manual-only (`disable-model-invocation: true`). Run it as `/anytime-loop-start`. After the first run, the ticket loop still repeats automatically.
+- Bundled skill `anytime-analysis`: the description is shorter, to reduce the startup context. Trigger phrases and steps for proposals are unchanged (for co-occurrence graphs, see "Removed").
+- Bundled skill `anytime-analysis`: brought in line with Claude Code 2.1.355. The required gates are now at the top, so they remain after the conversation is compacted. The analysis steps are unchanged.
+  - The help text, thinking lenses and causal analysis steps moved to `references/` and are read only when needed.
+- Bundled skill `anytime-doc-authoring`: the format of findings in review documents is now shown with an example and the allowed values.
+- Bundled skill `anytime-dev-audit`: the diagnostic criteria now match Claude Code 2.1.355. Corrected items include the `MEMORY.md` limit (200 lines or 25KB), loading of rules with `paths`, direct reading of `AGENTS.md`, auto mode as the default, `onFailure` for hooks, and the fact that `Explore` does not receive CLAUDE.md.
+- Bundled skills (8 skills, all except `anytime-loop-stop`): references to documents, scripts and paths that exist only in the developer's environment were removed, so the skills apply to any project.
+  - `anytime-dev-cycle` is now triggered by code development and changes in general, not by a specific repository name.
+  - `anytime-doc-authoring` regenerates indexes with the project's command if there is one; otherwise they are updated by hand.
+  - `anytime-loop-start` now allows child sessions to push only with `push origin HEAD`, so force pushes are not allowed.
+  - Delegation to Codex uses `--sandbox workspace-write` where the sandbox can start.
+  - The delegation steps now state that the `Explore` and `Plan` subagents do not receive CLAUDE.md.
+
+### Removed
+
+- Bundled skill `anytime-analysis`: the mode that outputs co-occurrence graphs (`.cooc.json`) was removed; the skill now outputs proposals only. Viewing co-occurrence graphs and the MCP server of the Anytime Graph extension are unchanged.
+- Loop detections, section lock violations and Kill Switch operations are no longer recorded for the Anytime Trail extension. Warnings and blocking work as before.
+- Bundled skill `anytime-test-spec`: merged into §7 (test specification) of `anytime-doc-authoring`. Run it as `/anytime-doc-authoring テスト仕様書 <target>`. `.claude/skills/anytime-test-spec/` is deleted on activation.
+- Bundled skill `anytime-session-exit`: merged into the completion report of `anytime-dev-cycle` (§6). `.claude/skills/anytime-session-exit/` is deleted on activation. The `debrief` block that Anytime Trail imported is no longer output; the degree of completion, unresolved items and next concerns are written as ordinary text. The step that wrote the completion to the task `log.md` is gone as well.
+- The bundled development-process skills no longer refer to Anytime Trail. `anytime-analysis`, `anytime-cross-review` and `anytime-dev-cycle` use the Git history, review documents and searches of the design documents instead of the Trail databases and MCP server.
+- Bundled skill `anytime-dev-audit`: the diagnosis of Anytime Trail ingestion (D1–D5) and its scripts were removed. The check for settings that still point to another project (formerly D7) remains as a written step.
+- Bundled skills no longer refer to the skills of the Anytime Markdown extension (`anytime-markdown-output`, `anytime-markdown-usage`, `anytime-mermaid`). The rules for front matter, output folders and the check after writing are now in `anytime-doc-authoring`, so the skills work with this extension alone.
+- The ticket board was removed: the sidebar view, the open, reload and GitHub sign-in commands, and the settings `anytimeAgent.tickets.provider` and `anytimeAgent.tickets.github.*`. Your ticket files are kept. `anytimeAgent.tickets.directory` and `anytimeAgent.tickets.workspace`, which `anytime-loop-start` uses, are unchanged.
+
+### Fixed
+
+- Bundled skill `anytime-reverse-spec`: the SQL that reads the code graph always failed because it referred to the removed column `repo_name`.
+- When Claude is asked to write unrecorded decisions before compaction, the `log.md` location it is given now matches the one Anytime Trail imports. The location comes from the environment variable `MEMORY_CORE_JUDGMENT_LOG_DIR`, then `CLAUDE.md` at the root of the Git repository, then `docs` at the root. In a worktree, the root of the main repository is used. The guidance at session start and the warning about a missing record follow the same rule. Claude is not asked if the chosen location does not exist, or outside a Git repository.
+- Bundled skill `anytime-cross-review`: a Codex review that did not actually take place could be reported as a success with 0 findings.
+  - A missing base, a directory outside a Git repository, a target without changes, or an unknown argument now stops with exit code 4 before Codex starts. The forms `--base=<ref>` and `--cwd=<dir>` are now accepted instead of ignored.
+  - Output that does not follow the required format, even in part, and an empty cross-check are treated as failures and kept in the log. Findings are no longer dropped when the output quotes the end marker.
+  - Commits made by Codex, and changes to untracked files with non-ASCII names, are now detected as writes.
+  - On timeout or interruption, child processes started by Codex are stopped as well. Previously they could remain and change files later. On Windows, only the directly started process is stopped.
+  - When a write is detected, the log no longer contains file contents.
+
 ## [2.1.0] - 2026-12-21
 
 ### Added

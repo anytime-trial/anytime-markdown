@@ -194,7 +194,7 @@ describe('validateLepConfigInput', () => {
     expect(value.memory).toEqual({ fts: { rebuildIntervalMinutes: 120 } });
   });
 
-  it('廃止したローカル LLM の設定は、起動を止めず「未知」と区別して警告し、値を無視する', () => {
+  it('廃止した機能（ローカル LLM・設計書の取り込み）の設定は、起動を止めず「未知」と区別して警告し、値を無視する', () => {
     const { value, warnings } = validateLepConfigInput(
       {
         version: 1,
@@ -204,12 +204,13 @@ describe('validateLepConfigInput', () => {
         analyzers: {
           ConversationCaravanAnalyzer: { enabled: false },
           EmbeddingBackfillAnalyzer: { enabled: true },
+          SpecCaravanAnalyzer: { enabled: true },
         },
       },
       'test',
     );
     expect(value).toEqual({ version: 1, memory: {}, analyzers: {} });
-    expect(warnings).toHaveLength(6);
+    expect(warnings).toHaveLength(7);
     expect(warnings.every((w) => w.includes('廃止された設定'))).toBe(true);
     expect(mergeLepConfig(DEFAULT_LEP_CONFIG, value)).toEqual(DEFAULT_LEP_CONFIG);
   });
@@ -229,12 +230,12 @@ describe('disabledCaravanAnalyzerIds', () => {
     const cfg = mergeLepConfig(DEFAULT_LEP_CONFIG, {
       analyzers: {
         CodeCaravanAnalyzer: { enabled: false },
-        SpecCaravanAnalyzer: { enabled: false },
+        DriftCaravanAnalyzer: { enabled: false },
       },
     });
     expect(disabledCaravanAnalyzerIds(cfg).sort()).toEqual([
       'CodeCaravanAnalyzer',
-      'SpecCaravanAnalyzer',
+      'DriftCaravanAnalyzer',
     ]);
   });
 });
@@ -322,9 +323,9 @@ describe('mergeLepConfig', () => {
 
   it('merges analyzers per-id (unspecified ids preserved)', () => {
     const merged = mergeLepConfig(DEFAULT_LEP_CONFIG, {
-      analyzers: { SpecCaravanAnalyzer: { enabled: false } },
+      analyzers: { DriftCaravanAnalyzer: { enabled: false } },
     });
-    expect(merged.analyzers['SpecCaravanAnalyzer']).toEqual({ enabled: false });
+    expect(merged.analyzers['DriftCaravanAnalyzer']).toEqual({ enabled: false });
     expect(merged.analyzers['CodeCaravanAnalyzer']).toEqual({ enabled: true });
   });
 

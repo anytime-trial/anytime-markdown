@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.30.0] - 2026-12-22
+
+### Changed
+
+- No functional changes. The version was aligned with Anytime Markdown 1.30.0.
+
 ## [1.29.0] - 2026-12-21
 
 ### Fixed

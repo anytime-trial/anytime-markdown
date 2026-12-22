@@ -22,8 +22,8 @@ export const MEMORY_ANALYZER_IDS = [
   'CodeCaravanAnalyzer',
   'BugHistoryCaravanAnalyzer',
   'ReviewFindingCaravanAnalyzer',
-  'SpecCaravanAnalyzer',
   'DriftCaravanAnalyzer',
+  'JudgmentLogCaravanAnalyzer',
 ] as const;
 
 export type CaravanAnalyzerId = (typeof MEMORY_ANALYZER_IDS)[number];
@@ -398,12 +398,16 @@ const KNOWN_TOP_LEVEL_KEYS = new Set([
 ]);
 
 /**
- * ローカル LLM の廃止で使われなくなったキー。既存の lep.json に残っていても起動を止めず、
+ * 廃止した機能（ローカル LLM・設計書の取り込み）のキー。既存の lep.json に残っていても起動を止めず、
  * 綴り違いの「未知のキー」とは区別して、消してよいことを伝える。
  */
 const RETIRED_TOP_LEVEL_KEYS = new Set(['llm', 'throttle']);
 const RETIRED_MEMORY_KEYS = ['rag', 'conversation'] as const;
-const RETIRED_ANALYZER_IDS = new Set(['ConversationCaravanAnalyzer', 'EmbeddingBackfillAnalyzer']);
+const RETIRED_ANALYZER_IDS = new Set([
+  'ConversationCaravanAnalyzer',
+  'EmbeddingBackfillAnalyzer',
+  'SpecCaravanAnalyzer',
+]);
 
 function retiredKeyWarning(sourceLabel: string, key: string): string {
   return `${sourceLabel}: "${key}" は廃止された設定のため使われません (削除して構いません)`;
@@ -977,7 +981,7 @@ const LEP_TOP_COMMENT = {
     '実行する Wave (Layer) 範囲。disabled=何もしない / sources=Wave1のみ / primary=Wave1+2 / memory=Wave3のみ / primary+memory=Wave1+2+3 / all=Wave1+2+3+4(全実行)。Wave1=sources取込, Wave2=primary解析, Wave3=memory(記憶), Wave4=derived(横断集計)。',
   schedule: 'パイプラインの定期実行設定。',
   analyzers:
-    '各 analyzer の有効/無効。Layer2(primary)=Release/Coverage/Behavior/CommitFiles/SubagentType/MessageCommit(取込・解析を個別抑止可), Layer3(memory)=5個, Layer4(derived)=Dora/CrossSource(stage=all時のみ実行)。SessionImporter 等の核 analyzer は toggle 不可。enabled以外のキーは無視される。',
+    '各 analyzer の有効/無効。Layer2(primary)=Release/Coverage/Behavior/CommitFiles/SubagentType/MessageCommit(取込・解析を個別抑止可), Layer3(memory)=4個, Layer4(derived)=Dora/CrossSource(stage=all時のみ実行)。SessionImporter 等の核 analyzer は toggle 不可。enabled以外のキーは無視される。',
   sources:
     '外部ソース取込設定 (Layer1)。gitRoots=解析対象 git リポジトリのルート群(拡張・daemon 共通。拡張は anytimeTrail.workspace.path も追加) / github=PR取込 / claude=セッションログ探索元 / codex=Codexセッション探索元。',
   memory: 'memory pipeline のパラメータ。stage が memory を含む(memory/primary+memory/all)時のみ効く。',
@@ -988,8 +992,8 @@ const LEP_ANALYZER_COMMENTS: Record<string, string> = {
   CodeCaravanAnalyzer: 'Layer3 memory。コードグラフ→記憶。',
   BugHistoryCaravanAnalyzer: 'Layer3 memory。バグ履歴→記憶。',
   ReviewFindingCaravanAnalyzer: 'Layer3 memory。レビュー指摘→記憶。',
-  SpecCaravanAnalyzer: 'Layer3 memory。仕様→記憶。',
   DriftCaravanAnalyzer: 'Layer3 memory。drift→記憶。',
+  JudgmentLogCaravanAnalyzer: 'Layer3 memory。判断ログ(log.md)→判断・指示・drift の解決・レビュー対処・振り返りの訂正。',
   DoraMetricsAggregator: "Layer4 derived。DORA 指標集計。stage='all' の時のみ実行(opt-in)。",
   CrossSourceCorrelator: "Layer4 derived。クロスソース相関(PR↔commit等)。stage='all' の時のみ実行(opt-in)。",
   ReleaseResolver: 'Layer2 primary。git tag→releases 解決 + release codegraph 連動。無効化でリリース取込を停止。',

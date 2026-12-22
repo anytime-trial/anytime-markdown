@@ -192,93 +192,6 @@ describe('POST /api/c4/communities/upsert-*', () => {
 });
 
 // ---------------------------------------------------------------------------
-// POST /api/c4/manual-elements and related
-// ---------------------------------------------------------------------------
-
-describe('POST/PATCH/DELETE /api/c4/manual-elements', () => {
-  let server: TrailDataServer;
-  let db: TrailDatabase;
-  let port: number;
-
-  beforeEach(async () => { ({ server, db, port } = await makeServer()); });
-  afterEach(async () => { await server.stop(); db.close(); });
-
-  it('POST /api/c4/manual-elements returns 200 or 400', async () => {
-    const res = await fetch(`http://127.0.0.1:${port}/api/c4/manual-elements?repo=test-repo`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ label: 'TestEl', type: 'container' }),
-    });
-    expect([200, 400]).toContain(res.status);
-  });
-
-  it('DELETE /api/c4/manual-elements/:id returns 200, 400, or 404', async () => {
-    const res = await fetch(`http://127.0.0.1:${port}/api/c4/manual-elements/nonexistent?repo=test-repo`, {
-      method: 'DELETE',
-    });
-    expect([200, 400, 404]).toContain(res.status);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// POST/DELETE /api/c4/manual-relationships
-// ---------------------------------------------------------------------------
-
-describe('POST/DELETE /api/c4/manual-relationships', () => {
-  let server: TrailDataServer;
-  let db: TrailDatabase;
-  let port: number;
-
-  beforeEach(async () => { ({ server, db, port } = await makeServer()); });
-  afterEach(async () => { await server.stop(); db.close(); });
-
-  it('POST /api/c4/manual-relationships returns 200 or 400', async () => {
-    const res = await fetch(`http://127.0.0.1:${port}/api/c4/manual-relationships?repo=test-repo`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ fromId: 'el1', toId: 'el2', label: 'uses' }),
-    });
-    expect([200, 400]).toContain(res.status);
-  });
-
-  it('DELETE /api/c4/manual-relationships/:id returns 200, 400, or 404', async () => {
-    const res = await fetch(`http://127.0.0.1:${port}/api/c4/manual-relationships/nonexistent?repo=test-repo`, {
-      method: 'DELETE',
-    });
-    expect([200, 400, 404]).toContain(res.status);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// POST/PATCH/DELETE /api/c4/manual-groups
-// ---------------------------------------------------------------------------
-
-describe('POST/PATCH/DELETE /api/c4/manual-groups', () => {
-  let server: TrailDataServer;
-  let db: TrailDatabase;
-  let port: number;
-
-  beforeEach(async () => { ({ server, db, port } = await makeServer()); });
-  afterEach(async () => { await server.stop(); db.close(); });
-
-  it('POST /api/c4/manual-groups returns 200 or 400', async () => {
-    const res = await fetch(`http://127.0.0.1:${port}/api/c4/manual-groups?repo=test-repo`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: 'MyGroup' }),
-    });
-    expect([200, 400]).toContain(res.status);
-  });
-
-  it('DELETE /api/c4/manual-groups/:id returns 200, 400, or 404', async () => {
-    const res = await fetch(`http://127.0.0.1:${port}/api/c4/manual-groups/nonexistent?repo=test-repo`, {
-      method: 'DELETE',
-    });
-    expect([200, 400, 404]).toContain(res.status);
-  });
-});
-
-// ---------------------------------------------------------------------------
 // CORS header handling
 // ---------------------------------------------------------------------------
 
@@ -370,7 +283,7 @@ describe('decodePathParam', () => {
 });
 
 // ---------------------------------------------------------------------------
-// setTokenBudgetConfig + setC4Provider
+// setC4Provider
 // ---------------------------------------------------------------------------
 
 describe('TrailDataServer — configuration methods', () => {
@@ -380,12 +293,6 @@ describe('TrailDataServer — configuration methods', () => {
 
   beforeEach(async () => { ({ server, db, port } = await makeServer()); });
   afterEach(async () => { await server.stop(); db.close(); });
-
-  it('setTokenBudgetConfig does not throw', () => {
-    expect(() => {
-      server.setTokenBudgetConfig({ dailyLimitTokens: 100000, sessionLimitTokens: 10000, alertThresholdPct: 80 });
-    }).not.toThrow();
-  });
 
   it('setC4Provider does not throw', () => {
     expect(() => {

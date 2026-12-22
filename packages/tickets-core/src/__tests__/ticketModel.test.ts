@@ -2,7 +2,6 @@ import {
   TICKET_ASSIGNEES,
   TICKET_STATUSES,
   TICKET_PRIORITIES,
-  TICKET_WORKSPACES,
   parseTicketMarkdown,
   validateTicketFrontmatter,
   serializeTicket,
@@ -154,11 +153,26 @@ describe('validateTicketFrontmatter', () => {
     }
   });
 
-  it('enum 外の workspace を拒否する（新規属性は旧値が無いため厳密検証）', () => {
-    expect(validateTicketFrontmatter({ ...VALID_FM, workspace: 'bogus' }).ok).toBe(false);
-    for (const workspace of TICKET_WORKSPACES) {
-      expect(validateTicketFrontmatter({ ...VALID_FM, workspace }).ok).toBe(true);
-    }
+  it.each(['anytime-markdown', 'other', 'my-app', '社内ツール', 'My App', '2026'])(
+    'workspace は任意の文字列を受け付け、書き出して読み戻しても変わらない: %s',
+    (workspace) => {
+      const result = validateTicketFrontmatter({ ...VALID_FM, workspace });
+      if (!result.ok) throw new Error(result.errors.join(' / '));
+      const parsed = parseTicketMarkdown(serializeTicket(result.value, ''));
+      expect(parsed?.frontmatter.workspace).toBe(workspace);
+    },
+  );
+
+  it.each([[''], [' my-app'], ['my-app '], ['a\nstatus: completed'], ['a\u2028b'], ['a\u2029b'], [2026], [[]], [null]])(
+    '不正な workspace を拒否する: %j',
+    (workspace) => {
+      const result = validateTicketFrontmatter({ ...VALID_FM, workspace });
+      expect(result.ok).toBe(false);
+      if (!result.ok) expect(result.errors.join()).toContain('workspace');
+    },
+  );
+
+  it('workspace は未設定でもよい', () => {
     const { workspace: _omitted, ...withoutWorkspace } = VALID_FM;
     expect(validateTicketFrontmatter(withoutWorkspace).ok).toBe(true);
   });

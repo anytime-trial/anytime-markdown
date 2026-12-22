@@ -1,5 +1,5 @@
-// Flight Record 指示台帳の直書きが caravan-book.db 上で成立することの検証
-// （2026-08-07 の activity.db → caravan-book.db 移設に追随）。
+// Flight Record 指示台帳の読み取りが caravan-book.db 上で成立することの検証
+// （2026-08-07 の activity.db → caravan-book.db 移設に追随。台帳の書き手は判断ログ log.md の取り込み）。
 // mkdtempSync の一時ディレクトリに caravan-book.db を作り、本番 DB へ触れない。
 
 import * as fs from 'node:fs';
@@ -7,12 +7,8 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 
 import { openCaravanDb, type OpenedDb } from '../openDb';
-import {
-  closeInstructionDirect,
-  continueInstructionDirect,
-  listOpenInstructionsDirect,
-  openInstructionDirect,
-} from '../instructions';
+import { listOpenInstructionsDirect } from '../instructions';
+import { insertInstructionRow } from '../../__tests__/helpers/judgmentFixtures';
 
 describe('openCaravanDb', () => {
   let tempDir: string;
@@ -52,7 +48,7 @@ describe('openCaravanDb', () => {
   });
 });
 
-describe('instructions direct write on caravan-book.db', () => {
+describe('listOpenInstructionsDirect on caravan-book.db', () => {
   let tempDir: string;
   let dbPath: string;
   let opened: OpenedDb;
@@ -71,45 +67,25 @@ describe('instructions direct write on caravan-book.db', () => {
     fs.rmSync(tempDir, { recursive: true, force: true });
   });
 
-  it('new → list → continue → close の round trip が成立する', () => {
-    const declared = openInstructionDirect(opened.db, {
-      sessionId: 'sess-1',
-      summary: 'テスト指示',
-      originPrompt: 'やって',
-      workspacePath: '/ws',
+  it('未完了のタスクだけを、ワークスペースで絞って新しい順に返す', () => {
+    insertInstructionRow(opened.db, {
+      id: 'TASK-20261220-old', sessionIds: ['s1'], summary: '古い', workspacePath: '/ws', startedAt: '2026-12-20T00:00:00.000Z',
     });
-    expect(declared.instructionId).toBeTruthy();
-    expect(declared.sequence).toBe(1);
-
-    const open1 = listOpenInstructionsDirect(opened.db, '/ws', 10);
-    expect(open1).toHaveLength(1);
-    expect(open1[0]?.summary).toBe('テスト指示');
-    expect(open1[0]?.sessionCount).toBe(1);
-
-    const continued = continueInstructionDirect(opened.db, {
-      sessionId: 'sess-2',
-      instructionId: declared.instructionId,
-      workspacePath: '/ws',
+    insertInstructionRow(opened.db, {
+      id: 'TASK-20261221-new', sessionIds: ['s2', 's3'], summary: '新しい', workspacePath: '/ws', startedAt: '2026-12-21T00:00:00.000Z',
     });
-    expect(continued.sequence).toBe(2);
-
-    const closed = closeInstructionDirect(opened.db, declared.instructionId);
-    expect(closed.instructionId).toBe(declared.instructionId);
-    expect(listOpenInstructionsDirect(opened.db, '/ws', 10)).toHaveLength(0);
-  });
-
-  it('別ワークスペースの指示への継続宣言は拒否される', () => {
-    const declared = openInstructionDirect(opened.db, {
-      sessionId: 'sess-1',
-      summary: 'ws A の指示',
-      workspacePath: '/ws-a',
+    insertInstructionRow(opened.db, {
+      id: 'TASK-20261221-done', sessionIds: ['s4'], summary: '完了', workspacePath: '/ws', closedAt: '2026-12-21T05:00:00.000Z',
     });
-    expect(() =>
-      continueInstructionDirect(opened.db, {
-        sessionId: 'sess-2',
-        instructionId: declared.instructionId,
-        workspacePath: '/ws-b',
-      }),
-    ).toThrow();
+    insertInstructionRow(opened.db, { id: 'TASK-20261221-other', sessionIds: ['s5'], summary: '別', workspacePath: '/ws-b' });
+
+    const rows = listOpenInstructionsDirect(opened.db, '/ws', 10);
+
+    expect(rows.map((r) => [r.id, r.sessionCount])).toEqual([
+      ['TASK-20261221-new', 2],
+      ['TASK-20261220-old', 1],
+    ]);
+    // log.md 由来の指示は人の最初のプロンプトを持たない
+    expect(rows[0]?.originPrompt).toBe('');
   });
 });

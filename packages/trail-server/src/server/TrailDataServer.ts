@@ -2,10 +2,8 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { randomUUID } from 'node:crypto';
 
-import { DRIFT_RESOLUTION_KINDS, parseDriftResolutionKind } from '@anytime-markdown/trail-caravan-book';
-import { type AcceptanceDecidedBy, type AcceptanceRoute, type AcceptanceVerdict, computeBusFactor, computeFlightOutcome, type CurrentCoverageRow, detectUserFeedback, extractLessonCandidates, extractSelfAssessment, type FlightOutcome, type FlightReviewManualPatch, type RationaleAuditStatus, type ReleaseCoverageRow, type TrailGraph } from '@anytime-markdown/trail-activity';
+import { type AcceptanceDecidedBy, type AcceptanceRoute, type AcceptanceVerdict, computeBusFactor, type CurrentCoverageRow, type FlightOutcome, type RationaleAuditStatus, type ReleaseCoverageRow, type TrailGraph } from '@anytime-markdown/trail-activity';
 import type { C4Model, C4ModelPayload, DsmMatrix, FeatureMatrix,MessageInput } from '@anytime-markdown/trail-activity/c4';
 import {
   aggregateCoverageFromDb,
@@ -76,14 +74,14 @@ import type { Logger, LogLevel } from '../runtime/Logger';
 import type { LogService } from '../services/LogService';
 import { combineLoggers,LogSink } from '../services/LogSink';
 import { AlignmentApiHandler } from './AlignmentApiHandler';
-import { EmergencyApiHandler } from './EmergencyApiHandler';
-import { C4ManualApiHandler } from './C4ManualApiHandler';
+import { CommunityApiHandler } from './CommunityApiHandler';
 import { CodeGraphApiHandler } from './CodeGraphApiHandler';
 import { sumDailyTokensFromJsonl } from './dailyTokensFromJsonl';
 import { DocsApiHandler } from './DocsApiHandler';
 import { sendServerError } from './errorResponse';
 import { handlePostLogs } from './logsApi';
 import { CaravanApiHandler } from './CaravanApiHandler';
+import { withJudgmentLogReasons } from './emergencyReasons';
 import { PromptsApiHandler } from './PromptsApiHandler';
 import { badRequestMessage, isForbiddenMutation, isLocalhostOrigin, parseRequestUrl } from './requestGuards';
 import { ANY_METHOD, createRouteContext, type RouteDescriptor, RouteTable } from './routing';
@@ -287,8 +285,6 @@ export interface C4DataProvider {
   handleCluster(enabled: boolean): void;
   handleRefresh(): void;
   handleResetClaudeActivity(): void;
-  getManualElements(repoName: string): readonly import('@anytime-markdown/trail-activity').ManualElement[];
-  getManualRelationships(repoName: string): readonly import('@anytime-markdown/trail-activity').ManualRelationship[];
 }
 
 // ---------------------------------------------------------------------------
@@ -310,8 +306,6 @@ export class TrailDataServer {
   private callHierarchyIndexRepo: string | undefined;
   onOpenDocLink: ((docPath: string) => void) | undefined;
   onOpenFile: ((filePath: string, line?: number) => void) | undefined;
-  onAddNotePage: ((payload: { title: string; contextMarkdown: string; imageDataUrl?: string }) => void) | undefined;
-  onTokenBudgetExceeded: ((status: import('./types').TokenBudgetUpdatedMessage) => void) | undefined;
 
   /** POST /api/analyze/current ハンドラ。extension.ts で登録される */
   onAnalyzeCurrentCode:
@@ -339,11 +333,6 @@ export class TrailDataServer {
 
   /** 現在進行中の解析タスク種別。並行実行時の 409 判定に使う */
   private analysisInProgress: { kind: 'current' | 'release' | 'commit' | 'all'; startedAt: number } | null = null;
-  private tokenBudgetConfig: { dailyLimitTokens: number | null; sessionLimitTokens: number | null; alertThresholdPct: number } = {
-    dailyLimitTokens: null,
-    sessionLimitTokens: null,
-    alertThresholdPct: 80,
-  };
 
   private codeGraphService: CodeGraphService | undefined;
   private analyzeAllRunner: AnalyzeAllRunner | undefined;
@@ -352,11 +341,10 @@ export class TrailDataServer {
   private logCleanupTimer: NodeJS.Timeout | null = null;
   private dailyTokensCache: { value: number; expiresAt: number } | null = null;
   private readonly promptsApi: PromptsApiHandler;
-  private readonly c4ManualApi: C4ManualApiHandler;
+  private readonly communityApi: CommunityApiHandler;
   private readonly codeGraphApi: CodeGraphApiHandler;
   private readonly docsApi: DocsApiHandler;
   private readonly alignmentApi: AlignmentApiHandler;
-  private readonly emergencyApi: EmergencyApiHandler;
   /**
    * Flight Record（caravan_flight_reviews / instructions / caravan_instruction_sessions）の永続化層。
    * 保存先は caravan-book.db（2026-08-07 移設）のため caravanDbPath 未注入の構成では null になり、
@@ -443,24 +431,19 @@ export class TrailDataServer {
       }
     }
     this.promptsApi = new PromptsApiHandler(this.logger.child('PromptsApiHandler'));
-    this.c4ManualApi = new C4ManualApiHandler(
+    this.communityApi = new CommunityApiHandler(
       this.trailDb,
       {
         notifyModelUpdated: () => this.notify('model-updated'),
         notifyCodeGraphUpdated: () => this.notifyCodeGraphUpdated(),
         refreshCodeGraphCache: (repoName?: string) => this.refreshCodeGraphCache(repoName),
       },
-      this.logger.child('C4ManualApiHandler'),
+      this.logger.child('CommunityApiHandler'),
     );
     this.codeGraphApi = new CodeGraphApiHandler(this.trailDb, this.logger.child('CodeGraphApiHandler'));
     this.alignmentApi = new AlignmentApiHandler(
       this.trailDb,
       this.logger.child('AlignmentApiHandler'),
-      { gitRepoRoot: this.gitRoot },
-    );
-    this.emergencyApi = new EmergencyApiHandler(
-      this.trailDb,
-      this.logger.child('EmergencyApiHandler'),
       { gitRepoRoot: this.gitRoot },
     );
     this.docsApi = new DocsApiHandler(
@@ -669,10 +652,6 @@ export class TrailDataServer {
     }
   }
 
-  setTokenBudgetConfig(config: { dailyLimitTokens: number | null; sessionLimitTokens: number | null; alertThresholdPct: number }): void {
-    this.tokenBudgetConfig = config;
-  }
-
   setC4Provider(getProvider: () => C4DataProvider | undefined): void {
     this.getC4Provider = getProvider;
   }
@@ -736,11 +715,10 @@ export class TrailDataServer {
     this.registerTrailRoutes(table);
     this.registerAnalyzeRoutes(table);
     this.registerRecordRoutes(table);
-    this.registerEmergencyRoutes(table);
     this.registerOpsRoutes(table);
     this.registerC4ModelRoutes(table);
     this.registerC4AnalysisRoutes(table);
-    this.registerC4ManualRoutes(table);
+    this.registerCommunityRoutes(table);
     this.registerCodeGraphRoutes(table);
     this.registerInsightRoutes(table);
     this.registerCaravanDriftRoutes(table);
@@ -886,15 +864,14 @@ export class TrailDataServer {
 
   /** セッション記録系（安全点・緊急ログ・運航後レビュー・ユーザーフィードバック・受入台帳）。 */
   private registerRecordRoutes(t: RouteTable): void {
-    t.exact('POST', '/api/trail/token-budget', ({ req, res }) => this.handleTokenBudget(req, res));
+    t.exact('POST', '/api/trail/token-budget', ({ req, res }) => this.handleSessionUsage(req, res));
     t.exact('POST', '/api/trail/safe-points', ({ req, res }) => this.handleRecordSafePoint(req, res));
     t.exact('GET', '/api/trail/safe-points', ({ res, url }) => this.handleListSafePoints(res, url.searchParams));
     t.exact('POST', '/api/trail/emergency-log', ({ req, res }) => this.handleRecordEmergencyEvent(req, res));
     t.exact('GET', '/api/trail/emergency-log', ({ res, url }) => this.handleListEmergencyEvents(res, url.searchParams));
-    t.exact('POST', '/api/trail/flight-reviews', ({ req, res }) => this.handleRecordFlightReview(req, res));
     t.exact('GET', '/api/trail/flight-reviews', ({ res, url }) => this.handleListFlightReviews(res, url.searchParams));
     t.pattern('PATCH', /^\/api\/trail\/flight-reviews\/([^/]+)$/, ({ req, res, params }) =>
-      this.handleUpdateFlightReviewManual(req, res, decodeURIComponent(params[0] ?? '')));
+      this.handleUpdateFlightReviewAudit(req, res, decodeURIComponent(params[0] ?? '')));
     // Flight Record: 指示単位の実行記録。/open は :id パターンより先に登録する
     // （後だと 'open' が指示 ID として食われる）。
     // Flight Record のワークスペース選択肢。activity.db（指示・実行記録）と trail-caravan-book
@@ -902,10 +879,8 @@ export class TrailDataServer {
     t.exact('GET', '/api/trail/workspaces', ({ res }) => this.handleListWorkspaces(res));
     t.exact('GET', '/api/trail/instructions/open', ({ res, url }) => this.handleListOpenInstructions(res, url.searchParams));
     t.exact('GET', '/api/trail/instructions', ({ res, url }) => this.handleListInstructionRecords(res, url.searchParams));
-    t.exact('POST', '/api/trail/instructions', ({ req, res }) => this.handleDeclareInstruction(req, res));
     t.pattern('GET', /^\/api\/trail\/instructions\/([^/]+)\/sessions$/, ({ res, params }) =>
       this.handleListInstructionSessions(res, decodeURIComponent(params[0] ?? '')));
-    t.exact('POST', '/api/trail/user-feedback', ({ req, res }) => this.handleRecordUserFeedback(req, res));
     t.exact('GET', '/api/trail/user-feedback', ({ res, url }) => this.handleListUserFeedback(res, url.searchParams));
     // 自律受入基盤 S5: 受入台帳（farm と人手記録の書き込み・retro の参照経路）
     t.exact('POST', '/api/trail/acceptance', ({ req, res }) => this.handleUpsertAcceptanceRecord(req, res));
@@ -915,18 +890,6 @@ export class TrailDataServer {
       if (!this.requireJsonContentType(req, res)) return;
       this.handleInsertMessageCommit(req, res);
     });
-  }
-
-  /**
-   * Phase 5 S5: trail-viewer の EmergencyPanel 経路。変更系は EmergencyApiHandler 側で
-   * Origin allowlist + カスタムヘッダ + Content-Type を検証する（localhost バインドは
-   * クロスオリジン送信そのものを防げないため、CSRF 対策をハンドラ内に閉じて持つ）。
-   */
-  private registerEmergencyRoutes(t: RouteTable): void {
-    t.exact('GET', '/api/trail/emergency-state', ({ req, res }) => this.emergencyApi.handleGetState(req, res));
-    t.exact('POST', '/api/trail/emergency/kill-switch', ({ req, res }) => this.emergencyApi.handleKillSwitch(req, res));
-    t.exact('POST', '/api/trail/emergency/release', ({ req, res }) => this.emergencyApi.handleRelease(req, res));
-    t.exact('POST', '/api/trail/emergency/rollback', ({ req, res }) => this.emergencyApi.handleRollback(req, res));
   }
 
   /** ログ・設定・トレースファイル。 */
@@ -950,7 +913,7 @@ export class TrailDataServer {
     t.exact('GET', '/api/c4/releases', ({ res }) => this.handleC4ReleasesEndpoint(res));
     t.exact('GET', '/api/c4/model', (ctx) =>
       this.handleC4ModelEndpoint(ctx.res, ctx.query('release', 'current'), ctx.queryOpt('repo')));
-    t.exact('GET', '/api/c4/communities', ({ res, url }) => this.c4ManualApi.listCommunities(res, url));
+    t.exact('GET', '/api/c4/communities', ({ res, url }) => this.communityApi.listCommunities(res, url));
     t.exact('GET', '/api/c4/dsm', (ctx) =>
       this.handleC4DsmEndpoint(ctx.res, ctx.query('release', 'current'), ctx.queryOpt('repo')));
     t.exact('GET', '/api/c4/tree', ({ res }) => this.handleC4TreeEndpoint(res));
@@ -994,36 +957,16 @@ export class TrailDataServer {
     });
   }
 
-  /** 手動 C4（要素・関係・グループ・コミュニティ要約）。書き込み系は Content-Type を検証する。 */
-  private registerC4ManualRoutes(t: RouteTable): void {
+  /** コミュニティ要約・マッピングの書き込み。Content-Type を検証する。 */
+  private registerCommunityRoutes(t: RouteTable): void {
     t.exact('POST', '/api/c4/communities/upsert-summaries', ({ req, res, url }) => {
       if (!this.requireJsonContentType(req, res)) return;
-      return this.c4ManualApi.upsertCommunitySummaries(req, res, url);
+      return this.communityApi.upsertCommunitySummaries(req, res, url);
     });
     t.exact('POST', '/api/c4/communities/upsert-mappings', ({ req, res, url }) => {
       if (!this.requireJsonContentType(req, res)) return;
-      return this.c4ManualApi.upsertCommunityMappings(req, res, url);
+      return this.communityApi.upsertCommunityMappings(req, res, url);
     });
-    t.exact('POST', '/api/c4/manual-elements', ({ req, res, url }) => {
-      if (!this.requireJsonContentType(req, res)) return;
-      return this.c4ManualApi.createElement(req, res, url);
-    });
-    // ID は percent-decode せずに渡す（現行の挙動を保つ）。
-    t.pattern('PATCH', /^\/api\/c4\/manual-elements\/([^/]+)$/, ({ req, res, url, params }) =>
-      this.c4ManualApi.updateElement(req, res, url, params[0]));
-    t.pattern('DELETE', /^\/api\/c4\/manual-elements\/([^/]+)$/, ({ res, url, params }) =>
-      this.c4ManualApi.deleteElement(res, url, params[0]));
-    t.exact('GET', '/api/c4/manual-relationships', ({ res, url }) => this.c4ManualApi.listRelationships(res, url));
-    t.exact('POST', '/api/c4/manual-relationships', ({ req, res, url }) =>
-      this.c4ManualApi.createRelationship(req, res, url));
-    t.pattern('DELETE', /^\/api\/c4\/manual-relationships\/([^/]+)$/, ({ res, url, params }) =>
-      this.c4ManualApi.deleteRelationship(res, url, params[0]));
-    t.exact('GET', '/api/c4/manual-groups', ({ res, url }) => this.c4ManualApi.listGroups(res, url));
-    t.exact('POST', '/api/c4/manual-groups', ({ req, res, url }) => this.c4ManualApi.createGroup(req, res, url));
-    t.pattern('PATCH', /^\/api\/c4\/manual-groups\/([^/]+)$/, ({ req, res, url, params }) =>
-      this.c4ManualApi.updateGroup(req, res, url, params[0]));
-    t.pattern('DELETE', /^\/api\/c4\/manual-groups\/([^/]+)$/, ({ res, url, params }) =>
-      this.c4ManualApi.deleteGroup(res, url, params[0]));
   }
 
   private registerCodeGraphRoutes(t: RouteTable): void {
@@ -1131,44 +1074,6 @@ export class TrailDataServer {
         }));
     });
 
-    // エージェント照会（MCP search_caravan_book が記録した検索）の直近リスト（画面設計書 §2.5）
-    t.exact('GET', '/api/caravan/knowledge-graph/agent-searches', (ctx) =>
-      this.respondCaravanJson(ctx.res, '/api/caravan/knowledge-graph/agent-searches',
-        this.caravanApi.getAgentSearches({
-          limit: clampInt(ctx.url.searchParams.get('limit'), 10, 1, 50),
-        })));
-
-    // 画面検索の計測イベント（記録は検索機能の受け入れ条件。失敗は ok:false で fail-open）
-    t.exact('POST', '/api/caravan/knowledge-graph/search-events', (ctx) => {
-      if (!this.requireJsonContentType(ctx.req, ctx.res)) return;
-      return this.readJsonBody(ctx.req).then(async (body) => {
-        const b = body as Record<string, unknown>;
-        const kind = typeof b['kind'] === 'string' ? b['kind'] : '';
-        const query = typeof b['query'] === 'string' ? b['query'] : '';
-        if (!['search', 'ego_open', 'clear'].includes(kind)) {
-          ctx.res.writeHead(400, JSON_HEADERS);
-          ctx.res.end(JSON.stringify({ error: 'invalid kind' }));
-          return;
-        }
-        const data = await this.caravanApi.recordSearchEvent({
-          kind: kind as 'search' | 'ego_open' | 'clear',
-          query,
-          ...(typeof b['resultCount'] === 'number' ? { resultCount: b['resultCount'] } : {}),
-          ...(typeof b['entityId'] === 'string' ? { entityId: b['entityId'] } : {}),
-          // 起点動線（screen spec §3.6）。列挙外は recordSearchEvent 側が ok:false へ落とす
-          ...(typeof b['origin'] === 'string'
-            ? { origin: b['origin'] as 'search' | 'citation' | 'agent_history' }
-            : {}),
-        });
-        ctx.res.writeHead(200, JSON_HEADERS);
-        ctx.res.end(JSON.stringify(data));
-      }).catch((err: unknown) => {
-        this.logger.error(`[/api/caravan/knowledge-graph/search-events POST] ${String(err)}`);
-        ctx.res.writeHead(500, JSON_HEADERS);
-        ctx.res.end(JSON.stringify({ error: String(err) }));
-      });
-    });
-
     t.exact('GET', '/api/caravan/drift/by-day', (ctx) => {
       return this.caravanApi.listDriftHistoryByDay({
         since: ctx.queryOpt('since'),
@@ -1207,28 +1112,6 @@ export class TrailDataServer {
       });
     });
 
-    t.prefix('POST', '/api/caravan/drift/events/', (ctx) => {
-      if (!this.requireJsonContentType(ctx.req, ctx.res)) return;
-      const eventId = decodePathParam(ctx.pathname, '/api/caravan/drift/events/', '/resolve');
-      return this.readJsonBody(ctx.req).then(async (body) => {
-        const note = typeof (body as Record<string, unknown>)['resolutionNote'] === 'string'
-          ? (body as Record<string, string>)['resolutionNote']
-          : '';
-        // FR-50: 区分は任意。省略は null（区分不明）で記録し、未知の値は黙って null にせず 400 にする。
-        const kind = parseDriftResolutionKind((body as Record<string, unknown>)['kind']);
-        if (kind === 'invalid') {
-          ctx.res.writeHead(400, JSON_HEADERS);
-          ctx.res.end(JSON.stringify({ error: `kind must be one of: ${DRIFT_RESOLUTION_KINDS.join(', ')}` }));
-          return;
-        }
-        const data = await this.caravanApi.resolveDriftEvent(eventId, note, kind);
-        ctx.res.writeHead(200, JSON_HEADERS);
-        ctx.res.end(JSON.stringify(data));
-      }).catch((err: unknown) => {
-        this.logger.error(`[/api/caravan/drift/events/:id POST] ${String(err)}`);
-        ctx.res.writeHead(500); ctx.res.end();
-      });
-    });
   }
 
   /** Caravan API: 不具合・レビュー・パイプライン・エンティティ。 */
@@ -2105,7 +1988,7 @@ export class TrailDataServer {
   // -------------------------------------------------------------------------
 
   /**
-   * viewer へ配信するのと同じ C4 モデルを解決する（手動要素のマージ込み）。
+   * viewer へ配信するのと同じ C4 モデルを解決する。
    * 要素 ID を揃える必要があるメトリクス集約（例: /api/bus-factor?unit=c4）も同じ経路を使う。
    */
   private async resolveC4ModelPayload(releaseId: string, repo?: string): Promise<C4ModelPayload | null> {
@@ -2113,14 +1996,8 @@ export class TrailDataServer {
     const repoName = repo ?? (this.defaultRepo());
     const provider = this.getC4Provider?.();
     const store = this.trailDb.asC4ModelStore();
-    const manualProvider = repoName ? {
-      getElements: async (repo: string) =>
-        provider ? provider.getManualElements(repo) : this.trailDb.getManualElements(repo),
-      getRelationships: async (repo: string) =>
-        provider ? provider.getManualRelationships(repo) : this.trailDb.getManualRelationships(repo),
-    } : undefined;
     const featureMatrix = provider?.featureMatrix ?? this.trailDb.getCurrentFeatureMatrix() ?? undefined;
-    return fetchC4Model(store, releaseId, repoName, featureMatrix, manualProvider);
+    return fetchC4Model(store, releaseId, repoName, featureMatrix);
   }
 
   private async handleC4ModelEndpoint(res: http.ServerResponse, releaseId: string, repo?: string): Promise<void> {
@@ -2730,7 +2607,14 @@ export class TrailDataServer {
     return value;
   }
 
-  private handleTokenBudget(req: http.IncomingMessage, res: http.ServerResponse): void {
+  /**
+   * セッションの消費量（観測値）を返す。パスの token-budget は互換のため変えない。
+   * 予算の上限と超過通知は削除したが、~/.claude/scripts/session-hygiene.sh がこの応答の
+   * sessionTokens / turnCount で衛生の閾値を判定している。値を JSONL から二重に数え直すと、
+   * 集計条件のずれが「viewer とフックで違う数字が出る」形で表面化する（T-17 / proposal
+   * 20260805-session-hygiene-delegation-decay）。ok は既存クライアント互換のため残す。
+   */
+  private handleSessionUsage(req: http.IncomingMessage, res: http.ServerResponse): void {
     let body = '';
     req.on('data', (chunk: Buffer) => { body += chunk.toString(); });
     req.on('end', () => {
@@ -2750,40 +2634,18 @@ export class TrailDataServer {
         const { contextTokens, turnCount, messageCount } = TrailDataServer.getSessionStatsFromJsonl(sessionId);
         const dbDaily = this.trailDb.getDailyTokensToday();
         const dailyTokens = dbDaily > 0 ? dbDaily : this.getDailyTokensFromJsonl();
-        const { dailyLimitTokens, sessionLimitTokens, alertThresholdPct } = this.tokenBudgetConfig;
-
-        const status: import('./types').TokenBudgetUpdatedMessage = {
-          type: 'token-budget-updated',
+        const usage: import('./types').SessionUsageResponse = {
+          ok: true,
           sessionId,
           sessionTokens: contextTokens,
           dailyTokens,
-          dailyLimitTokens,
-          sessionLimitTokens,
-          alertThresholdPct,
           turnCount,
           messageCount,
         };
-
-        const payload = JSON.stringify(status);
-        for (const ws of this.clients) {
-          ws.send(payload);
-        }
-
-        const threshold = alertThresholdPct / 100;
-        const dailyExceeded = dailyLimitTokens !== null && dailyTokens >= dailyLimitTokens * threshold;
-        const sessionExceeded = sessionLimitTokens !== null && contextTokens >= sessionLimitTokens * threshold;
-        if (dailyExceeded || sessionExceeded) {
-          this.onTokenBudgetExceeded?.(status);
-        }
-
-        // 応答に観測値を載せるのは、フック（~/.claude/scripts/session-hygiene.sh）が同じ値で
-        // 衛生の閾値判定をするため。値を JSONL から二重に数え直すと、集計条件のずれが
-        // 「viewer とフックで違う数字が出る」形で表面化する（T-17 / proposal
-        // 20260805-session-hygiene-delegation-decay）。ok は既存クライアント互換のため残す。
         res.writeHead(200, JSON_HEADERS);
-        res.end(JSON.stringify({ ok: true, ...status }));
+        res.end(JSON.stringify(usage));
       } catch (err) {
-        this.logger.warn(`[handleTokenBudget] non-critical error, returning ok anyway: ${err instanceof Error ? err.message : String(err)}`);
+        this.logger.warn(`[handleSessionUsage] non-critical error, returning ok anyway: ${err instanceof Error ? err.message : String(err)}`);
         res.writeHead(200, JSON_HEADERS);
         res.end(JSON.stringify({ ok: true }));
       }
@@ -2957,10 +2819,16 @@ export class TrailDataServer {
     });
   }
 
+  /**
+   * 緊急イベントの一覧。理由は log.md の `緊急操作` から突き合わせる（spec 31.trail/24 FR-JL-11）。
+   * 手動の Rollback / Kill Switch は理由を記録しないため、突き合わせが無い行は reasonSource: null
+   * （viewer が「理由未記入」と出す）。log.md 側が読めなくても一覧そのものは返す。
+   */
   private handleListEmergencyEvents(res: http.ServerResponse, params: URLSearchParams): void {
     try {
       const limit = Number.parseInt(params.get('limit') ?? '100', 10);
-      const events = this.trailDb.listEmergencyEvents(Number.isNaN(limit) ? 100 : limit);
+      const recorded = this.trailDb.listEmergencyEvents(Number.isNaN(limit) ? 100 : limit);
+      const events = withJudgmentLogReasons(recorded, this.caravanApi.listJudgmentLogEmergencyReasons());
       res.writeHead(200, JSON_HEADERS);
       res.end(JSON.stringify({ events }));
     } catch (e) {
@@ -2973,9 +2841,6 @@ export class TrailDataServer {
   //  API: /api/trail/flight-reviews (Phase 6 S1)
   // -------------------------------------------------------------------------
 
-  /** transcript 読取の上限。超過時は集計せず最小行に縮退する（Stop フックの fail-open を保つ）。 */
-  private static readonly FLIGHT_REVIEW_TRANSCRIPT_MAX_BYTES = 50 * 1024 * 1024;
-
   /** flight record ストア。caravanDbPath 未注入・init 失敗時は明示エラー（暗黙の activity.db フォールバック禁止）。 */
   private requireFlightRecordDb(): FlightRecordDatabase {
     if (this.flightRecordDb === null) {
@@ -2983,143 +2848,6 @@ export class TrailDataServer {
     }
     return this.flightRecordDb;
   }
-
-  private handleRecordFlightReview(req: http.IncomingMessage, res: http.ServerResponse): void {
-    if (!this.requireJsonContentType(req, res)) {
-      return;
-    }
-    let body = '';
-    req.on('data', (chunk: Buffer) => { body += chunk.toString(); });
-    req.on('end', () => {
-      try {
-        let parsed: Record<string, unknown>;
-        try {
-          parsed = JSON.parse(body) as Record<string, unknown>;
-        } catch {
-          res.writeHead(400, JSON_HEADERS);
-          res.end(JSON.stringify({ error: 'invalid JSON body' }));
-          return;
-        }
-        const sessionId = parsed['sessionId'];
-        const endedAt = parsed['endedAt'];
-        if (typeof sessionId !== 'string' || sessionId === '' || typeof endedAt !== 'string' || endedAt === '') {
-          res.writeHead(400, JSON_HEADERS);
-          res.end(JSON.stringify({ error: 'sessionId, endedAt required' }));
-          return;
-        }
-        const transcriptPath = typeof parsed['transcriptPath'] === 'string' ? parsed['transcriptPath'] : '';
-        const workspacePath = typeof parsed['cwd'] === 'string' ? parsed['cwd'] : '';
-        const lines = this.readFlightTranscriptLines(transcriptPath);
-        const aggregate = computeFlightOutcome(lines);
-        const flightDb = this.requireFlightRecordDb();
-        flightDb.upsertFlightReviewFromMachine({
-          sessionId,
-          workspacePath,
-          startedAt: aggregate.startedAt,
-          endedAt: aggregate.endedAt ?? endedAt,
-          durationSeconds: aggregate.durationSeconds,
-          toolCallCount: aggregate.toolCallCount,
-          toolFailureCount: aggregate.toolFailureCount,
-          reworkCount: aggregate.reworkCount,
-        });
-        // Phase 6 S2: 自己評価と学習候補は付加情報。失敗しても機械集計行（主効果）は
-        // 既に成立しているため、記録全体を失敗にしない（warn ログのみ）。
-        try {
-          const assessment = extractSelfAssessment(lines);
-          if (assessment !== null) {
-            flightDb.applySelfAssessmentToFlightReview(sessionId, assessment);
-          }
-          // activity_user_feedback_entries は activity.db 残留（移設対象は flight record 3 テーブルのみ）
-          const feedbackEntries = this.trailDb.listUserFeedbackEntries({ sessionId });
-          const candidates = extractLessonCandidates({ lines, feedbackEntries });
-          if (candidates.length > 0) {
-            flightDb.saveFlightReviewLessonCandidates(sessionId, candidates);
-          }
-        } catch (e) {
-          this.logger.warn(`[handleRecordFlightReview] debrief enrichment failed for ${sessionId}: ${e instanceof Error ? e.message : String(e)}`);
-        }
-        res.writeHead(200, JSON_HEADERS);
-        res.end(JSON.stringify({ ok: true }));
-      } catch (e) {
-        this.logger.error('handleRecordFlightReview failed', e);
-        sendServerError(res, 'Failed to record flight review');
-      }
-    });
-  }
-
-  /**
-   * transcript JSONL を行配列として読む（機械集計・自己評価抽出・学習候補抽出で共用）。
-   * 読取不能・巨大ファイルは空配列に縮退する（最小行の記録は落とさない。FR-4）。
-   */
-  private readFlightTranscriptLines(transcriptPath: string): string[] {
-    if (transcriptPath === '') {
-      return [];
-    }
-    try {
-      const stat = fs.statSync(transcriptPath);
-      if (!stat.isFile() || stat.size > TrailDataServer.FLIGHT_REVIEW_TRANSCRIPT_MAX_BYTES) {
-        this.logger.warn(`[handleRecordFlightReview] transcript skipped (size=${stat.size}): ${transcriptPath}`);
-        return [];
-      }
-      return fs.readFileSync(transcriptPath, 'utf8').split('\n');
-    } catch (e) {
-      this.logger.warn(`[handleRecordFlightReview] transcript read failed: ${transcriptPath}: ${e instanceof Error ? e.message : String(e)}`);
-      return [];
-    }
-  }
-
-  private handleRecordUserFeedback(req: http.IncomingMessage, res: http.ServerResponse): void {
-    if (!this.requireJsonContentType(req, res)) {
-      return;
-    }
-    let body = '';
-    req.on('data', (chunk: Buffer) => { body += chunk.toString(); });
-    req.on('end', () => {
-      try {
-        let parsed: Record<string, unknown>;
-        try {
-          parsed = JSON.parse(body) as Record<string, unknown>;
-        } catch {
-          res.writeHead(400, JSON_HEADERS);
-          res.end(JSON.stringify({ error: 'invalid JSON body' }));
-          return;
-        }
-        const sessionId = parsed['sessionId'];
-        const occurredAt = parsed['occurredAt'];
-        const prompt = parsed['prompt'];
-        if (
-          typeof sessionId !== 'string' || sessionId === '' ||
-          typeof occurredAt !== 'string' || occurredAt === '' ||
-          typeof prompt !== 'string'
-        ) {
-          res.writeHead(400, JSON_HEADERS);
-          res.end(JSON.stringify({ error: 'sessionId, occurredAt, prompt required' }));
-          return;
-        }
-        // 判定の正はサーバー側 detectUserFeedback。フックのプレフィルタと不一致なら破棄する
-        const match = detectUserFeedback(prompt);
-        if (match === null) {
-          res.writeHead(200, JSON_HEADERS);
-          res.end(JSON.stringify({ ok: true, recorded: false }));
-          return;
-        }
-        this.trailDb.recordUserFeedbackEntry({
-          sessionId,
-          occurredAt,
-          promptExcerpt: prompt.slice(0, TrailDataServer.USER_FEEDBACK_EXCERPT_MAX_CHARS),
-          matchedPattern: match.matchedPattern,
-        });
-        res.writeHead(200, JSON_HEADERS);
-        res.end(JSON.stringify({ ok: true, recorded: true }));
-      } catch (e) {
-        this.logger.error('handleRecordUserFeedback failed', e);
-        sendServerError(res, 'Failed to record user feedback');
-      }
-    });
-  }
-
-  /** prompt_excerpt の保存上限（提示用の抜粋。全文は保存しない）。 */
-  private static readonly USER_FEEDBACK_EXCERPT_MAX_CHARS = 500;
 
   private handleListUserFeedback(res: http.ServerResponse, params: URLSearchParams): void {
     try {
@@ -3280,10 +3008,6 @@ export class TrailDataServer {
   //  Flight Record: 指示（instructions）
   // ---------------------------------------------------------------------------
 
-  private static readonly INSTRUCTION_SUMMARY_MAX_CHARS = 500;
-
-  private static readonly INSTRUCTION_PROMPT_MAX_CHARS = 2000;
-
   /**
    * Flight Record のワークスペース選択肢（4 サブタブ共通）。
    *
@@ -3364,162 +3088,6 @@ export class TrailDataServer {
     }
   }
 
-  /**
-   * 指示の宣言（mode=new / continue / close）。
-   * 検証はサーバー側が正 — MCP ツールの zod スキーマを境界と見なさない（flight-reviews と同方針）。
-   */
-  private handleDeclareInstruction(req: http.IncomingMessage, res: http.ServerResponse): void {
-    if (!this.requireJsonContentType(req, res)) {
-      return;
-    }
-    let body = '';
-    req.on('data', (chunk: Buffer) => { body += chunk.toString(); });
-    req.on('end', () => {
-      try {
-        const declaration = this.parseInstructionDeclaration(body, res);
-        if (!declaration) return;
-        const { parsed, mode } = declaration;
-        const now = new Date().toISOString();
-
-        const flightDb = this.requireFlightRecordDb();
-        if (mode === 'close') {
-          this.declareInstructionClose(res, parsed, { now, flightDb });
-          return;
-        }
-
-        const sessionId = parsed['sessionId'];
-        if (typeof sessionId !== 'string' || sessionId === '') {
-          res.writeHead(400, JSON_HEADERS);
-          res.end(JSON.stringify({ error: 'sessionId required' }));
-          return;
-        }
-
-        if (mode === 'continue') {
-          this.declareInstructionContinue(res, parsed, { now, flightDb, sessionId });
-          return;
-        }
-
-        this.declareInstructionNew(res, parsed, { now, flightDb, sessionId });
-      } catch (e) {
-        this.logger.error('handleDeclareInstruction failed', e);
-        sendServerError(res, 'Failed to declare instruction');
-      }
-    });
-  }
-
-  /**
-   * 宣言 API の本文をパースし mode を検証する。不正なら 400 を返して null を返す
-   * （呼び出し側はそのまま return する）。
-   */
-  private parseInstructionDeclaration(
-    body: string,
-    res: http.ServerResponse,
-  ): { parsed: Record<string, unknown>; mode: 'new' | 'continue' | 'close' } | null {
-    let parsed: Record<string, unknown>;
-    try {
-      parsed = JSON.parse(body) as Record<string, unknown>;
-    } catch {
-      res.writeHead(400, JSON_HEADERS);
-      res.end(JSON.stringify({ error: 'invalid JSON body' }));
-      return null;
-    }
-    const mode = parsed['mode'];
-    if (mode !== 'new' && mode !== 'continue' && mode !== 'close') {
-      res.writeHead(400, JSON_HEADERS);
-      res.end(JSON.stringify({ error: 'mode must be one of new|continue|close' }));
-      return null;
-    }
-    return { parsed, mode };
-  }
-
-  /** mode=close: 既存の指示を終了する。 */
-  private declareInstructionClose(
-    res: http.ServerResponse,
-    parsed: Record<string, unknown>,
-    ctx: { readonly now: string; readonly flightDb: FlightRecordDatabase },
-  ): void {
-    const instructionId = parsed['instructionId'];
-    if (typeof instructionId !== 'string' || instructionId === '') {
-      res.writeHead(400, JSON_HEADERS);
-      res.end(JSON.stringify({ error: 'instructionId required' }));
-      return;
-    }
-    if (!ctx.flightDb.closeInstruction(instructionId, ctx.now)) {
-      res.writeHead(404, JSON_HEADERS);
-      res.end(JSON.stringify({ error: 'instruction not found' }));
-      return;
-    }
-    ctx.flightDb.save();
-    res.writeHead(200, JSON_HEADERS);
-    res.end(JSON.stringify({ ok: true, instructionId }));
-  }
-
-  /** mode=continue: 既存の指示へセッションを紐づける。 */
-  private declareInstructionContinue(
-    res: http.ServerResponse,
-    parsed: Record<string, unknown>,
-    ctx: { readonly now: string; readonly flightDb: FlightRecordDatabase; readonly sessionId: string },
-  ): void {
-    const instructionId = parsed['instructionId'];
-    if (typeof instructionId !== 'string' || instructionId === '') {
-      res.writeHead(400, JSON_HEADERS);
-      res.end(JSON.stringify({ error: 'instructionId required' }));
-      return;
-    }
-    const declaredWorkspace = typeof parsed['workspacePath'] === 'string' ? parsed['workspacePath'] : '';
-    if (!ctx.flightDb.continueInstruction({
-      instructionId,
-      sessionId: ctx.sessionId,
-      declaredAt: ctx.now,
-      ...(declaredWorkspace === '' ? {} : { workspacePath: declaredWorkspace }),
-    })) {
-      // 存在しない指示・別ワークスペースの指示を黙って受け入れない
-      // （取り違えた ID がそのまま台帳に増え、混入行は絞り込みでも落とせない）
-      res.writeHead(404, JSON_HEADERS);
-      res.end(JSON.stringify({ error: 'instruction not found in this workspace' }));
-      return;
-    }
-    ctx.flightDb.save();
-    res.writeHead(200, JSON_HEADERS);
-    res.end(JSON.stringify({ ok: true, instructionId }));
-  }
-
-  /** mode=new: 指示を新規に開く。instructionId 未指定なら採番する。 */
-  private declareInstructionNew(
-    res: http.ServerResponse,
-    parsed: Record<string, unknown>,
-    ctx: { readonly now: string; readonly flightDb: FlightRecordDatabase; readonly sessionId: string },
-  ): void {
-    const summary = parsed['summary'];
-    if (typeof summary !== 'string' || summary.trim() === '') {
-      res.writeHead(400, JSON_HEADERS);
-      res.end(JSON.stringify({ error: 'summary required' }));
-      return;
-    }
-    const workspacePath = typeof parsed['workspacePath'] === 'string' ? parsed['workspacePath'] : '';
-    const providedId = parsed['instructionId'];
-    const instructionId =
-      typeof providedId === 'string' && providedId !== '' ? providedId : randomUUID();
-    ctx.flightDb.openInstruction({
-      id: instructionId,
-      sessionId: ctx.sessionId,
-      workspacePath,
-      workspaceName:
-        typeof parsed['workspaceName'] === 'string' && parsed['workspaceName'] !== ''
-          ? parsed['workspaceName']
-          : path.basename(workspacePath),
-      summary: summary.slice(0, TrailDataServer.INSTRUCTION_SUMMARY_MAX_CHARS),
-      originPrompt:
-        typeof parsed['originPrompt'] === 'string'
-          ? parsed['originPrompt'].slice(0, TrailDataServer.INSTRUCTION_PROMPT_MAX_CHARS)
-          : '',
-      startedAt: ctx.now,
-    });
-    ctx.flightDb.save();
-    res.writeHead(200, JSON_HEADERS);
-    res.end(JSON.stringify({ ok: true, instructionId }));
-  }
-
   /** GET フィルタで受け付ける outcome（unknown を含む全 enum。手動訂正の入力とは別物）。 */
   private static readonly FLIGHT_REVIEW_FILTER_OUTCOMES: string[] = [
     'achieved',
@@ -3528,23 +3096,21 @@ export class TrailDataServer {
     'unknown',
   ];
 
-  /** 手動訂正（PATCH）で受け付ける outcome。unknown へ戻す操作は提供しない（FlightReviewManualPatch と同期）。 */
-  private static readonly FLIGHT_REVIEW_MANUAL_OUTCOMES: string[] = ['achieved', 'partial', 'unachieved'];
-
   /** Rationale Audit（S4）で受け付ける監査ステータス（RationaleAuditStatus と同期）。 */
   private static readonly FLIGHT_REVIEW_AUDIT_STATUSES: string[] = ['unaudited', 'valid', 'needs_fix', 'rejected'];
 
-  private static readonly FLIGHT_REVIEW_NOTES_MAX_CHARS = 2000;
-
-  private static readonly FLIGHT_REVIEW_TAGS_MAX_COUNT = 50;
-
-  private static readonly FLIGHT_REVIEW_TAG_MAX_CHARS = 200;
+  /**
+   * 成否・タグ・メモの手動訂正は受け付けない。訂正の書き込み口はタスクの log.md の `振り返り訂正`
+   * だけで、取り込みが outcome_source='manual' として反映する（spec 31.trail/24 FR-JL-12）。
+   * 黙って無視せず 400 で理由を返す（旧クライアントが「保存できた」と誤認しないため）。
+   */
+  private static readonly FLIGHT_REVIEW_LOG_ONLY_FIELDS = ['outcome', 'tags', 'notes'] as const;
 
   /**
-   * Phase 6 S3: 手動訂正（Manual Outcome Tagging）。
+   * Phase 6 S4: Rationale Audit の監査ステータスを更新する（outcome_source は変えない）。
    * 検証はサーバー側が正 — UI の select 制約を境界と見なさない（localhost バインドは根拠にならない）。
    */
-  private handleUpdateFlightReviewManual(
+  private handleUpdateFlightReviewAudit(
     req: http.IncomingMessage,
     res: http.ServerResponse,
     sessionId: string,
@@ -3564,76 +3130,37 @@ export class TrailDataServer {
           res.end(JSON.stringify({ error: 'invalid JSON body' }));
           return;
         }
-        const patchResult = TrailDataServer.buildFlightReviewManualPatch(parsed);
-        if (patchResult.kind === 'invalid') {
+        const logOnly = TrailDataServer.FLIGHT_REVIEW_LOG_ONLY_FIELDS.filter((k) => parsed[k] !== undefined);
+        if (logOnly.length > 0) {
           res.writeHead(400, JSON_HEADERS);
-          res.end(JSON.stringify({ error: patchResult.error }));
+          res.end(JSON.stringify({
+            error: `${logOnly.join(' / ')} cannot be updated here; record the correction in the task log.md as "- 振り返り訂正: <session ID> 結果=<success | partial | failed>"`,
+          }));
           return;
         }
-        // Rationale Audit（S4）: outcome 系とは別経路で適用する（outcome_source を manual 化しない）
         const audit = TrailDataServer.parseRationaleAuditStatus(parsed['rationaleAuditStatus']);
+        if (audit.kind === 'absent') {
+          res.writeHead(400, JSON_HEADERS);
+          res.end(JSON.stringify({ error: 'no updatable field (rationaleAuditStatus)' }));
+          return;
+        }
         if (audit.kind === 'invalid') {
           res.writeHead(400, JSON_HEADERS);
           res.end(JSON.stringify({ error: 'invalid rationaleAuditStatus' }));
           return;
         }
-        const failure = this.applyFlightReviewManualUpdate({
-          sessionId,
-          patch: patchResult.patch,
-          auditStatus: audit.kind === 'ok' ? audit.value : undefined,
-        });
-        if (failure) {
-          res.writeHead(failure.status, JSON_HEADERS);
-          res.end(JSON.stringify({ error: failure.error }));
+        if (!this.requireFlightRecordDb().markRationaleAudit(sessionId, audit.value)) {
+          res.writeHead(404, JSON_HEADERS);
+          res.end(JSON.stringify({ error: 'flight review not found' }));
           return;
         }
         res.writeHead(200, JSON_HEADERS);
         res.end(JSON.stringify({ ok: true }));
       } catch (e) {
-        this.logger.error('handleUpdateFlightReviewManual failed', e);
+        this.logger.error('handleUpdateFlightReviewAudit failed', e);
         sendServerError(res, 'Failed to update flight review');
       }
     });
-  }
-
-  /**
-   * 手動訂正（PATCH）の outcome / tags / notes を検証して patch を組む。
-   * 検証はサーバー側が正 — UI の select 制約を境界と見なさない。
-   */
-  private static buildFlightReviewManualPatch(
-    parsed: Record<string, unknown>,
-  ):
-    | { readonly kind: 'ok'; readonly patch: FlightReviewManualPatch }
-    | { readonly kind: 'invalid'; readonly error: string } {
-    const patch: FlightReviewManualPatch = {};
-    const outcome = parsed['outcome'];
-    if (outcome !== undefined) {
-      if (typeof outcome !== 'string' || !TrailDataServer.FLIGHT_REVIEW_MANUAL_OUTCOMES.includes(outcome)) {
-        return { kind: 'invalid', error: 'invalid outcome' };
-      }
-      patch.outcome = outcome as FlightReviewManualPatch['outcome'];
-    }
-    const tags = parsed['tags'];
-    if (tags !== undefined) {
-      const valid =
-        Array.isArray(tags) &&
-        tags.length <= TrailDataServer.FLIGHT_REVIEW_TAGS_MAX_COUNT &&
-        tags.every(
-          (t) => typeof t === 'string' && t.length > 0 && t.length <= TrailDataServer.FLIGHT_REVIEW_TAG_MAX_CHARS,
-        );
-      if (!valid) {
-        return { kind: 'invalid', error: 'invalid tags' };
-      }
-      patch.tags = tags as string[];
-    }
-    const notes = parsed['notes'];
-    if (notes !== undefined) {
-      if (typeof notes !== 'string' || notes.length > TrailDataServer.FLIGHT_REVIEW_NOTES_MAX_CHARS) {
-        return { kind: 'invalid', error: 'invalid notes' };
-      }
-      patch.notes = notes;
-    }
-    return { kind: 'ok', patch };
   }
 
   /** rationaleAuditStatus の検証。未指定は 'absent'、許可外の値は 'invalid'。 */
@@ -3648,31 +3175,6 @@ export class TrailDataServer {
       return { kind: 'invalid' };
     }
     return { kind: 'ok', value: raw as RationaleAuditStatus };
-  }
-
-  /**
-   * 手動訂正と Rationale Audit を適用する。更新対象が 1 つも無い場合と、対象レコードが
-   * 見つからない場合はエラー（status + message）を返す。成功時は null。
-   */
-  private applyFlightReviewManualUpdate(args: {
-    readonly sessionId: string;
-    readonly patch: FlightReviewManualPatch;
-    readonly auditStatus: RationaleAuditStatus | undefined;
-  }): { readonly status: number; readonly error: string } | null {
-    const { sessionId, patch, auditStatus } = args;
-    const hasManualField = patch.outcome !== undefined || patch.tags !== undefined || patch.notes !== undefined;
-    if (!hasManualField && auditStatus === undefined) {
-      return { status: 400, error: 'no updatable field (outcome / tags / notes / rationaleAuditStatus)' };
-    }
-    const flightDb = this.requireFlightRecordDb();
-    const manualOk = hasManualField ? flightDb.updateFlightReviewManual(sessionId, patch) : true;
-    const auditOk = auditStatus !== undefined
-      ? flightDb.markRationaleAudit(sessionId, auditStatus)
-      : true;
-    if (!manualOk || !auditOk) {
-      return { status: 404, error: 'flight review not found' };
-    }
-    return null;
   }
 
   // -------------------------------------------------------------------------
@@ -3731,9 +3233,6 @@ export class TrailDataServer {
         return;
       case 'open-file':
         this.onOpenFile?.(parsed.filePath, typeof parsed.line === 'number' ? parsed.line : undefined);
-        return;
-      case 'add-note-page':
-        this.onAddNotePage?.({ title: parsed.title, contextMarkdown: parsed.contextMarkdown, imageDataUrl: parsed.imageDataUrl });
         return;
       case 'perf-report':
         // TRAIL_DEBUG_PERF=1 の時のみ OutputChannel に出力（既定で常時 silent）
@@ -4571,7 +4070,6 @@ export function isClientMessage(data: unknown): data is ClientMessage {
     'reset-claude-activity',
     'generate-code-graph',
     'open-file',
-    'add-note-page',
     'perf-report',
   ];
   return typeof msg.type === 'string' && validTypes.includes(msg.type);

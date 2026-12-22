@@ -26,7 +26,7 @@ Anytime Agent adds an Activity Bar panel that surfaces every Claude Code session
 
 ## 2. Getting Started
 
-Open the **Anytime Agent** icon in the Activity Bar. The panel hosts five views: **AI Note**, **Agent Mapping**, **Git Activity**, **Worktree Ownership**, and **Tickets**.
+Open the **Anytime Agent** icon in the Activity Bar. The panel hosts four views: **AI Note**, **Agent Mapping**, **Git Activity**, and **Worktree Ownership**.
 
 On activation, the extension registers Claude Code hooks in `~/.claude/settings.json` and places scripts under `~/.claude/scripts/`. These hooks report session activity — edits, Bash execution, and commits — to the extension's bundled agent-status worker, which each view reads. No other extension is required.
 
@@ -41,8 +41,6 @@ On activation, the extension registers Claude Code hooks in `~/.claude/settings.
 | `PostToolUse` | all tools | Detects loops (repeated identical operations) and warns |
 | `PostToolUse` | `Bash` | `commit-tracker.sh` detects and records git commits |
 | `UserPromptSubmit` | — | `handoff-inject.sh` (handoff injection) |
-
-> The hooks that record token consumption, safe points, debriefs and post-hoc corrections are registered by the Anytime Trail extension (2.1.0 or later), together with the `anytimeTrail.budget.*` settings.
 
 > Registration is skipped when Claude Code is not installed (i.e. `~/.claude/` is absent).
 
@@ -112,6 +110,13 @@ Protects Claude Code's long-term memory (`~/.claude/projects/*/memory/`) and tas
 - **Compaction** — when the context passes the threshold, Claude is asked to write unrecorded decisions to `log.md`. Just before compaction, key points are saved to `.anytime/agent/precompact/` and deleted after 14 days. Claude is asked only in projects that have a `- docsRoot:` line in `CLAUDE.md` or a `docs/records/tasks/` folder
 
 
+### Kill Switch (Emergency Stop)
+
+Stops tool execution (Edit / Write / Bash and others) for every Claude Code session in the workspace when an agent runs away.
+
+- Engage it with `Anytime Agent: Kill Switch (Block Claude Tool Execution)` from the Command Palette, and release it with `Anytime Agent: Release Kill Switch`
+- The `PreToolUse` hook that this extension registers does the blocking. It also engages the Kill Switch automatically when it detects a loop of repeated tool calls
+
 ## 6. AI Note
 
 Share visual information — images, tables, and free-form notes — with AI tools that cannot otherwise see your screen.
@@ -128,12 +133,12 @@ The extension installs Claude Code skills into your workspace `.claude/skills/` 
 | Skill | Purpose |
 | --- | --- |
 | `anytime-note` | Lets the AI read AI Note pages (images / tables / notes) and act on them |
-| `anytime-dev-cycle` | Base development skill that combines the full development flow with subagent rotation and Codex delegation |
+| `anytime-dev-cycle` | Base development skill that combines the full development flow with subagent rotation and Codex delegation. Also covers the completion report (progress, open items, concerns) |
 | `anytime-cross-review` | Claude and Codex review the same diff independently and cross-check each other's findings |
-| `anytime-test-spec` | Inventories the implemented automated tests and creates or updates a test specification for reviewing what each test checks, not its results |
-| `anytime-analysis` | Analyzes a subject with a thinking-method guide and outputs the result as a proposal (RFC / ADR / lightweight) or a co-occurrence graph (`.cooc.json`) |
-| `anytime-session-exit` | Closes out a session with a structured debrief (progress / open items / concerns) |
-| `anytime-dev-audit` | Diagnoses the PC environment and Claude Code configuration read-only and proposes an optimization plan |
+| `anytime-doc-authoring` | Writing guide defining what to write per document type (spec / tech / proposal, etc.) and how to maintain the index; includes the requirements-definition template, post-implementation test design (formerly `anytime-impl-test-design`), and the test specification for reviewing what the automated tests check (formerly `anytime-test-spec`) |
+| `anytime-reverse-spec` | Generates a full set of basic design documents from the code graph, DB schema, external I/F, and screen definitions (requires the Anytime Trail extension). Its exterior-reverse mode extracts DESIGN.md / UX concept / UX evaluation reports from running web apps without source access (requires the Playwright MCP server) |
+| `anytime-analysis` | Analyzes a subject with a thinking-method guide and outputs the result as a proposal (RFC / ADR / lightweight) |
+| `anytime-dev-audit` | Diagnoses the PC environment and Claude Code configuration read-only and proposes an optimization plan. `/anytime-dev-audit adopt` plans the setup of Claude Code and the development baseline in a project, and creates only the items you approve |
 | `anytime-loop-start` / `anytime-loop-stop` | Starts/stops a loop that automatically executes `.tickets/` tickets one at a time |
 
 
@@ -164,6 +169,7 @@ The extension installs Claude Code skills into your workspace `.claude/skills/` 
 | Setting | Default | Description |
 | --- | --- | --- |
 | `anytimeAgent.claudeMdGuidance` | `true` | On activation, upsert a managed block into the workspace `CLAUDE.md` that makes `anytime-dev-cycle` the base skill for development instructions. Only the marked block is rewritten; the rest of the file is untouched |
+| `anytimeAgent.docCheckHook` | `true` | Register a Claude Code Stop hook in `.claude/settings.local.json` that asks Claude to review edited Markdown against the simplicity rules of `anytime-doc-authoring`. While not set, the former setting `anytimeMarkdown.claudeDocCheckHook` is honored |
 | `anytimeAgent.tickets.directory` | `""` | Location of the ticket repository used by `anytime-loop-start`. When unset, resolution falls back to `.tickets/` at the workspace root, then the `ANYTIME_TICKETS_DIR` environment variable |
 | `anytimeAgent.tickets.workspace` | `""` | Workspace identifier used to scope automatic execution. When unset, the workspace root directory name is used, so this is usually not needed |
 

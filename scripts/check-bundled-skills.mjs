@@ -84,7 +84,7 @@ export function trackedSkillNames(gitLsFilesOutput) {
   for (const line of gitLsFilesOutput.split('\n')) {
     const path = line.trim();
     if (!path) continue;
-    // 例: .claude/skills/anytime-trail-review/SKILL.md → anytime-trail-review
+    // 例: .claude/skills/anytime-dev-retro/SKILL.md → anytime-dev-retro
     const parts = path.split('/');
     const idx = parts.indexOf('skills');
     const name = idx >= 0 ? parts[idx + 1] : undefined;

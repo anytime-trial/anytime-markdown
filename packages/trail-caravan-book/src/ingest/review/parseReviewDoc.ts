@@ -11,6 +11,7 @@ import {
   parseTargetMarker,
   resolveFindingTarget,
   parseChecklistRefMarker,
+  parseSeverityMarker,
 } from './findingHelpers';
 
 export type { ParsedFinding };
@@ -126,8 +127,10 @@ function resolveChapterAttributes(
   return {
     heading,
     chapterBody,
-    // chapter heading severity (Important/Critical 等) を優先、body admonition で上書き許容
-    severity: bodyBasedSeverity === 'info' ? headingSeverity : bodyBasedSeverity,
+    // 明示マーカー `重大度:` を最優先（parseReviewSession と同じ）。無ければ本文→見出しの順で推論する。
+    severity:
+      parseSeverityMarker(chapterBody) ??
+      (bodyBasedSeverity === 'info' ? headingSeverity : bodyBasedSeverity),
     // 観点キー（severity と同じ chapter 粒度。マーカー無しは null＝未記録）
     checklistRef: parseChecklistRefMarker(chapterBody),
     chapterTarget: parseTargetMarker(chapterBody),

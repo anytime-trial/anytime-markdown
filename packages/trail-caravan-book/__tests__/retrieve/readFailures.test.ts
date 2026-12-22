@@ -238,7 +238,7 @@ describe('readIngestErrors', () => {
       )`);
       const long = 'e'.repeat(INCOMPLETE_DETAIL_MAX_CHARS + 50);
       for (const [scope, status, detail] of [
-        ['spec_incremental', 'idle', ''],
+        ['drift_detection', 'idle', ''],
         ['drift', 'running', ''],
         ['review_incremental', 'quarantine', 'q'],
         ['code_incremental', 'error', long],

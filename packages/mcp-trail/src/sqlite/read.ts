@@ -1,11 +1,10 @@
 import type { Database } from 'better-sqlite3';
-import type { C4Model, ManualElement, ManualRelationship } from '@anytime-markdown/trail-activity';
-import { codeGraphToC4, mergeManualIntoC4Model } from '@anytime-markdown/trail-activity';
+import type { C4Model } from '@anytime-markdown/trail-activity';
+import { codeGraphToC4 } from '@anytime-markdown/trail-activity';
 import { all, get } from './sqlJsUtil';
 
 /**
- * Phase H-2: c4_manual_* から repo_name 列を撤去したため、read の repo フィルタは repo_id = ? で行う。
- * read は副作用を避けるため repos へ upsert せず参照のみする。未登録の repo は -1 (どの行にも
+ * read の repo フィルタは repo_id = ? で行う。read は副作用を避けるため repos へ upsert せず参照のみする。未登録の repo は -1 (どの行にも
  * マッチしない sentinel) を返し、空結果を返させる。
  */
 function lookupRepoId(db: Database, repoName: string): number {
@@ -39,21 +38,6 @@ export interface ListedElement {
   type: string;
   name: string;
   external?: boolean;
-  manual?: boolean;
-}
-
-export interface ListedGroup {
-  id: string;
-  memberIds: string[];
-  label?: string;
-}
-
-export interface ListedRelationship {
-  id: string;
-  fromId: string;
-  toId: string;
-  label?: string;
-  technology?: string;
 }
 
 export interface CommunityRow {
@@ -76,31 +60,6 @@ interface GraphRow {
   graph_json: string;
 }
 
-interface ManualElementRow {
-  element_id: string;
-  type: string;
-  name: string;
-  description: string | null;
-  service_type: string | null;
-  external: number;
-  updated_at: string;
-}
-
-interface ManualRelationshipRow {
-  rel_id: string;
-  from_id: string;
-  to_id: string;
-  label: string | null;
-  technology: string | null;
-  updated_at: string;
-}
-
-interface ManualGroupRow {
-  group_id: string;
-  member_ids: string;
-  label: string | null;
-}
-
 interface CommunityRowRaw {
   community_id: number;
   label: string;
@@ -112,7 +71,7 @@ interface CommunityRowRaw {
 }
 
 export function getC4ModelDirect(db: Database, repoName: string): { model: C4Model } {
-  // Phase H-2 / H-3: repo_name 列は撤去済。repo フィルタは repo_id = ? で行う (read は upsert しない)。
+  // Phase H-3: repo_name 列は撤去済。repo フィルタは repo_id = ? で行う (read は upsert しない)。
   const repoId = lookupRepoId(db, repoName);
 
   const graphRow = get<GraphRow>(
@@ -125,40 +84,7 @@ export function getC4ModelDirect(db: Database, repoName: string): { model: C4Mod
     ? codeGraphToC4(JSON.parse(graphRow.graph_json) as StoredCodeGraphJson)
     : { level: 'container', elements: [], relationships: [] };
 
-  const manualElementRows = all<ManualElementRow>(
-    db,
-    'SELECT element_id, type, name, description, service_type, external, updated_at FROM activity_c4_manual_elements WHERE repo_id = ? ORDER BY element_id',
-    [repoId],
-  );
-
-  const manualElements: ManualElement[] = manualElementRows.map((row) => ({
-    id: row.element_id,
-    type: row.type as ManualElement['type'],
-    name: row.name,
-    ...(row.description ? { description: row.description } : {}),
-    ...(row.service_type ? { serviceType: row.service_type } : {}),
-    external: row.external === 1,
-    parentId: null,
-    updatedAt: row.updated_at,
-  }));
-
-  const manualRelationshipRows = all<ManualRelationshipRow>(
-    db,
-    'SELECT rel_id, from_id, to_id, label, technology, updated_at FROM activity_c4_manual_relationships WHERE repo_id = ? ORDER BY rel_id',
-    [repoId],
-  );
-
-  const manualRelationships: ManualRelationship[] = manualRelationshipRows.map((row) => ({
-    id: row.rel_id,
-    fromId: row.from_id,
-    toId: row.to_id,
-    ...(row.label ? { label: row.label } : {}),
-    ...(row.technology ? { technology: row.technology } : {}),
-    updatedAt: row.updated_at,
-  }));
-
-  const merged = mergeManualIntoC4Model(base, manualElements, manualRelationships);
-  return { model: merged };
+  return { model: base };
 }
 
 export function listElementsDirect(db: Database, repoName: string): ListedElement[] {
@@ -166,43 +92,6 @@ export function listElementsDirect(db: Database, repoName: string): ListedElemen
   return model.elements.map((el) => {
     const item: ListedElement = { id: el.id, type: el.type, name: el.name };
     if (el.external === true) item.external = true;
-    if ((el as { manual?: boolean }).manual === true) item.manual = true;
-    return item;
-  });
-}
-
-export function listGroupsDirect(db: Database, repoName: string): ListedGroup[] {
-  // Phase H-2: repo_name 列は撤去済。repo フィルタは repo_id = ? で行う (read は upsert しない)。
-  const repoId = lookupRepoId(db, repoName);
-  const rows = all<ManualGroupRow>(
-    db,
-    'SELECT group_id, member_ids, label FROM activity_c4_manual_groups WHERE repo_id = ? ORDER BY group_id',
-    [repoId],
-  );
-
-  return rows.map((row) => {
-    const item: ListedGroup = {
-      id: row.group_id,
-      memberIds: JSON.parse(row.member_ids) as string[],
-    };
-    if (row.label) item.label = row.label;
-    return item;
-  });
-}
-
-export function listRelationshipsDirect(db: Database, repoName: string): ListedRelationship[] {
-  // Phase H-2: repo_name 列は撤去済。repo フィルタは repo_id = ? で行う (read は upsert しない)。
-  const repoId = lookupRepoId(db, repoName);
-  const rows = all<ManualRelationshipRow>(
-    db,
-    'SELECT rel_id, from_id, to_id, label, technology FROM activity_c4_manual_relationships WHERE repo_id = ? ORDER BY rel_id',
-    [repoId],
-  );
-
-  return rows.map((row) => {
-    const item: ListedRelationship = { id: row.rel_id, fromId: row.from_id, toId: row.to_id };
-    if (row.label) item.label = row.label;
-    if (row.technology) item.technology = row.technology;
     return item;
   });
 }

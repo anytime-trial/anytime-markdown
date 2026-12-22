@@ -5,7 +5,7 @@ import { openCaravanDb } from '../sqlite/openDb';
 import { listDoctrineJudgmentsByInstruction, type DoctrineJudgmentView } from '../sqlite/doctrineJudgments';
 
 export const ListInstructionJudgmentsInputSchema = z.object({
-  instruction_id: z.string().min(1).describe('Instruction ID from list_open_instructions / record_instruction'),
+  instruction_id: z.string().min(1).describe('Instruction ID (task ID TASK-YYYYMMDD-<slug>) from list_open_instructions'),
   workspacePath: workspacePathParam,
 });
 

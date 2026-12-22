@@ -59,7 +59,6 @@ function makeReader(
     listFailedItems: overrides.listFailedItems ?? (() => Promise.resolve([])),
     listDriftEvents: () => Promise.resolve([]),
     getDriftEventDetail: () => Promise.resolve(null),
-    resolveDriftEvent: () => Promise.resolve(),
     listBugHistory: () => Promise.resolve([]),
     listRecurringBugs: () => Promise.resolve([]),
     getBugCausalInfo: () => Promise.resolve(null),

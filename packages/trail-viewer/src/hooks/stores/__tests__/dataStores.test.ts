@@ -234,7 +234,6 @@ describe('createTrailDataStore', () => {
     expect(typeof state.fetchQualityMetrics).toBe('function');
     expect(typeof state.fetchDeploymentFrequency).toBe('function');
     expect(typeof state.fetchReleaseQuality).toBe('function');
-    expect(Array.isArray(state.tokenBudgets)).toBe(true);
     store.dispose();
   });
 
@@ -371,15 +370,6 @@ describe('createC4DataStore', () => {
     expect(typeof state.setSelectedRelease).toBe('function');
     expect(typeof state.setSelectedRepo).toBe('function');
     expect(typeof state.sendCommand).toBe('function');
-    expect(typeof state.addElement).toBe('function');
-    expect(typeof state.updateElement).toBe('function');
-    expect(typeof state.removeElement).toBe('function');
-    expect(typeof state.addRelationship).toBe('function');
-    expect(typeof state.removeRelationship).toBe('function');
-    expect(typeof state.addGroup).toBe('function');
-    expect(typeof state.updateGroup).toBe('function');
-    expect(typeof state.removeGroup).toBe('function');
-    expect(Array.isArray(state.manualGroups)).toBe(true);
     expect(Array.isArray(state.releases)).toBe(true);
     expect(Array.isArray(state.boundaries)).toBe(true);
     expect(Array.isArray(state.docLinks)).toBe(true);

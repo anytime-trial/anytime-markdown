@@ -10,14 +10,14 @@
         "/home/user/.cache/ms-playwright/chromium-1223/chrome-linux64/chrome"
       ]
     },
-    "mcp-graph": {
-      "command": "npx",
-      "args": ["tsx", "packages/mcp-graph/src/stdio.ts"],
-      "cwd": "/anytime-markdown"
-    },
     "mcp-cms": {
       "command": "npx",
-      "args": ["tsx", "--require", "dotenv/config", "packages/mcp-cms/src/stdio.ts"],
+      "args": [
+        "tsx",
+        "--require",
+        "dotenv/config",
+        "packages/mcp-cms/src/stdio.ts"
+      ],
       "cwd": "/anytime-markdown",
       "env": {
         "DOTENV_CONFIG_PATH": "packages/web-app/.env.local"
@@ -25,21 +25,39 @@
     },
     "mcp-trail": {
       "command": "npx",
-      "args": ["tsx", "packages/mcp-trail/src/stdio.ts"],
+      "args": [
+        "tsx",
+        "packages/mcp-trail/src/stdio.ts"
+      ],
       "cwd": "/anytime-markdown",
       "env": {
-        "TRAIL_WORKSPACE_PATH": "/anytime-markdown"
+        "TRAIL_WORKSPACE_PATH": "/anytime-markdown",
+        "ELECTRON_RUN_AS_NODE": "1"
       }
     },
     "mcp-markdown": {
       "command": "npx",
-      "args": ["tsx", "--tsconfig", "packages/mcp-markdown/tsconfig.json", "packages/mcp-markdown/src/stdio.ts"],
-      "cwd": "/anytime-markdown"
+      "args": [
+        "tsx",
+        "--tsconfig",
+        "packages/mcp-markdown/tsconfig.json",
+        "packages/mcp-markdown/src/stdio.ts"
+      ],
+      "cwd": "/anytime-markdown",
+      "env": {
+        "ELECTRON_RUN_AS_NODE": "1"
+      }
     },
     "mcp-diagram": {
       "command": "npx",
-      "args": ["tsx", "packages/mcp-diagram/src/stdio.ts"],
-      "cwd": "/anytime-markdown"
+      "args": [
+        "tsx",
+        "packages/mcp-diagram/src/stdio.ts"
+      ],
+      "cwd": "/anytime-markdown",
+      "env": {
+        "ELECTRON_RUN_AS_NODE": "1"
+      }
     },
     "serena": {
       "command": "sh",

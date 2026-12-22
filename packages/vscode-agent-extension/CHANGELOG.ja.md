@@ -6,6 +6,80 @@
 
 ## [Unreleased]
 
+### 追加
+
+- 同梱スキル `anytime-dev-audit` に導入モードを追加しました。`/anytime-dev-audit 導入` で、新規・既存のプロジェクトに足りない設定（`CLAUDE.md`、docsRoot、`develop` ブランチ、権限など）を調べて計画を示し、承認した項目だけを作ります。引数なしの診断は、これまでどおり何も変更しません。
+
+## [2.2.0] - 2026-12-22
+
+### 追加
+
+- Kill Switch を手動で発動・解除するコマンド `Anytime Agent: Kill Switch` / `Kill Switch 解除` を追加しました。Anytime Trail 拡張から移したもので、遮断するフックと同じ拡張にそろえました。
+- 同梱スキル `anytime-doc-authoring` と、編集した Markdown の点検を求める Claude Code の Stop フックを追加しました。Anytime Markdown 拡張から移したものです。
+  - 設定は `anytimeAgent.docCheckHook`（既定 `true`）です。未設定の間は、旧設定 `anytimeMarkdown.claudeDocCheckHook` に従います。
+  - Anytime Markdown 拡張も更新してください。1.29.0 以前では、「Markdown スキルを再配置」を実行した時や、スキルをまだ配置していないワークスペースを開いた時に、スキルが古い版に戻ることがあります。また、1.29.0 以前は旧設定だけを見てフックを登録・削除するため、併用中に無効にするには両方の設定を `false` にしてください。
+- 同梱スキル `anytime-reverse-spec` を追加しました。Anytime Markdown 拡張から移したものです。基本設計書の生成には、これまでどおり Anytime Trail 拡張が必要です。
+  - 生成する設計書の `c4Scope` を、`anytime-doc-authoring` の決まり（システム全体の `sys_…` とパッケージの `pkg_…` だけ）にそろえました。これまでは、パッケージより細かい要素の ID も書いていました。
+  - Anytime Markdown 拡張も更新してください。1.29.0 以前では、「Markdown スキルを再配置」を実行した時や、スキルをまだ配置していないワークスペースを開いた時に、スキルが古い版に戻ることがあります。
+
+### 変更
+
+- 同梱スキル `anytime-reverse-spec`: Claude Code 2.1.355 の仕様に合わせて組み直しました。
+  - 本文を約 5 分の 1 に短くし、各工程の手順を `references/` へ移しました。会話が圧縮されても、守るべき決まりと実行順が残ります。
+  - サブエージェントの完了を待ってから次の工程へ進むようにし、起動時に `model` と `effort` を両方渡すようにしました。
+  - 章 3〜5・8〜11 の本文と評価の採点は、サブエージェントがファイルに書き、メインの会話には要点だけを返します。
+  - 生成物は、作業用の場所で確かめてから出力先へ反映します。`dry-run` では出力先を変更しません。
+  - `anytimeTrail.workspace.path` が未設定で `repoRoot` も指定していない場合は、現在の Git リポジトリのコードグラフが Trail DB に在るかを確かめ、無ければ中断します。これまでは確かめずに現在のフォルダを解析対象にしていました。
+- 設定 `anytimeAgent.tickets.workspace` に、任意のプロジェクト名を指定できるようにしました。これまでは決まった 3 つの値しか選べませんでした。`anytime-loop-start` は、対象から外したチケットの件数を `workspace` の値ごとに報告します。
+- 作業ツリーのツールチップの最終活動を、ほかの表示と同じ書式（例: `2026/7/19 23:57`）にしました。
+- 同梱スキル `anytime-dev-cycle`: マージ前レビューの指摘への対処を、タスクの `log.md` に記録するようにしました（§2.4）。`anytime-cross-review` も同じ書式を使います。
+- 同梱スキル `anytime-dev-cycle`: Claude Code 2.1.355 の仕様に合わせ、本文を約半分に短くしました。会話が圧縮されても残るよう、必須ゲートを先頭に置きました。
+  - モデルと effort の表を `references/model-effort.md` へ、レビュー記録の書式を `references/review-log.md` へ移しました。
+  - サブエージェントの起動時に `model` と `effort` を両方渡すようにしました。Claude Code は再開後もモデルを保つため、メインとモデルが違うサブエージェントを必ず作り直す決まりは廃止しました。
+  - `/effort` で選んだレベルを上書きしていた `effort: medium` の指定を外しました。
+  - 事前チェックは、スキルの更新を日付ではなく内容で判定し、同じ作業ツリーを使う他の生存セッションを報告します。拡張が `CLAUDE.md` に書く案内も、毎回実行する内容に改めました。
+  - 委譲の判定は、`--workspace` と `cd <dir> &&` 付きの検証コマンドも確かめ、確かめられない場合は警告します。
+- 同梱スキル `anytime-dev-cycle`・`anytime-cross-review`: Codex のモデルを `gpt-6.2-sol` と `gpt-6.3-astra` に更新しました。これらのモデルを使える Codex CLI が必要です。
+- 同梱スキル `anytime-cross-review`: Claude Code 2.1.355 の仕様に合わせました。
+  - Claude と Codex をどちらもバックグラウンドで起動し、両方の完了を待ってから相互検証に進みます。中断の条件は、会話が圧縮されても残るよう先頭に置きました。
+  - `/effort` で選んだレベルを上書きしていた `effort: medium` の指定を外しました。
+  - 規則ファイルの変更は変更前の規則で判定し、既存実装との重複を `info` で報告します。
+  - Codex の時間の上限を、既定で 5 分から 15 分に延ばしました。
+- 同梱スキル `anytime-loop-start` を手動起動専用（`disable-model-invocation: true`）にしました。`/anytime-loop-start` で起動します。チケットループの 2 回目以降は、これまでどおり自動で実行されます。
+- 同梱スキル `anytime-analysis`: 起動時の文脈を減らすため、説明文を短くしました。提案書の起動の言葉と手順は変わりません（共起グラフについては「削除」を参照してください）。
+- 同梱スキル `anytime-analysis`: Claude Code 2.1.355 の仕様に合わせ、必須ゲートを先頭に置きました。会話が圧縮されても残ります。分析の手順は変わりません。
+  - ヘルプ・思考レンズ・因果分解の手順を `references/` へ分け、使う時だけ読むようにしました。
+- 同梱スキル `anytime-doc-authoring`: レビュー文書に書く指摘の書式を、例と許容値で示しました。
+- 同梱スキル `anytime-dev-audit`: 診断の基準を Claude Code 2.1.355 に合わせました。`MEMORY.md` の上限（200 行または 25KB）、`paths` 付き rules のロード、`AGENTS.md` の直接読み込み、auto モードの既定化、フックの `onFailure`、`Explore` が CLAUDE.md を受け取らない点などを直しています。
+- 同梱スキル（`anytime-loop-stop` を除く 8 本）: 開発元の環境だけにある資料・スクリプト・パスへの参照を外し、どのプロジェクトでも使える記述にしました。
+  - `anytime-dev-cycle` の起動条件を、特定のリポジトリ名からコードの開発・変更全般に改めました。
+  - `anytime-doc-authoring` の索引の再生成は、プロジェクトにコマンドがあれば使い、無ければ手で更新します。
+  - `anytime-loop-start` が子セッションに許可する push を、`push origin HEAD` だけに絞りました。force push は許可されません。
+  - Codex への委譲では、サンドボックスを起動できる環境なら `--sandbox workspace-write` を使います。
+  - `Explore`・`Plan` サブエージェントが CLAUDE.md を受け取らないことを、委任の手順に書きました。
+
+### 削除
+
+- 同梱スキル `anytime-analysis`: 共起グラフ（`.cooc.json`）を出力するモードを廃止しました。提案書の出力だけになります。共起グラフの表示と、Anytime Graph 拡張の MCP サーバーは変わりません。
+- ループ検知・節ロック違反・Kill Switch の操作を Anytime Trail 拡張へ渡す記録を廃止しました。警告と遮断の動作は変わりません。
+- 同梱スキル `anytime-test-spec`: `anytime-doc-authoring` の §7（テスト仕様書）へ統合しました。`/anytime-doc-authoring テスト仕様書 <対象>` で起動します。`.claude/skills/anytime-test-spec/` は有効化時に削除します。
+- 同梱スキル `anytime-session-exit`: `anytime-dev-cycle` の完了通知（§6）へ統合しました。`.claude/skills/anytime-session-exit/` は有効化時に削除します。Anytime Trail が取り込んでいた `debrief` ブロックの出力をやめ、達成度・未解決事項・次回の懸念点を通常の文章で書くようにしました。タスクの `log.md` へ完了を書く手順も外しました。
+- 開発工程の同梱スキルから Anytime Trail への参照を外しました。`anytime-analysis`・`anytime-cross-review`・`anytime-dev-cycle` は、Trail の DB や MCP の代わりに Git の履歴・レビュー文書・設計書の検索を使います。
+- 同梱スキル `anytime-dev-audit`: Anytime Trail の取込を調べる診断（D1〜D5）とスクリプトを削除しました。設定に残った他プロジェクトのパスの点検（旧 D7）は、手順として残しています。
+- 同梱スキルから Anytime Markdown 拡張のスキル（`anytime-markdown-output`・`anytime-markdown-usage`・`anytime-mermaid`）への参照を外しました。frontmatter・出力先・出力後の点検の決まりは `anytime-doc-authoring` に書いたため、本拡張だけで使えます。
+- チケットボードを削除しました。サイドバーのビューと、開く・再読み込み・GitHub サインインのコマンド、設定 `anytimeAgent.tickets.provider`・`anytimeAgent.tickets.github.*` が無くなります。チケットのファイルはそのまま残ります。`anytime-loop-start` が使う `anytimeAgent.tickets.directory` と `anytimeAgent.tickets.workspace` は変わりません。
+
+### 修正
+
+- 同梱スキル `anytime-reverse-spec`: コードグラフを読む SQL が、撤去済みの列 `repo_name` を参照して必ず失敗していた不具合を直しました。
+- 会話の圧縮前に未記録の決定を書くよう促すとき、案内する `log.md` の場所を Anytime Trail が取り込む場所とそろえました。環境変数 `MEMORY_CORE_JUDGMENT_LOG_DIR`、Git リポジトリのルートの `CLAUDE.md`、ルートの `docs` の順に決めます。worktree では、本体リポジトリのルートを使います。セッション開始時の案内と書き忘れの警告も同じです。選んだ場所が無いときと、Git リポジトリの外では促しません。
+- 同梱スキル `anytime-cross-review`: Codex のレビューが成立していないのに「指摘 0 件・成功」になる不具合を直しました。
+  - 存在しない比較元、Git リポジトリの外、差分の無い対象、不明な引数は、Codex を起動せず終了コード 4 で止めます。`--base=<ref>` と `--cwd=<dir>` の形式も無視せず受け付けます。
+  - 決まった書式に合わない本文は、一部の崩れや空の判定も含めて失敗として扱い、本文をログに残します。本文が終了の印を引用しても、以降の指摘を落としません。
+  - Codex がコミットした場合と、日本語名の未追跡ファイルを書き換えた場合も、書き込みとして検出します。
+  - 時間切れや中断のとき、Codex が起動した子プロセスも止めます。これまでは残って、後からファイルを書き換えることがありました（Windows では、直接起動したプロセスだけを止めます）。
+  - 書き込みを検出したときのログに、ファイルの内容を出さないようにしました。
+
 ## [2.1.0] - 2026-12-21
 
 ### 追加

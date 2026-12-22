@@ -59,14 +59,12 @@ export interface MultiAgentActivityMessage {
   readonly conflicts: readonly FileConflict[];
 }
 
-export interface TokenBudgetUpdatedMessage {
-  readonly type: 'token-budget-updated';
+/** POST /api/trail/token-budget の応答。セッションの消費量の観測値で、WS では配信しない。 */
+export interface SessionUsageResponse {
+  readonly ok: true;
   readonly sessionId: string;
   readonly sessionTokens: number;
   readonly dailyTokens: number;
-  readonly dailyLimitTokens: number | null;
-  readonly sessionLimitTokens: number | null;
-  readonly alertThresholdPct: number;
   readonly turnCount: number;
   readonly messageCount: number;
 }
@@ -89,7 +87,6 @@ export type ServerMessage =
   | DocLinksUpdatedMessage
   | ClaudeActivityUpdatedMessage
   | MultiAgentActivityMessage
-  | TokenBudgetUpdatedMessage
   | ModelUpdatedMessage
   | CodeGraphUpdatedMessage
   | CodeGraphProgressMessage;
@@ -144,14 +141,6 @@ export interface PerfReportCommand {
   readonly meta?: Record<string, unknown>;
 }
 
-/** グラフ要素を Agent Note の新規ページへ出力する（trail-viewer 右クリック → agent 拡張連携） */
-export interface AddNotePageCommand {
-  readonly type: 'add-note-page';
-  readonly title: string;
-  readonly contextMarkdown: string;
-  readonly imageDataUrl?: string;
-}
-
 export type ClientMessage =
   | SetLevelCommand
   | ClusterCommand
@@ -160,5 +149,4 @@ export type ClientMessage =
   | ResetClaudeActivityCommand
   | GenerateCodeGraphCommand
   | OpenFileCommand
-  | PerfReportCommand
-  | AddNotePageCommand;
+  | PerfReportCommand;

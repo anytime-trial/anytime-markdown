@@ -1,6 +1,6 @@
 # CLAUDE.md（anytime-markdown プロジェクト固有）
 
-更新日: 2026-11-29
+更新日: 2026-12-21
 
 > 汎用の作業スタイル・Git・サブエージェント・応答ルールは `~/.claude/CLAUDE.md`（global）、ツール中立規約（リポジトリ構成・出力先・モノレポ・Git 基本）は `AGENTS.md`（重複時はそちらが優先）。本ファイルは Claude 固有の補足のみ。根拠・経緯・実測値は `.claude/docs/claude-md-rationale.md`（常時ロードしない）に置き、本文へ戻さない。
 
@@ -14,7 +14,7 @@
 
 - ticketsRoot: /Shared/anytime-ticket（独立 git リポジトリ・ブランチ `main`）。正本は `<ticketsRoot>/.tickets/*.md`、アーカイブは `.tickets/archive/`。
 - 本リポジトリに `.tickets/` を作らない。
-- ID はリポジトリ全体で通番。起票前に既存の最大 ID を確認する（`tickets-core` の `nextTicketId` に既存 ID 配列を渡す）。ticketsRoot は複数ワークスペース共有で、frontmatter `workspace`（`anytime-markdown` / `anytime-trade` / `other`）で区別する。
+- ID はリポジトリ全体で通番。起票前に既存の最大 ID を確認する（`tickets-core` の `nextTicketId` に既存 ID 配列を渡す）。ticketsRoot は複数ワークスペース共有で、frontmatter `workspace`（対象プロジェクトのフォルダ名。例: `anytime-markdown`）で区別する。
 - 起票後は `npx tsx` で `tickets-core` の `parseTicketMarkdown` + `validateTicketFrontmatter` に全件通し、ID 重複と `dependencies` の実在を確認する。
 
 ## Claude 固有のドキュメント参照
@@ -32,7 +32,7 @@
 
 ## ドクトリン接地判断と What 承認の代行（D2）
 
-What 承認が要る場面では、AskUserQuestion を出す前に mcp-trail `record_doctrine_judgment` で接地判断を記録し、`gate.verdict` が `delegable` かつ自分の判断が `approve` のときだけ人に聞かずに進めて `record_delegated_approval` で記録する。それ以外は人へ聞き、直後に `record_human_decision` で記録する。申告必須の 4 項目（`severity` / `target_paths` / `operation_kind` / `underspecified_points`）・`underspecified_instruction` 時の質問対応・記録失敗時の扱い・監視指標と D1 差し戻し条件は **What 承認に入る時点で `.claude/docs/doctrine-judgment-procedure.md` を Read する**。正本は `<docsRoot>/spec/31.trail/16.doctrine-judgment/doctrine-judgment.ja.md` と `18.coverage-gate/coverage-gate.ja.md`。
+What 承認が要る場面では、AskUserQuestion を出す前に mcp-trail `evaluate_doctrine_gate` で接地判断のゲートを評価する。このツールは記録をしない。`gate.verdict` が `delegable` で、自分の判断も `approve` のときだけ、人に聞かずに進める。それ以外は人に聞く。どちらの場合も、結果はタスクの log.md に `承認` として追記する。Trail はその log.md を取り込む。書式は `<docsRoot>/guideline/agent-dev-process/document-definition/judgment-log.ja.md` §4 にある。申告必須の 4 項目（`severity` / `target_paths` / `operation_kind` / `underspecified_points`）、論点の質問と回答の書き方、監視指標、D1 へ差し戻す条件は、**What 承認に入る時点で `.claude/docs/doctrine-judgment-procedure.md` を Read して確かめる**。正本は `<docsRoot>/spec/31.trail/16.doctrine-judgment/doctrine-judgment.ja.md`・`18.coverage-gate/coverage-gate.ja.md`・`24.judgment-log-ingest/judgment-log-ingest.ja.md`。
 
 ## 修正方針の既定: ベストプラクティス案
 

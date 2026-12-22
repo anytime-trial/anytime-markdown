@@ -41,7 +41,6 @@ function record(overrides: Partial<InstructionRecordDto> = {}): InstructionRecor
       byModel: [],
     },
     deliverables: [],
-    verifications: [],
     ...overrides,
   };
 }
@@ -204,51 +203,20 @@ describe('flightRecordPanel', () => {
     handle.destroy();
   });
 
-  // ── 検証の実施状況（指示 : 検証実行の結合が画面へ出ているか） ──
+  // ── 検証台帳の廃止（2026-12-21） ──
   //
-  // 台帳（activity.db の activity_verification_runs）は session_id でしか指示へ畳めない。DB 側の結合が
-  // 落ちると列は静かに空になるため、「バッジが出ること」まで検査する。
-  it('指示一覧の検証列と詳細に、実施済みの検証が kind 別に出る', async () => {
-    const verifications = [
-      {
-        kind: 'unit' as const,
-        package: 'trail-db',
-        command: 'npx jest packages/trail-db',
-        status: 'pass' as const,
-        durationMs: 1200,
-        commitHash: 'abc1234567',
-        treeState: 'clean' as const,
-        codeStateHash: 'abc1234567',
-        startedAt: '2026-08-05T01:00:00.000Z',
-      },
-      {
-        kind: 'next-build' as const,
-        package: 'web-app',
-        command: 'npm run build -w @anytime-markdown/web-app',
-        status: 'fail' as const,
-        durationMs: 46000,
-        commitHash: 'abc1234567',
-        treeState: 'dirty' as const,
-        codeStateHash: null,
-        startedAt: '2026-08-05T02:00:00.000Z',
-      },
-    ];
-    stubList([record({ verifications })]);
-    const handle = await mountAndSettle([record({ verifications })]);
+  // 列を外したときに見出しかセルの片方だけが残ると、以降の列が 1 つずつずれて誤った値を読ませる。
+  it('一覧に検証列を持たず、見出しとセルの列数が一致し、詳細に検証の節を出さない', async () => {
+    stubList([record()]);
+    const handle = await mountAndSettle([record()]);
 
-    const cell = document.querySelector('[data-am-verify-cell]');
-    expect(cell).not.toBeNull();
-    const badges = Array.from(cell?.querySelectorAll('[data-am-verify-badge]') ?? []);
-    expect(badges.map((b) => b.getAttribute('data-kind'))).toEqual(['unit', 'next-build']);
-    expect(badges.map((b) => b.getAttribute('data-status'))).toEqual(['pass', 'fail']);
-    // dirty 実行は「このコミットで検証済み」の根拠にならないので区別が要る
-    expect(badges.map((b) => b.getAttribute('data-stale'))).toEqual(['false', 'true']);
+    const headers = document.querySelectorAll('[data-am-flight-table] thead th');
+    const cells = document.querySelectorAll('[data-am-flight-table] tbody tr[data-instruction-id] td');
+    expect(cells.length).toBe(headers.length);
+    expect(document.querySelector('[data-am-verify-cell]')).toBeNull();
 
-    // 詳細は行を選択して初めて描画される
     document.querySelector<HTMLTableRowElement>('tbody tr[data-instruction-id]')?.click();
-    const detail = document.querySelector('[data-am-verify-list]');
-    expect(detail?.textContent).toContain('npx jest packages/trail-db');
-    expect(detail?.textContent).toContain('npm run build -w @anytime-markdown/web-app');
+    expect(document.querySelector('[data-am-verify-list]')).toBeNull();
     handle.destroy();
   });
 
@@ -536,7 +504,18 @@ describe('flightRecordPanel', () => {
       handle.destroy();
     });
 
-    it('訂正保存で当該セッションへ PATCH が送られる', async () => {
+    // 成否・タグ・メモの訂正は log.md の `振り返り訂正` だけが書き込み口（spec 31.trail/24 FR-JL-12）
+    it('詳細に成否の訂正フォームを出さず、log.md での訂正方法を案内する', async () => {
+      const handle = await openFirstRow();
+
+      expect(container.querySelector('[data-am-retro-save]')).toBeNull();
+      expect(container.querySelector('[data-am-retro-outcome-select]')).toBeNull();
+      expect(container.querySelector('[data-am-retro-correction] input, [data-am-retro-correction] textarea')).toBeNull();
+      expect(container.querySelector('[data-am-retro-correction-hint]')?.textContent).toContain('振り返り訂正');
+      handle.destroy();
+    });
+
+    it('Rationale 監査の保存は監査ステータスだけを当該セッションへ PATCH する', async () => {
       const { calls } = stubFetch((url, init) => {
         if (init?.method === 'PATCH') return jsonResponse({ ok: true });
         if (url.includes('/api/trail/instructions?')) return jsonResponse({ instructions: [record()] });
@@ -548,13 +527,14 @@ describe('flightRecordPanel', () => {
       container.querySelector<HTMLElement>('[data-am-flight-table] tbody tr')?.click();
       await settle();
 
-      chooseOption(container.querySelector('[data-am-retro-outcome-select]'), '達成');
-      container.querySelector<HTMLButtonElement>('[data-am-retro-save]')?.click();
+      chooseOption(container.querySelector('[data-am-audit-status]'), '妥当');
+      container.querySelector<HTMLButtonElement>('[data-am-audit-save]')?.click();
       await settle();
 
       const patchCall = calls.find((c) => c.init?.method === 'PATCH');
       expect(patchCall).toBeDefined();
       expect(patchCall?.url).toContain('/api/trail/flight-reviews/');
+      expect(JSON.parse(String(patchCall?.init?.body))).toEqual({ rationaleAuditStatus: 'valid' });
       handle.destroy();
     });
 

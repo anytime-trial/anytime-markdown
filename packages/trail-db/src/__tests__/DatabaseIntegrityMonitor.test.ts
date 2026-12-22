@@ -89,11 +89,10 @@ describe('DatabaseIntegrityMonitor', () => {
 
   it('未作成テーブルは 0 として扱い warning ループを起こさない', () => {
     const db = createDb();
-    // activity_current_graphs / activity_c4_manual_elements / activity_c4_manual_relationships は作成しない
+    // activity_current_graphs は作成しない
     const monitor = new DatabaseIntegrityMonitor();
     const snapshot = monitor.captureCounts(db);
     expect(snapshot.activity_current_graphs).toBe(0);
-    expect(snapshot.activity_c4_manual_elements).toBe(0);
     db.close();
   });
 });

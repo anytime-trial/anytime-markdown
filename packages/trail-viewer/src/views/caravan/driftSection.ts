@@ -1,8 +1,8 @@
 /**
  * driftSection — Drift 一覧の**データ供給付き**マウント単位。
  *
- * `driftPanel` は presentational（受け取った rows を描くだけ）で、行の取得・履歴の取得・
- * 解決後の再取得は所有者側の責務になっている。その責務をここへ集約し、ホスト（Flight Record）
+ * `driftPanel` は presentational（受け取った rows を描くだけ）で、行の取得・履歴の取得は
+ * 所有者側の責務になっている。その責務をここへ集約し、ホスト（Flight Record）
  * は「マウントするだけ」で済むようにする。ロード処理をホスト側へ複製すると、同じ view に
  * 供給元が 2 つできて片方だけ育つ既知の失敗形になる。
  *
@@ -56,7 +56,6 @@ export function mountDriftSection(
       rows,
       historyPoints,
       isDark: props.isDark,
-      onResolve: handleResolve,
       onLoadDetail: (id) => reader.getDriftEventDetail(id),
     };
   }
@@ -98,20 +97,6 @@ export function mountDriftSection(
       .catch((err: unknown) => {
         console.error('[driftSection] getDriftHistoryByDay failed', err);
       });
-  }
-
-  async function handleResolve(id: string, note: string): Promise<void> {
-    const seq = ++loadSeq;
-    const generation = reader;
-    await generation.resolveDriftEvent(id, note);
-    const [nextRows, nextPoints] = await Promise.all([
-      generation.listDriftEvents({ unresolvedOnly: false, workspace: props.workspace, limit: DRIFT_ROW_LIMIT }),
-      generation.getDriftHistoryByDay(),
-    ]);
-    if (!isCurrent(seq)) return;
-    rows = nextRows;
-    historyPoints = nextPoints;
-    panel.update(buildPanelProps());
   }
 
   load();

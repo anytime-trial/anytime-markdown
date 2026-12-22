@@ -70,12 +70,11 @@ DB パスの解決先:
 
 | ツール | 用途 |
 | --- | --- |
-| `get_c4_model` | 現在の C4 モデル全体（要素・関係・グループ）を取得する |
+| `get_c4_model` | 現在の C4 モデル全体（要素・関係）を取得する |
 | `list_elements` | C4 要素の ID / type / name 一覧を簡略表示する |
-| `list_groups` | グループを ID と所属要素付きで一覧する |
 
 > [!NOTE]
-> C4 モデルの正は `analyze_current_code` の自動生成です。MCP からの手動編集ツール（要素・関係・グループの追加・変更・削除と `list_relationships`）は、利用が手動構築期（2026-04）に限られていたため 2026-08-19 に削除しました。
+> C4 モデルの正は `analyze_current_code` の自動生成です。MCP からの手動編集ツール（要素・関係・グループの追加・変更・削除と `list_relationships`）は、利用が手動構築期（2026-04）に限られていたため 2026-08-19 に削除しました。手入力の C4 データそのもの（`list_groups` を含む）も 2026-12-21 に廃止しました。
 
 
 ### 4.2 解析パイプライン起動
@@ -122,7 +121,6 @@ trail-caravan-book DB（`${TRAIL_HOME}/db/caravan-book.db`）を直接読み書�
 | --- | --- | --- |
 | `detect_drift` | `unresolved_only?` / `severity?`（`info`/`warn`/`error`）/ `drift_type?` / `subject_id?` / `since?` / `limit?` | 保存済みドリフトイベントをフィルタ付きで照会する。既定は未解決のみ返す。DB の失敗はエラーになる（空配列にしない） |
 | `explain_drift` | `event_id` | 特定ドリフトイベントの 5 ソース（会話・仕様・コード・バグ履歴・レビュー）エビデンスを返す。`null` はイベントが無いときだけ。読めなかったソースは `incomplete`（`section_failed`）で申告する |
-| `resolve_drift` | `event_id` / `resolution_note` / `kind`（`fixed` / `accepted_deviation`）/ `resolved_at?` | ドリフトイベントを解決済みとしてマークし、解決メモと区分を記録する。`{ resolved, event_id }` を返す。`resolved: false` は未解消のイベントが無いときだけで、DB の失敗はエラーになる |
 
 
 ### 4.5 レビュー対象の優先順位付け（trail-caravan-book）
@@ -153,7 +151,6 @@ trail-caravan-book DB（`${TRAIL_HOME}/db/caravan-book.db`）を直接読み書�
 | --- | --- | --- |
 | `list_unaddressed_review_findings` | `severity?` / `daysSinceMin?` / `target_file_path?` / `category?` / `limit?` | 未対応のレビュー所見を severity・経過日数・カテゴリでフィルタして一覧する |
 | `get_review_history` | `target_file_path?` / `package?` / `category?` / `include_precedes_bugs?` / `limit?` | レビュー履歴（所見付き）を取得する。`package` はパッケージのディレクトリ名で、`target_file_path` が `packages/<package>/` で始まる所見に絞る。`include_precedes_bugs` を有効にすると `precedes` エッジ経由のバグエンティティ ID も含む |
-| `link_review_to_commit` | `finding_id` / `commit_sha` / `addressed_at?` / `override_auto?` | レビュー所見を特定コミットで対応済みとしてマークし、`addresses` エッジを挿入する（1 トランザクション）。成功は `{ linked: true, finding_id, edge_id }`、失敗は `reason`（`not_found` / `already_linked`）付きの `linked: false`。DB の失敗はエラーになる |
 
 
 ### 4.8 メモリグラフ検索（trail-caravan-book）

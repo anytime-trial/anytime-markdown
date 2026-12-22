@@ -355,6 +355,16 @@ describe('createRemoteMcpServer', () => {
       });
     });
 
+    it('accepts any project name as workspace', () => {
+      const server = createRemoteMcpServer(mockS3Client, mockConfig, undefined, mockTicketsConfig);
+      const tools = (server as unknown as {
+        _registeredTools: Record<string, { inputSchema: { safeParse(v: unknown): { success: boolean } } }>;
+      })._registeredTools;
+      const schema = tools.create_ticket.inputSchema;
+      expect(schema.safeParse({ title: 't', workspace: 'my-app' }).success).toBe(true);
+      expect(schema.safeParse({ title: 't', workspace: 1 }).success).toBe(false);
+    });
+
     it('passes explicit params through to createTicket', async () => {
       mockProviderCreate.mockResolvedValueOnce({
         ...createdTicket,

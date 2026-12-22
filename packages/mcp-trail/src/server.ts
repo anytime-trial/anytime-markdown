@@ -34,25 +34,12 @@ import { ExplainDriftInputSchema, handleExplainDrift } from './tools/explainDrif
 import { GetBugHistoryInputSchema, handleGetBugHistory } from './tools/getBugHistory.js';
 import { GetReviewHistoryInputSchema, handleGetReviewHistory } from './tools/getReviewHistory.js';
 import { type FileAnalysisEntry, type ImportantFilesFilter,selectImportantFiles } from './tools/importantFiles.js';
-import { handleLinkReviewToCommit,LinkReviewToCommitInputSchema } from './tools/linkReviewToCommit.js';
 import { handleListRecurringBugs,ListRecurringBugsInputSchema } from './tools/listRecurringBugs.js';
 import { handleListReviewTargetHints,ListReviewTargetHintsInputSchema } from './tools/listReviewTargetHints.js';
 import { handleListUnaddressedReviewFindings,ListUnaddressedReviewFindingsInputSchema } from './tools/listUnaddressedReviewFindings.js';
 import { toCodeGraphNodeId } from './tools/nodeId.js';
-import { handleResolveDrift,ResolveDriftInputSchema } from './tools/resolveDrift.js';
-import { handleRecordDoctrineJudgment, RecordDoctrineJudgmentInputSchema } from './tools/recordDoctrineJudgment.js';
-import { handleRecordHumanDecision, RecordHumanDecisionInputSchema } from './tools/recordHumanDecision.js';
-import {
-  handleResolveUnderspecifiedPoints,
-  ResolveUnderspecifiedPointsInputSchema,
-} from './tools/resolveUnderspecifiedPoints.js';
-import {
-  handleListOpenInstructions,
-  handleRecordInstruction,
-  ListOpenInstructionsInputSchema,
-  RecordInstructionInputSchema,
-} from './tools/recordInstruction.js';
-import { handleRecordDelegatedApproval, RecordDelegatedApprovalInputSchema } from './tools/recordDelegatedApproval.js';
+import { handleListOpenInstructions, ListOpenInstructionsInputSchema } from './tools/listOpenInstructions.js';
+import { EvaluateDoctrineGateInputSchema, handleEvaluateDoctrineGate } from './tools/evaluateDoctrineGate.js';
 import {
   handleGetOddPolicy,
   handleEvaluateApprovalPolicy,
@@ -72,7 +59,6 @@ import {
   handleUpsertCaravanCommunitySummaries,
   UpsertCaravanCommunitySummariesInputSchema,
 } from './tools/caravanCommunities.js';
-import { GetVerificationStatusInputSchema, handleGetVerificationStatus } from './tools/verificationStatus.js';
 import { attachMeta, type ResponseMeta } from './meta/responseMeta.js';
 import { readResponseMeta } from './meta/readResponseMeta.js';
 
@@ -143,32 +129,20 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
 
   server.registerTool(
     'list_elements',
-    { description: 'List all C4 elements with their IDs, types, and names. Useful for finding element IDs before adding relationships.' + META_NOTE, inputSchema: { ...commonParams } },
+    { description: 'List all C4 elements with their IDs, types, and names. Useful for finding element IDs (e.g. for community mappings).' + META_NOTE, inputSchema: { ...commonParams } },
     async ({ repoName, serverUrl }) => {
       const opts = buildRouteOpts({ repoName, serverUrl }, options);
       const meta = await readResponseMeta('list_elements', { repoName: opts.repoName, workspacePath: opts.workspacePath });
       const payload = await route('get_c4_model', { repoName }, opts) as { model?: { elements?: unknown[] } };
       const elements = payload?.model?.elements ?? [];
-      const summary = (elements as Array<{ id: string; type: string; name: string; external?: boolean; manual?: boolean }>)
+      const summary = (elements as Array<{ id: string; type: string; name: string; external?: boolean }>)
         .map(e => ({
           id: e.id,
           type: e.type,
           name: e.name,
           ...(e.external ? { external: true } : {}),
-          ...(e.manual ? { manual: true } : {}),
         }));
       return metaContent(summary, meta);
-    },
-  );
-
-  server.registerTool(
-    'list_groups',
-    { description: 'List all manual C4 groups with their IDs and member element IDs.' + META_NOTE, inputSchema: { ...commonParams } },
-    async ({ repoName, serverUrl }) => {
-      const opts = buildRouteOpts({ repoName, serverUrl }, options);
-      const meta = await readResponseMeta('list_groups', { repoName: opts.repoName, workspacePath: opts.workspacePath });
-      const result = await route('list_groups', { repoName }, opts);
-      return metaContent(result, meta);
     },
   );
 
@@ -364,57 +338,29 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
     },
   );
 
+  // -------------------------------------------------------------------------
+  //  Doctrine gate（書き込みなし。記録は判断ログ log.md への追記。spec 31.trail/24）
+  // -------------------------------------------------------------------------
+
   server.registerTool(
-    'resolve_drift',
-    { description: 'Mark a drift event as resolved with a resolution note. kind is required: fixed (corrected) or accepted_deviation (kept on purpose); detect_drift returns it as resolution_kind. Returns { resolved, event_id }: resolved is false only when no unresolved event has that id; a database failure is an error.', inputSchema: {
-      event_id: ResolveDriftInputSchema.shape.event_id,
-      resolution_note: ResolveDriftInputSchema.shape.resolution_note,
-      kind: ResolveDriftInputSchema.shape.kind,
-      resolved_at: ResolveDriftInputSchema.shape.resolved_at,
-      workspacePath: ResolveDriftInputSchema.shape.workspacePath,
+    'evaluate_doctrine_gate',
+    { description: 'Evaluate whether a What approval may be delegated, BEFORE asking the human. Writes nothing (no DB, no file): the record is the 承認 entry you append to the task judgment log <docsRoot>/records/tasks/<task_id>/log.md. Flow (D2): call this → if gate.verdict is "delegable" AND your judgment is "approve" (canDelegate=true), proceed WITHOUT asking and append "- 承認: <subject>（代行: 承認）。<理由>" with 引用 and 規範版 children (a delegation without them is not counted); otherwise ask the human and append "- 承認: <subject>（人: 承認 | 修正して承認 | 差し戻し）。<理由>". Every 承認 (human or delegated) must also carry 根拠 / 却下案 (one line per alternative, or なし) / 想定失敗 / 成果物版 (one line per artifact) children: a delegation missing any is not counted, a human approval missing any is ingested with a missing_materials warning. howToRecord returns the entry template. Citations are resolution-checked (file exists + verbatim quote). Omitting target_paths, severity, operation_kind or underspecified_points escalates (fail-closed); a non-empty underspecified_points escalates with underspecified_instruction — ask the human those points and write their answers as "論点: <点> → <回答>" in log.md, then call again: answered points count as resolved. Points declared in earlier 承認 entries of the same subject are read straight from log.md and cannot be dropped (unioned back and reported in droppedPoints, DCT-19). A task without a log.md escalates with task_log_missing. Package add/update, destructive operations, remote push and production release always escalate — declare them via operation_kind.', inputSchema: {
+      ...EvaluateDoctrineGateInputSchema.shape,
     }, },
-    async (args) => {
-      const result = await handleResolveDrift(args);
+    (args) => {
+      const result = handleEvaluateDoctrineGate(args);
       return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
     },
   );
 
   // -------------------------------------------------------------------------
-  //  Doctrine judgment tools (D1 並走記録: activity.db 直書き)
-  // -------------------------------------------------------------------------
-
-  server.registerTool(
-    'record_doctrine_judgment',
-    { description: 'Record the agent\'s doctrine-grounded judgment BEFORE asking a human for an intermediate (What) approval. Citations are resolution-checked (file exists + verbatim quote matches) and the per-citation result is stored; unresolved citations do not reject the record (D1 measures hallucinated-citation frequency). The coverage gate (DCT-10..12) evaluates whether the judgment may be delegated and stores the verdict; omitting target_paths, severity or operation_kind makes the verdict escalate (fail-closed), so always declare all three. Also declare underspecified_points (DCT-14): the points the human\'s instruction does not determine. Leaving it empty is a positive claim that the instruction alone fixes the outcome, and a non-empty array escalates — an approval whose content you had to invent is not delegable no matter how well grounded it is. D2 is ACTIVE (since 2026-08-05): act on the returned gate.verdict — if it is "delegable" AND your judgment is "approve", proceed WITHOUT asking the human and immediately call record_delegated_approval; otherwise ask the human and then call record_human_decision. Package add/update, destructive operations, remote push and production release always escalate — declare them via operation_kind so the gate enforces it rather than relying on prose. Re-recording the same session_id + subject overwrites and resets any recorded human decision and delegation. When the gate escalates with underspecified_instruction, ask the human the declared points, record their answers via resolve_underspecified_points, then re-record this judgment — points with recorded answers no longer escalate (DCT-19). The session must have declared its Flight Record instruction (record_instruction) first: a judgment from an undeclared session escalates with instruction_unknown and is never delegable, because there is no origin instruction to check the action scope against. For an always-irreversible tool call declare tool_name and action_scope so the per-instruction audit (list_instruction_judgments) shows what was about to be executed.', inputSchema: {
-      session_id: RecordDoctrineJudgmentInputSchema.shape.session_id,
-      subject: RecordDoctrineJudgmentInputSchema.shape.subject,
-      judgment: RecordDoctrineJudgmentInputSchema.shape.judgment,
-      coverage: RecordDoctrineJudgmentInputSchema.shape.coverage,
-      citations: RecordDoctrineJudgmentInputSchema.shape.citations,
-      target_paths: RecordDoctrineJudgmentInputSchema.shape.target_paths,
-      severity: RecordDoctrineJudgmentInputSchema.shape.severity,
-      operation_kind: RecordDoctrineJudgmentInputSchema.shape.operation_kind,
-      underspecified_points: RecordDoctrineJudgmentInputSchema.shape.underspecified_points,
-      tool_name: RecordDoctrineJudgmentInputSchema.shape.tool_name,
-      action_scope: RecordDoctrineJudgmentInputSchema.shape.action_scope,
-      model_id: RecordDoctrineJudgmentInputSchema.shape.model_id,
-      judged_at: RecordDoctrineJudgmentInputSchema.shape.judged_at,
-      workspacePath: RecordDoctrineJudgmentInputSchema.shape.workspacePath,
-    }, },
-    async (args) => {
-      const result = await handleRecordDoctrineJudgment(args);
-      return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
-    },
-  );
-
-  // -------------------------------------------------------------------------
-  //  Flight Record: 指示（instruction）の宣言
+  //  Flight Record: 指示（タスク。判断ログ log.md から取り込まれる）
   // -------------------------------------------------------------------------
 
   server.registerTool(
     'list_instruction_judgments',
     {
-      description: 'Return grounding judgments belonging to one Flight Record instruction in chronological order (subject / tool_name / action_scope / gate_verdict / human_decision / delegated_at). Lets humans audit whether MCP tool calls at the always stage stayed within the original instruction scope (DCT-13). Read-only.',
+      description: 'Return grounding judgments belonging to one Flight Record instruction in chronological order (subject / tool_name / action_scope / gate_verdict / human_decision / delegated_at / materials / artifactVersions; the last two are null when the 承認 entry has no such children). Lets humans audit whether MCP tool calls at the always stage stayed within the original instruction scope (DCT-13). Read-only.',
       inputSchema: { ...ListInstructionJudgmentsInputSchema.shape },
     },
     async (args) => {
@@ -449,46 +395,12 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
 
   server.registerTool(
     'list_open_instructions',
-    { description: 'List instructions that are still open in this workspace, newest first. Call this at the start of a session, BEFORE record_instruction, to see whether the work you are about to do continues an existing instruction (a "keep going" / "next one" style prompt almost always does). Returns instruction_id, its one-line summary, the human\'s opening prompt and how many sessions it already spans.', inputSchema: {
+    { description: 'List instructions that are still open in this workspace, newest first. Instructions are tasks ingested from the judgment logs <docsRoot>/records/tasks/<task_id>/log.md: instruction_id is the task ID (TASK-YYYYMMDD-<slug>), the summary comes from its 目的 entry, and a task closes when its log has a 完了 entry. Nothing is declared through MCP — to continue a task, append a "## YYYY-MM-DD HH:MM 判断ログ" block with this session\'s ID to its log.md. Rows lag the log by one ingest run. Returns instruction_id, summary, the opening prompt (empty for log-derived tasks) and how many sessions it already spans.', inputSchema: {
       limit: ListOpenInstructionsInputSchema.shape.limit,
       workspacePath: ListOpenInstructionsInputSchema.shape.workspacePath,
     }, },
     async (args) => {
       const result = await handleListOpenInstructions(args);
-      return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
-    },
-  );
-
-  server.registerTool(
-    'record_instruction',
-    { description: 'Declare which instruction (unit of work the human asked for) this session belongs to. Flight Record groups its rows by instruction, not by session, and ONLY this declaration creates that grouping — nothing infers it from the prompt text. Call it once per session, before doing the work: mode="continue" with the instruction_id from list_open_instructions when the session carries on earlier work, otherwise mode="new" with a one-line summary of what was asked. A session that never declares is shown as its own single-session instruction, so forgetting splits the work across rows rather than losing it. Use mode="close" when the instruction is finished so it stops being offered as a candidate. One session belongs to exactly one instruction; re-declaring moves it.', inputSchema: {
-      mode: RecordInstructionInputSchema.shape.mode,
-      session_id: RecordInstructionInputSchema.shape.session_id,
-      instruction_id: RecordInstructionInputSchema.shape.instruction_id,
-      summary: RecordInstructionInputSchema.shape.summary,
-      origin_prompt: RecordInstructionInputSchema.shape.origin_prompt,
-      workspacePath: RecordInstructionInputSchema.shape.workspacePath,
-    }, },
-    async (args) => {
-      const result = await handleRecordInstruction(args);
-      return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
-    },
-  );
-
-  server.registerTool(
-    'record_human_decision',
-    { description: "Record the human's actual decision for a previously recorded doctrine judgment (lookup by id, or by session_id + subject) and return the judgment id and the agreement result. Errors if no matching judgment exists.", inputSchema: {
-      id: RecordHumanDecisionInputSchema.shape.id,
-      session_id: RecordHumanDecisionInputSchema.shape.session_id,
-      subject: RecordHumanDecisionInputSchema.shape.subject,
-      decision: RecordHumanDecisionInputSchema.shape.decision,
-      reason: RecordHumanDecisionInputSchema.shape.reason,
-      premises: RecordHumanDecisionInputSchema.shape.premises,
-      decided_at: RecordHumanDecisionInputSchema.shape.decided_at,
-      workspacePath: RecordHumanDecisionInputSchema.shape.workspacePath,
-    }, },
-    async (args) => {
-      const result = await handleRecordHumanDecision(args);
       return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
     },
   );
@@ -531,37 +443,8 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
   );
 
   server.registerTool(
-    'record_delegated_approval',
-    { description: "Record that the agent delegated (auto-approved) a What approval under D2, instead of asking the human. Refuses unless the stored coverage gate verdict is 'delegable', the agent judgment is 'approve', and no human decision exists yet — a delegation record that could be fabricated after the fact would make both the agreement rate and the delegation rate useless for audit. The timestamp is always server-side now and cannot be supplied by the caller. Calling again on an already-delegated judgment is a no-op that returns the original timestamp (alreadyDelegated: true). A human may still record a decision afterwards as a sampling audit.", inputSchema: {
-      id: RecordDelegatedApprovalInputSchema.shape.id,
-      session_id: RecordDelegatedApprovalInputSchema.shape.session_id,
-      subject: RecordDelegatedApprovalInputSchema.shape.subject,
-      workspacePath: RecordDelegatedApprovalInputSchema.shape.workspacePath,
-    }, },
-    async (args) => {
-      const result = await handleRecordDelegatedApproval(args);
-      return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
-    },
-  );
-
-  server.registerTool(
-    'resolve_underspecified_points',
-    { description: "Record the human's answers to a judgment's declared underspecified_points (DCT-19), so a re-recorded judgment can pass coverage-gate rule 2.5 and become delegable. Each entry's `point` must match a declared point verbatim; `answer` must be the human's actual answer and cannot be empty — an answerless resolution would bypass the DCT-14 ratchet. Refuses (nothing is saved) if the judgment does not exist, a point was not declared, an answer is empty, or a human decision is already recorded. The declared underspecified_points themselves are never rewritten: resolution is additive and auditable. First record wins — re-resolving the same point is a no-op returning the original answer and timestamp (alreadyResolved: true); the timestamp is always server-side now. Typical flow: record_doctrine_judgment escalates with underspecified_instruction → ask the human the declared points → record their answers here → re-record the judgment (same session_id + subject) → if the gate now says delegable and your judgment is approve, delegate via record_delegated_approval.", inputSchema: {
-      id: ResolveUnderspecifiedPointsInputSchema.shape.id,
-      session_id: ResolveUnderspecifiedPointsInputSchema.shape.session_id,
-      subject: ResolveUnderspecifiedPointsInputSchema.shape.subject,
-      resolutions: ResolveUnderspecifiedPointsInputSchema.shape.resolutions,
-      workspacePath: ResolveUnderspecifiedPointsInputSchema.shape.workspacePath,
-    }, },
-    async (args) => {
-      const result = await handleResolveUnderspecifiedPoints(args);
-      return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
-    },
-  );
-
-  server.registerTool(
     'get_doctrine_agreement',
-    { description: 'Aggregate doctrine judgment metrics: agreement rate (covered + human-decided, escalate excluded), escalation rate, citation resolution rate, canon-grounded rate (covered judgments citing at least one approved clause), delegable rate (coverage gate verdicts that would have allowed delegation), delegated / delegatedAudited counts (D2 delegations and their sampling audits), and pending (neither decided nor delegated) count. Also instructionGapRate / underspecified (DCT-14 declarations of points the instruction did not determine; denominator = all judgments), underspecifiedResolved (judgments whose declared points are all resolved via resolve_underspecified_points — these re-enter the agreement-rate denominator, DCT-19) and unreadableDeclarations. Judgments recorded before 2026-08-07 were backfilled as empty declarations and stay in the agreement-rate denominator, so pass since="2026-08-07" when reading instructionGapRate as a live signal. A non-zero unreadableDeclarations means the other two rates are not yet interpretable. The result also carries sourceErrors: per-DB read failures (empty when both activity.db and caravan-book.db were readable). When sourceErrors is non-empty the metrics are degraded (built from the remaining source only) — treat zeros as unmeasurable, not as truth.', inputSchema: {
+    { description: 'Aggregate doctrine judgment metrics: agreement rate (covered + human-decided, escalate excluded), escalation rate, citation resolution rate, canon-grounded rate (covered judgments citing at least one approved clause), delegable rate (coverage gate verdicts that would have allowed delegation), delegated / delegatedAudited counts (D2 delegations and their sampling audits), and pending (neither decided nor delegated) count. Also instructionGapRate / underspecified (DCT-14 declarations of points the instruction did not determine; denominator = all judgments), underspecifiedResolved (judgments whose declared points all have answers in the judgment log — these re-enter the agreement-rate denominator, DCT-19) and unreadableDeclarations (unreadable declaration columns plus judgment-log ingest warnings; the latter also reported as judgmentLogWarnings). missingMaterials counts human approvals in the judgment log lacking 根拠 / 却下案 / 想定失敗 / 成果物版 children; it is NOT added to unreadableDeclarations or judgmentLogWarnings (the approval itself was read, and approvals written before the rule all lack them). Judgments are ingested from the task judgment logs (<docsRoot>/records/tasks/*/log.md) and lag them by one ingest run; log-derived rows carry model_id only when the 承認 entry has a モデル child, and never tool_name / action_scope. Judgments recorded before 2026-08-07 were backfilled as empty declarations and stay in the agreement-rate denominator, so pass since="2026-08-07" when reading instructionGapRate as a live signal. A non-zero unreadableDeclarations means the other two rates are not yet interpretable. The result also carries sourceErrors: per-DB read failures (empty when both activity.db and caravan-book.db were readable). When sourceErrors is non-empty the metrics are degraded (built from the remaining source only) — treat zeros as unmeasurable, not as truth.', inputSchema: {
       since: GetDoctrineAgreementInputSchema.shape.since,
       until: GetDoctrineAgreementInputSchema.shape.until,
       workspacePath: GetDoctrineAgreementInputSchema.shape.workspacePath,
@@ -574,7 +457,7 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
 
   server.registerTool(
     'get_acceptance_review',
-    { description: 'Assemble acceptance-review material for optional session, commit, branch, or refs (DCT-13): delegated judgments with agent trust, cited clauses, artifact diff, escalations, verification ledger evidence, and all doctrine clauses. Partial read failures are reported in incomplete. Returns both structured data and a Markdown rendering meant to be pasted into the completion report. Read-only. The diff is taken from git directly (not the lagging activity_session_commits import); a git failure degrades to available=false with a reason instead of failing the whole call.', inputSchema: {
+    { description: 'Assemble acceptance-review material for optional session, commit, branch, or refs (DCT-13): delegated judgments with agent trust, cited clauses, artifact diff, escalations, and all doctrine clauses. Partial read failures are reported in incomplete. Returns both structured data and a Markdown rendering meant to be pasted into the completion report. Read-only. The diff is taken from git directly (not the lagging activity_session_commits import); a git failure degrades to available=false with a reason instead of failing the whole call.', inputSchema: {
       session_id: GetAcceptanceReviewInputSchema.shape.session_id,
       commit: GetAcceptanceReviewInputSchema.shape.commit,
       branch: GetAcceptanceReviewInputSchema.shape.branch,
@@ -700,21 +583,6 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
     },
   );
 
-  server.registerTool(
-    'link_review_to_commit',
-    { description: 'Mark a review finding as addressed by a specific commit, inserting an addresses edge (both in one transaction). Returns { linked: true, finding_id, edge_id } or { linked: false, finding_id, reason: not_found | already_linked }; a database failure is an error.', inputSchema: {
-      finding_id: LinkReviewToCommitInputSchema.shape.finding_id,
-      commit_sha: LinkReviewToCommitInputSchema.shape.commit_sha,
-      addressed_at: LinkReviewToCommitInputSchema.shape.addressed_at,
-      override_auto: LinkReviewToCommitInputSchema.shape.override_auto,
-      workspacePath: LinkReviewToCommitInputSchema.shape.workspacePath,
-    }, },
-    async (args) => {
-      const result = await handleLinkReviewToCommit(args);
-      return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
-    },
-  );
-
   // -------------------------------------------------------------------------
   //  Reverse spec evaluation (markdown-eval-core)
   // -------------------------------------------------------------------------
@@ -813,23 +681,6 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
     }, },
     async (args) => {
       const result = await handleUpsertCaravanCommunitySummaries(args);
-      return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
-    },
-  );
-
-  server.registerTool(
-    'get_verification_status',
-    {
-      description:
-        'Check the verification ledger (activity.db, table activity_verification_runs): which verification kinds (unit/build/next-build/typecheck/lint/e2e/manual) already have a pass record for the current clean commit. Ledger answers "what has been run", never "what must run" — missing/dirty/no-db always falls back to needsRun. Records are written by scripts/run-verified.mjs.',
-      inputSchema: {
-        package: GetVerificationStatusInputSchema.shape.package,
-        kinds: GetVerificationStatusInputSchema.shape.kinds,
-        workspacePath: GetVerificationStatusInputSchema.shape.workspacePath,
-      },
-    },
-    async (args) => {
-      const result = await handleGetVerificationStatus(args);
       return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
     },
   );

@@ -31,6 +31,7 @@
   "configuration.showUsage.markdownDescription": "Agent マッピングの Claude Code グループに Claude Code のサブスク使用量を表示する。",
   "configuration.usageRefreshSeconds.markdownDescription": "Claude Code 使用量の再取得間隔（秒）。300 秒未満は 300 秒に丸められる。API レート制限を避けるため、使用量レスポンスは 10 分間の globalStorage 共有キャッシュで使い回されます。",
   "configuration.claudeMdGuidance.markdownDescription": "activate 時にワークスペースの CLAUDE.md へ管理ブロックを upsert し、開発指示の基本スキルを `anytime-dev-cycle` にします。書き換えはマーカー内のみで、ユーザーの本文には触れません。",
+  "configuration.docCheckHook.markdownDescription": "編集した Markdown を、`anytime-doc-authoring` スキルのシンプル化規約で点検させる Claude Code の Stop フックを `.claude/settings.local.json` に登録します。未設定の間は、旧設定 `anytimeMarkdown.claudeDocCheckHook` に従います。",
   "config.gitActivityRetentionDays.description": "git activity 記録を agent-status DB に保持する日数。この日数を超えた記録は worker 起動時に削除されます。",
   "config.workSnapshotIntervalMinutes.description": "未コミット作業（untracked ファイルを含む）を `refs/anytime/snapshots/` へ非破壊スナップショットする間隔（分）。0 で無効。1〜4 は 5 として扱う。",
   "config.workSnapshotRetentionDays.description": "スナップショットの ref を保持する日数。これを過ぎた ref は削除する。",
@@ -40,13 +41,6 @@
   "config.memory.flushThresholdTokens.description": "応答終了時の文脈量がこのトークン数を超えたら、未記録の決定をタスクの `log.md` へ書くよう Claude に促す（圧縮 1 回につき 1 度）。0 で無効。`CLAUDE.md` の `- docsRoot:` 行か `docs/records/tasks/` があるプロジェクトだけで働く。変更はウィンドウの再読み込み後に有効になる。",
   "configuration.tickets.directory.markdownDescription": "anytime-loop-start スキルが使うチケットリポジトリの場所（ローカルクローンのルート、または .tickets/ ディレクトリ。絶対パスまたはワークスペース相対）。未設定時はワークスペース直下の .tickets/ → 環境変数 ANYTIME_TICKETS_DIR の順で解決します。",
   "configuration.tickets.workspace.markdownDescription": "anytime-loop-start スキルが自動実行の対象を絞り込むためのワークスペース識別子。チケットの `workspace` がこの値と一致するものだけを実行対象にします。未設定時はワークスペースルートのディレクトリ名で判定するため、通常は設定不要です。worktree 配下や別名クローンなどディレクトリ名が一致しない環境で明示してください。",
-  "view.tickets": "チケット",
-  "command.tickets.open": "チケットボードを開く",
-  "command.tickets.reload": "チケットを再読込",
-  "command.tickets.signIn": "GitHub にサインイン（チケット）",
-  "config.tickets.github.repo": "チケットボードの対象 GitHub リポジトリ（`owner/repo` 形式）。空ならワークスペースの `origin` リモートから推定する。anytime-loop-start スキルが使うローカルクローンを指す `anytimeAgent.tickets.directory` とは別の設定である。",
-  "config.tickets.github.branch": "チケットボードの対象ブランチ。空ならワークスペースの現在ブランチから推定する。",
-  "config.tickets.provider": "チケットの読み書き先。`local-git` はローカルクローンを直接扱い（書き込み・commit・push）、GitHub サインインを必要としません。`github-contents` / `github-issues` は GitHub API 経由のためサインインが必要です。",
-  "config.tickets.github.provider": "チケットボードの正本ストアのプロバイダ。`github-contents` は Contents API 経由の `.tickets/*.md`、`github-issues` は GitHub Issues。",
-  "config.tickets.github.provider.deprecated": "`anytimeAgent.tickets.provider` を使用してください。新しいキーが未設定の間は、このキーの値を引き続き使用します。"
+  "command.killSwitch": "Kill Switch（Claude ツール実行を遮断）",
+  "command.releaseKillSwitch": "Kill Switch 解除"
 }

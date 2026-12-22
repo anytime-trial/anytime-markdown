@@ -168,6 +168,24 @@ describe('GitHubIssuesProvider.create', () => {
     ]);
     expect(String(post?.body?.body)).toContain('id: T-3');
   });
+
+  it('長い workspace はラベルだけを GitHub の上限 50 文字に切り詰め、frontmatter には全体を残す', async () => {
+    const { fetchFn, calls } = makeFetch({
+      [LIST_ALL]: [{ method: 'GET', status: 200, json: [] }],
+      '/repos/o/r/issues': [{ method: 'POST', status: 201, json: issueJson({ number: 21 }) }],
+    });
+    const workspace = 'w'.repeat(60);
+    await makeProvider(fetchFn).create({
+      title: 'long',
+      status: 'backlog',
+      priority: 'low',
+      workspace,
+      now: '2026-07-19T02:30:00.000Z',
+    });
+    const post = calls.find((c) => c.method === 'POST');
+    expect(post?.body?.labels).toContain(`workspace:${'w'.repeat(40)}`);
+    expect(String(post?.body?.body)).toContain(`workspace: ${workspace}`);
+  });
 });
 
 describe('GitHubIssuesProvider.update / remove / archive（check-then-act 楽観ロック）', () => {

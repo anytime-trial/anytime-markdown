@@ -155,7 +155,7 @@ describe('AnalyzeAllRunner (LEP integration)', () => {
     });
 
     await runner.runOnce('manual');
-    expect(fake.calls.length).toBe(5); // 7 scope すべて実行
+    expect(fake.calls.length).toBe(5); // 5 scope すべて実行
   });
 
   it('getLastImportResult aggregates analyzer counters (empty mock → all zero)', async () => {

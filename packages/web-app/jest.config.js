@@ -43,9 +43,6 @@ const config = {
     "^@anytime-markdown/markdown-editor$": "<rootDir>/../markdown-editor/src/index.ts",
     "^@anytime-markdown/graph-viewer/src/(.*)$": "<rootDir>/../graph-viewer/src/$1",
     "^@anytime-markdown/graph-viewer$": "<rootDir>/../graph-viewer/src/index.ts",
-    "^@anytime-markdown/tickets-core$": "<rootDir>/../tickets-core/src/index.ts",
-    "^@anytime-markdown/tickets-viewer$": "<rootDir>/../tickets-viewer/src/index.ts",
-    "^@anytime-markdown/tickets-viewer/i18n/(.*)$": "<rootDir>/../tickets-viewer/src/i18n/$1",
     // i18n/navigation は next-intl の ESM をレンダリング時に辿り、Provider 外では投げる。
     // 単体テストでは呼び出し記録付きのモックへ寄せ、遷移先の検証はそちらで行う。
     // 相対 import（'../../i18n/navigation'）だけに限定する。`^.*/i18n/navigation$` だと

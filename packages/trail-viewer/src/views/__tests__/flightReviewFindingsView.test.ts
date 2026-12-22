@@ -115,7 +115,7 @@ describe('deriveFindingStatus', () => {
   });
 
   it('対処済みの判定は severity・対象の欠落より優先する', () => {
-    // 手動リンク（link_review_to_commit）は自動判定の母集合外の指摘にも付く。
+    // 手動の対処（log.md の `レビュー対処`）は自動判定の母集合外の指摘にも付く。
     const row = finding({ severity: 'info', targetFilePath: null, targetRepo: null, addressedCommitSha: 'cafe' });
     expect(deriveFindingStatus(row)).toBe('addressed');
   });

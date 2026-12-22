@@ -1,7 +1,7 @@
 ---
 title: "新規アプリ開発運用手順（Trail 連携）"
 date: "2026-07-17"
-updated: "2026-08-19"
+updated: "2026-12-22"
 type: "manual"
 lang: "ja"
 author: "Claude Code v2.1.212"
@@ -21,7 +21,7 @@ related:
 
 - **プロセスは 4 重ループで回す**: 仕様駆動サイクル（ループ A）・受け入れ試験/リリース（ループ B）・ふりかえり（ループ C）・Phase ゲート（ループ D）。本書はその日常運用（ループ A/B/C の操作手順）を扱う
 - **What 承認はドクトリンへの先行承認へ再配置する**: 人はドクトリン（明文化された暗黙知）を先に承認し（canon 化）、カバレッジ内の要件書・設計書承認は AI のドクトリン接地判断（承認済み条項の逐語引用 + Rationale 記録）が代行する。ドクトリンの沈黙・条項矛盾・ODD 外のみ人へエスカレーションする。実装計画（How）と実施内容に承認ゲートを置かず、パッケージ追加・破壊的操作・リリースのみ都度承認。ドクトリンの立ち上げ方は新規開発と既開発で異なる（§0）
-- **記録は自動**: Claude Code hooks がセッション・編集・コミット・トークン消費を Trail DB へ自動記録する。開発者の手作業は不要
+- **記録は自動**: 編集とコミットは Claude Code hooks が記録し、セッションとトークン消費は Trail 拡張がセッションログから Trail DB へ取り込む。開発者の手作業は不要
 - **可視化はオンデマンド**: 構造・ドリフトは C4 ビューア（§3）を必要な時に開く。行動・コスト・品質はふりかえりレポート（§6）で確認する（Trail Viewer の目視は任意）
 
 ## 全体フロー
@@ -221,7 +221,7 @@ develop へのローカルマージまでは AI が完結し、その先の受�
 
 担当が `user` へ戻ったことをチャットサービスへ片方向 webhook で通知する（要件 AL-7 / UR-11。採択提案 `proposal/20260719-ticket-notification-channel.ja.md`）。チケット一覧をポーリングしなくても回答待ちに気づける。
 
-- **仕組み**: チケットリポジトリのローカルクローンの post-commit hook が、直前のコミットで `assignee` が `user` へ遷移したチケットを検知し、`NotificationChannel`（設定で切替。初期実装は LINE Messaging API push）へ送信する。通知は best-effort で、失敗してもコミット・ループは止まらない。本文はチケット id・タイトル・コミット件名・ボードリンクのみ（チケット本文は外部へ送らない）
+- **仕組み**: チケットリポジトリのローカルクローンの post-commit hook が、直前のコミットで `assignee` が `user` へ遷移したチケットを検知し、`NotificationChannel`（設定で切替。初期実装は LINE Messaging API push）へ送信する。通知は best-effort で、失敗してもコミット・ループは止まらない。本文はチケット id・タイトル・コミット件名のみ（チケット本文は外部へ送らない）
 
 - **セットアップ**（クローンごとに 1 回）:
 
@@ -232,22 +232,21 @@ develop へのローカルマージまでは AI が完結し、その先の受�
      ```json
      {
        "channel": "line",
-       "line": { "channelAccessToken": "<LINE チャネルアクセストークン>", "to": "<送信先 userId>" },
-       "ticketsBoardUrl": "https://<web-app>/tickets"
+       "line": { "channelAccessToken": "<LINE チャネルアクセストークン>", "to": "<送信先 userId>" }
      }
      
      ```
 
   3. LINE 側の準備: LINE Developers で Messaging API チャネルを作成し、長期チャネルアクセストークンを発行、通知先の userId（自分の LINE アカウントがチャネルを友だち追加した際の Webhook もしくはチャネルコンソールで確認）を取得する
-- **制約**: hook を配線したクローンでの返却コミットしか通知されない（web-app / GitHub 上の直接編集、未配線のクローンは対象外）。設定不在時は skip ログのみで無通知
+- **制約**: hook を配線したクローンでの返却コミットしか通知されない（GitHub 上の直接編集、未配線のクローンは対象外）。設定不在時は skip ログのみで無通知
 
 ### 6. ふりかえり（週次定期 + インシデント）
 
-**利用スキル**（定期の点検一群: Trail 記録の分析 + 環境・設定の診断）: `anytime-dev-retro`（Trail の 2 つの DB を横断した健全性分析・ふりかえり。行動・品質に加え、旧 `anytime-token-budget` を統合したセッション粒度のコスト分析＝Opus 比率・cache_read 膨張・セッション衛生も担う。閾値超シグナルは提案書＋チケットを起票）・`anytime-dev-audit`（PC 環境・Claude Code 設定＝CLAUDE.md / rules / skills / hooks / settings / MCP の read-only 診断。開発活動でなく環境・設定側の点検。影響度×工数マトリクスと最適化プランを提示）・`anytime-proposal`（改善提案・再発防止策の提案書起草）・`anytime-session-exit`（セッション完了報告。Trail の運航後レビューへ自己評価として取込）。
+**利用スキル**（定期の点検一群: Trail 記録の分析 + 環境・設定の診断）: `anytime-dev-retro`（Trail の 2 つの DB を横断した健全性分析・ふりかえり。行動・品質に加え、旧 `anytime-token-budget` を統合したセッション粒度のコスト分析＝Opus 比率・cache_read 膨張・セッション衛生も担う。閾値超シグナルは提案書＋チケットを起票）・`anytime-dev-audit`（PC 環境・Claude Code 設定＝CLAUDE.md / rules / skills / hooks / settings / MCP の read-only 診断。開発活動でなく環境・設定側の点検。影響度×工数マトリクスと最適化プランを提示）・`anytime-proposal`（改善提案・再発防止策の提案書起草）・`anytime-dev-cycle` §6（セッション完了報告。達成度などを文章で報告する）。
 
 **行動・コスト・品質の確認は、Trail Viewer の随時目視ではなく定期・自動の分析で行う。** `anytime-dev-retro` が Trail の記録を横断分析し、閾値を超えたシグナルだけを改善へつなぐ。事故から出た再発防止策も、週次分析から出た改善も、要件書・設計書の改訂としてループ A へ戻る。
 
-1. **セッションの締め**: 作業を締める時に `anytime-session-exit` で達成度・未解決事項・次回の懸念点を構造化出力する（ふりかえりの入力になる）
+1. **セッションの締め**: 作業を締める時に「デブリーフ」と指示し、`anytime-dev-cycle` §6 に沿って達成度・未解決事項・次回の懸念点を報告する。Trail を使う場合は、完了をタスクの `log.md` へ書く（スキルの手順には含まれない）
 2. **インシデント発生時**: 人が重大度と復旧方針を決定 → AI が原因分析（why-why-why 3 段以上）と再発防止策を `anytime-proposal` で起草 → 人が採否を判断する
 3. **週次定期（開発活動）**: `anytime-dev-retro` が Trail の記録（行動・コスト・品質・レビュー指摘・ドリフト）を横断分析して健全性レポート＋コスト詳細を出力し、受入台帳の経路別見逃し率（`caravan_acceptance_records` / miss-rate API）を昇格シグナルへ加える（この retro 側の配線は S5 残件で未実装。現状は farm のリスクルーティングが Level Gate として直接参照している）。閾値を超えるシグナルのみ `anytime-proposal` で改善提案へ昇格させ、**提案 1 件につきチケットを 1 件起票する**（`backlog` / 担当 `user` / ワークスペース `anytime-markdown`）。人はチケットの採否を判断し、着手させるときに担当を `agent` へ変える。例外として**観点の穴クラスタ**（観点 `none` の同種レビュー指摘が 2 回連続のレトロで残存）の昇格チケットは、承認後の反映先が要件書・設計書でなく global スキル `code-review-checklist` への**条文追加**になる（出典 finding_id をインライン記載。条文の効果は次回以降のレポートの章別 30 日窓件数で観測される）
 4. **環境・設定の点検**: `anytime-dev-audit` で PC 環境・Claude Code 設定（CLAUDE.md / rules / skills / hooks / settings / MCP）のドリフトを read-only 診断する。dev-retro（開発活動）とは別レイヤーの定期点検で、影響度×工数マトリクスと段階的最適化プランを得る（改善は同様に提案・チケット化できる）
@@ -274,7 +273,6 @@ develop へのローカルマージまでは AI が完結し、その先の受�
 - [ ] マージ前レビューの指摘が review ドキュメントとして残っている
 - [ ] develop マージごとに受入台帳（`caravan_acceptance_records`）へファーム結果と経路が記録されている（ファーム運用開始後）
 - [ ] リリース前に受け入れ試験（`human` 経路・抜き取り分の人手試験）の実施・合否が記録されている
-- [ ] トークン消費がタブバーに表示されている（予算設定時）
 
 ## トラブルシューティング
 

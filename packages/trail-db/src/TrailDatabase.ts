@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { resolveGitExecutable } from '@anytime-markdown/trail-activity/gitExecutable';
+import { resolveGitExecutable } from '@anytime-markdown/process-core';
 import { createHash } from 'node:crypto';
 
 import type { Database as BetterSqlite3Database } from 'better-sqlite3';
@@ -16,8 +16,8 @@ import os from 'node:os';
 import path from 'node:path';
 
 import {
-  AI_FIRST_TRY_FIX_WINDOW_MS, buildReleaseFromGitData, calculateCost, computeConfidenceCoupling, computeSessionConfidenceCoupling, computeSessionCoupling, computeSubagentTypeConfidenceCoupling, computeSubagentTypeCoupling, computeTemporalCoupling, CREATE_C4_MANUAL_ELEMENTS, CREATE_C4_MANUAL_GROUPS, CREATE_C4_MANUAL_INDEXES, CREATE_ACCEPTANCE_INDEXES, CREATE_ACCEPTANCE_RECORDS, boundaryDriftTargetKey, type BoundaryDriftBreakdownEntry, type BoundaryDriftKind, type BoundaryDriftWarning, CREATE_BOUNDARY_DRIFT_INDEXES, CREATE_BOUNDARY_DRIFT_RUNS, CREATE_BOUNDARY_DRIFT_WARNINGS, CREATE_DOCTRINE_JUDGMENTS, CREATE_DOCTRINE_JUDGMENT_INDEXES, CREATE_C4_MANUAL_RELATIONSHIPS, CREATE_CODE_DECISION_COMMENTS, CREATE_COMMIT_FILES, CREATE_CROSS_SOURCE_CORRELATIONS, CREATE_CROSS_SOURCE_CORRELATIONS_INDEXES, CREATE_CURRENT_CODE_GRAPH_COMMUNITIES, CREATE_CURRENT_CODE_GRAPHS, CREATE_CURRENT_COVERAGE, CREATE_CURRENT_COVERAGE_INDEXES, CREATE_CURRENT_FILE_ANALYSIS, CREATE_CURRENT_FUNCTION_ANALYSIS, CREATE_CURRENT_GRAPHS, CREATE_DAILY_COUNTS, CREATE_DORA_METRICS, CREATE_EMERGENCY_INDEXES, CREATE_EMERGENCY_LOG, CREATE_FILE_ANALYSIS_INDEXES, CREATE_INDEXES, CREATE_VERIFICATION_RUN_INDEXES, CREATE_VERIFICATION_RUNS, CREATE_USER_FEEDBACK_ENTRIES, CREATE_USER_FEEDBACK_INDEXES, CREATE_MESSAGE_COMMITS, CREATE_MESSAGE_TOOL_CALLS, CREATE_MESSAGE_TOOL_CALLS_INDEXES, CREATE_MESSAGES, CREATE_PR_REVIEW_COMMENTS, CREATE_PR_REVIEW_FINDINGS, CREATE_PR_REVIEW_FINDINGS_INDEXES, CREATE_PR_REVIEW_INDEXES, CREATE_PR_REVIEWS, CREATE_RELEASE_CODE_GRAPH_COMMUNITIES, CREATE_COMMIT_CODE_GRAPHS, CREATE_RELEASE_CODE_GRAPHS, CREATE_RELEASE_COVERAGE, CREATE_RELEASE_FILES, CREATE_RELEASE_GRAPHS, CREATE_RELEASE_INDEXES, CREATE_RELEASES, CREATE_REPOS, CREATE_SAFE_POINTS, CREATE_SESSION_COMMIT_RESOLUTIONS, CREATE_SESSION_COMMITS, CREATE_SESSION_COSTS, CREATE_SESSIONS, CREATE_SKILL_MODELS as CREATE_SKILL_MODELS_TABLE, CREATE_SKILL_MODELS_RESOLVED_VIEW, DEFAULT_SKILL_MODELS, ACTIVITY_TABLE_RENAMES, planTableRenames, extractSkillName, findDuplicateUsageRows, tokensPerToolCall, isAiFirstTryFailureCommit, isCodeFile, isCountableModel, isKnownPricingModel, resolvePricingModelName, trailToC4, } from '@anytime-markdown/trail-activity';
-import { type AcceptanceMissRate, type AcceptanceRecord, type AcceptanceRecordFilter, type AcceptanceRecordInput, type AcceptanceRoute, type C4ModelEntry, type C4ModelResult, type CommitFileRow, type CommitRiskRow, computeDefectRisk, type ConfidenceCouplingEdge, type CurrentCoverageRow, type DefectRiskEntry, type EmergencyEvent, type EmergencyEventInput, type FileAuthorCommitRow, type IC4ModelStore, type UserFeedbackEntry, type UserFeedbackFilter, type UserFeedbackInput, type IKnowledgeBaseSnapshotter, type KbShrinkAlert, type KnowledgeBaseSnapshotEntry, type KnowledgeBaseWriteTrigger, type ManualElement, type ManualGroup, type ManualRelationship, matchCommitsToMessages, type MessageCommitInput, type PricingSource, type ReleaseCoverageRow, type ReleaseFileRow, type ReleaseRow, type SafePoint, type SafePointInput, type SessionFileRow, type SubagentTypeFileRow, type TemporalCouplingEdge, type TrailGraph, type TrailMessageCommit } from '@anytime-markdown/trail-activity';
+  AI_FIRST_TRY_FIX_WINDOW_MS, buildReleaseFromGitData, calculateCost, computeConfidenceCoupling, computeSessionConfidenceCoupling, computeSessionCoupling, computeSubagentTypeConfidenceCoupling, computeSubagentTypeCoupling, computeTemporalCoupling, CREATE_ACCEPTANCE_INDEXES, CREATE_ACCEPTANCE_RECORDS, boundaryDriftTargetKey, type BoundaryDriftBreakdownEntry, type BoundaryDriftKind, type BoundaryDriftWarning, CREATE_BOUNDARY_DRIFT_INDEXES, CREATE_BOUNDARY_DRIFT_RUNS, CREATE_BOUNDARY_DRIFT_WARNINGS, CREATE_DOCTRINE_JUDGMENTS, CREATE_DOCTRINE_JUDGMENT_INDEXES, CREATE_CODE_DECISION_COMMENTS, CREATE_COMMIT_FILES, CREATE_CROSS_SOURCE_CORRELATIONS, CREATE_CROSS_SOURCE_CORRELATIONS_INDEXES, CREATE_CURRENT_CODE_GRAPH_COMMUNITIES, CREATE_CURRENT_CODE_GRAPHS, CREATE_CURRENT_COVERAGE, CREATE_CURRENT_COVERAGE_INDEXES, CREATE_CURRENT_FILE_ANALYSIS, CREATE_CURRENT_FUNCTION_ANALYSIS, CREATE_CURRENT_GRAPHS, CREATE_DAILY_COUNTS, CREATE_DORA_METRICS, CREATE_EMERGENCY_INDEXES, CREATE_EMERGENCY_LOG, CREATE_FILE_ANALYSIS_INDEXES, CREATE_INDEXES, CREATE_USER_FEEDBACK_ENTRIES, CREATE_USER_FEEDBACK_INDEXES, CREATE_MESSAGE_COMMITS, CREATE_MESSAGE_TOOL_CALLS, CREATE_MESSAGE_TOOL_CALLS_INDEXES, CREATE_MESSAGES, CREATE_PR_REVIEW_COMMENTS, CREATE_PR_REVIEW_FINDINGS, CREATE_PR_REVIEW_FINDINGS_INDEXES, CREATE_PR_REVIEW_INDEXES, CREATE_PR_REVIEWS, CREATE_RELEASE_CODE_GRAPH_COMMUNITIES, CREATE_COMMIT_CODE_GRAPHS, CREATE_RELEASE_CODE_GRAPHS, CREATE_RELEASE_COVERAGE, CREATE_RELEASE_FILES, CREATE_RELEASE_GRAPHS, CREATE_RELEASE_INDEXES, CREATE_RELEASES, CREATE_REPOS, CREATE_SAFE_POINTS, CREATE_SESSION_COMMIT_RESOLUTIONS, CREATE_SESSION_COMMITS, CREATE_SESSION_COSTS, CREATE_SESSIONS, CREATE_SKILL_MODELS as CREATE_SKILL_MODELS_TABLE, CREATE_SKILL_MODELS_RESOLVED_VIEW, DEFAULT_SKILL_MODELS, ACTIVITY_TABLE_RENAMES, RETIRED_ACTIVITY_TABLES, planTableRenames, extractSkillName, findDuplicateUsageRows, tokensPerToolCall, isAiFirstTryFailureCommit, isCodeFile, isCountableModel, isKnownPricingModel, resolvePricingModelName, trailToC4, } from '@anytime-markdown/trail-activity';
+import { type AcceptanceMissRate, type AcceptanceRecord, type AcceptanceRecordFilter, type AcceptanceRecordInput, type AcceptanceRoute, type C4ModelEntry, type C4ModelResult, type CommitFileRow, type CommitRiskRow, computeDefectRisk, type ConfidenceCouplingEdge, type CurrentCoverageRow, type DefectRiskEntry, type EmergencyEvent, type EmergencyEventInput, type FileAuthorCommitRow, type IC4ModelStore, type UserFeedbackEntry, type UserFeedbackFilter, type UserFeedbackInput, type IKnowledgeBaseSnapshotter, type KbShrinkAlert, type KnowledgeBaseSnapshotEntry, type KnowledgeBaseWriteTrigger, matchCommitsToMessages, type MessageCommitInput, type PricingSource, type ReleaseCoverageRow, type ReleaseFileRow, type ReleaseRow, type SafePoint, type SafePointInput, type SessionFileRow, type SubagentTypeFileRow, type TemporalCouplingEdge, type TrailGraph, type TrailMessageCommit } from '@anytime-markdown/trail-activity';
 import type { AnalyzeOptions } from '@anytime-markdown/trail-activity/analyze';
 import ignore from 'ignore';
 
@@ -315,16 +315,6 @@ const SESSION_COMMIT_REPO_ID_DDL: Readonly<Record<string, string>> = {
   activity_session_commit_resolutions: CREATE_SESSION_COMMIT_RESOLUTIONS,
 };
 
-// Phase E flip: c4_manual_* テーブル名 → 新スキーマ (repo_id PK + 複合 FK) DDL の対応表。
-// migrateC4ManualTablesRepoId の 12-step 再構築で `<table>__new` を作る際に使う。
-// 親 (activity_c4_manual_elements) を先に再構築する必要があるため、配列順序が重要 (DDL map は順不同だが
-// rebuild は C4_MANUAL_REPO_ID_TABLES の順で回す)。
-const C4_MANUAL_REPO_ID_DDL: Readonly<Record<string, string>> = {
-  activity_c4_manual_elements: CREATE_C4_MANUAL_ELEMENTS,
-  activity_c4_manual_relationships: CREATE_C4_MANUAL_RELATIONSHIPS,
-  activity_c4_manual_groups: CREATE_C4_MANUAL_GROUPS,
-};
-
 // Phase F flip: derived テーブル名 → 新スキーマ (repo_id 化) DDL の対応表。
 // migrateDerivedTablesRepoId で使う。activity_dora_metrics は PK 変更 (12-step 再構築) のため DDL を引く。
 // pr_reviews / activity_cross_source_correlations は PK 不変 (additive) のためここには含めない。
@@ -339,16 +329,6 @@ const DERIVED_DROP_REPO_NAME_DDL: Readonly<Record<string, string>> = {
   activity_dora_metrics: CREATE_DORA_METRICS,
   pr_reviews: CREATE_PR_REVIEWS,
   activity_cross_source_correlations: CREATE_CROSS_SOURCE_CORRELATIONS,
-};
-
-// Phase H-2: c4_manual 系テーブル名 → 新スキーマ (repo_name 列を撤去した) DDL の対応表。
-// migrateDropC4ManualRepoName が repo_name 物理撤去の 12-step 再構築で引く。複合 PK (repo_id, <id>)・
-// 複合 FK (repo_id, parent_id/from_id/to_id) は repo_id 構成のため repo_name 撤去後も不変。
-// repo フィルタは repo_id = ? (repoIdForName 解決) で行う (read の WHERE は repo_id = ?)。
-const C4_MANUAL_DROP_REPO_NAME_DDL: Readonly<Record<string, string>> = {
-  activity_c4_manual_elements: CREATE_C4_MANUAL_ELEMENTS,
-  activity_c4_manual_relationships: CREATE_C4_MANUAL_RELATIONSHIPS,
-  activity_c4_manual_groups: CREATE_C4_MANUAL_GROUPS,
 };
 
 // Phase H-3: current 系テーブル名 → 新スキーマ (repo_name 列を撤去した) DDL の対応表。
@@ -2485,242 +2465,6 @@ export class TrailDatabase {
     db.run(`ALTER TABLE "${table}__new" RENAME TO "${table}"`);
   }
 
-  // Phase E flip 対象の c4_manual 系テーブル。PK / 複合 FK を repo_id ベースへ再設計する 3 つ。
-  // 親 (activity_c4_manual_elements) を先頭に置く: 12-step 再構築は親→子の順で回す (複合 FK 解決のため。
-  // FK は init で OFF のため runtime 強制はされないが、意図を明示する)。
-  private static readonly C4_MANUAL_REPO_ID_TABLES: readonly string[] = [
-    'activity_c4_manual_elements',
-    'activity_c4_manual_relationships',
-    'activity_c4_manual_groups',
-  ];
-
-  /**
-   * Phase E flip: 既存 DB の c4_manual 系 3 テーブルを repo_id 代理キー PK + 複合 FK へ
-   * 再設計する破壊的マイグレーション。
-   *
-   * - `activity_c4_manual_elements`: PK `(repo_name, element_id)` → `(repo_id, element_id)`、自己参照複合 FK
-   *   `(repo_name, parent_id)` → `(repo_id, parent_id) → activity_c4_manual_elements(repo_id, element_id)`。
-   * - `activity_c4_manual_relationships`: PK `(repo_name, rel_id)` → `(repo_id, rel_id)`、複合 FK
-   *   `(repo_id, from_id)` / `(repo_id, to_id) → activity_c4_manual_elements(repo_id, element_id)`。
-   * - `activity_c4_manual_groups`: PK `(repo_name, group_id)` → `(repo_id, group_id)`。
-   *
-   * `~/.claude/rules/sqlite-table-definition.md` の 12-step テーブル再作成パターンに従う。
-   * - CREATE_C4_MANUAL_* の実行前に呼ぶ (CREATE TABLE IF NOT EXISTS は既存テーブルへ無効なため)。
-   * - 新規 DB (テーブル不在) は no-op。CREATE_* が新スキーマを直接作る。
-   * - 既に flip 済 (repo_id 列あり) なら no-op (冪等)。
-   * - PRAGMA foreign_keys は init() で OFF のため踏襲。view/trigger を退避→再作成する。
-   *
-   * chicken-egg 回避: 各テーブルの distinct repo_name を `INSERT OR IGNORE INTO activity_repos` で self-seed
-   * してから repo_id 列を追加し、`repo_id = (SELECT repo_id FROM activity_repos WHERE repo_name = <table>.repo_name)`
-   * で backfill する (repo_name='' も sentinel repo へ解決される)。repo_id IS NULL の orphan 行は新
-   * NOT NULL を満たさないため 12-step 再構築の INSERT...SELECT で除外する。親 (elements) を先に再構築する。
-   */
-  private migrateC4ManualTablesRepoId(db: Database): void {
-    // PK / FK 再設計が必要なテーブル (存在し、かつ repo_id 列が無い) を洗い出す。
-    const tablesToFlip = TrailDatabase.C4_MANUAL_REPO_ID_TABLES.filter((table) => {
-      const exists =
-        db.exec(`SELECT 1 FROM sqlite_master WHERE type='table' AND name='${table}'`)[0]?.values
-          ?.length;
-      if (!exists) return false; // 新規 DB → CREATE_* が新スキーマを作る
-      if (columnExists(db, table, 'repo_id')) return false; // 既に flip 済 (冪等)
-      // 旧スキーマには必ず repo_name 列がある (旧 PK 構成列)。退化 DB の防御は backfill の
-      // columnExists ガードで吸収する。
-      return true;
-    });
-    if (tablesToFlip.length === 0) return;
-
-    try {
-      // ── pre: repos を self-seed し、repo_id 列を追加して backfill する ──
-      for (const table of tablesToFlip) {
-        if (columnExists(db, table, 'repo_name')) {
-          db.run(
-            `INSERT OR IGNORE INTO activity_repos (repo_name, created_at)
-             SELECT DISTINCT repo_name, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-             FROM "${table}" WHERE repo_name IS NOT NULL`,
-          );
-        }
-        db.run(`ALTER TABLE "${table}" ADD COLUMN repo_id INTEGER`);
-        if (columnExists(db, table, 'repo_name')) {
-          db.run(
-            `UPDATE "${table}"
-               SET repo_id = (SELECT repo_id FROM activity_repos WHERE activity_repos.repo_name = "${table}".repo_name)`,
-          );
-        }
-      }
-
-      // ── view / trigger を全件退避 (テーブル再作成中の検証エラーを防ぐ) ──
-      const viewDefs =
-        db.exec("SELECT name, sql FROM sqlite_master WHERE type='view' AND sql IS NOT NULL")[0]
-          ?.values ?? [];
-      const triggerDefs =
-        db.exec("SELECT name, sql FROM sqlite_master WHERE type='trigger' AND sql IS NOT NULL")[0]
-          ?.values ?? [];
-      for (const t of triggerDefs) db.run(`DROP TRIGGER IF EXISTS "${asText(t[0] ?? '')}"`);
-      for (const v of viewDefs) db.run(`DROP VIEW IF EXISTS "${asText(v[0] ?? '')}"`);
-
-      db.run('BEGIN');
-      try {
-        // 親 (activity_c4_manual_elements) → 子 (relationships / groups) の順で再構築する
-        // (複合 FK 解決のため。C4_MANUAL_REPO_ID_TABLES の宣言順がこの順序)。
-        for (const table of TrailDatabase.C4_MANUAL_REPO_ID_TABLES) {
-          if (!tablesToFlip.includes(table)) continue;
-          this.rebuildC4ManualTableForRepoIdFlip(db, table);
-        }
-        db.run('COMMIT');
-      } catch (e) {
-        db.run('ROLLBACK');
-        throw e;
-      }
-
-      this.recreateViewsAndTriggers(db, viewDefs, triggerDefs, '[c4-manual flip]');
-      this.save();
-    } catch (e) {
-      this.logger.error('migrateC4ManualTablesRepoId failed', e instanceof Error ? e : new Error(String(e)));
-      throw e;
-    }
-  }
-
-  /** flip: c4_manual 系テーブルを新スキーマ (repo_id PK + 複合 FK) へ 12-step 再構築する。 */
-  private rebuildC4ManualTableForRepoIdFlip(db: Database, table: string): void {
-    const ddl = C4_MANUAL_REPO_ID_DDL[table];
-    if (!ddl) {
-      this.logger.warn(`[c4-manual flip] no DDL registered for ${table}, skip`);
-      return;
-    }
-    const re = new RegExp(String.raw`CREATE TABLE IF NOT EXISTS ${table}\b`);
-    db.run(`DROP TABLE IF EXISTS "${table}__new"`);
-    db.run(ddl.replace(re, `CREATE TABLE ${table}__new`));
-    const newCols = (db.exec(`PRAGMA table_info("${table}__new")`)[0]?.values ?? []).map((c) =>
-      asText(c[1] ?? ''),
-    );
-    const oldCols = new Set(
-      (db.exec(`PRAGMA table_info("${table}")`)[0]?.values ?? []).map((c) => asText(c[1] ?? '')),
-    );
-    // 新スキーマの列のうち旧テーブルにも存在する列を共有列としてコピーする (repo_id を含む)。
-    const sharedCols = newCols.filter((c) => oldCols.has(c));
-    // repo_id IS NULL の行 (= repos に無い repo_name の orphan) は新スキーマの NOT NULL を
-    // 満たさないため除外する。旧 PK (repo_name, <id>) は新 PK (repo_id, <id>) と 1:1 対応のため
-    // 残った行は新 PK で衝突しない。
-    const quotedCols2576 = sharedCols.map((c) => `"${c}"`).join(',');
-    db.run(
-      `INSERT INTO "${table}__new" (${quotedCols2576})
-       SELECT ${quotedCols2576} FROM "${table}" WHERE repo_id IS NOT NULL`,
-    );
-    db.run(`DROP TABLE "${table}"`);
-    db.run(`ALTER TABLE "${table}__new" RENAME TO "${table}"`);
-  }
-
-  /**
-   * Phase H-2: c4_manual 系 3 テーブル (activity_c4_manual_elements / activity_c4_manual_relationships /
-   * activity_c4_manual_groups) から非正規化キャッシュの repo_name 列を物理撤去する (冪等)。
-   * `~/.claude/rules/sqlite-table-definition.md` の 12-step テーブル再作成パターンに従う。
-   *
-   * - 各テーブルに repo_name 列が在る時のみ実行する (`columnExists` ガードで冪等)。
-   * - 撤去前に repo_name から repos を self-seed し、未解決の repo_id を backfill する (Phase E flip が
-   *   既に repo_id を埋めている前提だが、退化 DB 防御のため再実行する)。
-   * - 新スキーマ (repo_name を持たない CREATE_C4_MANUAL_* DDL) へ INSERT...SELECT で共有列をコピーする。
-   *   repo_name 列は新スキーマに無いため自然に落ちる。複合 PK (repo_id, <id>)・複合 FK
-   *   (repo_id, parent_id/from_id/to_id)・CHECK・STRICT は repo_id 構成のため不変。
-   * - CREATE_C4_MANUAL_* (CREATE TABLE IF NOT EXISTS) の実行前に呼ぶ。新規 DB / 撤去済 DB は no-op。
-   * - PRAGMA foreign_keys は init() で OFF のため踏襲。view/trigger を退避→再作成する。
-   *   FK OFF のため再構築順は影響しないが、Phase E と同じ親 (elements) → 子 (relationships / groups)
-   *   の順で回し、意図を明示する。
-   *
-   * 撤去後、repo フィルタは repo_id = ? (repoIdForName 解決) で行う。c4_manual の read メソッドは
-   * repo_name を結果に含めない (repoName を入力に取り repo_id で絞り込む契約) ため、下流契約は不変。
-   */
-  private migrateDropC4ManualRepoName(db: Database): void {
-    for (const table of TrailDatabase.C4_MANUAL_REPO_ID_TABLES) {
-      this.dropC4ManualRepoNameColumn(db, table);
-    }
-  }
-
-  /** Phase H-2: 1 テーブルから repo_name 列を 12-step 再構築で物理撤去する (冪等)。 */
-  private dropC4ManualRepoNameColumn(db: Database, table: string): void {
-    const exists =
-      db.exec(`SELECT 1 FROM sqlite_master WHERE type='table' AND name='${table}'`)[0]?.values
-        ?.length;
-    if (!exists) return; // 新規 DB → CREATE_C4_MANUAL_* が新スキーマ (repo_name なし) を作る
-    if (!columnExists(db, table, 'repo_name')) return; // 既に撤去済 (冪等)
-    if (!columnExists(db, table, 'repo_id')) {
-      // repo_id が無い退化 DB は H-2 の対象外 (Phase E flip が先に repo_id PK を入れる想定)。
-      this.logger.warn(`[c4-manual drop repo_name] ${table} has no repo_id, skip drop`);
-      return;
-    }
-
-    try {
-      // ── pre: repo_name から repos を self-seed し、未解決 repo_id を backfill する (防御的) ──
-      db.run(
-        `INSERT OR IGNORE INTO activity_repos (repo_name, created_at)
-         SELECT DISTINCT repo_name, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-         FROM "${table}" WHERE repo_name IS NOT NULL`,
-      );
-      db.run(
-        `UPDATE "${table}"
-           SET repo_id = (SELECT repo_id FROM activity_repos WHERE activity_repos.repo_name = "${table}".repo_name)
-         WHERE repo_id IS NULL
-           AND (SELECT repo_id FROM activity_repos WHERE activity_repos.repo_name = "${table}".repo_name) IS NOT NULL`,
-      );
-
-      // ── view / trigger を全件退避 (テーブル再作成中の検証エラーを防ぐ) ──
-      const viewDefs =
-        db.exec("SELECT name, sql FROM sqlite_master WHERE type='view' AND sql IS NOT NULL")[0]
-          ?.values ?? [];
-      const triggerDefs =
-        db.exec("SELECT name, sql FROM sqlite_master WHERE type='trigger' AND sql IS NOT NULL")[0]
-          ?.values ?? [];
-      for (const t of triggerDefs) db.run(`DROP TRIGGER IF EXISTS "${asText(t[0] ?? '')}"`);
-      for (const v of viewDefs) db.run(`DROP VIEW IF EXISTS "${asText(v[0] ?? '')}"`);
-
-      db.run('BEGIN');
-      try {
-        this.rebuildC4ManualTableDroppingRepoName(db, table);
-        db.run('COMMIT');
-      } catch (e) {
-        db.run('ROLLBACK');
-        throw e;
-      }
-
-      this.recreateViewsAndTriggers(db, viewDefs, triggerDefs, '[c4-manual drop repo_name]');
-      this.save();
-    } catch (e) {
-      this.logger.error(
-        `dropC4ManualRepoNameColumn(${table}) failed`,
-        e instanceof Error ? e : new Error(String(e)),
-      );
-      throw e;
-    }
-  }
-
-  /** flip: c4_manual 系テーブルを新スキーマ (repo_name なし・複合 PK/FK 維持) へ 12-step 再構築する。 */
-  private rebuildC4ManualTableDroppingRepoName(db: Database, table: string): void {
-    const ddl = C4_MANUAL_DROP_REPO_NAME_DDL[table];
-    if (!ddl) {
-      this.logger.warn(`[c4-manual drop repo_name] no DDL registered for ${table}, skip`);
-      return;
-    }
-    const re = new RegExp(String.raw`CREATE TABLE IF NOT EXISTS ${table}\b`);
-    db.run(`DROP TABLE IF EXISTS "${table}__new"`);
-    db.run(ddl.replace(re, `CREATE TABLE ${table}__new`));
-    const newCols = (db.exec(`PRAGMA table_info("${table}__new")`)[0]?.values ?? []).map((c) =>
-      asText(c[1] ?? ''),
-    );
-    const oldCols = new Set(
-      (db.exec(`PRAGMA table_info("${table}")`)[0]?.values ?? []).map((c) => asText(c[1] ?? '')),
-    );
-    // 新スキーマの列のうち旧テーブルにも存在する列を共有列としてコピーする。新スキーマには
-    // repo_name が無いため共有列に repo_name は含まれず自然に落ちる。repo_id・element_id 等の
-    // 複合 PK/FK 構成列は両者に在るためコピーされ、PK/FK の整合は維持される。
-    const sharedCols = newCols.filter((c) => oldCols.has(c));
-    const quotedCols2705 = sharedCols.map((c) => `"${c}"`).join(',');
-    db.run(
-      `INSERT INTO "${table}__new" (${quotedCols2705})
-       SELECT ${quotedCols2705} FROM "${table}"`,
-    );
-    db.run(`DROP TABLE "${table}"`);
-    db.run(`ALTER TABLE "${table}__new" RENAME TO "${table}"`);
-  }
-
   /**
    * Phase H-3: current 系 6 テーブル (activity_current_graphs / activity_current_code_graphs /
    * activity_current_code_graph_communities / activity_current_coverage / activity_current_file_analysis /
@@ -3560,6 +3304,8 @@ export class TrailDatabase {
     // Phase A〜H の flip マイグレーションと DDL（IF NOT EXISTS）は新名を参照するため、
     // それらより先に走らせないと旧名側のデータと分裂する（split-brain）。
     this.migrateLegacyTableNames(db);
+    // 廃止した機能のテーブルを除去する（台帳なしで毎回走る冪等手順）。
+    this.destructiveDropRetiredTables(db);
     this.createRepoSessionAndAnalysisTables(db);
     this.createC4AndReviewTables(db);
     this.createOperationsTables(db);
@@ -3599,6 +3345,17 @@ export class TrailDatabase {
     this.logger.info(
       `[TrailDatabase] renamed legacy tables to activity_ prefix: ${statements.length} table(s)`,
     );
+  }
+
+  /** 廃止した機能のテーブル（RETIRED_ACTIVITY_TABLES。新名・旧名の両方）を DROP する。
+   * activity.db にはマイグレーション台帳が無いため、存在しなければ no-op の
+   * DROP TABLE IF EXISTS を毎回の初期化で流す。インデックスはテーブルと一緒に消える。
+   * 旧拡張と DB を共有していても、DROP は新版の拡張が activity.db を開くまで走らない
+   * （mcp-trail は TrailDatabase を初期化しない）ので、caravan-book の 041 と違い登録を遅らせない。 */
+  private destructiveDropRetiredTables(db: Database): void {
+    for (const table of RETIRED_ACTIVITY_TABLES) {
+      db.run(`DROP TABLE IF EXISTS "${table}"`);
+    }
   }
 
   /** repos / current_* / sessions / commits / releases / file analysis の作成とインデックス。
@@ -3732,22 +3489,8 @@ export class TrailDatabase {
     db.run('CREATE INDEX IF NOT EXISTS idx_message_tool_calls_tool_name_file_path ON activity_message_tool_calls(tool_name, file_path)');
   }
 
-  /** c4_manual 系・derived 系・PR レビュー系・cross source correlations の作成とインデックス。 */
+  /** derived 系・PR レビュー系・cross source correlations の作成とインデックス。 */
   private createC4AndReviewTables(db: Database): void {
-    // Phase E flip: 既存 DB の c4_manual 系 3 テーブルを repo_id PK + 複合 FK スキーマへ再構築する。
-    // CREATE TABLE IF NOT EXISTS は既存テーブルに無効なため、CREATE_C4_MANUAL_* の実行前に呼ぶ。
-    // 新規 DB / flip 済 DB では no-op。repos を self-seed してから backfill する。
-    this.migrateC4ManualTablesRepoId(db);
-    // Phase H-2: c4_manual 系 3 テーブルから repo_name 列 (非正規化キャッシュ) を物理撤去する。
-    // migrateC4ManualTablesRepoId が先に repo_id PK を入れた後に呼ぶ。CREATE TABLE IF NOT EXISTS は
-    // 既存テーブルに無効なため CREATE_C4_MANUAL_* の前に呼ぶ。新規 DB / 撤去済 DB では no-op。
-    this.migrateDropC4ManualRepoName(db);
-    db.run(CREATE_C4_MANUAL_ELEMENTS);
-    db.run(CREATE_C4_MANUAL_RELATIONSHIPS);
-    db.run(CREATE_C4_MANUAL_GROUPS);
-    for (const idx of CREATE_C4_MANUAL_INDEXES) {
-      db.run(idx);
-    }
     // Phase F flip: 既存 DB の derived テーブル (activity_dora_metrics PK 再設計 + pr_reviews /
     // activity_cross_source_correlations の repo_id additive) を repo_id 化する。CREATE TABLE IF NOT EXISTS
     // は既存テーブルに無効なため、CREATE_DORA_METRICS 等の実行前に呼ぶ。新規 DB / flip 済 DB では no-op。
@@ -3782,12 +3525,6 @@ export class TrailDatabase {
     // Phase 6 S2 (Debrief / User Feedback)。新規テーブルのみ。
     db.run(CREATE_USER_FEEDBACK_ENTRIES);
     for (const idx of CREATE_USER_FEEDBACK_INDEXES) {
-      db.run(idx);
-    }
-    // 検証実施台帳。writer は scripts/run-verified.mjs（別プロセス）で、拡張が先に作る保証は無い
-    // ため双方が CREATE TABLE IF NOT EXISTS を持つ。新規テーブルのみ。
-    db.run(CREATE_VERIFICATION_RUNS);
-    for (const idx of CREATE_VERIFICATION_RUN_INDEXES) {
       db.run(idx);
     }
     // 受入台帳 (caravan_acceptance_records)・ドクトリン接地判断 (caravan_doctrine_judgments) は
@@ -3904,9 +3641,6 @@ export class TrailDatabase {
       'ALTER TABLE activity_current_file_analysis ADD COLUMN cyclomatic_complexity_max INTEGER NOT NULL DEFAULT 0',
       'ALTER TABLE activity_current_function_analysis ADD COLUMN cyclomatic_complexity INTEGER NOT NULL DEFAULT 0',
     ]);
-
-    // service_type カラム追加（既存 DB 向け）
-    this.runAlterStatements(db, ['ALTER TABLE activity_c4_manual_elements ADD COLUMN service_type TEXT']);
 
     // Seed activity_skill_models with defaults if empty
     const smCount = db.exec('SELECT COUNT(*) FROM activity_skill_models');
@@ -6749,280 +6483,6 @@ export class TrailDatabase {
       currentCoverageImported,
       messageCommitsBackfilled,
     };
-  }
-
-  saveManualElement(
-    repoName: string,
-    input: { type: string; name: string; description?: string; external: boolean; parentId: string | null; serviceType?: string },
-  ): string {
-    const db = this.ensureDb();
-    const prefix = this.getTypePrefix(input.type);
-    const nextN = this.getNextManualSequence(repoName, prefix) + 1;
-    const id = `${prefix}${nextN}`;
-    const now = new Date().toISOString();
-    // Phase E flip: activity_c4_manual_elements は repo_id PK。Phase H-2: repo_name 列は撤去済。
-    const repoId = this.repoIdForName(repoName);
-    db.run(
-      `INSERT INTO activity_c4_manual_elements
-         (repo_id, element_id, type, name, description, external, parent_id, service_type, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [repoId, id, input.type, input.name, input.description ?? null, input.external ? 1 : 0, input.parentId, input.serviceType ?? null, now],
-    );
-    this.save();
-    return id;
-  }
-
-  updateManualElement(
-    repoName: string,
-    elementId: string,
-    changes: { name?: string; description?: string; external?: boolean; serviceType?: string },
-  ): void {
-    const db = this.ensureDb();
-    const now = new Date().toISOString();
-    const sets: string[] = [];
-    const vals: DbScalar[] = [];
-    if (changes.name !== undefined) { sets.push('name = ?'); vals.push(changes.name); }
-    if (changes.description !== undefined) { sets.push('description = ?'); vals.push(changes.description); }
-    if (changes.external !== undefined) { sets.push('external = ?'); vals.push(changes.external ? 1 : 0); }
-    if (changes.serviceType !== undefined) { sets.push('service_type = ?'); vals.push(changes.serviceType); }
-    if (sets.length === 0) return;
-    sets.push('updated_at = ?');
-    // Phase H-2: repo_name 列は撤去済。repo フィルタは repo_id = ? で行う。
-    const repoId = this.repoIdForName(repoName);
-    vals.push(now, repoId, elementId);
-    db.run(
-      `UPDATE activity_c4_manual_elements SET ${sets.join(', ')} WHERE repo_id = ? AND element_id = ?`,
-      vals,
-    );
-    this.save();
-  }
-
-  deleteManualElement(repoName: string, elementId: string): void {
-    const db = this.ensureDb();
-    // Phase H-2: repo_name 列は撤去済。repo フィルタは repo_id = ? で行う。
-    const repoId = this.repoIdForName(repoName);
-    db.run(
-      `DELETE FROM activity_c4_manual_relationships WHERE repo_id = ? AND (from_id = ? OR to_id = ?)`,
-      [repoId, elementId, elementId],
-    );
-    db.run(
-      `DELETE FROM activity_c4_manual_elements WHERE repo_id = ? AND element_id = ?`,
-      [repoId, elementId],
-    );
-    this.save();
-  }
-
-  getManualElements(repoName: string): readonly ManualElement[] {
-    const db = this.ensureDb();
-    // Phase H-2: repo_name 列は撤去済。repo フィルタは repo_id = ? で行う。
-    // 純粋 read のため repoIdForNameReadonly で解決 (未登録は -1 → 空結果)。
-    const repoId = this.repoIdForNameReadonly(repoName);
-    const result = db.exec(
-      `SELECT element_id, type, name, description, external, parent_id, service_type, updated_at
-         FROM activity_c4_manual_elements WHERE repo_id = ? ORDER BY element_id`,
-      [repoId],
-    );
-    const rows = result[0]?.values ?? [];
-    return rows.map((row) => ({
-      id: String(row[0]),
-      type: String(row[1]) as ManualElement['type'],
-      name: String(row[2]),
-      description: row[3] == null ? undefined : asText(row[3]),
-      external: Boolean(row[4]),
-      parentId: row[5] == null ? null : asText(row[5]),
-      serviceType: row[6] == null ? undefined : asText(row[6]),
-      updatedAt: String(row[7]),
-    }));
-  }
-
-  saveManualRelationship(
-    repoName: string,
-    input: { fromId: string; toId: string; label?: string; technology?: string },
-  ): string {
-    const db = this.ensureDb();
-    const nextN = this.getNextManualSequence(repoName, 'rel_manual_') + 1;
-    const id = `rel_manual_${nextN}`;
-    const now = new Date().toISOString();
-    // Phase E flip: activity_c4_manual_relationships は repo_id PK。Phase H-2: repo_name 列は撤去済。
-    const repoId = this.repoIdForName(repoName);
-    db.run(
-      `INSERT INTO activity_c4_manual_relationships
-         (repo_id, rel_id, from_id, to_id, label, technology, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [repoId, id, input.fromId, input.toId, input.label ?? null, input.technology ?? null, now],
-    );
-    this.save();
-    return id;
-  }
-
-  deleteManualRelationship(repoName: string, relId: string): void {
-    const db = this.ensureDb();
-    // Phase H-2: repo_name 列は撤去済。repo フィルタは repo_id = ? で行う。
-    const repoId = this.repoIdForName(repoName);
-    db.run(
-      `DELETE FROM activity_c4_manual_relationships WHERE repo_id = ? AND rel_id = ?`,
-      [repoId, relId],
-    );
-    this.save();
-  }
-
-  getManualRelationships(repoName: string): readonly ManualRelationship[] {
-    const db = this.ensureDb();
-    // Phase H-2: repo_name 列は撤去済。repo フィルタは repo_id = ? で行う。
-    // 純粋 read のため repoIdForNameReadonly で解決 (未登録は -1 → 空結果)。
-    const repoId = this.repoIdForNameReadonly(repoName);
-    const result = db.exec(
-      `SELECT rel_id, from_id, to_id, label, technology, updated_at
-         FROM activity_c4_manual_relationships WHERE repo_id = ? ORDER BY rel_id`,
-      [repoId],
-    );
-    const rows = result[0]?.values ?? [];
-    return rows.map((row) => ({
-      id: String(row[0]),
-      fromId: String(row[1]),
-      toId: String(row[2]),
-      label: row[3] == null ? undefined : asText(row[3]),
-      technology: row[4] == null ? undefined : asText(row[4]),
-      updatedAt: String(row[5]),
-    }));
-  }
-
-  insertManualElementRaw(repoName: string, e: ManualElement): void {
-    const db = this.ensureDb();
-    // Phase E flip: repo_id PK。INSERT OR REPLACE は新 PK (repo_id, element_id) で衝突解決する。
-    const repoId = this.repoIdForName(repoName);
-    db.run(
-      `INSERT OR REPLACE INTO activity_c4_manual_elements
-         (repo_id, element_id, type, name, description, external, parent_id, service_type, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [repoId, e.id, e.type, e.name, e.description ?? null, e.external ? 1 : 0, e.parentId, e.serviceType ?? null, e.updatedAt],
-    );
-    this.save();
-  }
-
-  insertManualRelationshipRaw(repoName: string, r: ManualRelationship): void {
-    const db = this.ensureDb();
-    // Phase E flip: repo_id PK。INSERT OR REPLACE は新 PK (repo_id, rel_id) で衝突解決する。
-    const repoId = this.repoIdForName(repoName);
-    db.run(
-      `INSERT OR REPLACE INTO activity_c4_manual_relationships
-         (repo_id, rel_id, from_id, to_id, label, technology, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [repoId, r.id, r.fromId, r.toId, r.label ?? null, r.technology ?? null, r.updatedAt],
-    );
-    this.save();
-  }
-
-  insertManualGroupRaw(repoName: string, g: ManualGroup): void {
-    const db = this.ensureDb();
-    // Phase E flip: repo_id PK。INSERT OR REPLACE は新 PK (repo_id, group_id) で衝突解決する。
-    const repoId = this.repoIdForName(repoName);
-    db.run(
-      `INSERT OR REPLACE INTO activity_c4_manual_groups
-         (repo_id, group_id, member_ids, label, updated_at)
-       VALUES (?, ?, ?, ?, ?)`,
-      [repoId, g.id, JSON.stringify(g.memberIds), g.label ?? null, g.updatedAt],
-    );
-    this.save();
-  }
-
-  saveManualGroup(
-    repoName: string,
-    input: { memberIds: string[]; label?: string },
-  ): string {
-    const db = this.ensureDb();
-    // Phase H-2: repo_name 列は撤去済。repo フィルタは repo_id = ? で行う。
-    const repoId = this.repoIdForName(repoName);
-    const result = db.exec(
-      `SELECT group_id FROM activity_c4_manual_groups WHERE repo_id = ? AND group_id LIKE 'grp_manual_%'`,
-      [repoId],
-    );
-    const maxN = (result[0]?.values ?? []).reduce((m: number, row) => {
-      const n = Number.parseInt(String(row[0]).substring('grp_manual_'.length), 10);
-      return Number.isFinite(n) && n > m ? n : m;
-    }, 0);
-    const id = `grp_manual_${maxN + 1}`;
-    const now = new Date().toISOString();
-    // Phase E flip: activity_c4_manual_groups は repo_id PK。Phase H-2: repo_name 列は撤去済。
-    db.run(
-      `INSERT INTO activity_c4_manual_groups (repo_id, group_id, member_ids, label, updated_at)
-       VALUES (?, ?, ?, ?, ?)`,
-      [repoId, id, JSON.stringify(input.memberIds), input.label ?? null, now],
-    );
-    this.save();
-    return id;
-  }
-
-  updateManualGroup(
-    repoName: string,
-    groupId: string,
-    changes: { memberIds?: string[]; label?: string | null },
-  ): void {
-    const db = this.ensureDb();
-    const sets: string[] = ['updated_at = ?'];
-    const values: DbScalar[] = [new Date().toISOString()];
-    if (changes.memberIds !== undefined) { sets.push('member_ids = ?'); values.push(JSON.stringify(changes.memberIds)); }
-    if ('label' in changes) { sets.push('label = ?'); values.push(changes.label ?? null); }
-    // Phase H-2: repo_name 列は撤去済。repo フィルタは repo_id = ? で行う。
-    const repoId = this.repoIdForName(repoName);
-    values.push(repoId, groupId);
-    db.run(`UPDATE activity_c4_manual_groups SET ${sets.join(', ')} WHERE repo_id = ? AND group_id = ?`, values);
-    this.save();
-  }
-
-  deleteManualGroup(repoName: string, groupId: string): void {
-    const db = this.ensureDb();
-    // Phase H-2: repo_name 列は撤去済。repo フィルタは repo_id = ? で行う。
-    const repoId = this.repoIdForName(repoName);
-    db.run(`DELETE FROM activity_c4_manual_groups WHERE repo_id = ? AND group_id = ?`, [repoId, groupId]);
-    this.save();
-  }
-
-  getManualGroups(repoName: string): readonly ManualGroup[] {
-    const db = this.ensureDb();
-    // Phase H-2: repo_name 列は撤去済。repo フィルタは repo_id = ? で行う。
-    // 純粋 read のため repoIdForNameReadonly で解決 (未登録は -1 → 空結果)。
-    const repoId = this.repoIdForNameReadonly(repoName);
-    const result = db.exec(
-      `SELECT group_id, member_ids, label, updated_at FROM activity_c4_manual_groups WHERE repo_id = ? ORDER BY group_id`,
-      [repoId],
-    );
-    return (result[0]?.values ?? []).map((row) => ({
-      id: String(row[0]),
-      memberIds: JSON.parse(String(row[1])) as string[],
-      label: row[2] == null ? undefined : asText(row[2]),
-      updatedAt: String(row[3]),
-    }));
-  }
-
-  private getTypePrefix(type: string): string {
-    switch (type) {
-      case 'person': return 'person_';
-      case 'system': return 'sys_manual_';
-      case 'container': return 'pkg_manual_';
-      case 'component': return 'cmp_manual_';
-      default: throw new Error(`Unknown manual element type: ${type}`);
-    }
-  }
-
-  private getNextManualSequence(repoName: string, prefix: string): number {
-    const db = this.ensureDb();
-    const table = prefix === 'rel_manual_' ? 'activity_c4_manual_relationships' : 'activity_c4_manual_elements';
-    const col = prefix === 'rel_manual_' ? 'rel_id' : 'element_id';
-    // Phase H-2: repo_name 列は撤去済。repo フィルタは repo_id = ? で行う。
-    const repoId = this.repoIdForName(repoName);
-    const result = db.exec(
-      `SELECT ${col} FROM ${table} WHERE repo_id = ? AND ${col} LIKE ?`,
-      [repoId, `${prefix}%`],
-    );
-    const rows = result[0]?.values ?? [];
-    let max = 0;
-    for (const row of rows) {
-      const id = String(row[0]);
-      const n = Number.parseInt(id.substring(prefix.length), 10);
-      if (Number.isFinite(n) && n > max) max = n;
-    }
-    return max;
   }
 
   saveCurrentGraph(graph: TrailGraph, tsconfigPath: string, commitId: string, repoName: string): void {

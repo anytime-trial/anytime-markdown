@@ -19,7 +19,7 @@ import type { C4Model, C4Element, C4Relationship } from './types';
  * - 入力が `TrailGraph` (`metadata.projectRoot` ベース) ではなく
  *   `StoredCodeGraph` (`repositories` + `node.package` / `node.community` ベース)
  * - Component 単位はディレクトリ名ではなくコミュニティ ID
- * - `pkg_<package>` 命名規則は維持（`c4_manual_*` の参照との互換性確保）
+ * - `pkg_<package>` 命名規則は維持（既存の要素 ID 参照との互換性確保）
  */
 
 /** Phase 1: repositories → System 要素 */

@@ -1,7 +1,6 @@
 import { BetterSqlite3CaravanDb } from '../../connection/BetterSqlite3CaravanDb';
 import { runMigrations } from '../../migrations/runner';
 import { applyDriftResolutionKind } from '../039_drift_resolution_kind';
-import { resolveDrift } from '../../../retrieve/resolveDrift';
 import { detectDrift } from '../../../retrieve/detectDrift';
 
 // K8（FR-50）: ずれの解消を「是正」と「意図的な逸脱」に分けて記録する
@@ -56,27 +55,15 @@ describe('migration 039: caravan_drift_events.resolution_kind', () => {
   });
 });
 
-describe('resolveDrift / detectDrift の区分', () => {
-  it.each(['fixed', 'accepted_deviation'] as const)('%s を記録し、detectDrift が返す', (kind) => {
+// 解消は判断ログ（log.md の `drift 解決`）の取り込みが書く（MCP resolve_drift は spec 31.trail/24 FR-JL-9 で削除）
+describe('detectDrift の区分', () => {
+  it.each(['fixed', 'accepted_deviation'] as const)('%s の解消を detectDrift が返す', (kind) => {
     const db = makeDb();
     try {
       insertEvent(db, 'ev1', 'p1');
-      expect(resolveDrift({ db, event_id: 'ev1', resolution_note: 'n', kind, resolved_at: TS, logger })).toEqual({ resolved: true, event_id: 'ev1' });
+      db.run(`UPDATE caravan_drift_events SET resolved_at = ?, resolution_note = 'n', resolution_kind = ? WHERE id = 'ev1'`, [TS, kind]);
       const [ev] = detectDrift({ db, unresolved_only: false, logger });
       expect(ev).toMatchObject({ event_id: 'ev1', resolved_at: TS, resolution_kind: kind });
-    } finally {
-      db.close();
-    }
-  });
-
-  // K8 独立レビュー指摘: HTTP の解消経路は migration を走らせないので、039 より前の DB でも
-  // 区分なし（null）の解消は通る
-  it('resolution_kind 列の無い DB でも、区分 null の解消は通る', () => {
-    const db = makeDb();
-    try {
-      db.run(`ALTER TABLE caravan_drift_events DROP COLUMN resolution_kind`);
-      insertEvent(db, 'ev1', 'p1');
-      expect(resolveDrift({ db, event_id: 'ev1', resolution_note: 'n', kind: null, resolved_at: TS, logger })).toEqual({ resolved: true, event_id: 'ev1' });
     } finally {
       db.close();
     }

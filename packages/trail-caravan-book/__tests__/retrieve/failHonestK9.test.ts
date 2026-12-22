@@ -14,10 +14,7 @@ import { detectDrift } from '../../src/retrieve/detectDrift';
 import { explainDrift } from '../../src/retrieve/explainDrift';
 import { listRecurringBugs } from '../../src/retrieve/listRecurringBugs';
 import { listReviewTargetHintsPage } from '../../src/retrieve/listReviewTargetHints';
-import { resolveDrift } from '../../src/retrieve/resolveDrift';
-import { linkReviewToCommit } from '../../src/retrieve/linkReviewToCommit';
 import { getReviewHistory } from '../../src/retrieve/getReviewHistory';
-import { entityId } from '../../src/canonical/entityId';
 
 const NOW = new Date().toISOString();
 const logger = { info: jest.fn(), warn: jest.fn(), error: jest.fn() };
@@ -143,11 +140,11 @@ describe('explainDrift', () => {
     insertFinding('rf1', 'packages/web-app/src/a.ts');
     db.run(`UPDATE caravan_review_findings SET finding_entity_id = 'subject' WHERE id = 'rf1'`);
 
-    const result = explainDrift({ db: failingOn(db, /caravan_spec_documents/), event_id: 'd1', logger });
+    const result = explainDrift({ db: failingOn(db, /caravan_code_facts/), event_id: 'd1', logger });
 
     expect(result?.sources.map((s) => s.source)).toContain('review');
     expect(result?.incomplete).toEqual([
-      expect.objectContaining({ kind: 'section_failed', sections: ['spec'] }),
+      expect.objectContaining({ kind: 'section_failed', sections: ['code'] }),
     ]);
   });
 
@@ -220,122 +217,6 @@ describe('listReviewTargetHintsPage', () => {
 
   test('全経路が読めたら incomplete を付けない', () => {
     expect(listReviewTargetHintsPage({ db, logger }).incomplete).toBeUndefined();
-  });
-});
-
-describe('resolveDrift', () => {
-  test('DB の失敗は resolved: false に畳まず投げる', () => {
-    expect(() =>
-      resolveDrift({ db: brokenDb(), event_id: 'd1', resolution_note: 'n', kind: 'fixed', logger }),
-    ).toThrow(/malformed/);
-  });
-
-  test('解消したイベントの ID を返す', () => {
-    insertDrift('d1', 'subject');
-    expect(resolveDrift({ db, event_id: 'd1', resolution_note: 'n', kind: 'fixed', logger })).toEqual({
-      resolved: true,
-      event_id: 'd1',
-    });
-  });
-
-  test('該当なしは resolved: false（例外にしない）', () => {
-    expect(resolveDrift({ db, event_id: 'missing', resolution_note: 'n', kind: 'fixed', logger })).toEqual({
-      resolved: false,
-      event_id: 'missing',
-    });
-  });
-});
-
-describe('linkReviewToCommit', () => {
-  test('DB の失敗は linked: false に畳まず投げる', () => {
-    expect(() => linkReviewToCommit({ db: brokenDb(), finding_id: 'rf1', commit_sha: 'abc', logger })).toThrow(
-      /no such table/,
-    );
-  });
-
-  test('該当なしは reason: not_found', () => {
-    expect(linkReviewToCommit({ db, finding_id: 'missing', commit_sha: 'abc', logger })).toEqual({
-      linked: false,
-      finding_id: 'missing',
-      reason: 'not_found',
-    });
-  });
-
-  test('結び付けたら finding_id と edge_id を返し、edge が実在する', () => {
-    insertFinding('rf1', 'packages/web-app/src/a.ts');
-
-    const result = linkReviewToCommit({ db, finding_id: 'rf1', commit_sha: 'abc', logger });
-
-    expect(result).toEqual({ linked: true, finding_id: 'rf1', edge_id: expect.any(String) });
-    const edgeId = result.linked ? result.edge_id : '';
-    expect(db.exec(`SELECT predicate FROM caravan_edges WHERE id = ?`, [edgeId])[0]?.values).toEqual([['addresses']]);
-  });
-
-  test('結び付け済みは reason: already_linked と前のコミット', () => {
-    insertFinding('rf1', 'packages/web-app/src/a.ts');
-    linkReviewToCommit({ db, finding_id: 'rf1', commit_sha: 'abc', logger });
-
-    expect(linkReviewToCommit({ db, finding_id: 'rf1', commit_sha: 'def', logger })).toEqual({
-      linked: false,
-      finding_id: 'rf1',
-      reason: 'already_linked',
-      previous_commit: 'abc',
-    });
-  });
-
-  test('edge の追加が落ちたら指摘の更新も戻して投げる（対処済みだけが残らない）', () => {
-    insertFinding('rf1', 'packages/web-app/src/a.ts');
-
-    expect(() =>
-      linkReviewToCommit({ db: failingOn(db, /INSERT INTO caravan_edges/), finding_id: 'rf1', commit_sha: 'abc', logger }),
-    ).toThrow(/injected failure/);
-    expect(db.exec(`SELECT addressed_commit_sha FROM caravan_review_findings WHERE id = 'rf1'`)[0]?.values).toEqual([
-      [null],
-    ]);
-  });
-});
-
-describe('linkReviewToCommit の上書き（K9 相互レビュー）', () => {
-  const activeAddresses = () =>
-    db.exec(
-      `SELECT subject_entity_id, confidence, confidence_label FROM caravan_edges
-       WHERE predicate = 'addresses' AND object_entity_id = 'ent-rf1' AND valid_to IS NULL
-       ORDER BY subject_entity_id`,
-    )[0]?.values ?? [];
-
-  test('override_auto で別コミットへ付け替えたら、前のコミットの edge を閉じて有効な edge を 1 本にする', () => {
-    insertFinding('rf1', 'packages/web-app/src/a.ts');
-    linkReviewToCommit({ db, finding_id: 'rf1', commit_sha: 'abc', logger });
-
-    linkReviewToCommit({ db, finding_id: 'rf1', commit_sha: 'def', override_auto: true, logger });
-
-    const active = activeAddresses();
-    expect(active).toHaveLength(1);
-    expect(active[0]?.[0]).toBe(entityId('Commit', 'def'));
-  });
-
-  test('ingest が推定した同じコミットの edge は、人の確定で 1.0 / EXTRACTED に上げる', () => {
-    insertFinding('rf1', 'packages/web-app/src/a.ts');
-    linkReviewToCommit({ db, finding_id: 'rf1', commit_sha: 'abc', logger });
-    db.run(`UPDATE caravan_edges SET confidence = 0.7, confidence_label = 'INFERRED' WHERE predicate = 'addresses'`);
-
-    linkReviewToCommit({ db, finding_id: 'rf1', commit_sha: 'abc', override_auto: true, logger });
-
-    expect(activeAddresses().map((r) => [r[1], r[2]])).toEqual([[1, 'EXTRACTED']]);
-  });
-
-  test('ROLLBACK 自体が失敗しても、元の例外を投げる', () => {
-    insertFinding('rf1', 'packages/web-app/src/a.ts');
-
-    expect(() =>
-      linkReviewToCommit({
-        db: failingOn(failingOn(db, /INSERT INTO caravan_edges/), /^ROLLBACK$/),
-        finding_id: 'rf1',
-        commit_sha: 'abc',
-        logger,
-      }),
-    ).toThrow('injected failure: INSERT INTO caravan_edges');
-    db.run('ROLLBACK');
   });
 });
 

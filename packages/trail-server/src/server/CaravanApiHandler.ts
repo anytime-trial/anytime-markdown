@@ -1,17 +1,16 @@
 import {
   BetterSqlite3CaravanDb,
   attachTrailDbReadOnly,
-  resolveDrift,
   tokenizeForFts5,
   isLowInformationEntity,
+  listJudgmentLogEmergencyReasons,
   packagePathCondition,
 } from '@anytime-markdown/trail-caravan-book';
 import type {
   CaravanDbConnection,
   CaravanDbSqlValue as SqlValue,
-  DriftResolutionKind,
+  JudgmentLogEmergencyReason,
 } from '@anytime-markdown/trail-caravan-book';
-import { randomUUID } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
@@ -458,21 +457,6 @@ function toKnowledgeGraphNodeRow(row: ReadonlyArray<unknown>): {
   };
 }
 
-/**
- * `hit_entity_ids`（JSON 配列の TEXT 列）を string[] へ解す。CHECK は json_valid までしか
- * 保証しない（配列でない JSON・文字列以外の要素が通り得る）ため、形が想定外の値は
- * 空配列へ落として図の描画側へ渡さない。
- */
-function parseHitEntityIds(v: unknown): string[] {
-  if (typeof v !== 'string' || v === '') return [];
-  try {
-    const parsed: unknown = JSON.parse(v);
-    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
-  } catch {
-    return [];
-  }
-}
-
 function toNum(v: unknown): number {
   return typeof v === 'number' ? v : Number(v ?? 0);
 }
@@ -614,22 +598,6 @@ export class CaravanApiHandler {
       return this.cachedReadOnlyDb;
     } catch (err) {
       this.logger.error(`[CaravanApiHandler.openReadOnly] ${String(err)}, Stack: ${err instanceof Error ? err.stack : ''}`);
-      return null;
-    }
-  }
-
-  private openReadWrite(): CaravanDbConnection | null {
-    if (!this.dbPath || !fs.existsSync(this.dbPath)) return null;
-    try {
-      const db = new BetterSqlite3CaravanDb({
-        filePath: this.dbPath,
-        readOnly: false,
-        ...(this.nativeBinding ? { nativeBinding: this.nativeBinding } : {}),
-      });
-      db.run('PRAGMA foreign_keys = ON');
-      return db;
-    } catch (err) {
-      this.logger.error(`[CaravanApiHandler.openReadWrite] ${String(err)}, Stack: ${err instanceof Error ? err.stack : ''}`);
       return null;
     }
   }
@@ -803,24 +771,6 @@ export class CaravanApiHandler {
       return null;
     } finally {
       this.close(db);
-    }
-  }
-
-  async resolveDriftEvent(
-    eventId: string,
-    resolutionNote: string,
-    kind: DriftResolutionKind | null,
-  ): Promise<{ ok: boolean }> {
-    const db = this.openReadWrite();
-    if (!db) return { ok: false };
-    try {
-      const result = resolveDrift({ db, event_id: eventId, resolution_note: resolutionNote, kind, logger: this.logger });
-      this.close(db);
-      return { ok: result.resolved };
-    } catch (err) {
-      this.logger.error(`[CaravanApiHandler.resolveDriftEvent] ${String(err)}, Stack: ${err instanceof Error ? err.stack : ''}`);
-      this.close(db);
-      return { ok: false };
     }
   }
 
@@ -1781,6 +1731,25 @@ export class CaravanApiHandler {
     }
   }
 
+  // ---- judgment log: emergency reasons ----
+
+  /**
+   * log.md の `緊急操作` から取り込んだ理由（spec 31.trail/24 FR-JL-11）。緊急イベントの一覧 API で
+   * activity_emergency_log の行と突き合わせる。DB が無い・読めないときは空（理由未記入として出る）。
+   */
+  listJudgmentLogEmergencyReasons(): JudgmentLogEmergencyReason[] {
+    const db = this.openReadOnly();
+    if (!db) return [];
+    try {
+      return listJudgmentLogEmergencyReasons(db, this.logger);
+    } catch (err) {
+      this.logger.error(`[CaravanApiHandler.listJudgmentLogEmergencyReasons] ${String(err)}, Stack: ${err instanceof Error ? err.stack : ''}`);
+      return [];
+    } finally {
+      this.close(db);
+    }
+  }
+
   // ---- edge invalidations ----
   // 現在 UI の消費者は無い（2026-08-05 に Runs パネルから撤去）。将来のグラフ表示で
   // 失効エッジの重畳・時点指定に使うため意図的に残す。消費者ゼロを根拠に撤去しないこと。
@@ -1954,7 +1923,7 @@ export class CaravanApiHandler {
       const connectedEntityCount = Number(connectedResult[0]?.values[0]?.[0] ?? 0);
 
       return {
-        // id は引用・エージェント照会ヒット（実体 ID）と図のノードを突き合わせる鍵（§2.5）
+        // id は引用・検索ヒット（実体 ID）と図のノードを突き合わせる鍵
         nodes: nodeRows,
         links,
         clusters,
@@ -2411,121 +2380,6 @@ export class CaravanApiHandler {
       clusters: this.buildClusters(db, nodeRows),
       truncated,
     };
-  }
-
-  /**
-   * エージェント照会（MCP search_caravan_book が記録した `source='agent'` の検索）の
-   * 直近リスト（画面設計書 §2.5）。ヒット実体は label / type へ解決し、soft delete 済みは
-   * 除外する（存在しない実体を画面の選択肢に出さない）。解決後 0 件の照会も返す —
-   * 「エージェントは照会したが現存実体に到達しなかった」事実を隠さない。
-   *
-   * migration 032 未適用の旧 DB（source 列なし）はクエリが失敗するため空リストへ縮退する
-   * （照会リストは付加機能であり、ここで 500 を返すと画面全体が障害の顔になる）。
-   */
-  async getAgentSearches(params: { limit?: number }): Promise<{
-    queries: { id: string; query: string; occurredAt: string; hits: { id: string; label: string; type: string }[] }[];
-  } | null> {
-    const db = this.openReadOnly();
-    if (!db) return null;
-    const limit = Math.max(1, clampLimit(params.limit, 10, 50));
-    try {
-      const eventResult = db.exec(
-        `SELECT id, occurred_at, query, hit_entity_ids
-         FROM caravan_search_events
-         WHERE source = 'agent' AND kind = 'search'
-         ORDER BY occurred_at DESC
-         LIMIT ?`,
-        toBindParams([limit]),
-      );
-      const events = (eventResult[0]?.values ?? []).map((row) => ({
-        id: toStr(row[0]),
-        occurredAt: toStr(row[1]),
-        query: toStr(row[2]),
-        hitIds: parseHitEntityIds(row[3]),
-      }));
-
-      const allIds = [...new Set(events.flatMap((e) => e.hitIds))];
-      const entityById = new Map<string, { label: string; type: string }>();
-      if (allIds.length > 0) {
-        const entityResult = db.exec(
-          `SELECT id, display_name, type
-           FROM caravan_entities
-           WHERE id IN (SELECT value FROM json_each(?)) AND valid_until IS NULL`,
-          toBindParams([JSON.stringify(allIds)]),
-        );
-        for (const row of entityResult[0]?.values ?? []) {
-          entityById.set(toStr(row[0]), { label: toStr(row[1]), type: toStr(row[2]) });
-        }
-      }
-
-      return {
-        queries: events.map((event) => ({
-          id: event.id,
-          query: event.query,
-          occurredAt: event.occurredAt,
-          hits: event.hitIds.flatMap((hitId) => {
-            const entity = entityById.get(hitId);
-            return entity ? [{ id: hitId, ...entity }] : [];
-          }),
-        })),
-      };
-    } catch (err) {
-      this.logger.warn(
-        `[CaravanApiHandler.getAgentSearches] degraded to empty list: ${err instanceof Error ? (err.stack ?? String(err)) : String(err)}`,
-      );
-      return { queries: [] };
-    }
-  }
-
-  /**
-   * 画面検索の計測イベント記録（画面設計書 §2.4。記録は本機能の受け入れ条件）。
-   * 記録の失敗で検索機能を止めない（fail-open。充足率は評価ハーネス側で監視する）。
-   */
-  async recordSearchEvent(
-    params: {
-      kind: 'search' | 'ego_open' | 'clear';
-      query: string;
-      resultCount?: number;
-      entityId?: string;
-      /** ego_open の起点動線（screen spec §3.6）。search / clear では送られない。 */
-      origin?: 'search' | 'citation' | 'agent_history';
-    },
-  ): Promise<{ ok: boolean }> {
-    if (!['search', 'ego_open', 'clear'].includes(params.kind)) {
-      this.logger.warn(`[CaravanApiHandler.recordSearchEvent] invalid kind: ${String(params.kind)}`);
-      return { ok: false };
-    }
-    if (params.origin !== undefined && !['search', 'citation', 'agent_history'].includes(params.origin)) {
-      this.logger.warn(`[CaravanApiHandler.recordSearchEvent] invalid origin: ${String(params.origin)}`);
-      return { ok: false };
-    }
-    const db = this.openReadWrite();
-    if (!db) return { ok: false };
-    try {
-      // origin 列は migration 032 が前提。未適用 DB では INSERT が失敗し fail-open で
-      // WARN に落ちる（デーモン/拡張の次回 open が migration を流すまでの一時的な欠落）。
-      db.run(
-        `INSERT INTO caravan_search_events (id, occurred_at, kind, query, result_count, entity_id, origin)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        [
-          randomUUID(),
-          new Date().toISOString(),
-          params.kind,
-          params.query,
-          params.resultCount ?? null,
-          params.entityId ?? null,
-          params.origin ?? null,
-        ],
-      );
-      this.close(db);
-      return { ok: true };
-    } catch (err) {
-      this.logger.warn(
-        `[CaravanApiHandler.recordSearchEvent] ${err instanceof Error ? (err.stack ?? String(err)) : String(err)}`,
-      );
-      this.close(db);
-      return { ok: false };
-    }
   }
 
   private countEntities(db: CaravanDbConnection, types: readonly string[]): number {

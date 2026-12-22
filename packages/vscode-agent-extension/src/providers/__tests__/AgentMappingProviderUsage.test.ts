@@ -3,8 +3,12 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
-import { ClaudeUsageCoordinator } from '@anytime-markdown/vscode-common';
-import type { AgentInfo, ClaudeStatusWatcher, ClaudeUsageClient, ClaudeUsageRefreshResult, ClaudeUsageResult, CodexSessionScanner } from '@anytime-markdown/vscode-common';
+import { ClaudeUsageCoordinator } from '../../usage/ClaudeUsageCoordinator';
+import type { ClaudeStatusWatcher } from '../../status/ClaudeStatusWatcher';
+import type { AgentInfo } from '../../status/types';
+import type { ClaudeUsageClient, ClaudeUsageResult } from '../../usage/ClaudeUsageClient';
+import type { ClaudeUsageRefreshResult } from '../../usage/ClaudeUsageCoordinator';
+import type { CodexSessionScanner } from '../../codex/CodexSessionScanner';
 import { AgentMappingProvider } from '../AgentMappingProvider';
 import { SourceGroupItem, TodaySummaryItem, UsageGroupItem, UsageLimitItem, WorkspaceGroupItem } from '../AgentMappingItem';
 import { AgentLogger } from '../../utils/AgentLogger';
@@ -26,7 +30,7 @@ const USAGE_ROW = {
 
 function stubWatcher(): ClaudeStatusWatcher {
   const watcher = {
-    onMultiStatusChange: jest.fn(),
+    onAgentsChange: jest.fn(),
     getAllAgents: () => new Map(),
     getTodayStats: () => ({ sessionCount: 0, totalTokens: 0 }),
   };

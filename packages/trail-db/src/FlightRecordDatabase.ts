@@ -17,7 +17,6 @@ import {
   CREATE_INSTRUCTIONS,
   CARAVAN_FLIGHT_RECORD_RENAMES,
   planTableRenames,
-  VERIFICATION_KINDS,
   type AcceptanceMissRate,
   type AcceptanceRecord,
   type AcceptanceRecordFilter,
@@ -26,23 +25,17 @@ import {
   type FlightReview,
   type FlightReviewFilter,
   type FlightReviewMachineInput,
-  type FlightReviewManualPatch,
   type Instruction,
-  type InstructionContinueInput,
   type InstructionDeliverable,
-  type InstructionOpenInput,
   type InstructionRecord,
   type InstructionRecordFilter,
   type InstructionSession,
   type InstructionTokenUsage,
   type InstructionTokenUsageByModel,
-  type InstructionVerificationRun,
   type InstructionWorkspace,
   type LessonCandidate,
   type RationaleAuditStatus,
   type SelfAssessment,
-  type VerificationKind,
-  type VerificationRunStatus,
 } from '@anytime-markdown/trail-activity';
 
 type Database = SqlJsCompatDatabase;
@@ -239,10 +232,10 @@ function toFlightReview(row: readonly unknown[]): FlightReview {
  * 保存先は **caravan-book.db**（activity.db からの移設・2026-08-07）。Flight Record は
  * セッションの生ログではなく「振り返りで読む蒸留データ」であり、レビュー・バグ修正・
  * 乖離と同じ caravan-book.db 側に置く。セッション由来の参照データ（sessions / repos /
- * activity_session_costs / activity_session_commits / activity_verification_runs 等）は activity.db に残るため、
+ * activity_session_costs / activity_session_commits 等）は activity.db に残るため、
  * activity.db を `trail` alias で ATTACH して読む（CaravanApiHandler と同型）。
  *
- * - activity.db が ATTACH できない構成では、トークン・成果物・検証・リポジトリ名解決が
+ * - activity.db が ATTACH できない構成では、トークン・成果物・リポジトリ名解決が
  *   縮退する（行そのものは落とさない）。
  * - trail.* への書き込みは移行処理（destructiveMigrateFromTrailDb）の退避・DROP のみ。それ以外の
  *   メソッドは trail.* を SELECT でしか触らない（アプリ層規律。better-sqlite3 は
@@ -752,46 +745,6 @@ export class FlightRecordDatabase {
   }
 
   /**
-   * 副作用: caravan_flight_reviews を手動訂正で部分更新。更新時は outcome_source='manual' を設定し、
-   * 以後は applySelfAssessmentToFlightReview の WHERE 条件（outcome_source != 'manual'）と
-   * 機械 UPSERT の列限定により上書きされない。
-   * 対象行が存在しなければ false（行の新規作成はしない）。空 patch は書き込まず存在有無のみ返す。
-   */
-  updateFlightReviewManual(sessionId: string, patch: FlightReviewManualPatch): boolean {
-    const db = this.ensureDb();
-    const exists = db.exec(`SELECT 1 FROM caravan_flight_reviews WHERE session_id = ? LIMIT 1`, [sessionId]);
-    if (exists[0]?.values[0] === undefined) return false;
-
-    const sets: string[] = [];
-    const params: string[] = [];
-    if (patch.outcome !== undefined) {
-      sets.push('outcome = ?');
-      params.push(patch.outcome);
-    }
-    if (patch.tags !== undefined) {
-      sets.push('tags = ?');
-      params.push(JSON.stringify(patch.tags));
-    }
-    if (patch.notes !== undefined) {
-      sets.push('notes = ?');
-      params.push(patch.notes);
-    }
-    if (sets.length === 0) return true;
-
-    sets.push(`outcome_source = 'manual'`, 'updated_at = ?');
-    params.push(new Date().toISOString(), sessionId);
-    const stmt = db.prepare(
-      `UPDATE caravan_flight_reviews SET ${sets.join(', ')} WHERE session_id = ?`,
-    );
-    try {
-      stmt.run(params);
-    } finally {
-      stmt.free();
-    }
-    return true;
-  }
-
-  /**
    * 副作用: caravan_flight_reviews.rationale_audit_status を更新。
    * outcome_source には触れない（監査は成否訂正と独立。相乗りすると self 反映が以後ブロックされる）。
    * 対象行が無ければ false（行の新規作成はしない）。
@@ -828,97 +781,11 @@ export class FlightRecordDatabase {
   //  指示（instructions / caravan_instruction_sessions）
   // ---------------------------------------------------------------------------
 
-  /**
-   * 副作用: instructions へ INSERT + caravan_instruction_sessions へ起点セッションを紐付け。
-   * 同一 id の再送は上書きしない（宣言は 1 回きり。冪等に無視して既存の指示を守る）。
-   */
-  openInstruction(input: InstructionOpenInput): void {
-    const db = this.ensureDb();
-    const now = new Date().toISOString();
-    const stmt = db.prepare(
-      `INSERT INTO caravan_instructions (
-         id, workspace_path, workspace_name, summary, origin_prompt, origin_session_id,
-         started_at, closed_at, created_at, updated_at
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)
-       ON CONFLICT(id) DO NOTHING`,
-    );
-    try {
-      stmt.run([
-        input.id,
-        input.workspacePath,
-        input.workspaceName,
-        input.summary,
-        input.originPrompt,
-        input.sessionId,
-        input.startedAt,
-        now,
-        now,
-      ]);
-    } finally {
-      stmt.free();
-    }
-    this.linkInstructionSession(input.id, input.sessionId, input.startedAt);
-  }
+  // 書き手は判断ログ（log.md）の取り込み（trail-caravan-book insertJudgmentLogDerivedRows）だけ。
+  // MCP の宣言（record_instruction）と、それを受けた open/continue/closeInstruction は
+  // spec 31.trail/24 FR-JL-9 で削除した。ここは読み取りだけを持つ。
 
-  /**
-   * 副作用: caravan_instruction_sessions へ UPSERT(セッションの所属替えを含む)。
-   * 対象の指示が存在しなければ false を返し、何も書かない
-   * (存在しない指示 ID への継続宣言を黙って通すと、行の無いグループへセッションが消える)。
-   */
-  continueInstruction(input: InstructionContinueInput): boolean {
-    const db = this.ensureDb();
-    const found = db.exec('SELECT workspace_path FROM caravan_instructions WHERE id = ? LIMIT 1', [input.instructionId]);
-    const row = found[0]?.values[0];
-    if (row === undefined) return false;
-    // ワークスペースをまたぐ継続は拒否する。通すとそのセッションの時間・トークン・コミットが
-    // 別ワークスペースの行へ合算され、一覧のワークスペース絞り込みでも落とせない。
-    if (input.workspacePath !== undefined && input.workspacePath !== '' && (row[0] as string) !== input.workspacePath) {
-      return false;
-    }
-    this.linkInstructionSession(input.instructionId, input.sessionId, input.declaredAt);
-    return true;
-  }
-
-  /** sequence は指示内の最大 + 1。所属替え時は既存行を上書きする（1 セッション 1 指示）。 */
-  private linkInstructionSession(instructionId: string, sessionId: string, declaredAt: string): void {
-    const db = this.ensureDb();
-    const maxRes = db.exec(
-      'SELECT COALESCE(MAX(sequence), 0) FROM caravan_instruction_sessions WHERE instruction_id = ?',
-      [instructionId],
-    );
-    const nextSequence = ((maxRes[0]?.values[0]?.[0] as number | undefined) ?? 0) + 1;
-    const stmt = db.prepare(
-      `INSERT INTO caravan_instruction_sessions (session_id, instruction_id, sequence, declared_at)
-       VALUES (?, ?, ?, ?)
-       ON CONFLICT(session_id) DO UPDATE SET
-         instruction_id = excluded.instruction_id,
-         sequence = excluded.sequence,
-         declared_at = excluded.declared_at`,
-    );
-    try {
-      stmt.run([sessionId, instructionId, nextSequence, declaredAt]);
-    } finally {
-      stmt.free();
-    }
-  }
-
-  /**
-   * 副作用: instructions.closed_at を設定。対象が無ければ false（行の新規作成はしない）。
-   */
-  closeInstruction(instructionId: string, closedAt: string): boolean {
-    const db = this.ensureDb();
-    const exists = db.exec('SELECT 1 FROM caravan_instructions WHERE id = ? LIMIT 1', [instructionId]);
-    if (!exists[0] || exists[0].values.length === 0) return false;
-    const stmt = db.prepare('UPDATE caravan_instructions SET closed_at = ?, updated_at = ? WHERE id = ?');
-    try {
-      stmt.run([closedAt, new Date().toISOString(), instructionId]);
-    } finally {
-      stmt.free();
-    }
-    return true;
-  }
-
-  /** 未完了（closed_at IS NULL）の指示。継続宣言の候補提示に使う。started_at 降順。 */
+  /** 未完了（closed_at IS NULL）の指示。started_at 降順。 */
   listOpenInstructions(workspacePath?: string, limit = 10): Instruction[] {
     const db = this.ensureDb();
     const params: (string | number)[] = [];
@@ -1044,7 +911,6 @@ export class FlightRecordDatabase {
           sessionCount: sessionIds.length,
           tokenUsage: EMPTY_TOKEN_USAGE,
           deliverables: [],
-          verifications: [],
         }),
       );
     }
@@ -1070,7 +936,6 @@ export class FlightRecordDatabase {
           sessionCount: 1,
           tokenUsage: EMPTY_TOKEN_USAGE,
           deliverables: [],
-          verifications: [],
         }),
       );
     }
@@ -1084,7 +949,6 @@ export class FlightRecordDatabase {
         ...record,
         tokenUsage: this.instructionTokenUsage(sessionIds),
         deliverables: this.instructionDeliverables(sessionIds),
-        verifications: this.instructionVerifications(sessionIds),
       };
     });
   }
@@ -1521,41 +1385,5 @@ export class FlightRecordDatabase {
 
     // 2 本のクエリが同一パスを返しうる（コミット済みのファイルを編集した痕跡が残る）
     return foldInstructionDeliverables(deliverables);
-  }
-
-  /**
-   * 指示に属する検証実行を kind ごとに最新 1 件へ畳んで返す（scripts/run-verified.mjs が書く）。
-   *
-   * 結合キーは session_id のみ。宣言済みの指示では caravan_instruction_sessions が渡す所属セッション、
-   * 暗黙グループでは指示 ID = セッション ID なので、どちらも同じ IN 句で引ける。
-   */
-  private instructionVerifications(sessionIds: readonly string[]): InstructionVerificationRun[] {
-    if (!this.trailAttached || sessionIds.length === 0) return [];
-    const db = this.ensureDb();
-    const placeholders = sessionIds.map(() => '?').join(', ');
-    const res = db.exec(
-      `SELECT kind, package, command, status, duration_ms, commit_hash, tree_state, code_state_hash, started_at
-       FROM trail.activity_verification_runs
-       WHERE session_id IN (${placeholders})
-       ORDER BY started_at`,
-      [...sessionIds],
-    );
-    // 昇順走査なので同一 kind は最後の代入が最新になる
-    const latest = new Map<string, InstructionVerificationRun>();
-    for (const row of res[0]?.values ?? []) {
-      const kind = row[0] as VerificationKind;
-      latest.set(kind, {
-        kind,
-        package: row[1] as string,
-        command: row[2] as string,
-        status: row[3] as VerificationRunStatus,
-        durationMs: row[4] as number,
-        commitHash: row[5] as string,
-        treeState: row[6] as 'clean' | 'dirty',
-        codeStateHash: (row[7] as string | null) ?? null,
-        startedAt: row[8] as string,
-      });
-    }
-    return [...latest.values()].sort((a, b) => VERIFICATION_KINDS.indexOf(a.kind) - VERIFICATION_KINDS.indexOf(b.kind));
   }
 }

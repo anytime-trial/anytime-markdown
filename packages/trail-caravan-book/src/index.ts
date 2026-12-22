@@ -66,6 +66,11 @@ export { extractCommitRationale } from './ingest/code/extractCommitRationale';
 export type { ExtractRationaleInput, ExtractRationaleStats } from './ingest/code/extractCommitRationale';
 export { runReviewIncremental } from './pipeline/runReviewIncremental';
 export type { ReviewIncrementalResult } from './pipeline/runReviewIncremental';
+export { runJudgmentLogIncremental, JUDGMENT_LOG_SCOPE } from './pipeline/runJudgmentLogIncremental';
+export type { JudgmentLogIncrementalResult } from './pipeline/runJudgmentLogIncremental';
+export { JUDGMENT_LOG_FAILED_SCOPE } from './pipeline/judgmentLog/clearJudgmentLogDerivedRows';
+export { listJudgmentLogEmergencyReasons, matchEmergencyReason } from './retrieve/judgmentLogEmergencyReasons';
+export type { JudgmentLogEmergencyReason } from './retrieve/judgmentLogEmergencyReasons';
 export { ingestPrReview, buildPrReviewSourceRef, parsePrReviewSourceRef } from './ingest/pr-review/ingestPrReview';
 export type {
   PrReviewIngestInput,
@@ -74,12 +79,8 @@ export type {
   ParsedPrReviewSourceRef,
 } from './ingest/pr-review/ingestPrReview';
 
-export { runSpecIncremental } from './pipeline/runSpecIncremental';
-export type { SpecIncrementalResult } from './pipeline/runSpecIncremental';
 export { runReviewBackfill } from './pipeline/runReviewBackfill';
 export type { ReviewBackfillResult } from './pipeline/runReviewBackfill';
-export { runSpecReconciliation } from './pipeline/runSpecReconciliation';
-export type { SpecReconciliationResult } from './pipeline/runSpecReconciliation';
 
 export { listRecurringBugs } from './retrieve/listRecurringBugs';
 export type { RecurringBugGroup, BugFixSummary } from './retrieve/listRecurringBugs';
@@ -91,8 +92,6 @@ export type { UnaddressedReviewFinding } from './retrieve/listUnaddressedReviewF
 export { getReviewHistory } from './retrieve/getReviewHistory';
 export { packagePathCondition } from './retrieve/packagePathSql';
 export type { ReviewHistoryEntry, ReviewFindingSummary } from './retrieve/getReviewHistory';
-export { linkReviewToCommit } from './retrieve/linkReviewToCommit';
-export type { LinkReviewToCommitResult } from './retrieve/linkReviewToCommit';
 
 export { listReviewTargetHints } from './retrieve/listReviewTargetHints';
 export type { ReviewTargetHint } from './retrieve/listReviewTargetHints';
@@ -101,9 +100,6 @@ export { detectDrift } from './retrieve/detectDrift';
 export type { DriftEventSummary, DetectDriftInput } from './retrieve/detectDrift';
 export { explainDrift } from './retrieve/explainDrift';
 export type { ExplainDriftResult, DriftSourceEvidence } from './retrieve/explainDrift';
-export { resolveDrift } from './retrieve/resolveDrift';
-export { DRIFT_RESOLUTION_KINDS, parseDriftResolutionKind } from './retrieve/resolveDrift';
-export type { ResolveDriftResult, DriftResolutionKind } from './retrieve/resolveDrift';
 
 export { runDriftDetection } from './pipeline/runDriftDetection';
 export type { DriftDetectionResult } from './pipeline/runDriftDetection';
@@ -195,3 +191,17 @@ export type {
   LepStage,
 } from './lep';
 export { reassociateCaravanCommunitySummaries } from './retrieve/communitySummaries';
+
+// 判断ログ（log.md）の読み取り。mcp-trail evaluate_doctrine_gate が DB を経由せずに読む（spec 31.trail/24 FR-JL-7）
+export { parseJudgmentLog } from './ingest/judgment-log/parseJudgmentLog';
+export { deriveJudgmentLog } from './ingest/judgment-log/deriveJudgmentLog';
+export type { DerivedJudgment, DerivedPoint, JudgmentLogDerivation } from './ingest/judgment-log/deriveJudgmentLog';
+export type { ParsedJudgmentLog, JudgmentLogWarning } from './ingest/judgment-log/types';
+export {
+  JUDGMENT_LOG_DIR_ENV,
+  TASK_ID_PATTERN,
+  judgmentLogPathForTask,
+  readDocsRootFromClaudeMd,
+  resolveJudgmentLogTasksDir,
+} from './ingest/judgment-log/resolveTasksDir';
+export { resolveMainWorktreeRoot } from './ingest/judgment-log/mainWorktreeRoot';

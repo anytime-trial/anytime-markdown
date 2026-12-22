@@ -6,6 +6,9 @@ import { applyFtsIdentifierTokens } from './030_fts_identifier_tokens';
 import { applyReviewTrust } from './037_review_trust';
 import { applyCommunitySummaryGeneratedBy } from './038_community_summary_generated_by';
 import { applyDriftResolutionKind } from './039_drift_resolution_kind';
+import { applyJudgmentLogEntries } from './043_judgment_log_entries';
+import { applyJudgmentLogSources } from './045_judgment_log_sources';
+import { applyJudgmentMaterials } from './046_judgment_materials';
 
 interface MigrationDef {
   readonly version: number;
@@ -57,7 +60,27 @@ const MIGRATIONS: MigrationDef[] = [
   { version: 37, apply: applyReviewTrust },
   { version: 38, apply: applyCommunitySummaryGeneratedBy },
   { version: 39, apply: applyDriftResolutionKind },
+  { version: 40, file: '040_drop_search_events.sql' },
+  // 41・42 は欠番のまま 43 を先に登録している（下の「未登録の migration」参照）。runner は適用済みの
+  // 版の集合で判定し、最大版や連番を見ないので、後から 41・42 を配列の 40 と 43 の間へ入れれば、
+  // 43 を当てた既存 DB にも 41 → 42 が当たる。43 は 41・42 が触るテーブルに依存しない。
+  { version: 43, apply: applyJudgmentLogEntries },
+  // 45 は 44（未登録）を飛ばして先に登録する。44 は後から 43 と 45 の間へ入れる（45 は 44 が触る行に依存しない）
+  { version: 45, apply: applyJudgmentLogSources },
+  // 46 は列の追加だけ（44 が消す行にも依存しない）
+  { version: 46, apply: applyJudgmentMaterials },
 ]
+// 未登録の migration（ファイルはあるが、まだ MIGRATIONS に入れない）:
+//   41: 041_drop_spec_sources.ts の applyDestructiveDropSpecSources（設計書のテーブルと派生行の削除）
+//   42: 042_rebuild_contentless_fts.ts の applyRebuildContentlessFts（requiresFts5: true。041 で消したノードを FTS から外す）
+//   44: 044_purge_legacy_judgment_records.ts の applyDestructivePurgeLegacyJudgmentRecords（MCP が書いた
+//       判断・指示・論点の回答と、人が付けた drift の解決・レビューの手動リンクの削除。spec 31.trail/24 §4.1）
+// 理由: mcp-trail は main チェックアウトのソースから起動するため、登録した migration はマージ直後に
+// 既存 DB へ適用される。リリース前の旧拡張は設計書の取り込みで caravan_spec_documents を読むので、
+// 先に消すと取り込みが失敗し、assertOk(runSpec) の throw でドリフト検出まで止まる。
+// 44 も同じ理由（リリース前の旧拡張が MCP で行を書き足す）で、加えて当てる前に caravan-book.db を退避する。
+// 登録条件: 拡張の新版を Marketplace へリリースした後に、41 → 42 → 44 の順で登録する。41・42 は配列の
+// 40 と 43 の間、44 は 43 と 45 の間に置く（登録時は __tests__/runnerUnregistered.test.ts を書き換えること）。
 
 /**
  * 適用済みになるはずの migration 件数 `[FTS5 非対応環境, FTS5 対応環境]`。

@@ -8,7 +8,7 @@
  *
  * 使い方:
  *   node grounding.cjs [dbDir]
- *   dbDir 省略時は <cwd>/.anytime/trail/db → /anytime-markdown/.anytime/trail/db の順で探索。
+ *   dbDir 省略時は <cwd>/.anytime/trail/db を読む。
  *
  * 出力はそのまま <docs>/report/_signals/<YYYYMMDD>.json に保存してデルタ比較に使う。
  */
@@ -70,8 +70,8 @@ function summarizeCost(cost) {
   return {
     byModel: cost.map((r) => ({ model: r.model, sessions: r.sessions, cost: r.cost })),
     totalCost: Math.round(totalCost * 100) / 100,
-    // 占有率(比)だけでは分母の縮小で上昇し「増加=悪化」を誤判定する(2026-08-19 実測:
-    // 占有率 53.7->62.4% の一方で Opus 絶対コストは 11,766->11,431 USD と微減)。
+    // 占有率(比)だけでは分母の縮小で上昇し「増加=悪化」を誤判定する
+    // (Opus の絶対コストが減っていても、ほかのモデルがそれ以上に減れば占有率は上がる)。
     // 昇格閾値を「占有率 +5pt かつ絶対増」の AND 条件にするための絶対値を併記する。
     opusCostUsd: Math.round((opus ? opus.cost || 0 : 0) * 100) / 100,
     opusCostSharePct: pct(opus ? opus.cost || 0 : 0, totalCost),
@@ -224,8 +224,7 @@ const snapshot = { generatedAt: new Date().toISOString(), dbDir: DB_DIR, errors:
     bugToReviewRatio: reviewFindings > 0 ? Math.round((bugFixes / reviewFindings) * 10) / 10 : null,
     findingsBySeverity: rows(q(db, 'SELECT severity, COUNT(*) c FROM caravan_review_findings GROUP BY severity')),
     addressedFindings: num(q(db, 'SELECT COUNT(*) c FROM caravan_review_findings WHERE addressed_commit_sha IS NOT NULL'), 'c'),
-    // 重大度別の対処率。info は対処任意のため全体の対処率は実態より悪く出る
-    // (2026-08-19 実測: 未対処 1,117 件のうち 589 件=47.6% が info)。
+    // 重大度別の対処率。info は対処任意のため全体の対処率は実態より悪く出る。
     // 全体だけを見ると閾値が毎回発火し、提案の量産がチケット滞留を増やす。
     bySeverity: rows(q(db, `SELECT severity,
               COUNT(*) total,
@@ -313,7 +312,7 @@ const snapshot = { generatedAt: new Date().toISOString(), dbDir: DB_DIR, errors:
   const countRows = (db, table) =>
     hasTable(db, table) ? Number(one(q(db, `SELECT COUNT(*) c FROM ${table}`))?.c ?? 0) : 0;
   const memoFr = countRows(memo.db, 'caravan_flight_reviews');
-  const memoIns = countRows(memo.db, 'instructions');
+  const memoIns = countRows(memo.db, 'caravan_instructions');
   const trailFr = countRows(openTrail(), 'caravan_flight_reviews');
   const trailIns = countRows(trailOpened?.db ?? null, 'instructions');
   let frDb = null;
@@ -338,39 +337,6 @@ const snapshot = { generatedAt: new Date().toISOString(), dbDir: DB_DIR, errors:
   if (frDb === null) {
     snapshot.flightRecord = null;
   } else {
-    const outcomeRows = rows(
-      q(frDb, `SELECT outcome, COUNT(*) c FROM caravan_flight_reviews
-               WHERE ended_at >= datetime('now','-${WINDOW_DAYS} days') GROUP BY outcome`),
-    );
-    const outcomes = { achieved: 0, partial: 0, unachieved: 0, unknown: 0 };
-    for (const r of outcomeRows) if (r.outcome in outcomes) outcomes[r.outcome] = r.c;
-    const agg = one(
-      q(frDb, `SELECT COUNT(*) total,
-                 ROUND(AVG(rework_count), 2) avgRework,
-                 SUM(tool_failure_count) failures, SUM(tool_call_count) calls,
-                 SUM(CASE WHEN outcome_source != 'machine' THEN 1 ELSE 0 END) assessed,
-                 SUM(CASE WHEN lesson_candidates != '[]' THEN 1 ELSE 0 END) lessonReviews,
-                 SUM(CASE WHEN unresolved_items != '[]' THEN 1 ELSE 0 END) unresolvedReviews
-               FROM caravan_flight_reviews WHERE ended_at >= datetime('now','-${WINDOW_DAYS} days')`),
-    ) ?? {};
-    const total = agg.total ?? 0;
-    const FLIGHT_RECORD_STALE_DAYS = 7;
-    // 記録経路の鮮度。Stop フック spool の drain が止まると 30 日窓の全指標が静かに 0 へ落ちる
-    // （2026-08-29〜09-26 に 29 日間欠落・T-32）。最終記録からの経過日数を出し、
-    // FLIGHT_RECORD_STALE_DAYS 超（または記録ゼロ）なら reviews30d.measurable=false を立て、
-    // 併せて errors へ積む（沈黙させない。SKILL.md §2 はこの窓の指標をデルタ比較から除外する）。
-    const last = one(
-      q(frDb, `SELECT MAX(ended_at) lastReviewAt,
-                 CAST(julianday('now') - julianday(MAX(ended_at)) AS INTEGER) staleDays
-               FROM caravan_flight_reviews`),
-    ) ?? {};
-    const staleDays = last.staleDays ?? null;
-    const measurable = staleDays !== null && staleDays <= FLIGHT_RECORD_STALE_DAYS;
-    if (!measurable) {
-      snapshot.errors.push(
-        `flightRecord: caravan_flight_reviews の最終記録が ${staleDays === null ? '無い' : staleDays + ' 日前'}（閾値 ${FLIGHT_RECORD_STALE_DAYS} 日）。記録経路（Stop フック spool → 拡張 drain）の停止を疑い、reviews30d はデルタ比較から除外する`,
-      );
-    }
     const instr = one(
       q(frDb, `SELECT
                  SUM(CASE WHEN started_at >= datetime('now','-${WINDOW_DAYS} days') THEN 1 ELSE 0 END) started30d,
@@ -420,23 +386,6 @@ const snapshot = { generatedAt: new Date().toISOString(), dbDir: DB_DIR, errors:
       // 移行未完了（both）のとき trail 側に残っている行数。null は残存なし
       residualTrail,
       windowDays: WINDOW_DAYS,
-      // 最終記録の時刻と経過日数（null は記録ゼロ）。staleDays > 7 は記録経路の停止を疑う
-      lastReviewAt: last.lastReviewAt ?? null,
-      staleDays,
-      reviews30d: {
-        // false = 記録経路が止まっている疑い（staleDays > 7 または記録ゼロ）。値は残すが比較に使わない
-        measurable,
-        total,
-        outcomes,
-        // 自己評価カバレッジ: machine のまま(unknown 固定)の行は成否を語れないため、
-        // 未達成率は assessed(self/manual)を分母にする
-        selfAssessedPct: pct(agg.assessed ?? 0, total),
-        unachievedSharePct: pct((outcomes.unachieved ?? 0) + (outcomes.partial ?? 0), agg.assessed ?? 0),
-        avgReworkCount: agg.avgRework ?? null,
-        toolFailureRatePct: pct(agg.failures ?? 0, agg.calls ?? 0),
-        lessonCandidateReviews: agg.lessonReviews ?? 0,
-        unresolvedReviews: agg.unresolvedReviews ?? 0,
-      },
       instructions: {
         started30d: instr.started30d ?? 0,
         closed30d: instr.closed30d ?? 0,
@@ -458,7 +407,6 @@ const snapshot = { generatedAt: new Date().toISOString(), dbDir: DB_DIR, errors:
 // 主材料は **申告が空なのに人が modified した判断**（一意に定まると言い切ったのに覆された）で、
 // これが具体化観点(elaboration checklist)の昇格候補になる。申告できたもの(非空)は既に
 // 運用が働いた記録なので、学ぶべきは取りこぼした側にある。
-// 正本: <docsRoot>/proposal/20260807-elaboration-checklist.ja.md
 {
   const hasTable = (db, name) =>
     db != null && rows(q(db, `SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?`, [name])).length > 0;
@@ -539,9 +487,9 @@ const snapshot = { generatedAt: new Date().toISOString(), dbDir: DB_DIR, errors:
       originPrompt: r.originPrompt == null ? null : String(r.originPrompt).replace(/\s+/g, ' ').slice(0, 120),
       points: r.points.map((p) => String(p).slice(0, 100)),
     });
-    // ゲート理由分布（DCT-19 観測・proposal 20260815-ai-review-approval-intake）。
+    // ゲート理由分布（DCT-19 観測）。
     // doctrine_silent / no_canon_citation の比率は canon 補完で削れる母集団、
-    // underspecified_instruction は解消経路(resolve_underspecified_points)の利用状況を映す。
+    // underspecified_instruction は論点の回答（log.md の承認の子項目「論点: <論点> → <回答>」）が書かれているかを映す。
     // 全期間で数える（分布の前回比デルタを取るため。SINCE で切ると母数が薄く比率が暴れる）
     let gateVerdicts = null;
     let escalateReasons = null;
@@ -598,7 +546,7 @@ const snapshot = { generatedAt: new Date().toISOString(), dbDir: DB_DIR, errors:
     '.next', 'coverage', '.worktrees', '.vscode-test',
   ]);
   const EXT = new Set(['.ts', '.tsx', '.js', '.jsx', '.cjs', '.mjs']);
-  // 判定は shortcutMarkers.cjs に一本化(CI ゲート scripts/check-shortcut-markers.mjs と同一実装。
+  // 判定は shortcutMarkers.cjs に一本化(CI の検査がある場合も同じ実装を使う。
   // 折り返しコメント行を 1 ブロックとして ceiling/upgrade を判定する)。
   const { collectShortcutMarkers, MARKER_NEEDLE } = require('./shortcutMarkers.cjs');
   const MAX_FILES = 20000;
@@ -700,8 +648,8 @@ const snapshot = { generatedAt: new Date().toISOString(), dbDir: DB_DIR, errors:
              WHERE skill IS NOT NULL AND skill != '' AND timestamp >= datetime('now','-30 days')
              GROUP BY skill ORDER BY n DESC`),
     );
-    // 前 30 日窓(60〜30 日前)。版数バンプ(改訂)後に発火が減ったかを 2 窓比較で判定する材料
-    // (proposal/20260716-prompt-feedback-loops)。判定自体は SKILL.md §2 のデルタ比較が行う。
+    // 前 30 日窓(60〜30 日前)。版数バンプ(改訂)後に発火が減ったかを 2 窓比較で判定する材料。
+    // 判定自体は SKILL.md §2 のデルタ比較が行う。
     const usagePrev = rows(
       q(db, `SELECT skill, COUNT(*) n FROM activity_messages
              WHERE skill IS NOT NULL AND skill != ''
@@ -771,7 +719,7 @@ const snapshot = { generatedAt: new Date().toISOString(), dbDir: DB_DIR, errors:
 
 // ── docs: 委任成績(委譲契約テンプレの版数×結果) ─────────────────────────────
 // plan ファイルの「- 委譲結果: 雛形vN <採用|差し戻し|abstain>」行を集計し、委任テンプレ改訂の
-// 効果測定材料にする(proposal/20260716-prompt-feedback-loops)。記録書式は
+// 効果測定材料にする。記録書式は
 // anytime-dev-cycle references/delegation.md が定義する(書式変更時は本正規表現も追随)。
 {
   try {

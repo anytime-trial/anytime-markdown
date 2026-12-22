@@ -55,7 +55,6 @@ const REPLAYED_METHODS = [
   'startHttpServer',
   'start',
   'setDocsPath',
-  'setTokenBudgetConfig',
 ] as const satisfies readonly MethodName[];
 type ReplayedMethod = (typeof REPLAYED_METHODS)[number];
 

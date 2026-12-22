@@ -2,7 +2,7 @@
   "name": "anytime-trail",
   "displayName": "%displayName%",
   "description": "%description%",
-  "version": "2.1.1",
+  "version": "2.2.0",
   "license": "MIT",
   "publisher": "anytime-trial",
   "repository": {
@@ -128,16 +128,6 @@
         "icon": "$(debug-stop)"
       },
       {
-        "command": "anytime-trail.killSwitch",
-        "title": "%command.killSwitch%",
-        "category": "Anytime Trail"
-      },
-      {
-        "command": "anytime-trail.releaseKillSwitch",
-        "title": "%command.releaseKillSwitch%",
-        "category": "Anytime Trail"
-      },
-      {
         "command": "anytime-trail.recordSafePoint",
         "title": "%command.recordSafePoint%",
         "category": "Anytime Trail"
@@ -211,29 +201,6 @@
           "default": 19841,
           "description": "Port number for the Trail Viewer server"
         },
-        "anytimeTrail.budget.dailyLimitTokens": {
-          "type": [
-            "number",
-            "null"
-          ],
-          "default": null,
-          "markdownDescription": "%config.budget.dailyLimitTokens%"
-        },
-        "anytimeTrail.budget.sessionLimitTokens": {
-          "type": [
-            "number",
-            "null"
-          ],
-          "default": null,
-          "markdownDescription": "%config.budget.sessionLimitTokens%"
-        },
-        "anytimeTrail.budget.alertThresholdPct": {
-          "type": "number",
-          "default": 80,
-          "minimum": 1,
-          "maximum": 100,
-          "markdownDescription": "%config.budget.alertThresholdPct%"
-        },
         "anytimeTrail.daemon.useExternalDaemon": {
           "type": "boolean",
           "default": false,
@@ -268,9 +235,9 @@
     "test": "jest --maxWorkers=1"
   },
   "dependencies": {
-    "@anytime-markdown/agent-core": "*",
     "@anytime-markdown/graph-core": "*",
     "@anytime-markdown/mcp-trail": "*",
+    "@anytime-markdown/process-core": "*",
     "@anytime-markdown/trail-activity": "*",
     "@anytime-markdown/trail-caravan-book": "*",
     "@anytime-markdown/trail-db": "*",

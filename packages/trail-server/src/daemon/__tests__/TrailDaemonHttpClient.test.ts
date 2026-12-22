@@ -1,11 +1,7 @@
 // TrailDaemonHttpClient のユニットテスト。
 // TrailDaemonHost をモックし、call / on の呼び出しを検証する。
 
-import type {
-  SerializableHttpServerOptions,
-  SerializableTokenBudgetConfig,
-  SerializableTokenBudgetExceededPayload,
-} from '../trailDaemonProtocol';
+import type { SerializableHttpServerOptions } from '../trailDaemonProtocol';
 import { TrailDaemonHttpClient } from '../TrailDaemonHttpClient';
 
 /** TrailDaemonHost の最小モック。 */
@@ -112,21 +108,6 @@ describe('TrailDaemonHttpClient', () => {
     expect(host.call).toHaveBeenCalledWith('setDocsPath', { docsPath: undefined });
   });
 
-  it('setTokenBudgetConfig が host.call("setTokenBudgetConfig", config) を発行する', async () => {
-    const host = makeMockHost();
-    const client = new TrailDaemonHttpClient(host as never);
-
-    const config: SerializableTokenBudgetConfig = {
-      dailyLimitTokens: 1_000_000,
-      sessionLimitTokens: null,
-      alertThresholdPct: 80,
-    };
-    await client.setTokenBudgetConfig(config);
-
-    expect(host.call).toHaveBeenCalledTimes(1);
-    expect(host.call).toHaveBeenCalledWith('setTokenBudgetConfig', config);
-  });
-
   it('onOpenDocLink(cb) が host.on("openDocLink", cb) で登録され、イベントが届く', () => {
     const host = makeMockHost();
     const client = new TrailDaemonHttpClient(host as never);
@@ -158,33 +139,6 @@ describe('TrailDaemonHttpClient', () => {
 
     unsub();
     host.emit('openFile', { filePath: 'src/other.ts' });
-    expect(received).toHaveLength(1);
-  });
-
-  it('onTokenBudgetExceeded(cb) が host.on("tokenBudgetExceeded", cb) で登録され、イベントが届く', () => {
-    const host = makeMockHost();
-    const client = new TrailDaemonHttpClient(host as never);
-
-    const received: SerializableTokenBudgetExceededPayload[] = [];
-    const unsub = client.onTokenBudgetExceeded((s) => received.push(s));
-
-    expect(host.on).toHaveBeenCalledWith('tokenBudgetExceeded', expect.any(Function));
-
-    const status: SerializableTokenBudgetExceededPayload = {
-      sessionId: 'abc12345',
-      sessionTokens: 50_000,
-      dailyTokens: 800_000,
-      dailyLimitTokens: 1_000_000,
-      sessionLimitTokens: null,
-      alertThresholdPct: 80,
-      turnCount: 42,
-      messageCount: 120,
-    };
-    host.emit('tokenBudgetExceeded', status);
-    expect(received).toEqual([status]);
-
-    unsub();
-    host.emit('tokenBudgetExceeded', status);
     expect(received).toHaveLength(1);
   });
 

@@ -1,6 +1,6 @@
 {
   "name": "anytime-markdown-monorepo",
-  "version": "1.29.0",
+  "version": "1.30.0",
   "license": "MIT",
   "private": true,
   "scripts": {
@@ -18,14 +18,8 @@
     "check-skills": "node scripts/check-bundled-skills.mjs && node scripts/check-skill-refs.mjs && node scripts/check-skill-manifest-bump.mjs && node scripts/check-skill-inventory.mjs && node scripts/check-shortcut-markers.mjs && node scripts/check-test-collection.mjs && npm run test:scripts",
     "accept:farm": "node scripts/acceptance/farm.mjs",
     "test:scripts": "node --test scripts/*.test.mjs scripts/acceptance/*.test.mjs scripts/export-viewer-dist/*.test.mjs",
-    "verify": "node scripts/run-verified.mjs",
-    "verify:lint": "node scripts/run-verified.mjs monorepo lint -- npm run lint",
-    "verify:scripts": "node scripts/run-verified.mjs monorepo unit -- npm run test:scripts",
-    "verify:next-build": "node scripts/run-verified.mjs web-app next-build -- npm run build -w @anytime-markdown/web-app",
-    "verify:ext-build": "node scripts/run-verified.mjs vscode-graph-extension build -- npm run compile -w anytime-graph",
-    "verify:gate": "npm run verify:next-build && npm run verify:ext-build",
     "postinstall": "rm -rf node_modules/next-auth/node_modules/@auth",
-    "lint": "eslint packages/markdown-editor/src packages/web-app/src packages/vscode-agent-extension/skills/anytime-dev-audit",
+    "lint": "eslint packages/markdown-editor/src packages/web-app/src",
     "lint:fix": "eslint --fix packages/markdown-editor/src packages/web-app/src",
     "prepare": "husky && node scripts/install-extra-hooks.mjs"
   },
@@ -67,7 +61,6 @@
     "packages/trail-activity",
     "packages/trail-db",
     "packages/tickets-core",
-    "packages/tickets-viewer",
     "packages/trail-viewer",
     "packages/graph-viewer",
     "packages/cooccurrence-viewer",
@@ -79,6 +72,7 @@
     "packages/markdown-catalog",
     "packages/agent-core",
     "packages/markdown-eval-core",
+    "packages/process-core",
     "packages/section-lock-core",
     "packages/diagram-core",
     "packages/diagram-viewer",
@@ -86,6 +80,7 @@
     "packages/vscode-diagram-extension"
   ],
   "overrides": {
+    "parse5": "8.1.1",
     "@next/eslint-plugin-next": {
       "fast-glob": "npm:tinyglobby@0.2.15"
     },

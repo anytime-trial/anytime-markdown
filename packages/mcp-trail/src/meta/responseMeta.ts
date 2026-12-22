@@ -42,10 +42,8 @@ const CODE_GRAPH: MetaSource = { kind: 'code_graph' };
  */
 export const META_SOURCES = {
   // R2 取得
-  search_caravan_book: ingest(
-    'code_incremental', ...BUG_SCOPES, ...REVIEW_SCOPES, 'spec_incremental',
-  ),
-  get_plan_context: ingest(...REVIEW_SCOPES, ...BUG_SCOPES, 'spec_incremental'),
+  search_caravan_book: ingest('code_incremental', ...BUG_SCOPES, ...REVIEW_SCOPES),
+  get_plan_context: ingest(...REVIEW_SCOPES, ...BUG_SCOPES),
   get_bug_history: ingest(...BUG_SCOPES),
   list_recurring_bugs: ingest(...BUG_SCOPES),
   get_bug_causality: ingest(...BUG_SCOPES, ...REVIEW_SCOPES),
@@ -59,7 +57,6 @@ export const META_SOURCES = {
   find_code_path: CODE_GRAPH,
   get_c4_model: CODE_GRAPH,
   list_elements: CODE_GRAPH,
-  list_groups: CODE_GRAPH,
   list_communities: CODE_GRAPH,
   list_community_nodes: CODE_GRAPH,
   /** 共変更は解析結果でなく、コミット履歴（activity_session_commits）から呼び出し時に計算される */

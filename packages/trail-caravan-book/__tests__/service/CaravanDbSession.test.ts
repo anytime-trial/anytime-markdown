@@ -31,15 +31,6 @@ jest.mock('../../src/pipeline/runReviewBackfill', () => {
 jest.mock('../../src/pipeline/runReviewIncremental', () => ({
   runReviewIncremental: jest.fn(),
 }));
-jest.mock('../../src/pipeline/runSpecIncremental', () => ({
-  runSpecIncremental: jest.fn(),
-}));
-// runSpecIncremental とセットでモックする。実装は specRoot（既定は開発機の
-// /Shared/anytime-markdown-docs/spec）を実際に読むため、モックし忘れると
-// そのパスを持つ環境でだけ通り、持たない CI でだけ落ちる。
-jest.mock('../../src/pipeline/runSpecReconciliation', () => ({
-  runSpecReconciliation: jest.fn(),
-}));
 jest.mock('../../src/pipeline/runDriftDetection', () => ({
   runDriftDetection: jest.fn(),
 }));
@@ -49,8 +40,6 @@ import { runCodeReconciliation } from '../../src/pipeline/runCodeReconciliation'
 import { runBugHistoryIncremental } from '../../src/pipeline/runBugHistoryIncremental';
 import { runReviewIncremental } from '../../src/pipeline/runReviewIncremental';
 import { runReviewBackfill } from '../../src/pipeline/runReviewBackfill';
-import { runSpecIncremental } from '../../src/pipeline/runSpecIncremental';
-import { runSpecReconciliation } from '../../src/pipeline/runSpecReconciliation';
 import { runDriftDetection } from '../../src/pipeline/runDriftDetection';
 
 const mockRunCodeIncremental = runCodeIncremental as jest.MockedFunction<typeof runCodeIncremental>;
@@ -58,20 +47,6 @@ const mockRunCodeReconciliation = runCodeReconciliation as jest.MockedFunction<t
 const mockRunBugHistoryIncremental = runBugHistoryIncremental as jest.MockedFunction<typeof runBugHistoryIncremental>;
 const mockRunReviewIncremental = runReviewIncremental as jest.MockedFunction<typeof runReviewIncremental>;
 const mockRunReviewBackfill = runReviewBackfill as jest.MockedFunction<typeof runReviewBackfill>;
-const mockRunSpecIncremental = runSpecIncremental as jest.MockedFunction<typeof runSpecIncremental>;
-const mockRunSpecReconciliation = runSpecReconciliation as jest.MockedFunction<typeof runSpecReconciliation>;
-
-/** runSpecReconciliation の成功戻り値。件数はすべて 0（掃除対象なし）。 */
-const specReconciliationOk = {
-  status: 'success',
-  scanned: 0,
-  removed_docs: 0,
-  soft_deleted_doc_entities: 0,
-  invalidated_edges: 0,
-  soft_deleted_orphan_entities: 0,
-  error_detail: '',
-  duration_ms: 0,
-} as const;
 const mockRunDriftDetection = runDriftDetection as jest.MockedFunction<typeof runDriftDetection>;
 
 // ── Helper ────────────────────────────────────────────────────────────────
@@ -130,8 +105,6 @@ describe('CaravanDbSession', () => {
     jest.clearAllMocks();
     // デフォルト: backfill window 拡張なし
     // デフォルト: failed-items retry は常に成功 no-op
-    // デフォルト: spec の掃除は成功 no-op（失敗経路は個別テストで差し替える）
-    mockRunSpecReconciliation.mockReturnValue({ ...specReconciliationOk });
   });
 
   // ── close() ────────────────────────────────────────────────────────────
@@ -445,84 +418,6 @@ describe('CaravanDbSession', () => {
     });
   });
 
-  // ── runSpec ────────────────────────────────────────────────────────────
-
-  describe('runSpec', () => {
-    it('calls runSpecIncremental with specRoot and returns ScopeResult', async () => {
-      const memDb = await makeCaravanDb();
-      const trailDb = makeTrailDb();
-      const session = makeSession(memDb, trailDb);
-
-      mockRunSpecIncremental.mockResolvedValue({ status: 'ok', items_processed: 1 });
-
-      const result = await session.runSpec();
-
-      expect(mockRunSpecIncremental).toHaveBeenCalledTimes(1);
-      expect(result.scope).toBe('spec_incremental');
-      expect(result.status).toBe('ok');
-      expect(result.itemsProcessed).toBe(1);
-      expect(memDb.save).toHaveBeenCalled();
-
-      trailDb.close();
-    });
-
-    it('uses MEMORY_CORE_SPEC_DIR env var', async () => {
-      const memDb = await makeCaravanDb();
-      const trailDb = makeTrailDb();
-      const session = makeSession(memDb, trailDb);
-
-      process.env.MEMORY_CORE_SPEC_DIR = '/custom/spec';
-      mockRunSpecIncremental.mockResolvedValue({ status: 'ok', items_processed: 0 });
-
-      await session.runSpec();
-
-      const callArg = mockRunSpecIncremental.mock.calls[0]?.[0];
-      expect(callArg?.specRoot).toBe('/custom/spec');
-      expect(mockRunSpecReconciliation.mock.calls[0]?.[0]?.specRoot).toBe('/custom/spec');
-      delete process.env.MEMORY_CORE_SPEC_DIR;
-
-      trailDb.close();
-    });
-
-    // 掃除の失敗は取込が成功していても error として上げる。ここを緩めると
-    // specRoot が読めない状態が続いてもパイプラインは success を報告し続ける。
-    it('reports error when reconciliation fails even if the incremental run succeeded', async () => {
-      const memDb = await makeCaravanDb();
-      const trailDb = makeTrailDb();
-      const session = makeSession(memDb, trailDb);
-
-      mockRunSpecIncremental.mockResolvedValue({ status: 'ok', items_processed: 3 });
-      mockRunSpecReconciliation.mockReturnValue({
-        ...specReconciliationOk,
-        status: 'error',
-        error_detail: 'specRoot unreadable',
-      });
-
-      const result = await session.runSpec();
-
-      expect(result.status).toBe('error');
-      expect(result.error).toBe('specRoot unreadable');
-      expect(result.itemsProcessed).toBe(3);
-
-      trailDb.close();
-    });
-
-    it('returns error ScopeResult when runSpecIncremental throws', async () => {
-      const memDb = await makeCaravanDb();
-      const trailDb = makeTrailDb();
-      const session = makeSession(memDb, trailDb);
-
-      mockRunSpecIncremental.mockRejectedValue(new Error('spec fail'));
-
-      const result = await session.runSpec();
-
-      expect(result.status).toBe('error');
-      expect(result.error).toContain('spec fail');
-
-      trailDb.close();
-    });
-  });
-
   // ── runDrift ───────────────────────────────────────────────────────────
 
   describe('runDrift', () => {
@@ -685,12 +580,12 @@ describe('CaravanDbSession', () => {
     edges_suppressed: 0,
   } as const;
 
-// ── review / spec の取込元パス解決 ────────────────────────────────────
+// ── review の取込元パス解決 ────────────────────────────────────
   //
   // 既定が /Shared/anytime-markdown-docs を指していたため、その docs リポジトリを持たない
   // ワークスペースでは Route A が恒久的に空振りしていた（2026-08-21 anytime-trade 実測）。
-  describe("reviewDir / specRoot の解決", () => {
-    const ENV_KEYS = ["MEMORY_CORE_REVIEW_DIR", "MEMORY_CORE_SPEC_DIR"] as const;
+  describe("reviewDir の解決", () => {
+    const ENV_KEYS = ["MEMORY_CORE_REVIEW_DIR"] as const;
     const saved: Record<string, string | undefined> = {};
 
     beforeEach(() => {
@@ -699,7 +594,6 @@ describe('CaravanDbSession', () => {
         delete process.env[k];
       }
       mockRunReviewIncremental.mockResolvedValue({ status: "success", items_processed: 0 } as never);
-      mockRunSpecIncremental.mockResolvedValue({ status: "success", items_processed: 0 } as never);
     });
 
     afterEach(() => {
@@ -715,10 +609,8 @@ describe('CaravanDbSession', () => {
       const session = makeSession(memDb, trailDb);
 
       await session.runReview();
-      await session.runSpec();
 
       expect(mockRunReviewIncremental.mock.calls[0]?.[0]?.reviewDir).toBe("/tmp/test-repo/docs/review");
-      expect(mockRunSpecIncremental.mock.calls[0]?.[0]?.specRoot).toBe("/tmp/test-repo/docs/spec");
       trailDb.close();
     });
 
@@ -728,10 +620,8 @@ describe('CaravanDbSession', () => {
       const session = makeSession(memDb, trailDb, { docsRoot: "/Shared/some-docs" });
 
       await session.runReview();
-      await session.runSpec();
 
       expect(mockRunReviewIncremental.mock.calls[0]?.[0]?.reviewDir).toBe("/Shared/some-docs/review");
-      expect(mockRunSpecIncremental.mock.calls[0]?.[0]?.specRoot).toBe("/Shared/some-docs/spec");
       trailDb.close();
     });
 

@@ -10,7 +10,6 @@ import {
   type AcceptanceTarget,
 } from '../doctrine/acceptanceReview';
 import { readDoctrineCatalog } from '../doctrine/doctrineCatalog';
-import { readVerificationEvidence } from '../doctrine/verificationEvidence';
 import type { MetaIncompleteReason } from '../meta/responseMeta';
 
 const DEFAULT_BASE_REF = 'develop';
@@ -21,7 +20,7 @@ export const GetAcceptanceReviewInputSchema = z.object({
     .string()
     .min(1)
     .optional()
-    .describe('Session ID whose doctrine judgments are presented (same key as record_doctrine_judgment). Without it, judgments are not read (judgmentsScope = no_session)'),
+    .describe('Session ID whose doctrine judgments are presented (the session ID of the judgment-log block that holds the 承認 entries). Without it, judgments are not read (judgmentsScope = no_session)'),
   commit: z
     .string()
     .min(1)
@@ -216,9 +215,6 @@ export async function handleGetAcceptanceReview(
       ? skippedDiff(baseRef, headRef)
       : await summarizeGitDiff({ cwd: workspacePath, baseRef, headRef });
 
-  const verification = await readVerificationEvidence(workspacePath, diff, (error) =>
-    recordReadFailure(incomplete, 'verification', error),
-  );
   const doctrine = readDoctrineCatalog(workspacePath, judgments, undefined, (error) =>
     recordReadFailure(incomplete, 'doctrine', error),
   );
@@ -228,7 +224,6 @@ export async function handleGetAcceptanceReview(
     target,
     judgments,
     diff,
-    verification,
     doctrine,
     incomplete,
   });

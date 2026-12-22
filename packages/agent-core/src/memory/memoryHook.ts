@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
-import { resolveGitExecutable } from '@anytime-markdown/trail-activity/gitExecutable';
+import { resolveGitExecutable } from '@anytime-markdown/process-core';
 
 import {
   claimFlush,
@@ -71,10 +71,18 @@ function onPreToolUse({ raw, cwd }: HookInput): object | null {
  */
 const isHeadless = (entrypoint: string | undefined): boolean => entrypoint?.startsWith('sdk-') === true;
 
-function onStop({ raw, cwd, transcriptPath, flush }: HookInput, threshold: number): object | null {
+function locateRecordsDir(cwd: string, warn: (message: string) => void): string | null {
+  return findTaskRecordsDir(cwd, (file, err) => warn(`read ${file} failed: ${String(err)}`));
+}
+
+function onStop(
+  { raw, cwd, transcriptPath, flush }: HookInput,
+  threshold: number,
+  warn: (message: string) => void,
+): object | null {
   // stop_hook_active は、フックに促されて続けた応答の終わり。ここで再び促すと終わらなくなる。
   if (raw.stop_hook_active === true || threshold <= 0 || !transcriptPath || flush === null) return null;
-  const recordsDir = findTaskRecordsDir(cwd);
+  const recordsDir = locateRecordsDir(cwd, warn);
   if (recordsDir === null) return null;
   const tokens = readContextTokens(transcriptPath);
   if (tokens < threshold || !claimFlush(flush)) return null;
@@ -125,7 +133,7 @@ function onSessionStart(
   const parts: string[] = [];
   if (raw.source === 'compact' && flush !== null) {
     resetFlush(flush);
-    const recordsDir = findTaskRecordsDir(cwd);
+    const recordsDir = locateRecordsDir(cwd, warn);
     if (recordsDir !== null) parts.push(postCompactGuide(recordsDir, flush));
   }
   // 新しいセッションでは会話ログがまだ無いことがあるため、存在を確かめずにパスだけ使う。
@@ -150,7 +158,7 @@ export function runMemoryHook({
     case 'pre-tool':
       return onPreToolUse(parsed);
     case 'stop':
-      return isHeadless(entrypoint) ? null : onStop(parsed, flushThreshold);
+      return isHeadless(entrypoint) ? null : onStop(parsed, flushThreshold, warn);
     case 'pre-compact':
       return onPreCompact(parsed, warn);
     case 'session-start':

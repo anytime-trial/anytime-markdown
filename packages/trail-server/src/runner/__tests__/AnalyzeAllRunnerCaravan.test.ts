@@ -32,8 +32,8 @@ describe('AnalyzeAllRunner — memory analyzers (LEP Step 3)', () => {
       'runCode',
       'runBugHistory',
       'runReview',
-      'runSpec',
       'runDrift',
+      'runJudgmentLog',
     ]);
     expect(fake.closed).toBe(1);
   });
@@ -60,12 +60,12 @@ describe('AnalyzeAllRunner — memory analyzers (LEP Step 3)', () => {
       logSink: makeLogSink(),
       statePath: join(dir, 'runner.json'),
       caravanBookService: makeCaravanBookWithSession(dir, fake.session),
-      disabledCaravanAnalyzers: ['CodeCaravanAnalyzer', 'SpecCaravanAnalyzer'],
+      disabledCaravanAnalyzers: ['CodeCaravanAnalyzer', 'BugHistoryCaravanAnalyzer'],
     });
 
     await runner.runOnce('manual');
     expect(fake.calls).not.toContain('runCode');
-    expect(fake.calls).not.toContain('runSpec');
+    expect(fake.calls).not.toContain('runBugHistory');
     expect(fake.calls).toContain('runReview');
     expect(fake.calls).toContain('runDrift');
   });

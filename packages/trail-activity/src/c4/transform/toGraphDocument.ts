@@ -1,9 +1,8 @@
 import type { C4Model, C4Element, C4ElementType, BoundaryInfo } from '../types';
-import type { ManualGroup } from '../manualTypes';
 import { findService } from '../services/catalog';
 import type {
   NodeType, NodeStyle, EdgeStyle,
-  GraphNode, GraphDocument, GraphGroup,
+  GraphNode, GraphDocument,
 } from '@anytime-markdown/graph-core';
 
 // --- Node mapping ---
@@ -153,7 +152,6 @@ function createFrameNode(elem: C4Element, frameId: string): GraphNode {
       c4Type: elem.type,
       c4NodeFill: nodeColors.fill,
       c4NodeStroke: nodeColors.stroke,
-      ...(elem.manual ? { manual: 1 } : {}),
       ...buildServiceIconMeta(serviceEntry),
     },
   };
@@ -231,7 +229,6 @@ function buildPhase3Nodes(
       metadata: {
         c4Id: elem.id,
         c4Type: elem.type,
-        ...(elem.manual ? { manual: 1 } : {}),
         ...buildServiceIconMeta(serviceEntry),
       },
       ...(elem.boundaryId && boundaryIdMap.has(elem.boundaryId)
@@ -263,30 +260,10 @@ function buildPhase4Edges(
   }
 }
 
-/** Phase 5: ManualGroup を GraphGroup に変換する。 */
-function buildPhase5Groups(
-  manualGroups: readonly ManualGroup[] | undefined,
-  doc: GraphDocument,
-  allIdMap: ReadonlyMap<string, string>,
-): void {
-  if (!manualGroups || manualGroups.length === 0) return;
-  const groups: GraphGroup[] = [];
-  for (const mg of manualGroups) {
-    const memberIds = mg.memberIds
-      .map(c4Id => allIdMap.get(c4Id))
-      .filter((id): id is string => id !== undefined);
-    if (memberIds.length >= 2) {
-      groups.push({ id: mg.id, memberIds, label: mg.label });
-    }
-  }
-  if (groups.length > 0) doc.groups = groups;
-}
-
 /** C4Model を GraphDocument に変換する */
 export function c4ToGraphDocument(
   model: C4Model,
   boundaries?: readonly BoundaryInfo[],
-  manualGroups?: readonly ManualGroup[],
 ): GraphDocument {
   idCounter = 0;
   const now = Date.now();
@@ -312,10 +289,9 @@ export function c4ToGraphDocument(
   const elemIdMap = new Map<string, string>(); // c4ElementId → graphNodeId
   buildPhase3Nodes(model, doc, boundaryIdMap, elemIdMap);
 
-  // --- Phase 4/5: エッジ・グループを生成 ---
+  // --- Phase 4: エッジを生成 ---
   const allIdMap = new Map([...boundaryIdMap, ...elemIdMap]);
   buildPhase4Edges(model, doc, allIdMap);
-  buildPhase5Groups(manualGroups, doc, allIdMap);
 
   return doc;
 }

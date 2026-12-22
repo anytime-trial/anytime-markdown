@@ -24,20 +24,37 @@ export interface BundledSkill {
  */
 export const BUNDLED_STATIC_SKILLS: readonly BundledSkill[] = [
   { name: 'anytime-cross-review' },
-  // 受け入れ試験の「自動テストの内容確認」用に、実装済みテストの内容をレビューするテスト仕様書を
-  // 新規作成・更新する。実装前の試験設計（markdown 拡張の anytime-doc-authoring §5）とは向きが逆。
-  { name: 'anytime-test-spec' },
-  // セッション終了時の構造化自己評価（debrief ブロック）出力ガイド。Phase 6 S2 の機体側。
-  // 出力は Stop フック → trail サーバの caravan_flight_reviews へ outcome_source='self' として取り込まれる。
-  // 2026-08-05 に anytime-debrief からリネーム（出力形式でなく発火タイミングを名前に出した）。
-  { name: 'anytime-session-exit', oldNames: ['anytime-debrief'] },
+  // 開発工程で作る文書（設計書・プラン・試験設計など）の記載内容。2026-12-22 に markdown 拡張から移した。
+  // 配置済みコピーは agent marker に記録が無いため、初回の activate で上書きする。
+  // anytime-test-spec は 2026-12-22 に §7（テスト仕様書）へ統合した。
+  { name: 'anytime-doc-authoring', oldNames: ['anytime-test-spec'] },
+  // コード・稼働中の画面から設計書を起こす。2026-12-22 に markdown 拡張から移した。
+  // 配置済みコピーは agent marker に記録が無いため、初回の activate で上書きする。
+  // 旧名は oldNames に載せない（外形リバースモードの旧名は dev-cycle 側が掃除する）。
+  { name: 'anytime-reverse-spec' },
   // 環境・設定の read-only 診断。trail の DB・MCP に依存しないため、2026-07-16 に
   // trail 拡張同梱から移動した（配置済みコピーは agent marker 未記録 → 初回 activate で上書き）。
-  { name: 'anytime-dev-audit' },
+  {
+    name: 'anytime-dev-audit',
+    // 2026-12-22 に廃止した Trail の取込配線診断。
+    obsoleteFiles: [
+      'ingest-wiring-check.cjs',
+      'ingest-wiring-check.test.cjs',
+      'ingest-wiring-collect.cjs',
+      'ingest-wiring-collect.test.cjs',
+      'ingest-wiring-exec.cjs',
+      'ingest-wiring-exec.test.cjs',
+      'ingest-wiring-judge.cjs',
+      'ingest-wiring-judge.test.cjs',
+      'ingest-wiring-settings.cjs',
+      'ingest-wiring-settings.test.cjs',
+      'ingest-wiring-sql.test.cjs',
+    ],
+  },
   // rotation / delegation は anytime-dev-cycle の references へ統合した。
-  // anytime-impl-test-design は 2026-08-22 に markdown 拡張の anytime-doc-authoring §6 へ統合した。
-  // anytime-ux-archeologist（旧名 ux-archeologist）も 2026-08-22 に markdown 拡張の
-  // anytime-reverse-spec 外形リバースモードへ統合した。いずれも統合先は別名スキルのため
+  // anytime-impl-test-design は 2026-08-22 に anytime-doc-authoring §6 へ統合した。
+  // anytime-ux-archeologist（旧名 ux-archeologist）も 2026-08-22 に
+  // anytime-reverse-spec の外形リバースモードへ統合した。いずれも統合先は別名スキルのため
   // （stock-cooccurrence と違い）同名 dir が移設先に残ることはなく、配布元である本拡張が
   // dev-cycle の oldNames に載せて配置済み旧 dir を掃除する。
   {
@@ -51,6 +68,9 @@ export const BUNDLED_STATIC_SKILLS: readonly BundledSkill[] = [
       'anytime-impl-test-design',
       'anytime-ux-archeologist',
       'ux-archeologist',
+      // 2026-12-22 に §6（完了通知）へ統合した。anytime-debrief はその旧名。
+      'anytime-session-exit',
+      'anytime-debrief',
     ],
     // 2026-12-19 に廃止した ollama 委譲のスクリプトと判定基準。
     obsoleteFiles: [
@@ -69,14 +89,14 @@ export const BUNDLED_STATIC_SKILLS: readonly BundledSkill[] = [
     ],
   },
   // 2026-07-30 に anytime-proposal からリネーム（提案書の生成から「分析と分析結果の出力
-  // （提案書 / 共起グラフ .cooc.json）」へ再定義し、共起グラフ出力モード §9 を統合）。
+  // （提案書 / 共起グラフ .cooc.json）」へ再定義し、共起グラフ出力モード §9 を統合。共起グラフ出力は 2026-12-22 に廃止）。
   { name: 'anytime-analysis', oldNames: ['anytime-proposal'] },
   // 2026-08-04 に配布を取りやめた anytime-stock-cooccurrence（旧名 anytime-cooccurrence）は、
   // どの skill の oldNames にも入れない。株価特化の共起グラフ規約は別プロジェクト固有のスキルへ
   // 移したため、cleanup を登録すると移設先ワークスペースで activate するたびに
   // installStaticSkillDir が .claude/skills/<name>/ を rmSync で消す（git 追跡でも消える）。
   // 代償として、本スキルの配布を受けていたワークスペースには配置済みコピーが残る。
-  // チケット駆動自動実行（tick 自身が cron を自己確保する）。web-app /tickets とフォーマット正本を共有する。
+  // チケット駆動自動実行（tick 自身が cron を自己確保する）。.tickets/ の Markdown を正本とする。
   // 2026-07-17 に anytime-ticket-loop からリネーム（start / stop の対で名前を揃えた）。
   { name: 'anytime-loop-start', oldNames: ['anytime-ticket-loop'] },
   // 上記が確保した cron の停止。停止と「実行中チケット作業の中断」は別物のため別スキルに分けてある。

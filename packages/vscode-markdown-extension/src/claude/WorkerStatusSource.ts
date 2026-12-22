@@ -1,18 +1,19 @@
 // WorkerStatusSource.ts — agent-status ワーカーへの SQLite 非依存 HTTP クライアント。
 //
 // markdown 拡張は SQLite モジュール（node:sqlite を含む agent-core の barrel）を一切 import しない。
-// editing 監視に必要な read/delete のみを fetch で行う薄いソースを持つ。
+// editing 監視に必要な読み取りだけを fetch で行う薄いソースを持つ。
 //
 // HTTP 契約（パス・エンベロープ形）の正は agent-core の AgentStatusWorker / AgentStatusClient。
 // 変更時は両者を揃える（agent 拡張は agent-core のクライアントを使う）。
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import type { AgentStatusRow, AgentStatusSource } from '@anytime-markdown/vscode-common';
+
+import type { EditStatusRow, EditStatusSource } from './EditStatusWatcher';
 
 const DEFAULT_TIMEOUT_MS = 2000;
 
-export class WorkerStatusSource implements AgentStatusSource {
+export class WorkerStatusSource implements EditStatusSource {
   private readonly jsonPath: string;
 
   constructor(
@@ -40,13 +41,13 @@ export class WorkerStatusSource implements AgentStatusSource {
     }
   }
 
-  private async request<T>(reqPath: string, init: RequestInit | undefined, fallback: T): Promise<T> {
+  private async request<T>(reqPath: string, fallback: T): Promise<T> {
     const base = this.resolveUrl();
     if (!base) return fallback;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);
     try {
-      const res = await fetch(`${base}${reqPath}`, { ...init, signal: controller.signal });
+      const res = await fetch(`${base}${reqPath}`, { signal: controller.signal });
       if (!res.ok) return fallback;
       return (await res.json()) as T;
     } catch (err) {
@@ -59,21 +60,8 @@ export class WorkerStatusSource implements AgentStatusSource {
     }
   }
 
-  async queryAll(): Promise<readonly AgentStatusRow[]> {
-    const env = await this.request<{ data?: AgentStatusRow[] }>(
-      '/api/agent-status',
-      undefined,
-      { data: [] },
-    );
+  async queryAll(): Promise<readonly EditStatusRow[]> {
+    const env = await this.request<{ data?: EditStatusRow[] }>('/api/agent-status', { data: [] });
     return env.data ?? [];
-  }
-
-  async deleteSession(sessionId: string): Promise<boolean> {
-    const res = await this.request<{ ok?: boolean }>(
-      `/api/agent-status/${encodeURIComponent(sessionId)}`,
-      { method: 'DELETE' },
-      { ok: false },
-    );
-    return res.ok === true;
   }
 }

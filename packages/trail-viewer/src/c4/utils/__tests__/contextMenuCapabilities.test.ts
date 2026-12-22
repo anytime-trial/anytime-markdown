@@ -13,8 +13,6 @@ const baseModel: C4Model = {
   relationships: [],
 };
 
-const noManualActions = (): boolean => false;
-
 describe('computeContextMenuCapabilities', () => {
   it('component を右クリック → canShowSequence: true（バグ再現テスト）', () => {
     const r = computeContextMenuCapabilities({
@@ -22,7 +20,6 @@ describe('computeContextMenuCapabilities', () => {
       c4Id: 'fn_foo',
       drillStack: [],
       hasShowSequenceHandler: true,
-      canShowManualContextActions: noManualActions,
     });
     expect(r.canShowSequence).toBe(true);
     expect(r.showContextMenu).toBe(true);
@@ -34,7 +31,6 @@ describe('computeContextMenuCapabilities', () => {
       c4Id: 'pkg_core',
       drillStack: [],
       hasShowSequenceHandler: true,
-      canShowManualContextActions: noManualActions,
     });
     expect(r.canShowSequence).toBe(false);
   });
@@ -45,7 +41,6 @@ describe('computeContextMenuCapabilities', () => {
       c4Id: 'fn_foo',
       drillStack: [],
       hasShowSequenceHandler: false,
-      canShowManualContextActions: noManualActions,
     });
     expect(r.canShowSequence).toBe(false);
   });
@@ -56,7 +51,6 @@ describe('computeContextMenuCapabilities', () => {
       c4Id: 'sys_app',
       drillStack: [],
       hasShowSequenceHandler: false,
-      canShowManualContextActions: noManualActions,
     });
     expect(empty.canShowOnlyFrame).toBe(true);
     expect(empty.canDrillUp).toBe(false);
@@ -66,7 +60,6 @@ describe('computeContextMenuCapabilities', () => {
       c4Id: 'sys_app',
       drillStack: [{ element: baseModel.elements[0] }],
       hasShowSequenceHandler: false,
-      canShowManualContextActions: noManualActions,
     });
     expect(drilled.canDrillUp).toBe(true);
   });
@@ -77,7 +70,6 @@ describe('computeContextMenuCapabilities', () => {
       c4Id: 'pkg_core',
       drillStack: [],
       hasShowSequenceHandler: false,
-      canShowManualContextActions: noManualActions,
     });
     expect(r.canDrillDown).toBe(false);
   });
@@ -88,7 +80,6 @@ describe('computeContextMenuCapabilities', () => {
       c4Id: 'file::src/foo.ts',
       drillStack: [],
       hasShowSequenceHandler: true,
-      canShowManualContextActions: noManualActions,
     });
     expect(r.canOpenFile).toBe(true);
     expect(r.canCopyPath).toBe(true);
@@ -101,21 +92,8 @@ describe('computeContextMenuCapabilities', () => {
       c4Id: null,
       drillStack: [],
       hasShowSequenceHandler: true,
-      canShowManualContextActions: () => true,
     });
     expect(r.showContextMenu).toBe(false);
-  });
-
-  it('canShowManualContextActions が true → showContextMenu: true', () => {
-    const r = computeContextMenuCapabilities({
-      c4Model: baseModel,
-      c4Id: 'unknown_id',
-      drillStack: [],
-      hasShowSequenceHandler: false,
-      canShowManualContextActions: () => true,
-    });
-    expect(r.canShowManualActions).toBe(true);
-    expect(r.showContextMenu).toBe(true);
   });
 
   // levelTargetType 対応: 現在表示レベルの leaf タイプは boundary 扱いせず drill 可能にする
@@ -125,7 +103,6 @@ describe('computeContextMenuCapabilities', () => {
       c4Id: 'sys_app',
       drillStack: [],
       hasShowSequenceHandler: false,
-      canShowManualContextActions: noManualActions,
       levelTargetType: 'system',
     });
     expect(r.canDrillDown).toBe(true);
@@ -138,7 +115,6 @@ describe('computeContextMenuCapabilities', () => {
       c4Id: 'pkg_core',
       drillStack: [],
       hasShowSequenceHandler: false,
-      canShowManualContextActions: noManualActions,
       levelTargetType: 'container',
     });
     expect(r.canDrillDown).toBe(true);
@@ -151,7 +127,6 @@ describe('computeContextMenuCapabilities', () => {
       c4Id: 'pkg_core',
       drillStack: [],
       hasShowSequenceHandler: false,
-      canShowManualContextActions: noManualActions,
       levelTargetType: 'component',
     });
     expect(r.canDrillDown).toBe(false);
@@ -172,45 +147,9 @@ describe('computeContextMenuCapabilities', () => {
       c4Id: 'fn_foo',
       drillStack: [{ element: { id: 'fn_foo', name: 'foo', type: 'component', external: false, boundaryId: 'pkg_core' } }],
       hasShowSequenceHandler: false,
-      canShowManualContextActions: noManualActions,
     });
     expect(r.canDrillUp).toBe(true);
     expect(r.showContextMenu).toBe(true);
   });
 
-  it('ハンドラありで要素が解決できる → canExportToNote: true', () => {
-    const r = computeContextMenuCapabilities({
-      c4Model: baseModel,
-      c4Id: 'fn_foo',
-      drillStack: [],
-      hasShowSequenceHandler: false,
-      hasExportToNoteHandler: true,
-      canShowManualContextActions: noManualActions,
-    });
-    expect(r.canExportToNote).toBe(true);
-    expect(r.showContextMenu).toBe(true);
-  });
-
-  it('ハンドラなし（Web 単体モード）→ canExportToNote: false', () => {
-    const r = computeContextMenuCapabilities({
-      c4Model: baseModel,
-      c4Id: 'fn_foo',
-      drillStack: [],
-      hasShowSequenceHandler: false,
-      canShowManualContextActions: noManualActions,
-    });
-    expect(r.canExportToNote).toBe(false);
-  });
-
-  it('要素がモデルに見つからない → canExportToNote: false', () => {
-    const r = computeContextMenuCapabilities({
-      c4Model: baseModel,
-      c4Id: 'fn_missing',
-      drillStack: [],
-      hasShowSequenceHandler: false,
-      hasExportToNoteHandler: true,
-      canShowManualContextActions: noManualActions,
-    });
-    expect(r.canExportToNote).toBe(false);
-  });
 });

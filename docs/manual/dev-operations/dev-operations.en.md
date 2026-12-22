@@ -1,7 +1,7 @@
 ---
 title: "Development Operations for New Apps (Trail Integration)"
 date: "2026-07-17"
-updated: "2026-08-19"
+updated: "2026-12-22"
 type: "manual"
 lang: "en"
 author: "Claude Code v2.1.212"
@@ -21,7 +21,7 @@ The operating model has four pillars.
 
 - **The process runs as four nested loops**: spec-driven cycle (Loop A), acceptance testing / release (Loop B), retrospective (Loop C), and phase gates (Loop D). This manual covers the day-to-day operation of Loops A/B/C
 - **The What approval is repositioned as an up-front approval of the doctrine**: the human approves the doctrine (codified tacit knowledge) first (making it canon), and requirements/design-doc approvals within its coverage are delegated to the AI's doctrine-grounded decision (a verbatim quote of the approved clause plus a recorded Rationale). Only doctrine silence, clause conflicts, and out-of-ODD inputs are escalated to the human. There is no approval gate on implementation plans (How) or on execution; only package additions, destructive operations, and releases require case-by-case approval. Bootstrapping the doctrine differs between new and existing development (§0)
-- **Recording is automatic**: Claude Code hooks record sessions, edits, commits, and token consumption into the Trail DB. No manual bookkeeping
+- **Recording is automatic**: Claude Code hooks record edits and commits, and the Trail extension imports sessions and token consumption from the session logs into the Trail DB. No manual bookkeeping
 - **Visibility is on demand**: open the C4 viewer (structure/drift) (§3) when needed. Behavior, cost, and quality are confirmed via the retrospective report (§6) (visual Trail Viewer inspection is optional)
 
 ## Overall Flow
@@ -205,11 +205,11 @@ Use this to let the AI consume the backlog automatically.
 
 ### 6. Retrospective (weekly + incidents)
 
-**Skills used** (the periodic-review group: Trail-record analysis + environment/settings diagnosis): `anytime-dev-retro` (cross-cutting health analysis / retrospective over the two Trail databases; covers behavior/quality plus the session-level cost analysis absorbed from the former `anytime-token-budget` — Opus share, cache_read blowup, session hygiene; escalated signals file both a proposal and a ticket), `anytime-dev-audit` (read-only diagnosis of the PC environment and Claude Code settings — CLAUDE.md / rules / skills / hooks / settings / MCP; the environment/settings side rather than development activity; presents an impact × effort matrix and an optimization plan), `anytime-proposal` (drafting improvement/recurrence-prevention proposals), `anytime-session-exit` (session completion report, ingested into Trail flight reviews as self-assessment).
+**Skills used** (the periodic-review group: Trail-record analysis + environment/settings diagnosis): `anytime-dev-retro` (cross-cutting health analysis / retrospective over the two Trail databases; covers behavior/quality plus the session-level cost analysis absorbed from the former `anytime-token-budget` — Opus share, cache_read blowup, session hygiene; escalated signals file both a proposal and a ticket), `anytime-dev-audit` (read-only diagnosis of the PC environment and Claude Code settings — CLAUDE.md / rules / skills / hooks / settings / MCP; the environment/settings side rather than development activity; presents an impact × effort matrix and an optimization plan), `anytime-proposal` (drafting improvement/recurrence-prevention proposals), `anytime-dev-cycle` (§6, session completion report: describes the outcome in plain text).
 
 This is the operation of Loop C, feeding improvements back from actual results and incidents. **Behavior, cost, and quality are confirmed here — through this section's periodic, automatic analysis (the retrospective report) — rather than by on-demand Trail Viewer inspection.** `anytime-dev-retro` cross-analyzes the Trail data (behavior, cost, quality) and escalates only signals above the threshold.
 
-1. **Closing a session**: when wrapping up, run `anytime-session-exit` to output achievement, open items, and next concerns in structured form (this becomes retrospective input)
+1. **Closing a session**: when wrapping up, ask for a debrief; `anytime-dev-cycle` (§6) reports achievement, open items, and next concerns. If you use Trail, also write the completion to the task `log.md` (the skill does not cover this)
 2. **When an incident occurs**: the human decides severity and recovery policy → AI drafts the root-cause analysis (why-why-why, 3 levels or more) and prevention measures with `anytime-proposal` → the human decides adoption
 3. **Weekly (development activity)**: `anytime-dev-retro` cross-analyzes the Trail records (behavior, cost, quality, review findings, drift), outputs a health report plus cost detail, promotes only signals above the threshold into improvement proposals via `anytime-proposal`, and **files one ticket per proposal** (`backlog` / assignee `user` / workspace `anytime-markdown`). The human decides whether to adopt each ticket and switches the assignee to `agent` to start work. As an exception, a **checklist-gap cluster** ticket (similar `none`-key review findings persisting across two consecutive retrospectives) lands, once approved, not in requirements/design documents but as a **new clause in the global `code-review-checklist` skill** (with the source finding_id inlined; the clause's effect is observed in later reports via per-chapter 30-day finding counts)
 4. **Environment/settings check**: use `anytime-dev-audit` to read-only diagnose drift in the PC environment and Claude Code settings (CLAUDE.md / rules / skills / hooks / settings / MCP). It is a periodic check on a different layer from dev-retro (development activity), yielding an impact × effort matrix and a phased optimization plan (improvements can likewise become proposals and tickets)
@@ -232,7 +232,6 @@ This is the operation of Loop C, feeding improvements back from actual results a
 - [ ] What decisions carry a doctrine-grounding record (quoted clause + Rationale) or an escalation reason (from D1 onward)
 - [ ] Pre-merge review findings are kept as review documents
 - [ ] Acceptance testing (manual-only tests) and its verdict are recorded before release
-- [ ] Token consumption appears on the tab bar (when a budget is set)
 
 ## Troubleshooting
 

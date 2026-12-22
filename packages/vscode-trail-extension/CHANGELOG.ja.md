@@ -6,6 +6,39 @@
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-22
+
+### 変更
+
+- 同梱スキル `anytime-dev-retro`: 開発元の環境だけにある資料・スクリプト・パスへの参照を外し、どのプロジェクトでも使える記述にしました。チケットの `workspace` は、固定の名前でなく設定かフォルダ名から決めます。
+
+### 削除
+
+- Kill Switch のコマンド（`Anytime Trail: Kill Switch` / `Kill Switch 解除`）を削除しました。Anytime Agent 拡張の `Anytime Agent: Kill Switch` / `Kill Switch 解除` を使ってください。遮断するフックを入れるのは Agent 拡張なので、Trail 拡張だけの環境では、発動しても遮断されませんでした。
+- Trail Viewer の緊急パネル（右下の Kill Switch の状態表示と、緊急イベント・セーフポイントの一覧）を削除しました。ロールバックは、これまでどおり `Anytime Trail: セーフポイントへロールバック` で行えます。
+- 振り返り・セーフポイント・事後修正指示の自動記録を廃止しました。Claude Code フック `flight-review.sh`・`safe-point.sh`・`user-feedback.sh` は、次の起動時に `~/.claude/settings.json` と `~/.claude/scripts/` から外します。記録済みのデータは残り、これまでどおり閲覧できます。セーフポイントは `Anytime Trail: セーフポイントを記録` で手動で記録できます。
+- Anytime Agent 拡張が検知したループや Kill Switch の操作を、Trail に取り込まなくなりました。
+- 同梱スキル `anytime-dev-retro`: 振り返りの自動記録から集計していた指標（`flightRecord.reviews30d`・`staleDays`）を削除しました。
+- トークン予算の通知を削除しました。設定 `anytimeTrail.budget.*` も削除しています。旧 Anytime Agent 拡張の設定 `anytimeAgent.budget.*` も読まなくなりました。Claude Code の Stop フック `token-budget.sh` は、次の起動時に `~/.claude/settings.json` と `~/.claude/scripts/` から外します。
+- C4 図の右クリックメニューから「Agent Note に出力」を削除しました。作成済みのノートはそのまま残ります。
+- 同梱スキル `anytime-trail-review` を削除しました。`.claude/skills/anytime-trail-review/` は有効化時に削除します。レビュー指摘への対処は、タスクの `log.md` に書いてください。書式は Anytime Agent 拡張の `anytime-dev-cycle` にあります。決まった書式で書かれたレビューの指摘は、これまでどおり取り込みます。
+- **破壊的変更:** C4 図の手入力（要素・関係・グループの追加と編集）を削除しました。C4 図はコードの解析結果だけから作ります。**手入力したデータは、更新後の最初の起動時に `activity.db` から削除され、元に戻せません。** 必要な場合は、更新の前に `activity.db` を複製してください。
+- 検証コマンドの実行記録（検証台帳）と、指示一覧の検証の表示を削除しました。記録済みのデータも、更新後の最初の起動時に `activity.db` から削除します。
+- 記憶の検索履歴の記録と、エージェントの照会一覧を削除しました。蓄積済みの履歴も `caravan-book.db` から削除します。検索そのものは変わりません。
+- 設計書（spec）の取り込みを削除しました。
+- ビューアから、振り返りの手動訂正と drift の解決の操作を削除しました。代わりにタスクの `log.md` に書いてください。
+- 同梱の MCP サーバーから、`list_groups`・`get_verification_status` と、記録用の `record_instruction`・`record_doctrine_judgment`・`record_human_decision`・`record_delegated_approval`・`resolve_underspecified_points`・`resolve_drift`・`link_review_to_commit` を削除しました。指示・判断・drift の解決・レビューへの対処は `log.md` に書いてください。代行の可否は `evaluate_doctrine_gate` で評価します（記録はしません）。
+
+### 修正
+
+- 判断ログ（`log.md`）で、見出しが `承認記録`・`レビュー記録` のブロックも取り込むようにしました。これまでは `判断ログ` の見出しだけを読み、ほかは読み飛ばしていました。
+- レビュー文書に書いた `重大度` を取り込むようにしました。これまでは無視して本文の語から推定していたため、`error` や `warn` の指摘が `info` になることがありました。
+- worktree で開いたときも、判断ログ（`log.md`）を本体リポジトリの置き場所から取り込むようにしました。`docsRoot` が相対パスか未設定のときに、worktree の中を見ていました。
+
+### 追加
+
+- 判断・指示・drift の解決・レビューへの対処を、タスクの `log.md` から取り込むようにしました。Anytime Agent 拡張 2.2.0 以降も入れていると、書き忘れたときに Claude Code の Stop フックが 1 回だけ知らせます。
+
 ## [2.1.1] - 2026-12-21
 
 ### 変更
