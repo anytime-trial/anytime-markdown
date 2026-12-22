@@ -13,6 +13,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   - The setting is `anytimeAgent.docCheckHook` (default `true`). While it is not set, the former setting `anytimeMarkdown.claudeDocCheckHook` is honored.
   - Update the Anytime Markdown extension as well. Running "Reinstall Markdown Skills" from 1.29.0 or earlier puts the older version of the skill back. Those versions also register or remove the hook based only on the former setting, so set both settings to `false` to turn it off while using them.
 
+### Changed
+
+- The last activity in the worktree tooltip now uses the same format as the other views (for example, `2026/7/19 23:57`).
+
 ### Removed
 
 - Loop detections, section lock violations and Kill Switch operations are no longer recorded for the Anytime Trail extension. Warnings and blocking work as before.
@@ -20,6 +24,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - Bundled skills no longer refer to Anytime Trail. `anytime-analysis`, `anytime-cross-review` and `anytime-dev-cycle` use the Git history, review documents and searches of the design documents instead of the Trail databases and MCP server.
 - Bundled skill `anytime-dev-audit`: the diagnosis of Anytime Trail ingestion (D1–D5) and its scripts were removed. The check for settings that still point to another project (formerly D7) remains as a written step.
 - Bundled skills no longer refer to the skills of the Anytime Markdown extension (`anytime-markdown-output`, `anytime-markdown-usage`, `anytime-mermaid`). The rules for front matter, output folders and the check after writing are now in `anytime-doc-authoring`, so the skills work with this extension alone.
+
+### Fixed
+
+- When Claude is asked to write unrecorded decisions before compaction, the `log.md` location it is given now matches the one Anytime Trail imports. The location comes from the environment variable `MEMORY_CORE_JUDGMENT_LOG_DIR`, then `CLAUDE.md` at the root of the Git repository, then `docs` at the root. Claude is not asked if the chosen location does not exist, or outside a Git repository.
 
 ## [2.1.0] - 2026-12-21
 

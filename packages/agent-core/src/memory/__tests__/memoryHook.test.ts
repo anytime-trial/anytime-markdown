@@ -22,6 +22,7 @@ describe('runMemoryHook', () => {
   let transcript: string;
   let warn: jest.Mock;
   let entrypoint: string | undefined;
+  let originalJudgmentLogDir: string | undefined;
 
   const usageLine = (tokens: number, extra: object = {}): string =>
     JSON.stringify({
@@ -46,17 +47,24 @@ describe('runMemoryHook', () => {
   const dumpFile = (): string => join(dumpDir(), 'sess-1.md');
 
   beforeEach(() => {
+    originalJudgmentLogDir = process.env.MEMORY_CORE_JUDGMENT_LOG_DIR;
+    delete process.env.MEMORY_CORE_JUDGMENT_LOG_DIR;
     root = mkdtempSync(join(tmpdir(), 'memory-hook-'));
     workspace = join(root, 'ws');
     docs = join(root, 'docs-repo');
     transcript = join(root, 'session.jsonl');
     mkdirSync(join(workspace, '.anytime', 'agent'), { recursive: true });
+    mkdirSync(join(workspace, '.git'));
     mkdirSync(docs);
     writeFileSync(join(workspace, 'CLAUDE.md'), `# x\n\n- docsRoot: ${docs}\n`);
     warn = jest.fn();
     entrypoint = 'cli';
   });
-  afterEach(() => rmSync(root, { recursive: true, force: true }));
+  afterEach(() => {
+    if (originalJudgmentLogDir === undefined) delete process.env.MEMORY_CORE_JUDGMENT_LOG_DIR;
+    else process.env.MEMORY_CORE_JUDGMENT_LOG_DIR = originalJudgmentLogDir;
+    rmSync(root, { recursive: true, force: true });
+  });
 
   describe('応答終了時', () => {
     test('閾値に達したら、log.md の場所を示して続行させる', () => {
@@ -106,6 +114,53 @@ describe('runMemoryHook', () => {
       expect(run('stop')).toBeNull();
       mkdirSync(join(workspace, 'docs', 'records', 'tasks'), { recursive: true });
       expect(run('stop')).not.toBeNull();
+    });
+
+    test('env の既存フォルダを優先する', () => {
+      const selected = join(root, 'chosen');
+      mkdirSync(selected);
+      process.env.MEMORY_CORE_JUDGMENT_LOG_DIR = selected;
+      writeTranscript(usageLine(THRESHOLD));
+      expect(run('stop')).toEqual({ decision: 'block', reason: expect.stringContaining(selected) });
+    });
+
+    test('env のフォルダが無ければ他の候補へ落とさず促さない', () => {
+      process.env.MEMORY_CORE_JUDGMENT_LOG_DIR = join(root, 'missing');
+      writeTranscript(usageLine(THRESHOLD));
+      expect(run('stop')).toBeNull();
+    });
+
+    test('サブフォルダの CLAUDE.md より git ルートを使う', () => {
+      const sub = join(workspace, 'sub');
+      mkdirSync(join(sub, 'docs', 'records', 'tasks'), { recursive: true });
+      writeFileSync(join(sub, 'CLAUDE.md'), '- docsRoot: docs\n');
+      writeTranscript(usageLine(THRESHOLD));
+      expect(run('stop', { cwd: sub })).toEqual({ decision: 'block', reason: expect.stringContaining(docs) });
+    });
+
+    test('docsRoot が存在しなければ docs に落とさず促さない', () => {
+      writeFileSync(join(workspace, 'CLAUDE.md'), '- docsRoot: missing\n');
+      mkdirSync(join(workspace, 'docs', 'records', 'tasks'), { recursive: true });
+      writeTranscript(usageLine(THRESHOLD));
+      expect(run('stop')).toBeNull();
+    });
+
+    test('git の外では促さない', () => {
+      const outside = join(root, 'outside');
+      mkdirSync(join(outside, 'docs', 'records', 'tasks'), { recursive: true });
+      mkdirSync(join(outside, '.anytime', 'agent'), { recursive: true });
+      writeTranscript(usageLine(THRESHOLD));
+      expect(run('stop', { cwd: outside })).toBeNull();
+    });
+
+    test('CLAUDE.md が読めなければ警告して docs へ進む', () => {
+      rmSync(join(workspace, 'CLAUDE.md'));
+      mkdirSync(join(workspace, 'CLAUDE.md'));
+      const fallback = join(workspace, 'docs', 'records', 'tasks');
+      mkdirSync(fallback, { recursive: true });
+      writeTranscript(usageLine(THRESHOLD));
+      expect(run('stop')).toEqual({ decision: 'block', reason: expect.stringContaining(fallback) });
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('CLAUDE.md'));
     });
 
     test('閾値 0 は無効', () => {
