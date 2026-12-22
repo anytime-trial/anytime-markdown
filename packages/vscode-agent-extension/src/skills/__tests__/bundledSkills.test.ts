@@ -36,6 +36,16 @@ describe('BUNDLED_STATIC_SKILLS', () => {
     expect(devCycle?.oldNames).toEqual(expect.arrayContaining(['anytime-session-exit', 'anytime-debrief']));
   });
 
+  it('統合した anytime-test-spec の旧 dir を掃除し、手順・雛形・列挙スクリプトを統合先に同梱する', () => {
+    const docAuthoring = BUNDLED_STATIC_SKILLS.find((s) => s.name === 'anytime-doc-authoring');
+    expect(docAuthoring?.oldNames).toContain('anytime-test-spec');
+    const body = fs.readFileSync(path.join(skillsDir, 'anytime-doc-authoring', 'SKILL.md'), 'utf-8');
+    for (const rel of ['references/test-spec.ja.md', 'references/test-spec-template.ja.md', 'scripts/collect-tests.cjs']) {
+      expect(fs.existsSync(path.join(skillsDir, 'anytime-doc-authoring', rel))).toBe(true);
+      expect(body).toContain(rel);
+    }
+  });
+
   it('markdown 拡張から移した anytime-reverse-spec を配置し、markdown 拡張の同梱には残さない', () => {
     expect(BUNDLED_STATIC_SKILLS.map((s) => s.name)).toContain('anytime-reverse-spec');
     // 2 つの拡張が同名の dir を配置すると、別々の版数ゲートで上書きし合う。
@@ -56,6 +66,26 @@ describe('BUNDLED_STATIC_SKILLS', () => {
         expect(fs.existsSync(path.join(skillsDir, skill.name, rel))).toBe(false);
       }
     }
+  });
+});
+
+/**
+ * cron の prompt はスラッシュコマンドとして展開されず平文で届き、手動起動専用のスキルは
+ * Skill ツールからも呼べない。prompt をスラッシュコマンドにすると、2 回目以降の tick が無言で止まる。
+ */
+describe('手動起動専用スキルの自己再発火', () => {
+  const read = (name: string) => fs.readFileSync(path.join(skillsDir, name, 'SKILL.md'), 'utf-8');
+
+  it.each(['anytime-loop-start', 'anytime-loop-stop'])('%s は手動起動専用である', (name) => {
+    expect(read(name).split('---')[1]).toMatch(/^disable-model-invocation: true$/m);
+  });
+
+  it('anytime-loop-start の cron prompt は SKILL.md の Read を指示し、停止スキルが探す文字列を含む', () => {
+    const prompts = [...read('anytime-loop-start').matchAll(/CronCreate\(\{[^}]*prompt: "([^"]+)"/g)].map((m) => m[1]);
+    expect(prompts).toHaveLength(1);
+    expect(prompts[0]).toMatch(/^\.claude\/skills\/anytime-loop-start\/SKILL\.md を Read/);
+    expect(prompts[0]).toContain('/anytime-loop-start の');
+    expect(read('anytime-loop-stop')).toContain('`prompt` に `/anytime-loop-start` を含む recurring');
   });
 });
 

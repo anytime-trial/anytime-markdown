@@ -135,8 +135,7 @@ The extension installs Claude Code skills into your workspace `.claude/skills/` 
 | `anytime-note` | Lets the AI read AI Note pages (images / tables / notes) and act on them |
 | `anytime-dev-cycle` | Base development skill that combines the full development flow with subagent rotation and Codex delegation. Also covers the completion report (progress, open items, concerns) |
 | `anytime-cross-review` | Claude and Codex review the same diff independently and cross-check each other's findings |
-| `anytime-doc-authoring` | Writing guide defining what to write per document type (spec / tech / proposal, etc.) and how to maintain the index; includes the requirements-definition template and post-implementation test design (formerly `anytime-impl-test-design`) |
-| `anytime-test-spec` | Inventories the implemented automated tests and creates or updates a test specification for reviewing what each test checks, not its results |
+| `anytime-doc-authoring` | Writing guide defining what to write per document type (spec / tech / proposal, etc.) and how to maintain the index; includes the requirements-definition template, post-implementation test design (formerly `anytime-impl-test-design`), and the test specification for reviewing what the automated tests check (formerly `anytime-test-spec`) |
 | `anytime-reverse-spec` | Generates a full set of basic design documents from the code graph, DB schema, external I/F, and screen definitions (requires the Anytime Trail extension). Its exterior-reverse mode extracts DESIGN.md / UX concept / UX evaluation reports from running web apps without source access (requires the Playwright MCP server) |
 | `anytime-analysis` | Analyzes a subject with a thinking-method guide and outputs the result as a proposal (RFC / ADR / lightweight) or a co-occurrence graph (`.cooc.json`) |
 | `anytime-dev-audit` | Diagnoses the PC environment and Claude Code configuration read-only and proposes an optimization plan |
