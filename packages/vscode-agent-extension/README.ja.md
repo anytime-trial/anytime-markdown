@@ -137,7 +137,7 @@ Claude Code の長期記憶（`~/.claude/projects/*/memory/`）と、タスク�
 | `anytime-cross-review` | Claude と Codex が同一 diff を独立レビューし、指摘を相互検証する |
 | `anytime-doc-authoring` | type（spec / tech / proposal 等）別に何を書くかと索引運用を定義する執筆ガイド。要件定義書テンプレートと実装後テスト設計（旧 `anytime-impl-test-design`）、自動テストの内容をレビューするテスト仕様書（旧 `anytime-test-spec`）を含む |
 | `anytime-reverse-spec` | コードグラフ・DB スキーマ・外部 I/F・画面定義から基本設計書一式を生成する（Anytime Trail 拡張が必要）。外形リバースモードでは、ソースを見ずに稼働中の Web アプリから DESIGN.md / UX 設計思想 / UX 評価レポートを抽出する（Playwright MCP が必要） |
-| `anytime-analysis` | 思考法ガイド付きで対象を分析し、結果を提案書（RFC / ADR / 軽量提案）または共起グラフ（`.cooc.json`）として出力する |
+| `anytime-analysis` | 思考法ガイド付きで対象を分析し、結果を提案書（RFC / ADR / 軽量提案）として出力する |
 | `anytime-dev-audit` | PC 環境と Claude Code 設定を read-only で診断し、最適化プランを提示する |
 | `anytime-loop-start` / `anytime-loop-stop` | `.tickets/` のチケットを 1 件ずつ自動実行するループを開始・停止する |
 

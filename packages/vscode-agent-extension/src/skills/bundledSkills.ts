@@ -89,7 +89,7 @@ export const BUNDLED_STATIC_SKILLS: readonly BundledSkill[] = [
     ],
   },
   // 2026-07-30 に anytime-proposal からリネーム（提案書の生成から「分析と分析結果の出力
-  // （提案書 / 共起グラフ .cooc.json）」へ再定義し、共起グラフ出力モード §9 を統合）。
+  // （提案書 / 共起グラフ .cooc.json）」へ再定義し、共起グラフ出力モード §9 を統合。共起グラフ出力は 2026-12-22 に廃止）。
   { name: 'anytime-analysis', oldNames: ['anytime-proposal'] },
   // 2026-08-04 に配布を取りやめた anytime-stock-cooccurrence（旧名 anytime-cooccurrence）は、
   // どの skill の oldNames にも入れない。株価特化の共起グラフ規約は別プロジェクト固有のスキルへ
