@@ -27,7 +27,7 @@
 - 記憶の検索履歴の記録と、エージェントの照会一覧を削除しました。蓄積済みの履歴も `caravan-book.db` から削除します。検索そのものは変わりません。
 - 設計書（spec）の取り込みを削除しました。
 - ビューアから、振り返りの手動訂正と drift の解決の操作を削除しました。代わりにタスクの `log.md` に書いてください。
-- 同梱の MCP サーバーから `list_groups`・`get_verification_status` と、判断を記録するツールを削除しました。判断は `log.md` に書いてください。代行の可否は `evaluate_doctrine_gate` で評価します（記録はしません）。
+- 同梱の MCP サーバーから、`list_groups`・`get_verification_status` と、記録用の `record_instruction`・`record_doctrine_judgment`・`record_human_decision`・`record_delegated_approval`・`resolve_underspecified_points`・`resolve_drift`・`link_review_to_commit` を削除しました。指示・判断・drift の解決・レビューへの対処は `log.md` に書いてください。代行の可否は `evaluate_doctrine_gate` で評価します（記録はしません）。
 
 ### 修正
 

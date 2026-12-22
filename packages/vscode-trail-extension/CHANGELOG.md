@@ -27,7 +27,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - The history of memory searches and the list of agent queries were removed. Stored history is also deleted from `caravan-book.db`. Search itself is unchanged.
 - Design documents (specs) are no longer imported.
 - The viewer actions for correcting debriefs by hand and for resolving drift were removed. Write them in the task `log.md` and they are imported.
-- `list_groups`, `get_verification_status` and the tools that recorded judgments were removed from the bundled MCP server. Write judgments in `log.md`, and use `evaluate_doctrine_gate`, which records nothing, to check whether a decision can be delegated.
+- `list_groups`, `get_verification_status` and the recording tools `record_instruction`, `record_doctrine_judgment`, `record_human_decision`, `record_delegated_approval`, `resolve_underspecified_points`, `resolve_drift`, `link_review_to_commit` were removed from the bundled MCP server. Write instructions, judgments, drift resolutions and responses to reviews in `log.md`, and use `evaluate_doctrine_gate`, which records nothing, to check whether a decision can be delegated.
 
 ### Fixed
 
