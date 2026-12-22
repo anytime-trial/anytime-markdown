@@ -40,7 +40,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   - Changes to rule files are judged by the rules before the change, and duplicates of existing code are reported as `info`.
   - The default time limit for Codex is now 15 minutes instead of 5.
 - The bundled skill `anytime-loop-start` is now manual-only (`disable-model-invocation: true`). Run it as `/anytime-loop-start`. After the first run, the ticket loop still repeats automatically.
-- Bundled skill `anytime-analysis`: the description is shorter, to reduce the startup context. Trigger phrases and steps are unchanged.
+- Bundled skill `anytime-analysis`: the description is shorter, to reduce the startup context. Trigger phrases and steps for proposals are unchanged (for co-occurrence graphs, see "Removed").
 - Bundled skill `anytime-analysis`: brought in line with Claude Code 2.1.355. The required gates are now at the top, so they remain after the conversation is compacted. The analysis steps are unchanged.
   - The help text, thinking lenses and causal analysis steps moved to `references/` and are read only when needed.
 - Bundled skill `anytime-doc-authoring`: the format of findings in review documents is now shown with an example and the allowed values.
