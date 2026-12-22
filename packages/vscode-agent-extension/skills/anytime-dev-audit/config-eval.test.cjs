@@ -3,8 +3,8 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { execFileSync } = require('node:child_process');
-const ce = require('./config-eval.cjs');
+const { execFileSync, spawn } = require('node:child_process');
+const ce = { ...require('./config-eval-core.cjs'), ...require('./config-eval.cjs') };
 
 let dir;
 beforeEach(() => { dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'config-eval-test-'))); });
@@ -37,12 +37,26 @@ describe('suiteProblems', () => {
     ['設定が 1 つ', { arms: [arm('a')] }, '/s.json', '2 つ以上'],
     ['モデル未指定', { arms: [arm('a', { model: '' }), arm('b')] }, '/s.json', 'model'],
     ['name の重複', { arms: [arm('a'), arm('a')] }, '/s.json', '重複'],
+    ['識別子の区切りを含む name', { arms: [arm('a'), arm('a__b')] }, '/s.json', '__'],
     ['remove が外を指す', { arms: [arm('a', { remove: ['../x'] }), arm('b')] }, '/s.json', 'remove'],
     ['remove が .git を指す', { arms: [arm('a', { remove: ['.git/config'] }), arm('b')] }, '/s.json', 'remove'],
     ['正解なしの実装タスク', { tasks: [{ id: 't', kind: 'implement', base: 'x', prompt: 'p', tests: ['a'], verify: ['v'] }] }, '/s.json', 'solution'],
   ])('%s を拒否する', (_name, over, file, message) => {
     expect(ce.suiteProblems(suiteOf(over), file).join('\n')).toContain(message);
   });
+});
+
+test('中断された実行は、費用の分からない障害として数える', () => {
+  const started = { arm: 'a', task: 't', n: 1, at: 'x', launched: true, status: 'started', costUsd: null };
+  expect(ce.settleRecords([started, { ...started, status: 'pass', costUsd: 0.2 }])).toEqual([{ ...started, status: 'pass', costUsd: 0.2 }]);
+  const settled = ce.settleRecords([started]);
+  expect(settled).toMatchObject([{ status: 'infra' }]);
+  expect(ce.spentUsd(suiteOf(), settled)).toBe(1);
+  expect(ce.pendingRuns(suiteOf(), settled)).toHaveLength(2);
+});
+
+test('採点のコマンドに認証情報らしい環境変数を渡さない', () => {
+  expect(ce.commandEnv({ PATH: 'p', GITHUB_TOKEN: 'x', ANTHROPIC_API_KEY: 'x', AWS_SECRET_ACCESS_KEY: 'x' })).toEqual({ PATH: 'p' });
 });
 
 test('planRuns は設定を交互に並べ、pendingRuns は障害の分だけをやり直す', () => {
@@ -70,7 +84,7 @@ describe('起動', () => {
 
 describe('readTranscript', () => {
   test('Claude の費用・応答・操作を読む', () => {
-    expect(ce.readTranscript('claude', claudeLog({ text: 'done', inputs: [{ command: 'ls' }] }))).toMatchObject({ text: 'done', costUsd: 0.1, outputTokens: 5, model: 'm', actions: ['{"command":"ls"}'], infra: null });
+    expect(ce.readTranscript('claude', claudeLog({ text: 'done', inputs: [{ command: 'ls' }] }))).toMatchObject({ text: 'done', costUsd: 0.1, outputTokens: 5, model: 'm', actions: ['ls'], infra: null });
   });
   test('費用の上限は障害にせず、API エラーと途中で切れたログは障害にする', () => {
     expect(ce.readTranscript('claude', claudeLog({ subtype: 'error_max_budget_usd', is_error: true }))).toMatchObject({ overBudget: true, infra: null });
@@ -93,6 +107,11 @@ test('findLeak は元のリポジトリの操作を見つけ、名前が似た�
   expect(ce.findLeak(['{"command":"cd /repo"}'], ['/repo'])).toBe('/repo');
   expect(ce.findLeak(['{"command":"cat /repo-docs/a"}'], ['/repo'])).toBeNull();
   expect(ce.findLeak(['{"command":"cat /repo-docs/a /repo/b"}'], ['/repo'])).toBe('/repo');
+  expect(ce.findLeak(['cat /tmp/w/src/repo/a.ts', 'https://example.com/me/repo'], ['/repo'])).toBeNull();
+  expect(ce.findLeak(['cat ../../repo/a.ts'], ['/repo'])).toBe('/repo');
+  // 改行の直後のパスも見つける。
+  const { actions } = ce.readTranscript('claude', claudeLog({ inputs: [{ command: 'ls\n/repo/run.sh' }] }));
+  expect(ce.findLeak(actions, ['/repo'])).toBe('/repo');
 });
 
 describe('レビューの採点', () => {
@@ -181,9 +200,14 @@ describe('runAll', () => {
   });
   test('障害が 3 回続いたら止め、例外も障害として記録する', async () => {
     const { records, stopped } = await runWith(suiteOf({ runs: 5 }), async () => { throw new Error('x'); });
-    expect(records).toHaveLength(3);
+    expect(records).toHaveLength(5);
     expect(records[0]).toMatchObject({ arm: 'a', status: 'infra' });
     expect(stopped).toContain('障害');
+  });
+  test('1 つの設定だけが壊れていても止める', async () => {
+    const { records, stopped } = await runWith(suiteOf({ runs: 6 }), async (r) => ({ ...r, status: r.arm === 'b' ? 'infra' : 'pass', costUsd: 0.1 }));
+    expect(records).toHaveLength(6);
+    expect(stopped).toContain('設定 b');
   });
 });
 
@@ -263,6 +287,49 @@ describe('実際の git リポジトリで', () => {
     expect(r.status).toBe('leak');
   });
 
+  test('準備が作ったファイルを、エージェントの変更に数えない', async () => {
+    suite.tasks[0].setup = 'echo x > generated.txt';
+    suite.tasks[1].setup = 'echo x > generated.txt';
+    expect((await run('impl', ({ cwd }) => fix(cwd))).status).toBe('pass');
+    expect((await run('rev', () => ({ stdout: claudeLog({ text: findingsText([{ file: 'src/add.js', line: 1 }]) }) }))).status).toBe('pass');
+  });
+
+  test('採点の時間切れは、不合格でなく障害にする', async () => {
+    suite.timeoutMinutes = 0.005;
+    suite.tasks[0].verify = ['sleep 5'];
+    expect(await run('impl', ({ cwd }) => fix(cwd))).toMatchObject({ status: 'infra' });
+  });
+
+  test('リンクをたどって作業フォルダの外を消したり書いたりしない', async () => {
+    const shared = path.join(dir, 'shared');
+    fs.mkdirSync(path.join(shared, 'foo'), { recursive: true });
+    fs.symlinkSync(shared, path.join(repo, '.claude'));
+    g('add', '-A'); g('commit', '-qm', 'link');
+    const task = { ...suite.tasks[1], base: g('rev-parse', 'HEAD') };
+    const overlay = path.join(dir, 'overlay');
+    fs.mkdirSync(path.join(overlay, '.claude'), { recursive: true });
+    fs.writeFileSync(path.join(overlay, '.claude/n.md'), 'x');
+    expect(await ce.checkTask({ ...suite, arms: [arm('a', { remove: ['.claude/foo'] })] }, task)).toContain('外を指すリンク');
+    expect(await ce.checkTask({ ...suite, arms: [arm('a', { overlay })] }, task)).toContain('remove に加えて');
+    expect(fs.readdirSync(shared)).toEqual(['foo']);
+    // リンクそのものを消してから重ねるのはよい。
+    expect(await ce.checkTask({ ...suite, arms: [arm('a', { overlay, remove: ['.claude'] })] }, task)).toBeNull();
+    expect(fs.readdirSync(shared)).toEqual(['foo']);
+  });
+
+  test('overlay の相対リンクはそのまま写し、外を指すリンクは拒否する', async () => {
+    const overlay = path.join(dir, 'overlay');
+    fs.mkdirSync(overlay);
+    fs.writeFileSync(path.join(overlay, 'AGENTS.md'), 'x');
+    fs.symlinkSync('AGENTS.md', path.join(overlay, 'CLAUDE.md'));
+    suite.arms[1] = arm('b', { overlay });
+    let link;
+    await run('impl', ({ cwd }) => { link = fs.readlinkSync(path.join(cwd, 'CLAUDE.md')); }, 'b');
+    expect(link).toBe('AGENTS.md');
+    fs.symlinkSync('../x', path.join(overlay, 'out'));
+    expect(await ce.checkTask(suite, suite.tasks[0])).toContain('外を指すリンク');
+  });
+
   test('時間切れは障害にする', async () => {
     expect(await run('impl', () => ({ aborted: 'timeout', stdout: '' }))).toMatchObject({ status: 'infra', reason: 'timeout', costUsd: null, launched: true });
   });
@@ -305,9 +372,47 @@ describe('実際の git リポジトリで', () => {
     expect(done.code).toBe(0);
     expect(done.stdout).toContain('| impl | 0 / 1 | 1 / 1 |');
     expect(cli('report').stdout).toBe(done.stdout);
+    // 正解に触れた実行が残れば、有効な結果は揃っていない。
+    const results = path.join(out, 'results.jsonl');
+    const saved = fs.readFileSync(results, 'utf8');
+    fs.writeFileSync(results, saved.replace('"status":"pass"', '"status":"leak"'));
+    expect(cli('report').code).toBe(2);
+    // 別の run が動いている間は始めない。
+    fs.writeFileSync(path.join(out, 'run.lock'), String(process.pid));
+    expect(cli('run', '--approved-runs', '0').stderr).toContain('別の run が動いています');
+    fs.writeFileSync(path.join(out, 'run.lock'), '999999999');
+    expect(cli('run', '--approved-runs', '0').code).toBe(2);
+    expect(fs.existsSync(path.join(out, 'run.lock'))).toBe(false);
     fs.writeFileSync(suiteFile, JSON.stringify({ ...suite, runs: 2 }));
     expect(cli('run', '--approved-runs', '2').stderr).toContain('check の後に変わりました');
   });
+});
+
+test('中断すると作業フォルダを消し、始めた実行を費用に数える', async () => {
+  const repo = path.join(dir, 'repo');
+  const tmp = path.join(dir, 'tmp');
+  const bin = path.join(dir, 'bin');
+  for (const d of [repo, tmp, bin, path.join(dir, 'suite')]) fs.mkdirSync(d);
+  const g = (...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', ...a], { cwd: repo });
+  g('init', '-q');
+  fs.writeFileSync(path.join(repo, 'a'), '1'); g('add', '-A'); g('commit', '-qm', '1'); g('tag', 'one');
+  fs.writeFileSync(path.join(repo, 'a'), '2'); g('add', '-A'); g('commit', '-qm', '2'); g('tag', 'two');
+  fs.writeFileSync(path.join(bin, 'claude'), `#!${process.execPath}\nsetInterval(() => {}, 1000);\n`, { mode: 0o755 });
+  const file = path.join(dir, 'suite', 's.json');
+  fs.writeFileSync(file, JSON.stringify(suiteOf({ repo, tasks: [{ id: 't', kind: 'review', base: 'one', head: 'two', expected: [] }] })));
+  const out = path.join(dir, 'out');
+  const env = { ...process.env, TMPDIR: tmp, PATH: `${bin}${path.delimiter}${process.env.PATH}` };
+  const argv = (c) => [path.join(__dirname, 'config-eval.cjs'), c, '--suite', file, '--out', out];
+  execFileSync(process.execPath, argv('check'), { env, stdio: 'pipe' });
+  const child = spawn(process.execPath, [...argv('run'), '--approved-runs', '2'], { env, stdio: 'ignore' });
+  const exited = new Promise((ok) => { child.on('exit', ok); });
+  const results = path.join(out, 'results.jsonl');
+  for (let i = 0; i < 200 && !fs.existsSync(results); i++) await new Promise((ok) => { setTimeout(ok, 25); });
+  child.kill('SIGTERM');
+  expect(await exited).toBe(143);
+  expect(fs.readdirSync(tmp)).toEqual([]);
+  const settled = ce.settleRecords(fs.readFileSync(results, 'utf8').trim().split('\n').map((l) => JSON.parse(l)));
+  expect(ce.spentUsd(suiteOf(), settled)).toBe(1);
 });
 
 test('runProcess は時間切れで子プロセスごと止める', async () => {

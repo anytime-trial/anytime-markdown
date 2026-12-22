@@ -76,7 +76,7 @@ describe('BUNDLED_STATIC_SKILLS', () => {
     const guide = fs.readFileSync(path.join(skillsDir, 'anytime-dev-audit', 'references', 'config-eval.md'), 'utf-8');
     const example = /```json\n([\s\S]*?)```/.exec(guide)?.[1] ?? '';
     const { suiteProblems } = jest.requireActual<{ suiteProblems: (suite: unknown, suitePath: string) => string[] }>(
-      path.join(skillsDir, 'anytime-dev-audit', 'config-eval.cjs'),
+      path.join(skillsDir, 'anytime-dev-audit', 'config-eval-core.cjs'),
     );
     expect(suiteProblems(JSON.parse(example), '/path/to/evals/suite.json')).toEqual([]);
   });
