@@ -20,14 +20,12 @@ import {
   TICKET_ASSIGNEES,
   TICKET_PRIORITIES,
   TICKET_STATUSES,
-  TICKET_WORKSPACES,
   createTicketProvider,
   type CreateTicketInput,
   type TicketProviderConfig,
   type TicketAssignee,
   type TicketPriority,
   type TicketStatus,
-  type TicketWorkspace,
 } from '@anytime-markdown/tickets-core';
 
 import {
@@ -100,7 +98,7 @@ const createTicketParams: Record<string, z.ZodType> = {
   status: z.enum(TICKET_STATUSES).optional().describe('Ticket status (default: backlog)'),
   priority: z.enum(TICKET_PRIORITIES).optional().describe('Ticket priority (default: medium)'),
   assignee: z.enum(TICKET_ASSIGNEES).optional().describe('Assignee: agent (AI) or user (human)'),
-  workspace: z.enum(TICKET_WORKSPACES).optional().describe('Target workspace'),
+  workspace: z.string().optional().describe('Target project identifier, usually its folder name (e.g. "my-app")'),
   dependencies: z.array(z.string()).optional().describe('Preceding ticket IDs (e.g. ["T-12"])'),
   estimate: z.number().optional().describe('Estimated effort in minutes'),
   creator: z.string().optional().describe('Creator name (default: mcp-cms-remote)'),
@@ -257,7 +255,7 @@ export function createRemoteMcpServer(
         };
         if (args.description !== undefined) input.description = args.description as string;
         if (args.assignee !== undefined) input.assignee = args.assignee as TicketAssignee;
-        if (args.workspace !== undefined) input.workspace = args.workspace as TicketWorkspace;
+        if (args.workspace !== undefined) input.workspace = args.workspace as string;
         if (args.dependencies !== undefined) input.dependencies = args.dependencies as string[];
         if (args.estimate !== undefined) input.estimate = args.estimate as number;
         const created = await createTicketProvider(ticketsConfig).create(input);

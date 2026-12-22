@@ -10,7 +10,6 @@ import {
   type TicketAssignee,
   type TicketPriority,
   type TicketStatus,
-  type TicketWorkspace,
 } from './ticketModel';
 
 /**
@@ -286,7 +285,7 @@ export interface CreateTicketInput {
   status: TicketStatus;
   priority: TicketPriority;
   assignee?: TicketAssignee;
-  workspace?: TicketWorkspace;
+  workspace?: string;
   creator?: string;
   dependencies?: string[];
   /** 予定工数（分） */

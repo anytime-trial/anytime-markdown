@@ -46,11 +46,14 @@ function labelNames(issue: IssueJson): string[] {
   return (issue.labels ?? []).map((label) => (typeof label === 'string' ? label : (label.name ?? '')));
 }
 
+/** GitHub のラベル名の上限。超えると Issue の作成・更新ごと 422 で失敗する。 */
+const MAX_LABEL_LENGTH = 50;
+
 /** frontmatter が正本・ラベルは閲覧用ミラー（status / priority / workspace / assignee） */
 function buildMirrorLabels(frontmatter: TicketFrontmatter): string[] {
   const labels = [TICKET_LABEL, `status:${frontmatter.status}`, `priority:${frontmatter.priority}`];
   if (frontmatter.workspace !== undefined) {
-    labels.push(`workspace:${frontmatter.workspace}`);
+    labels.push([...`workspace:${frontmatter.workspace}`].slice(0, MAX_LABEL_LENGTH).join(''));
   }
   if (frontmatter.assignee !== undefined) {
     labels.push(`assignee:${frontmatter.assignee}`);
