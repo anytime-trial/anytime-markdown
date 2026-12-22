@@ -23,6 +23,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - The bundled skill `anytime-loop-start` is now manual-only (`disable-model-invocation: true`). Run it as `/anytime-loop-start`. After the first run, the ticket loop still repeats automatically.
 - Bundled skill `anytime-analysis`: the description is shorter, to reduce the startup context. Trigger phrases and steps are unchanged.
 - Bundled skill `anytime-doc-authoring`: the format of findings in review documents is now shown with an example and the allowed values.
+- Bundled skill `anytime-dev-audit`: the diagnostic criteria now match Claude Code 2.1.355. Corrected items include the `MEMORY.md` limit (200 lines or 25KB), loading of rules with `paths`, direct reading of `AGENTS.md`, auto mode as the default, `onFailure` for hooks, and the fact that `Explore` does not receive CLAUDE.md.
 
 ### Removed
 
