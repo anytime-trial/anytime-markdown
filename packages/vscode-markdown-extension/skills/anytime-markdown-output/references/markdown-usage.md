@@ -34,12 +34,12 @@ mcp-markdown ツールはそれを実現する手段である。
 ## C. サブエージェントへの委譲（検索・調査）
 
 検索・トリアージ・ログ解析は Haiku サブエージェントへ委譲し、メイン（Opus）文脈を保護する。
-**サブエージェントは CLAUDE.md を継承するが、スキルの本文は継承しない**（2026-09-23 実測）。本文を返さないルールは本書に固有のため、委任プロンプトに必ず明記する。
+**サブエージェントはスキルの本文を継承しない**（`Explore`・`Plan` は CLAUDE.md も継承しない）。本文を返さないルールは本書に固有のため、委任プロンプトに必ず明記する。
 
 委任プロンプト雛形:
 
 ```
-対象: <調査テーマ>。anytime-markdown のドキュメント検索。
+対象: <調査テーマ>。<docsRoot> のドキュメント検索。
 ツール: 組み込み Grep と、mcp-markdown の get_frontmatter・get_outline・get_section を使う（ワークスペース外の文書は offset/limit 付き Read）。
 手順: フォルダ索引 index.ja.md と Grep で候補を絞り、frontmatter の excerpt で選別 → 必要時のみ get_section で該当節だけ読む。
 出力（厳守）: 結論＋関連 path の一覧＋（あれば）該当見出しと1〜2行要約のみ。
@@ -54,7 +54,7 @@ mcp-markdown ツールはそれを実現する手段である。
 
 ### 前提: 関係は frontmatter が単一ソース
 
-各 spec の frontmatter `related` が型付きの関係を持つ（語彙は `spec/33.graph/03.graph-viewer/note-relations.ja.md`）。
+各 spec の frontmatter `related` が型付きの関係を持つ（`references` / `depends-on` / `implements` / `part-of` / `supersedes` / `refines`）。
 
 ```yaml
 related:
@@ -68,7 +68,7 @@ related:
 
 ### 手順
 
-1. **索引から入る**: `spec/index.ja.md` と各フォルダの `index.ja.md` を Grep し、タイトル・category・excerpt で当たりを付ける。索引を全 Read しない（索引は拡張または `scripts/gen-spec-index.mjs` による生成物）。
+1. **索引から入る**: `spec/index.ja.md` と各フォルダの `index.ja.md` を Grep し、タイトル・category・excerpt で当たりを付ける。索引を全 Read しない（索引は生成物）。
 2. **対象の frontmatter だけ読む**: 候補は `get_frontmatter` で `title` / `excerpt` / `related` を確認する（fallback: `Read` の `limit` で先頭 frontmatter 〜20 行のみ）。本文が必要と判断してから `get_outline` → `get_section` で該当節だけ読む。
 3. **型に応じて辿る**:
    - `depends-on` / `implements`: 前提・実装先へ。仕様の根拠を辿るときに優先。
@@ -87,7 +87,7 @@ related:
 
 ### 索引の再生成
 
-索引は生成物のため手で編集しない。再生成コマンド・運用（type 別 `npm run spec:index` 等・再生成必須の条件）は `anytime-doc-authoring` スキル（Anytime Agent 拡張が配る）§1.2 に集約した（書き手側の運用。本節は読み手側ナビに徹する）。
+索引は生成物のため手で編集しない。再生成コマンド・運用（再生成必須の条件を含む）は `anytime-doc-authoring` スキル（Anytime Agent 拡張が配る）§1.2 に集約した（書き手側の運用。本節は読み手側ナビに徹する）。
 
 ## よくある失敗
 

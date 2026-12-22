@@ -24,7 +24,11 @@
 - 同梱スキル `anytime-analysis`: 起動時の文脈を減らすため、説明文を短くしました。起動の言葉と手順は変わりません。
 - 同梱スキル `anytime-doc-authoring`: レビュー文書に書く指摘の書式を、例と許容値で示しました。
 - 同梱スキル `anytime-dev-audit`: 診断の基準を Claude Code 2.1.355 に合わせました。`MEMORY.md` の上限（200 行または 25KB）、`paths` 付き rules のロード、`AGENTS.md` の直接読み込み、auto モードの既定化、フックの `onFailure`、`Explore` が CLAUDE.md を受け取らない点などを直しています。
-- 同梱スキル `anytime-dev-audit`: 開発元の環境だけにある資料・スクリプト・コマンドへの参照を外し、どのプロジェクトでも使える記述にしました。
+- 同梱スキル（`anytime-loop-stop` を除く 8 本）: 開発元の環境だけにある資料・スクリプト・パスへの参照を外し、どのプロジェクトでも使える記述にしました。
+  - `anytime-dev-cycle` の起動条件を、特定のリポジトリ名からコードの開発・変更全般に改めました。
+  - `anytime-doc-authoring` の索引の再生成は、プロジェクトにコマンドがあれば使い、無ければ手で更新します。
+  - `anytime-loop-start` は、委譲の前に force push を止める設定があるかを確かめます。
+  - `Explore`・`Plan` サブエージェントが CLAUDE.md を受け取らないことを、委任の手順に書きました。
 
 ### 削除
 

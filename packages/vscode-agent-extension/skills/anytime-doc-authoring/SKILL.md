@@ -22,25 +22,16 @@ description: "<docsRoot> 配下のドキュメントを新規作成・執筆す�
 type フォルダおよびその全サブフォルダの直下に索引 `index.[lang].md` を置く（OKF の `index.md` 入れ子構造に相当）。
 
 - 各索引は (1) 直下サブフォルダの索引へのリンク（件数つき）と (2) 直下ドキュメントの一覧・概要を載せ、ルートの `<type>/index.[lang].md` がサブフォルダ目次になる。
-- 索引は frontmatter（title / category / excerpt / 型付き related）から `scripts/gen-spec-index.mjs` で**自動生成し手書きしない**（生成物のため手で編集しない）。
+- 索引は frontmatter（title / category / excerpt / 型付き related）から**自動生成する**。生成の仕組みがあるプロジェクトでは手で編集しない。
 - **ドキュメントを追加・更新・改名・削除したら同フォルダの索引が必ず変わるため再生成を必須とする**（title / excerpt 変更でも索引表示がずれるため更新時も対象）。
-- 対象 type に応じて再生成コマンドを実行する（リポジトリルートの npm scripts）:
-
-  | type | コマンド |
-  | --- | --- |
-  | spec | `npm run spec:index` |
-  | tech | `npm run tech:index` |
-  | proposal | `npm run proposal:index` |
-  | review | `npm run review:index` |
-  | report | `npm run report:index` |
-  | manual | `npm run manual:index`（出力先はコードリポジトリの `docs/manual/`） |
+- プロジェクトの再生成コマンドを実行する（CLAUDE.md・AGENTS.md・`package.json` の scripts で確かめる。例: npm scripts の `<type>:index`）。無ければ、変わった行を手で更新する。
 
 ### 1.3. 共通の書き方原則
 
 - **結論ファースト**: ファイル冒頭・各セクション冒頭に要点を先に置く。
 - **1 ファイル 1 トピック・目安 400 行以下**: 超える場合は `##` 単位で分割し `related` と本文リンクで結ぶ。
 - **既存コンセプトはインラインリンクで結ぶ**: 他の設計書・テーブル・パッケージ等に言及する際はルート相対リンクで接続する（note-graph のリンクグラフ形成）。
-- frontmatter の `related` は型付き（`references` / `depends-on` / `implements` / `part-of` / `supersedes` / `refines`。語彙は `spec/33.graph/03.graph-viewer/note-relations.ja.md`）。
+- frontmatter の `related` は型付き（`references` / `depends-on` / `implements` / `part-of` / `supersedes` / `refines`）。
 
 ### 1.4. 文章規範（全 type 共通の文体・論証・推敲）
 
@@ -171,7 +162,7 @@ type フォルダおよびその全サブフォルダの直下に索引 `index.[
 
 ## 3. component spec（パッケージ設計書）の記載ルール
 
-`spec/<NN>.<pkg>/` 配下のパッケージ設計書は、以下のルールで記載する。雛形は `spec/30.markdown/02.markdown-editor/`。
+`spec/<NN>.<pkg>/` 配下のパッケージ設計書は、以下のルールで記載する。同じ種類の既存の設計書があれば、章立てをそろえる。
 
 ### 3.1. 機能仕様（外部仕様）で書く
 
@@ -207,7 +198,7 @@ UI／挙動を持つパッケージは、同一フォルダに 2 ファイルを
 
 - 1 行＝1 シナリオ。`No` は **表単位で 1 始まり**。
 - `期待結果` は外部から決定論的に観測できるもの（画面表示・挿入される Markdown・モード遷移・保存結果 等）に限定する。内部状態は書かない。
-- 既存 `spec/30.markdown/e2e/` 配下のシナリオ表の用語・粒度と整合させる。
+- 既存のシナリオ表があれば、用語・粒度をそろえる。
 
 ### 3.5. 見出し粒度の整合
 
@@ -222,7 +213,7 @@ UI／挙動を持つパッケージは、同一フォルダに 2 ファイルを
 ### 3.7. frontmatter と索引
 
 - `title` は「<pkg> 機能仕様書」「<pkg> E2E シナリオ」。`updated` は編集当日。`type: "spec"` には `c4Scope` を付与（§1.5）。
-- 追加・更新・改名・削除のたびに同フォルダ索引を再生成する（§1.2。`npm run spec:index`）。
+- 追加・更新・改名・削除のたびに同フォルダ索引を再生成する（§1.2）。
 
 ## 4. 技術解説記事（tech）の記載ルール
 
@@ -380,7 +371,7 @@ excerpt: "記事の要約。200文字以内。"
 2. **情報の階層化**: 執筆前に扱う情報を「一時的 → 永続的」「手動 → 自動」の軸で 3 レイヤー程度（例: 作業メモリ＝セッション内の一時情報 / プロジェクトの法典＝永続の共有ルール / 成長する知見＝自律蓄積される学習）に整理する。メモリ系に限らずあらゆる技術トピックに応用する。
 3. **執筆**: §4.1〜§4.4 に従う。
 4. **技術的正確性の担保**: 「200 行以下で遵守率 92%」のように説得力のある数値を効果的に使う。バージョン固有の仕様・API・公式ドキュメント URL・リリース日は WebSearch で最新情報を取得する。
-5. **出力**: `<docsRoot>/tech/` へ `[YYYYMMDD]-[topic].ja.md`（`[topic]` は英語ケバブケース）で保存し、§1.5 の点検後、索引を再生成する（`npm run tech:index`。§1.2）。
+5. **出力**: `<docsRoot>/tech/` へ `[YYYYMMDD]-[topic].ja.md`（`[topic]` は英語ケバブケース）で保存し、§1.5 の点検後、索引を再生成する（§1.2）。
 6. **検証**: §4.5 のチェックリストで確認する。
 
 ## 5. 試験設計書（test）の記載ルール
@@ -448,7 +439,7 @@ ISO/IEC 25010 品質特性（機能適切性・性能効率性・互換性・使
 
 ### 5.6. frontmatter / 索引
 
-- `type: "test"` / `category: "test-design"`（または `e2e`）/ `related` で Test Basis（機能仕様書・E2E シナリオ）へ `references`。出力後に同フォルダ索引を再生成（`npm run spec:index`。§1.2）。
+- `type: "test"` / `category: "test-design"`（または `e2e`）/ `related` で Test Basis（機能仕様書・E2E シナリオ）へ `references`。出力後に同フォルダ索引を再生成（§1.2）。
 
 ### 5.7. Red Flags
 
@@ -483,8 +474,6 @@ ISO/IEC 25010 品質特性（機能適切性・性能効率性・互換性・使
 - 合否・カバレッジ率を載せない。レビュー列は人が埋める。
 
 ## 指示の明確さ（clarity）の評価
-
-global CLAUDE.md「応答」から移設（2026-09-26。設計書・プランの作成時にだけ要るため本スキルへ）。
 
 - 設計書（spec）・実行計画（plan）ファイルを作成した際は、元となった指示の明確さを 1〜100 で評価し、その理由とともにチャットで通知する。
 - 同じ値を当該ファイルの frontmatter `clarity` フィールドに記載する。

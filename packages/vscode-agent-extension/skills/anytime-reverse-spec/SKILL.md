@@ -77,7 +77,7 @@ trigger: /anytime-reverse-spec
 | `chapter` | `1`〜`11` または `all` | `all` | 特定章のみ生成（1: システム概要 / 2: 機能一覧 / 3: 機能詳細 / 4: データモデル / 5: 外部 I/F / 6: 画面仕様 / 7: データフロー / 8: 用語集 / 9: ビジネス概要 / 10: コード構造 / 11: コード品質評価） |
 | `community` | コミュニティ ID（数値） | 未指定 | 章 3 で特定コミュニティのみ再生成 |
 | `dry-run` | `true` / `false` | `false` | 出力先には書かず diff のみ表示 |
-| `outputDir` | 絶対パス | `lep.json` の `workspace.docsPath` フィールドの値。未設定時は `{repoRoot}/basic-design` | 設計書の出力先ディレクトリ。lep.json（`packages/trail-server/src/runtime/LepConfig.ts` 定義。`<workspace>/.anytime/trail/lep.json` 等）の `workspace.docsPath` を設定しておけば docs リポジトリ等別領域へ自動的に書き出される。未設定時のみ自ワークスペース（`{repoRoot}/basic-design`）にフォールバックする。明示指定すれば設定値より優先 |
+| `outputDir` | 絶対パス | `lep.json` の `workspace.docsPath` フィールドの値。未設定時は `{repoRoot}/basic-design` | 設計書の出力先ディレクトリ。Anytime Trail の設定ファイル lep.json（`<workspace>/.anytime/trail/lep.json` 等）の `workspace.docsPath` を設定しておけば docs リポジトリ等別領域へ自動的に書き出される。未設定時のみ自ワークスペース（`{repoRoot}/basic-design`）にフォールバックする。明示指定すれば設定値より優先 |
 | `repoRoot` | 絶対パス | VS Code 設定 `anytimeTrail.workspace.path` の値（未設定時はガード 1 で中断） | 解析対象リポジトリのルート（スキーマ・API ファイルの検索起点）。**Anytime Trail でコード解析を実行した対象パス**と一致する必要がある。`pwd` には**フォールバックしない**（解析対象と乖離して誤った設計書を生成する事故を防ぐため） |
 | `systemId` | 文字列 | `sys_{repoName}` | c4Scope に使う C4 システム ID |
 | `schemaGlobs` | glob 配列（`repoRoot` 起点） | `["**/migrations/**/*.sql", "prisma/schema.prisma", "**/schema.prisma", "**/schema/**/*.{ts,js,sql}", "**/entities/**/*.{ts,js}", "**/models/**/*.{ts,js,py,rb}", "db/structure.sql"]` | データ永続化定義の検索範囲。SQL DDL（PostgreSQL / MySQL / Supabase 等）、SQLite テーブル定義、Prisma / Drizzle / TypeORM / Sequelize / SQLAlchemy / ActiveRecord などの ORM スキーマを横断的に拾う。サブエージェントが内容から DB 種別を判定する。該当ファイル 0 件なら章 4 を「データ永続化未検出」プレースホルダで縮退生成 |
@@ -225,7 +225,7 @@ for (const f of settingsCandidates) {
   if (!fs.existsSync(f)) continue;
   try { Object.assign(settings, JSON.parse(stripJsonc(fs.readFileSync(f, "utf8")))); } catch {}
 }
-// database.storagePath は lep.json（packages/trail-server/src/runtime/LepConfig.ts 定義）から解決する。
+// database.storagePath は Anytime Trail の設定ファイル lep.json から解決する。
 // 探索順は precedence 低→高（後から見つかったファイルが上書き）。
 const home = os.homedir();
 const lepCandidates = [
@@ -889,7 +889,7 @@ Phase 0-4 「テスト / Lint / CI 検出」「技術的負債検出」「静的
 
 `mcp__mcp-markdown__format_markdown` は Anytime Markdown 拡張が提供する。使えない環境では、出力先によらず下の「ルート外の場合」に従う。
 
-`{outputDir}` が mcp-markdown のルート（`ANYTIME_MARKDOWN_ROOT`。未設定ならサーバーの `cwd`。anytime-markdown では `/anytime-markdown`）の**配下にあるか外にあるか**で手段が分かれる。`{outputDir}` の既定は `lep.json` の `workspace.docsPath` で、docs リポジトリ等の別領域を指していることが多い（＝ルート外が既定と考える）。
+`{outputDir}` が mcp-markdown のルート（`ANYTIME_MARKDOWN_ROOT`。未設定ならサーバーの `cwd`）の**配下にあるか外にあるか**で手段が分かれる。`{outputDir}` の既定は `lep.json` の `workspace.docsPath` で、docs リポジトリ等の別領域を指していることが多い（＝ルート外が既定と考える）。
 
 **ルート配下の場合**: 対象ファイルを列挙し、1 件ずつ `mcp__mcp-markdown__format_markdown(path, mode="fix")` を実行して返り値の `warnings` を集計する。
 
@@ -898,7 +898,7 @@ Phase 0-4 「テスト / Lint / CI 検出」「技術的負債検出」「静的
 find {outputDir} -name '*.ja.md' -not -path '*/_eval/*' -print
 ```
 
-**ルート外の場合**: `format_markdown` は `Access denied: path outside root directory` を返すため使えない。コードリポジトリ root で `npm run docs:format -- <path>` を実行し、`warn` の行を直す。この npm script が無い環境では目視で直す。続けて `anytime-doc-authoring` §1.5 の点検項目を確認する。
+**ルート外の場合**: `format_markdown` は `Access denied: path outside root directory` を返すため使えない。プロジェクトに Markdown の整形コマンドがあれば実行し、警告の行を直す。無ければ目視で直す。続けて `anytime-doc-authoring` §1.5 の点検項目を確認する。
 
 いずれの経路でも、`warnings` または手動確認で NG が出たファイルは 1 度だけ自動修正リトライ（フロントマター・空行・テーブル整形）。再度 NG なら該当ファイル名を提示して中断。
 
@@ -1140,7 +1140,7 @@ overall_chapter   = (overall_heuristic + overall_llm) / 2
 `{outputDir}` の解決順序:
 
 1. オプション `outputDir` で絶対パスが明示されていればそれを使う
-2. `lep.json`（`packages/trail-server/src/runtime/LepConfig.ts` 定義。探索順は precedence 低→高で `~/.anytime/trail/lep.json` < `{repoRoot}/.anytime/trail/lep.json` < `{repoRoot}/.anytime/trail/lep.local.json`）の `workspace.docsPath` フィールドに値があればそれを使う。docs リポジトリ等、解析対象とは別領域に設計書を集約したい場合はこちらに設定する
+2. `lep.json`（探索順は precedence 低→高で `~/.anytime/trail/lep.json` < `{repoRoot}/.anytime/trail/lep.json` < `{repoRoot}/.anytime/trail/lep.local.json`）の `workspace.docsPath` フィールドに値があればそれを使う。docs リポジトリ等、解析対象とは別領域に設計書を集約したい場合はこちらに設定する
 3. いずれも未指定なら自ワークスペース（`{repoRoot}/basic-design`）に出力する
 
 `pwd` ではなく `repoRoot` を起点にするため、devcontainer ホストから別パスの実体リポジトリ（例: `/host-mount/<repo>`）を解析する場合でも、出力先が解析対象と乖離しない。

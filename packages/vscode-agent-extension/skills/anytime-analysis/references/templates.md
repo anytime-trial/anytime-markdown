@@ -1,7 +1,7 @@
 # テンプレート（anytime-analysis SKILL.md §5 の外部化）
 
 本ファイルは `anytime-analysis` スキルの提案書テンプレート全文（ADR / RFC / 軽量提案）。\
-SKILL.md §5 から外部化した（progressive disclosure。proposal 20260730-anytime-analysis-skill-improvement 採択による）。\
+SKILL.md §5 から外部化した（progressive disclosure）。\
 文中の「§n」参照は SKILL.md の節番号を指す。
 
 

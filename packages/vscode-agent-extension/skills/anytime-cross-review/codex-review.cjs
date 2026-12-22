@@ -41,7 +41,7 @@ function buildCodexArgs({ model, effort }) {
 
 /**
  * Round 1 / Round 2 共通で Codex に渡す信頼境界。
- * Why: Codex は ~/.claude/rules/untrusted-content.md を読まず、bypass 起動で機構的な縛りも無い。
+ * Why: Codex は Claude 側の CLAUDE.md・rules を読まず、bypass 起動で機構的な縛りも無い。
  * diff・コメント・文字列リテラルや、Round 2 で転載される指摘本文に仕込まれた指示はプロンプトで止めるしかない。
  */
 const TRUST_BOUNDARY = [

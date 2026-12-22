@@ -8,6 +8,7 @@
 
 ### 変更
 
+- 同梱スキル `anytime-markdown-output`: 開発元の環境だけにある資料・スクリプト・パスへの参照を外し、どのプロジェクトでも使える記述にしました。
 - 編集ロックの確認で、Claude Code の会話ログ（`~/.claude/projects/`）を読まないようにしました。ロックの動作は変わりません。
 - 同梱スキル `anytime-mermaid` と `anytime-markdown-usage` を `anytime-markdown-output` へ統合しました。この拡張が `.claude/skills/` に配置した旧スキルは、有効化時に削除します。
 - 同梱スキル `anytime-markdown-output` を短くしました。一般的な Markdown 構文の説明を削り、`c4Scope` と図表の詳しい決まりは `references/` へ移して、必要な時だけ読むようにしました。

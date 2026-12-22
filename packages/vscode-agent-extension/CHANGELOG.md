@@ -24,7 +24,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - Bundled skill `anytime-analysis`: the description is shorter, to reduce the startup context. Trigger phrases and steps are unchanged.
 - Bundled skill `anytime-doc-authoring`: the format of findings in review documents is now shown with an example and the allowed values.
 - Bundled skill `anytime-dev-audit`: the diagnostic criteria now match Claude Code 2.1.355. Corrected items include the `MEMORY.md` limit (200 lines or 25KB), loading of rules with `paths`, direct reading of `AGENTS.md`, auto mode as the default, `onFailure` for hooks, and the fact that `Explore` does not receive CLAUDE.md.
-- Bundled skill `anytime-dev-audit`: references to documents, scripts and commands that exist only in the developer's environment were removed, so the skill applies to any project.
+- Bundled skills (8 skills, all except `anytime-loop-stop`): references to documents, scripts and paths that exist only in the developer's environment were removed, so the skills apply to any project.
+  - `anytime-dev-cycle` is now triggered by code development and changes in general, not by a specific repository name.
+  - `anytime-doc-authoring` regenerates indexes with the project's command if there is one; otherwise they are updated by hand.
+  - `anytime-loop-start` checks that a setting blocks force pushes before it delegates work.
+  - The delegation steps now state that the `Explore` and `Plan` subagents do not receive CLAUDE.md.
 
 ### Removed
 

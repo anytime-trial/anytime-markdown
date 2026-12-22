@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Changed
+
+- Bundled skill `anytime-dev-retro`: references to documents, scripts and paths that exist only in the developer's environment were removed, so the skill applies to any project. The ticket `workspace` is now taken from the settings or the folder name instead of a fixed name.
+
 ### Removed
 
 - The Kill Switch commands (`Anytime Trail: Kill Switch` / `Release Kill Switch`) were removed. Use `Anytime Agent: Kill Switch` / `Release Kill Switch` in the Anytime Agent extension instead. The blocking hook comes from the Agent extension, so with only the Trail extension installed, engaging the Kill Switch did not block anything.
