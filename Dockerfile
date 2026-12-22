@@ -18,7 +18,7 @@ FROM base AS local
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    git openssh-client sudo tmux sqlite3 jq poppler-utils && \
+    git openssh-client sudo tmux sqlite3 jq poppler-utils unzip && \
     groupmod -n user node && \
     usermod -l user -d /home/user -m node && \
     echo "user ALL=(ALL) NOPASSWD: ALL" >> /etc/sudoers && \
@@ -38,10 +38,10 @@ RUN npx playwright install-deps
 ENV NPM_CONFIG_PREFIX=/home/user/.npm-global
 ENV PATH="/home/user/.npm-global/bin:/home/user/.local/bin:${PATH}"
 
-# user ユーザーのホームディレクトリを準備
-# (.npm-global フォルダもあらかじめ root 権限で作って所有者を user に変えておきます)
-RUN mkdir -p /home/user/.ssh /home/user/.claude /home/user/.npm-global && \
-    chown -R user:user /home/user /anytime-markdown
+# 空のディレクトリを作成し、その所有者だけを user にする（chown -R を廃止）
+#   /home/user は usermod -m で /home/node から移したものなので、すでに UID 1000 の所有
+RUN install -d -o user -g user \
+      /home/user/.ssh /home/user/.claude /home/user/.npm-global
 
 USER user
 
