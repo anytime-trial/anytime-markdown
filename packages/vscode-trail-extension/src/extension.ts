@@ -36,7 +36,6 @@ import {
 import {
 	installStaticSkillDir,
 	readBundledSkillManifest,
-	removeTrailHooks,
 } from '@anytime-markdown/vscode-common';
 import * as vscode from 'vscode';
 
@@ -44,6 +43,7 @@ import { registerMcpRegistrationCommand, reconcileMcpServerRegistration } from '
 import { getTraceOutputDir, registerTraceCommands } from './commands/traceCommands';
 import { registerEmergencyCommands } from './commands/emergencyCommands';
 import { logIntegrityAlerts, notifyKbShrink, registerKbSnapshotCommands } from './commands/kbSnapshotCommands';
+import { removeTrailHooks } from './hooks/removeTrailHooks';
 import { AlignmentDiagnosticsProvider } from './providers/AlignmentDiagnosticsProvider';
 import { AlignmentTreeProvider } from './providers/AlignmentTreeProvider';
 import { McpTrailServerProvider } from './providers/McpTrailServerProvider';

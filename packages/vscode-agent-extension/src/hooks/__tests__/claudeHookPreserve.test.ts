@@ -33,24 +33,12 @@ const MANAGED: ReadonlyArray<[string, string, Handler]> = [
   ['PostToolUse', 'commit-tracker.sh', managed('commit-tracker.sh')],
   ['UserPromptSubmit', 'handoff-inject.sh', managed('handoff-inject.sh')],
   ['UserPromptSubmit', 'session-guard.sh', managed('session-guard.sh')],
-  ['UserPromptSubmit', 'user-feedback.sh', managed('user-feedback.sh')],
-  ['Stop', 'token-budget.sh', cmd(path.join(SCRIPTS, 'token-budget.sh'))],
-  ['Stop', 'trail-token-budget.sh', managed('trail-token-budget.sh')],
-  ['Stop', 'safe-point.sh', managed('safe-point.sh')],
-  ['Stop', 'flight-review.sh', managed('flight-review.sh')],
 ];
 const LEGACY_ECHO =
   String.raw`echo '{"editing":true,"file":"'$CLAUDE_FILE_PATH'","timestamp":'$(date +%s000)'}' > /tmp/claude-code-status.json`;
 const LEGACY_JQ =
   String.raw`FP=$(jq -r '.tool_input.file_path // empty'); [ -n "$FP" ] && echo "{\"editing\":true,\"file\":\"$FP\",\"timestamp\":$(date +%s%3N)}" > /home/u/.vscode/claude-code-status.json`;
-const RETIRED = new Set([
-  'session-guard.sh',
-  'trail-token-budget.sh',
-  'token-budget.sh',
-  'safe-point.sh',
-  'flight-review.sh',
-  'user-feedback.sh',
-]);
+const RETIRED = new Set(['session-guard.sh']);
 
 describe('利用者が書いたフックを残す', () => {
   let home: string;
@@ -74,11 +62,9 @@ describe('利用者が書いたフックを残す', () => {
   const raw = (): string => fs.readFileSync(settingsPath(), 'utf-8');
   const write = (hooks: unknown): void => fs.writeFileSync(settingsPath(), JSON.stringify({ hooks }));
   const read = (): Hooks => JSON.parse(raw()).hooks;
-  const setupBoth = (): void => {
-    const agent = require('../claudeHookSetup') as typeof import('../claudeHookSetup');
-    const trail = require('@anytime-markdown/vscode-common') as typeof import('@anytime-markdown/vscode-common');
-    expect(agent.setupClaudeHooks()).toBe(true);
-    expect(trail.removeTrailHooks()).toBe(true);
+  const setup = (): void => {
+    const { setupClaudeHooks } = require('../claudeHookSetup') as typeof import('../claudeHookSetup');
+    expect(setupClaudeHooks()).toBe(true);
   };
   const count = (event: string, command: string): number =>
     read()[event].flatMap((e) => e.hooks).filter((h) => h.command === command).length;
@@ -87,13 +73,13 @@ describe('利用者が書いたフックを残す', () => {
     const own = { ...cmd('bash ~/own-hook.sh'), timeout: 7 };
     write({ [event]: [{ matcher: 'Read', hooks: [own, handler] }] });
 
-    setupBoth();
+    setup();
     expect(read()[event]).toContainEqual({ matcher: 'Read', hooks: [own] });
     expect(count(event, handler.command)).toBe(RETIRED.has(name) ? 0 : 1);
 
     // 2 回目以降の起動では書き換わらない
     const settled = raw();
-    setupBoth();
+    setup();
     expect(raw()).toBe(settled);
   });
 
@@ -109,7 +95,7 @@ describe('利用者が書いたフックを残す', () => {
       ],
     };
     write({ [event]: [own] });
-    setupBoth();
+    setup();
     expect(read()[event]).toContainEqual(own);
   });
 
@@ -124,11 +110,11 @@ describe('利用者が書いたフックを残す', () => {
       ],
     };
     write({ [event]: [own] });
-    setupBoth();
+    setup();
     expect(read()[event]).toContainEqual(own);
     expect(count(event, handler.command)).toBe(RETIRED.has(name) ? 0 : 1);
     const settled = raw();
-    setupBoth();
+    setup();
     expect(raw()).toBe(settled);
   });
 
@@ -139,14 +125,14 @@ describe('利用者が書いたフックを残す', () => {
     ['全体を引用', '"$HOME/.claude/scripts/handoff-inject.sh"'],
   ])('ホームの書き方が違っても自分の登録と見なし、二重にしない: %s', (_name, target) => {
     write({ UserPromptSubmit: [{ hooks: [cmd(`bash ${target}`)] }] });
-    setupBoth();
+    setup();
     const commands = read().UserPromptSubmit.flatMap((e) => e.hooks.map((h) => h.command));
     expect(commands.filter((c) => c.includes('handoff-inject.sh'))).toEqual([managed('handoff-inject.sh').command]);
   });
 
   test('ホームの絶対パスで書かれた登録も二重にしない', () => {
     write({ UserPromptSubmit: [{ hooks: [cmd(`bash ${path.join(home, '.claude', 'scripts', 'handoff-inject.sh')}`)] }] });
-    setupBoth();
+    setup();
     const commands = read().UserPromptSubmit.flatMap((e) => e.hooks.map((h) => h.command));
     expect(commands.filter((c) => c.includes('handoff-inject.sh'))).toEqual([managed('handoff-inject.sh').command]);
   });
@@ -161,7 +147,7 @@ describe('利用者が書いたフックを残す', () => {
   ])('旧方式（%s）は消え、同居する利用者のフックは残る', (_name, legacy) => {
     const own = cmd('bash ~/own-hook.sh');
     write({ PreToolUse: [{ matcher: 'Edit', hooks: [cmd(legacy), own] }], PostToolUse: [{ hooks: [cmd(legacy)] }] });
-    setupBoth();
+    setup();
     expect(read().PreToolUse[0]).toEqual({ matcher: 'Edit', hooks: [own] });
     expect(count('PreToolUse', legacy) + count('PostToolUse', legacy)).toBe(0);
   });
@@ -181,7 +167,7 @@ describe('利用者が書いたフックを残す', () => {
       ],
     };
     write({ PreToolUse: [own], PostToolUse: [own] });
-    setupBoth();
+    setup();
     expect(read().PreToolUse).toContainEqual(own);
     expect(read().PostToolUse).toContainEqual(own);
   });
@@ -197,15 +183,22 @@ describe('利用者が書いたフックを残す', () => {
     };
     write({ PreToolUse: [own] });
     const start = performance.now();
-    setupBoth();
+    setup();
     expect(performance.now() - start).toBeLessThan(1_000);
     expect(read().PreToolUse).toContainEqual(own);
+  });
+
+  test('Trail 拡張が後始末する廃止フックには触れない（旧版の Trail 拡張がまだ使っていることがある）', () => {
+    const retired: Entry = { hooks: [managed('safe-point.sh')] };
+    write({ Stop: [retired] });
+    setup();
+    expect(read().Stop).toContainEqual(retired);
   });
 
   test('hooks や command を持たないエントリがあっても落ちず、そのまま残す', () => {
     const odd = [{ matcher: 'Bash' }, { hooks: [] }, { hooks: [{ type: 'prompt', prompt: 'x' }] }];
     write({ Stop: odd, PreToolUse: odd });
-    setupBoth();
+    setup();
     expect(read().Stop.slice(0, 3)).toEqual(odd);
     expect(read().PreToolUse.slice(0, 3)).toEqual(odd);
   });

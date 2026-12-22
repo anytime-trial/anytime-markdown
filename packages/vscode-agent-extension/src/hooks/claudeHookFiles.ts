@@ -1,15 +1,14 @@
-// `~/.claude` のフックスクリプトと settings.json を扱う共通部品。
-// Agent 拡張（claudeHookSetup）と Trail 拡張（trailHookSetup）が同じ settings.json を更新するため、
-// 読み書きの規則をここに一本化する。
+// `~/.claude` のフックスクリプトと settings.json を扱う部品。
+// claudeHookSetup と memoryHookSetup が同じ settings.json を更新するため、読み書きの規則をここに一本化する。
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
-import { writeFileAtomic } from '../mcp/atomicWrite';
+import { writeFileAtomic } from '@anytime-markdown/vscode-common';
 
 export const CLAUDE_DIR = path.join(os.homedir(), '.claude');
-export const SETTINGS_PATH = path.join(CLAUDE_DIR, 'settings.json');
-export const SCRIPTS_DIR = path.join(CLAUDE_DIR, 'scripts');
+const SETTINGS_PATH = path.join(CLAUDE_DIR, 'settings.json');
+const SCRIPTS_DIR = path.join(CLAUDE_DIR, 'scripts');
 
 export function writeScript(filename: string, content: string): void {
   const scriptPath = path.join(SCRIPTS_DIR, filename);
@@ -88,7 +87,7 @@ export function removeHooksByScript(entries: HookEntry[], script: string): HookE
 
 /**
  * 拡張が登録した `~/.claude/scripts/<script>` のフックを entry 1 件へ置き換える。無ければ末尾へ足す（idempotent 登録用）。
- * 元の位置を保つのは、Agent 拡張と Trail 拡張が同じイベントへ登録するため。外して末尾へ足すと、
+ * 元の位置を保つのは、claudeHookSetup と memoryHookSetup が同じイベントへ登録するため。外して末尾へ足すと、
  * 起動のたびに両者の順序が入れ替わり settings.json が書き換わり続ける。
  * 利用者のフックと同居している場合は、利用者の分を元のエントリに残し、その直後へ entry を置く。
  */
