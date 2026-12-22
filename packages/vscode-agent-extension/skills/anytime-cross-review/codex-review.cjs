@@ -1,10 +1,14 @@
 #!/usr/bin/env node
 /**
  * anytime-cross-review: Codex code review の headless 起動ラッパ。
- * 純ロジックは export し node:test でテスト。副作用(codex spawn / git status)は
+ * 純ロジックは export し jest でテスト。副作用(codex spawn / git status)は
  * 依存注入で分離する。サンドボックス(bwrap)を起動できない環境でも動くよう codex は --dangerously-bypass-approvals-and-sandbox。
  */
 'use strict';
+
+const fs = require('node:fs');
+const path = require('node:path');
+const { spawn, spawnSync } = require('node:child_process');
 
 const START = '<<<CROSS-REVIEW-START>>>';
 const END = '<<<CROSS-REVIEW-END>>>';
@@ -16,22 +20,30 @@ const END = '<<<CROSS-REVIEW-END>>>';
  */
 const DEFAULT_CODEX_MODEL = 'gpt-6.3-astra';
 const DEFAULT_CODEX_EFFORT = 'medium';
+/** 5 分では 30 ファイル規模の diff で時間切れになった実績がある。 */
+const DEFAULT_TIMEOUT_MS = 15 * 60 * 1000;
 
 /**
- * CLI 引数から --model / --effort を解決する。値の欠けた指定は既定へフォールバックせず throw する
- * (意図と違うモデルで silent にレビューされる事故を防ぐ)。
+ * CLI 引数を解決する。`--base x` と `--base=x` の両形式を受理する。
+ * 値の欠落と不明な引数は、既定へフォールバックせず throw する
+ * (意図と違う対象・モデルで silent にレビューされる事故を防ぐ)。
  */
-function resolveCodexOptions(argv) {
-  // `--model gpt-6.2-sol` と `--model=gpt-6.2-sol` の両形式を受理する。`=` 形式を無視すると既定モデルで silent に走るため。
-  const pick = (flag, fallback) => {
-    const eq = argv.find((a) => a.startsWith(`${flag}=`));
-    const i = argv.indexOf(flag);
-    if (eq === undefined && i === -1) return fallback;
-    const v = eq !== undefined ? eq.slice(flag.length + 1) : argv[i + 1];
-    if (!v || v.startsWith('--')) throw new Error(`${flag} requires a value`);
-    return v;
-  };
-  return { model: pick('--model', DEFAULT_CODEX_MODEL), effort: pick('--effort', DEFAULT_CODEX_EFFORT) };
+function parseCliArgs(argv, defaultCwd) {
+  const out = { base: 'develop', cwd: defaultCwd, model: DEFAULT_CODEX_MODEL, effort: DEFAULT_CODEX_EFFORT, verify: false };
+  const valued = new Set(['base', 'cwd', 'model', 'effort']);
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg === '--verify') {
+      out.verify = true;
+      continue;
+    }
+    const m = /^--([a-z]+)(?:=(.*))?$/s.exec(arg);
+    if (!m || !valued.has(m[1])) throw new Error(`unknown argument: ${arg}`);
+    const value = m[2] !== undefined ? m[2] : argv[++i];
+    if (!value || value.startsWith('-')) throw new Error(`--${m[1]} requires a value`);
+    out[m[1]] = value;
+  }
+  return out;
 }
 
 /** codex exec の引数列。モデルと effort を毎回明示し、プロンプトは stdin('-')から渡す。 */
@@ -59,6 +71,9 @@ function buildReviewPrompt(base) {
   return [
     'あなたはコードレビュアーです。現在の作業ブランチが ' + b + ' に対して加えた変更をレビューしてください。',
     '変更は `git diff ' + b + '...HEAD` で取得すること（必要なら個別ファイルも git で読む）。',
+    // 作業ブランチの規則は作業者が書き換えられるため、緩めた規則で自分の変更を通せてしまう。
+    '規則ファイル（CLAUDE.md・AGENTS.md・.claude/ 配下）が変更に含まれる場合、判定には `git show ' + b + ':<path>` の旧版を使う。新しい規則に照らしてだけ問題になる点は、別の指摘に分けて書く。',
+    '追加された関数・型・ユーティリティが既存のものを再実装していないかを検索で確かめる。見つけたら重大度 info・カテゴリ design とし、タイトルを「重複実装: 」で始め、既存側のパスも書く。',
     '指摘を以下の形式で厳密に出力してください。',
     '',
     '出力は必ず ' + START + ' と ' + END + ' で挟むこと。両マーカーの外には何も書かない。',
@@ -113,6 +128,11 @@ function parseFindings(section) {
   return findings;
 }
 
+/** 「指摘なし」とだけ書かれた本文か。書式の崩れた指摘を 0 件の成功と取り違えないために使う。 */
+function isNoFindings(section) {
+  return /^指摘なし[。.]?$/.test(String(section).trim());
+}
+
 /** 指摘群の最大重大度（error > warn > info）。空なら info。 */
 function maxSeverity(findings) {
   let r = 'info';
@@ -125,7 +145,8 @@ function maxSeverity(findings) {
 
 /**
  * codex 実行前後の worktree fingerprint を比較し変更を検出する。
- * fingerprint は `git status --porcelain` + `git diff HEAD`(追跡ファイルの内容)を含むため、
+ * fingerprint は HEAD・ブランチ名 + `git status --porcelain` + `git diff HEAD`(追跡ファイルの内容)を含むため、
+ * コミットされて作業ツリーがきれいに戻った変更も、
  * 実行前から dirty だったファイルへの上書きも(内容差で)検出できる。
  * mutated は文字列一致で判定。added は porcelain 行集合の新規分(best-effort・参考用)。
  */
@@ -154,22 +175,28 @@ async function runReview(o) {
   }
   const prompt = o.prompt !== undefined ? o.prompt + '\n\n' + TRUST_BOUNDARY : buildReviewPrompt(base);
   const before = gitStatus();
+  const checkMutation = () => {
+    try {
+      return detectMutation(before, gitStatus());
+    } catch (e) {
+      // 変更が無いことを確かめられないので、逸脱があったものとして扱う。
+      return { mutated: true, added: [`fingerprint を取得できません: ${e.message}`] };
+    }
+  };
   let res;
   try {
     res = await runCodex({ base, prompt });
   } catch (e) {
     logger.error(`[cross-review] codex 起動失敗: ${e && e.message}`);
     // throw 前に codex がファイル変更していた可能性を排除するため catch でも mutation を検査する。
-    const afterErr = gitStatus();
-    const mutErr = detectMutation(before, afterErr);
+    const mutErr = checkMutation();
     if (mutErr.mutated) {
       logger.error(`[cross-review] codex 失敗かつ workspace 変更を検出: ${mutErr.added.join(', ')}`);
       return { ok: false, error: `codex spawn failed and workspace mutated: ${e && e.message}`, mutated: true, added: mutErr.added, findingCount: 0, maxSeverity: 'info', section: null };
     }
     return { ok: false, error: `codex spawn failed: ${e && e.message}`, mutated: false, findingCount: 0, maxSeverity: 'info', section: null };
   }
-  const after = gitStatus();
-  const mut = detectMutation(before, after);
+  const mut = checkMutation();
   if (mut.mutated) {
     logger.error(`[cross-review] codex がファイルを変更しました(read-only 逸脱): ${mut.added.join(', ')}`);
     return { ok: false, error: `workspace mutated: ${mut.added.join(', ')}`, mutated: true, added: mut.added, findingCount: 0, maxSeverity: 'info', section: null };
@@ -184,77 +211,172 @@ async function runReview(o) {
     return { ok: false, error: 'no review section (sentinels missing)', mutated: false, findingCount: 0, maxSeverity: 'info', section: null };
   }
   const findings = parseFindings(section);
+  // Round 2(prompt 指定)の本文は confirm / refute の判定なので、指摘の書式は求めない。
+  if (o.prompt === undefined && findings.length === 0 && !isNoFindings(section)) {
+    logger.error(`[cross-review] 本文が指摘の書式に合いません。本文:\n${section}`);
+    return { ok: false, error: 'review format mismatch (no "### N." heading)', mutated: false, findingCount: 0, maxSeverity: 'info', section };
+  }
   return { ok: true, error: null, mutated: false, findingCount: findings.length, maxSeverity: maxSeverity(findings), section };
+}
+
+/**
+ * レビュー対象を検証し、リポジトリのルートを返す。
+ * 対象が無いまま codex を起動すると「指摘なし」の成功に見えるため、起動前に throw する。
+ */
+function resolveTarget({ cwd, base, verify }) {
+  const root = runGit(cwd, ['rev-parse', '--show-toplevel']).trim();
+  if (verify) return root;
+  runGit(cwd, ['rev-parse', '--verify', '--quiet', '--end-of-options', `${base}^{commit}`]);
+  if (!runGit(cwd, ['diff', '--name-only', `${base}...HEAD`, '--']).trim()) {
+    throw new Error(`${base}...HEAD に差分がありません。--base と --cwd を確認してください: ${cwd}`);
+  }
+  return root;
+}
+
+/** git を実行して stdout を返す。失敗を空文字列にすると「変更なし」と区別できないため throw する。 */
+function runGit(cwd, args, { allowExit = [0] } = {}) {
+  const r = spawnSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  if (r.error) throw new Error(`git ${args.join(' ')} (cwd=${cwd}): ${r.error.message}`);
+  if (!allowExit.includes(r.status)) {
+    throw new Error(`git ${args.join(' ')} (cwd=${cwd}) exit ${r.status}: ${r.stderr.trim()}`);
+  }
+  return r.stdout;
+}
+
+/** worktree の fingerprint。codex 実行の前後で比べ、書き込みとコミットを検出する。 */
+function fingerprint(root) {
+  const head = runGit(root, ['rev-parse', 'HEAD']);
+  // detached HEAD では exit 1 になる。
+  const branch = runGit(root, ['symbolic-ref', '--quiet', 'HEAD'], { allowExit: [0, 1] });
+  const status = runGit(root, ['status', '--porcelain']);
+  const diff = runGit(root, ['diff', 'HEAD']);
+  // 未追跡ファイルは内容も含める: porcelain の `?? file` 行は書き換えても変わらず、git diff HEAD にも出ないため。
+  // -z が無いと日本語などのパスがエスケープされ、内容を読めない。
+  let untracked = '';
+  for (const f of runGit(root, ['ls-files', '--others', '--exclude-standard', '-z']).split('\0').filter(Boolean)) {
+    try {
+      untracked += `\n--- ${f} ---\n` + fs.readFileSync(path.join(root, f), 'utf8');
+    } catch (e) {
+      untracked += `\n--- ${f} (read error: ${e.message}) ---\n`;
+    }
+  }
+  return `HEAD ${head}branch ${branch}\n${status}\n--- git diff HEAD ---\n${diff}\n--- untracked ---\n${untracked}`;
+}
+
+/** child をリーダーとするプロセスグループへ signal を送る。既に終了していれば何もしない。 */
+function killGroup(child, signal) {
+  if (child.pid === undefined) return;
+  try {
+    if (process.platform === 'win32') child.kill(signal);
+    else process.kill(-child.pid, signal);
+  } catch (e) {
+    if (e.code !== 'ESRCH') throw e;
+  }
+}
+
+const KILL_GRACE_MS = 3000;
+
+/**
+ * codex を独立したプロセスグループで実行する。時間切れでも正常終了でも、残った子プロセスをグループごと止める
+ * (呼び出し元が fingerprint を取った後の書き込みを防ぐ)。自分でグループを抜けたプロセスは止められない。
+ */
+function runCodexProcess({ args, cwd, prompt, timeoutMs, onSpawn }) {
+  return new Promise((resolve) => {
+    const child = spawn('codex', args, { cwd, detached: process.platform !== 'win32', stdio: ['pipe', 'pipe', 'pipe'] });
+    onSpawn(child);
+    let stdout = '';
+    let stderr = '';
+    let timedOut = false;
+    let killTimer;
+    child.stdout.setEncoding('utf8').on('data', (d) => { stdout += d; });
+    child.stderr.setEncoding('utf8').on('data', (d) => { stderr += d; });
+    // codex が stdin を読み切らずに終わると EPIPE になる。結果は終了コードで判定する。
+    child.stdin.on('error', (e) => { stderr += `\ncodex stdin error: ${e.message}`; });
+    child.stdin.end(prompt);
+    const timer = setTimeout(() => {
+      timedOut = true;
+      killGroup(child, 'SIGTERM');
+      killTimer = setTimeout(() => killGroup(child, 'SIGKILL'), KILL_GRACE_MS);
+    }, timeoutMs);
+    const finish = (result) => {
+      clearTimeout(timer);
+      clearTimeout(killTimer);
+      resolve(result);
+    };
+    child.on('error', (e) => finish({ code: 1, stdout, stderr: `codex spawn error: ${e.message}` }));
+    child.on('exit', () => {
+      killGroup(child, 'SIGKILL');
+      // グループを抜けたプロセスがパイプを握っていても、close を待ち続けない。
+      setTimeout(() => { child.stdout.destroy(); child.stderr.destroy(); }, KILL_GRACE_MS).unref();
+    });
+    child.on('close', (code) => {
+      if (timedOut) finish({ code: 1, stdout, stderr: `codex timeout ${timeoutMs}ms` });
+      else finish({ code: code === null ? 1 : code, stdout, stderr });
+    });
+  });
 }
 
 module.exports = {
   buildReviewPrompt, TRUST_BOUNDARY, extractReviewSection, parseFindings, maxSeverity, detectMutation, runReview,
-  resolveCodexOptions, buildCodexArgs, DEFAULT_CODEX_MODEL, DEFAULT_CODEX_EFFORT, START, END,
+  parseCliArgs, buildCodexArgs, DEFAULT_CODEX_MODEL, DEFAULT_CODEX_EFFORT, START, END,
 };
 
-if (require.main === module) {
-  const { spawnSync } = require('node:child_process');
-  const args = process.argv.slice(2);
-  const baseIdx = args.indexOf('--base');
-  const base = baseIdx !== -1 ? args[baseIdx + 1] : 'develop';
-  const cwdIdx = args.indexOf('--cwd');
-  const cwd = cwdIdx !== -1 ? args[cwdIdx + 1] : process.cwd();
-  // --verify: Round 2 の相互検証。stdin のプロンプトを同じ read-only ガード下で codex 実行する。
-  const verify = args.includes('--verify');
-  const customPrompt = verify ? require('node:fs').readFileSync(0, 'utf8') : undefined;
+/** 終了コード: 0 成功 / 2 codex の失敗 / 3 read-only 逸脱 / 4 引数・レビュー対象の誤り(codex は未起動)。 */
+async function main() {
   const logger = {
     info: (m) => process.stderr.write(`[${new Date().toISOString()}] [INFO] ${m}\n`),
     error: (m) => process.stderr.write(`[${new Date().toISOString()}] [ERROR] ${m}\n`),
   };
-  let codexOptions;
+  let options;
+  let root;
   try {
-    codexOptions = resolveCodexOptions(args);
+    options = parseCliArgs(process.argv.slice(2), process.cwd());
+    root = resolveTarget(options);
   } catch (e) {
     logger.error(e.message);
-    // 引数エラーは起動側の誤り。exit 2(degrade)にすると Codex 欠落のまま続行されるため別コードにする。
-    process.exit(4);
+    // 起動側の誤り。exit 2(degrade)にすると Codex 欠落のまま続行されるため別コードにする。
+    return 4;
   }
-  logger.info(`codex model=${codexOptions.model} effort=${codexOptions.effort}`);
-  const CODEX_TIMEOUT_MS = Number(process.env.CROSS_REVIEW_TIMEOUT_MS) || 5 * 60 * 1000;
-  // worktree fingerprint: file レベル変化(porcelain・新規/未追跡含む) + 追跡ファイルの内容差(git diff HEAD)。
-  // 後者により実行前から dirty だったファイルへの上書きも検出できる(指摘#1)。
-  const gitStatus = () => {
-    const st = spawnSync('git', ['status', '--porcelain'], { cwd, encoding: 'utf8' });
-    const df = spawnSync('git', ['diff', 'HEAD'], { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
-    // 未追跡ファイルの内容も fingerprint に含める(指摘#2): porcelain の `?? file` 行は
-    // 既存 untracked を codex が書き換えても変わらず、git diff HEAD にも含まれないため。
-    const others = spawnSync('git', ['ls-files', '--others', '--exclude-standard'], { cwd, encoding: 'utf8' });
-    const fsMod = require('node:fs');
-    const pathMod = require('node:path');
-    let untracked = '';
-    for (const f of (others.stdout || '').split('\n').map((s) => s.trim()).filter(Boolean)) {
-      try {
-        untracked += `\n--- ${f} ---\n` + fsMod.readFileSync(pathMod.join(cwd, f), 'utf8');
-      } catch (e) {
-        untracked += `\n--- ${f} (read error: ${e.message}) ---\n`;
-      }
-    }
-    return (st.stdout || '') + '\n--- git diff HEAD ---\n' + (df.stdout || '') + '\n--- untracked ---\n' + untracked;
-  };
-  const runCodex = ({ prompt }) => {
-    // `codex exec review --base` は [PROMPT] と併用不可のため汎用 `codex exec` を使い、
-    // diff の取得方法はプロンプト側で指示する。サンドボックスを起動できない環境でも動くよう bypass。timeout で degrade 可能に(指摘#3)。
-    const r = spawnSync('codex', buildCodexArgs(codexOptions), {
-      cwd, input: prompt, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024, timeout: CODEX_TIMEOUT_MS,
+  // --verify: Round 2 の相互検証。stdin のプロンプトを同じ read-only ガード下で codex 実行する。
+  const prompt = options.verify ? fs.readFileSync(0, 'utf8') : undefined;
+  logger.info(`codex model=${options.model} effort=${options.effort} base=${options.verify ? '-' : options.base} root=${root}`);
+
+  // codex は別グループで走るため、ラッパが止められたときは明示的に止める。
+  let child;
+  for (const [signal, code] of [['SIGTERM', 143], ['SIGINT', 130], ['SIGHUP', 129]]) {
+    process.on(signal, () => {
+      if (child) killGroup(child, 'SIGKILL');
+      process.exit(code);
     });
-    if (r.error) {
-      const reason = r.error.code === 'ETIMEDOUT' ? `timeout ${CODEX_TIMEOUT_MS}ms` : r.error.message;
-      return { code: 1, stdout: r.stdout || '', stderr: `codex spawn error: ${reason}` };
-    }
-    return { code: r.status === null ? 1 : r.status, stdout: r.stdout || '', stderr: r.stderr || '' };
-  };
-  runReview({ base, prompt: customPrompt, runCodex, gitStatus, logger }).then((out) => {
-    if (!out.ok) {
-      logger.error(out.error || 'unknown error');
-      process.exit(out.mutated ? 3 : 2);
-    }
-    process.stdout.write(out.section + '\n');
-    logger.info(`findings=${out.findingCount} maxSeverity=${out.maxSeverity}`);
-    process.exit(0);
+  }
+  const out = await runReview({
+    base: options.base,
+    prompt,
+    logger,
+    gitStatus: () => fingerprint(root),
+    runCodex: (o) => runCodexProcess({
+      args: buildCodexArgs(options),
+      cwd: options.cwd,
+      prompt: o.prompt,
+      timeoutMs: Number(process.env.CROSS_REVIEW_TIMEOUT_MS) || DEFAULT_TIMEOUT_MS,
+      onSpawn: (c) => { child = c; },
+    }),
   });
+  if (!out.ok) {
+    logger.error(out.error || 'unknown error');
+    return out.mutated ? 3 : 2;
+  }
+  process.stdout.write(out.section + '\n');
+  logger.info(`findings=${out.findingCount} maxSeverity=${out.maxSeverity}`);
+  return 0;
+}
+
+if (require.main === module) {
+  main().then(
+    (code) => { process.exitCode = code; },
+    (e) => {
+      process.stderr.write(`[${new Date().toISOString()}] [ERROR] [cross-review] ${e.stack}\n`);
+      process.exitCode = 2;
+    },
+  );
 }

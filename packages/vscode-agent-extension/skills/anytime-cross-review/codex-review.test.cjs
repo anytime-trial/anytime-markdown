@@ -137,23 +137,6 @@ test('runReview は空文字列 prompt を既定プロンプトへフォール�
   assert.strictEqual(calls.length, 0);
 });
 
-test('resolveCodexOptions は未指定なら高重大度レビュー向けの gpt-6.3-astra / medium を返す', () => {
-  assert.deepStrictEqual(cr.resolveCodexOptions(['--base', 'develop']), { model: 'gpt-6.3-astra', effort: 'medium' });
-});
-
-test('resolveCodexOptions は --model / --effort で上書きできる', () => {
-  assert.deepStrictEqual(
-    cr.resolveCodexOptions(['--model', 'gpt-6.2-sol', '--effort', 'low']),
-    { model: 'gpt-6.2-sol', effort: 'low' },
-  );
-});
-
-test('resolveCodexOptions は値の欠けた --model / --effort を既定へフォールバックせず throw する', () => {
-  assert.throws(() => cr.resolveCodexOptions(['--model']), /--model/);
-  assert.throws(() => cr.resolveCodexOptions(['--model', '--verify']), /--model/);
-  assert.throws(() => cr.resolveCodexOptions(['--effort', '']), /--effort/);
-});
-
 test('buildCodexArgs は -m と model_reasoning_effort を必ず付け、プロンプトは stdin から読む', () => {
   assert.deepStrictEqual(
     cr.buildCodexArgs({ model: 'gpt-6.3-astra', effort: 'medium' }),
@@ -161,10 +144,166 @@ test('buildCodexArgs は -m と model_reasoning_effort を必ず付け、プロ�
   );
 });
 
-test('resolveCodexOptions は --model=<slug> / --effort=<level> 形式も受理し、既定へ黙って戻さない', () => {
-  assert.deepStrictEqual(
-    cr.resolveCodexOptions(['--model=gpt-6.2-sol', '--effort=high']),
-    { model: 'gpt-6.2-sol', effort: 'high' },
-  );
-  assert.throws(() => cr.resolveCodexOptions(['--model=']), /--model/);
+test('parseCliArgs は全オプションで `--x v` と `--x=v` を同じに扱う', () => {
+  const expected = { base: 'main2', cwd: '/w', model: 'm', effort: 'low', verify: true };
+  assert.deepStrictEqual(cr.parseCliArgs(['--base', 'main2', '--cwd', '/w', '--model', 'm', '--effort', 'low', '--verify'], '/here'), expected);
+  assert.deepStrictEqual(cr.parseCliArgs(['--base=main2', '--cwd=/w', '--model=m', '--effort=low', '--verify'], '/here'), expected);
+  assert.deepStrictEqual(cr.parseCliArgs([], '/here'), {
+    base: 'develop', cwd: '/here', model: cr.DEFAULT_CODEX_MODEL, effort: cr.DEFAULT_CODEX_EFFORT, verify: false,
+  });
+});
+
+test('parseCliArgs は値の欠落と不明な引数を既定へ戻さず throw する', () => {
+  assert.throws(() => cr.parseCliArgs(['--base'], '/h'), /--base/);
+  assert.throws(() => cr.parseCliArgs(['--cwd', '--verify'], '/h'), /--cwd/);
+  assert.throws(() => cr.parseCliArgs(['--base='], '/h'), /--base/);
+  assert.throws(() => cr.parseCliArgs(['--verify=1'], '/h'), /--verify/);
+  assert.throws(() => cr.parseCliArgs(['--bace', 'x'], '/h'), /--bace/);
+  assert.throws(() => cr.parseCliArgs(['develop'], '/h'), /develop/);
+});
+
+test('buildReviewPrompt は規則ファイルを base 版で読むことと、重複実装を info で書くことを指示する', () => {
+  const p = cr.buildReviewPrompt('main2');
+  assert.match(p, /git show main2:<path>/);
+  assert.match(p, /重複実装/);
+});
+
+const silent = { info() {}, error() {} };
+const wrap = (body) => `${cr.START}\n${body}\n${cr.END}`;
+
+test('runReview は書式の崩れた本文を 0 件の成功にせず、本文を返して失敗にする', async () => {
+  const r = await cr.runReview({
+    base: 'develop', runCodex: async () => ({ code: 0, stdout: wrap('## 1) error: 書式違いの指摘'), stderr: '' }), gitStatus: () => '', logger: silent,
+  });
+  assert.strictEqual(r.ok, false);
+  assert.match(r.error, /format/);
+  assert.match(r.section, /書式違いの指摘/);
+});
+
+test('runReview は「指摘なし」だけの本文を 0 件の成功にする', async () => {
+  for (const body of ['指摘なし', '指摘なし。']) {
+    const r = await cr.runReview({ base: 'develop', runCodex: async () => ({ code: 0, stdout: wrap(body), stderr: '' }), gitStatus: () => '', logger: silent });
+    assert.strictEqual(r.ok, true);
+    assert.strictEqual(r.findingCount, 0);
+  }
+});
+
+test('runReview は Round 2（prompt 指定）の本文に指摘の書式を求めない', async () => {
+  const r = await cr.runReview({
+    prompt: 'VERIFY', runCodex: async () => ({ code: 0, stdout: wrap('1: confirm'), stderr: '' }), gitStatus: () => '', logger: silent,
+  });
+  assert.strictEqual(r.ok, true);
+});
+
+test('runReview は実行後の fingerprint を取れなければ read-only 逸脱として扱う', async () => {
+  let n = 0;
+  const r = await cr.runReview({
+    base: 'develop',
+    runCodex: async () => ({ code: 0, stdout: wrap('指摘なし'), stderr: '' }),
+    gitStatus: () => { if (n++ > 0) throw new Error('git broken'); return ''; },
+    logger: silent,
+  });
+  assert.strictEqual(r.ok, false);
+  assert.strictEqual(r.mutated, true);
+});
+
+// 以下は実際の git と偽の codex でラッパを起動し、終了コードまで確かめる。
+describe('CLI', () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const { spawn, spawnSync } = require('node:child_process');
+  const script = path.join(__dirname, 'codex-review.cjs');
+  const NO_FINDINGS = `printf '${cr.START}\\n指摘なし\\n${cr.END}\\n'`;
+  let root;
+  let repo;
+
+  const git = (...args) => {
+    const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd: repo, encoding: 'utf8' });
+    assert.strictEqual(r.status, 0, r.stderr);
+    return r.stdout.trim();
+  };
+  const write = (name, text) => fs.writeFileSync(path.join(repo, name), text);
+  const stubCodex = (body) => fs.writeFileSync(path.join(root, 'bin', 'codex'), `#!/bin/bash\ncat > '${root}/prompt'\n${body}\n`, { mode: 0o755 });
+  const env = (extra) => ({ ...process.env, PATH: `${path.join(root, 'bin')}${path.delimiter}${process.env.PATH}`, ...extra });
+  const run = (args, extra = {}) => spawnSync(process.execPath, [script, ...args], { cwd: root, encoding: 'utf8', env: env(extra), input: '' });
+  const codexStarted = () => fs.existsSync(path.join(root, 'prompt'));
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  beforeEach(() => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'codex-review-'));
+    repo = path.join(root, 'repo');
+    fs.mkdirSync(repo);
+    fs.mkdirSync(path.join(root, 'bin'));
+    git('init', '-q', '-b', 'develop');
+    write('a.txt', 'a\n');
+    git('add', 'a.txt');
+    git('commit', '-qm', 'a');
+    git('checkout', '-qb', 'feature/x');
+    write('a.txt', 'b\n');
+    git('add', 'a.txt');
+    git('commit', '-qm', 'b');
+    stubCodex(NO_FINDINGS);
+  });
+  afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  test('正しい対象なら exit 0', () => {
+    const r = run(['--base=develop', `--cwd=${repo}`]);
+    assert.strictEqual(r.status, 0, r.stderr);
+    assert.match(r.stderr, /findings=0/);
+  });
+
+  test('存在しない base・git 管理外・不在の cwd・差分なし・不明な引数は、codex を起動せず exit 4', () => {
+    const cases = [
+      ['--base', 'nope', '--cwd', repo],
+      ['--cwd', path.join(root, 'bin')],
+      ['--cwd', path.join(root, 'missing')],
+      ['--base', 'feature/x', '--cwd', repo],
+      ['--unknown', '--cwd', repo],
+    ];
+    for (const args of cases) {
+      const r = run(args);
+      assert.strictEqual(r.status, 4, `${args.join(' ')}: ${r.stderr}`);
+    }
+    assert.strictEqual(codexStarted(), false);
+  });
+
+  test('codex がコミットしたら、作業ツリーがきれいでも exit 3', () => {
+    stubCodex(`cd '${repo}'; echo x >> a.txt; git add a.txt; git -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false commit -qm hacked; ${NO_FINDINGS}`);
+    assert.strictEqual(run(['--cwd', repo]).status, 3);
+  });
+
+  test('日本語名の未追跡ファイルの書き換えも exit 3', () => {
+    write('メモ.txt', '前');
+    stubCodex(`printf 後 > '${repo}/メモ.txt'; ${NO_FINDINGS}`);
+    assert.strictEqual(run(['--cwd', repo]).status, 3);
+  });
+
+  test('書式の崩れた本文は exit 2 とし、本文を stderr に残す', () => {
+    stubCodex(`printf '${cr.START}\\n## 1) error: 崩れた指摘\\n${cr.END}\\n'`);
+    const r = run(['--cwd', repo]);
+    assert.strictEqual(r.status, 2);
+    assert.match(r.stderr, /崩れた指摘/);
+    assert.strictEqual(r.stdout, '');
+  });
+
+  test('タイムアウトは exit 2 とし、残った子プロセスに書き込ませない', async () => {
+    stubCodex(`(sleep 2; echo late >> '${repo}/a.txt') & sleep 30`);
+    const r = run(['--cwd', repo], { CROSS_REVIEW_TIMEOUT_MS: '500' });
+    assert.strictEqual(r.status, 2, r.stderr);
+    assert.match(r.stderr, /timeout 500ms/);
+    await sleep(2500);
+    assert.strictEqual(git('status', '--porcelain'), '');
+  }, 15000);
+
+  test('ラッパが SIGTERM で止められたら codex も止める', async () => {
+    stubCodex(`(sleep 2; echo late >> '${repo}/a.txt') & sleep 30`);
+    const child = spawn(process.execPath, [script, '--cwd', repo], { cwd: root, env: env({}), stdio: ['pipe', 'ignore', 'ignore'] });
+    const exited = new Promise((resolve) => child.on('exit', resolve));
+    while (!codexStarted()) await sleep(20);
+    child.kill('SIGTERM');
+    await exited;
+    await sleep(2500);
+    assert.strictEqual(git('status', '--porcelain'), '');
+  }, 15000);
 });

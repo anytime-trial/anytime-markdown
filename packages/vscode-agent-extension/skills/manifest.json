@@ -1,10 +1,10 @@
 {
   "anytime-doc-authoring": 28,
-  "anytime-cross-review": 17,
+  "anytime-cross-review": 18,
   "anytime-loop-start": 29,
   "anytime-loop-stop": 4,
   "anytime-dev-audit": 19,
-  "anytime-dev-cycle": 45,
+  "anytime-dev-cycle": 46,
   "anytime-analysis": 24,
   "anytime-note": 3,
   "anytime-reverse-spec": 14
