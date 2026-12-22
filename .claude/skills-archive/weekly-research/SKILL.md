@@ -371,7 +371,7 @@ Trail は **エージェントによるソフトウェア開発プロセスそ�
 
   | 知見（影響度「高」） | テーマ | オーナー | 突合結果 | チケット |
   | --- | --- | --- | --- | --- |
-  | mermaid 12.0.0 が ELK を既定化 | `dev-tooling` | `packages/vscode-markdown-extension/skills/anytime-mermaid/SKILL.md` | 差分あり（レイアウト固定の指針なし） | T-NN |
+  | mermaid 12.0.0 が ELK を既定化 | `dev-tooling` | `packages/vscode-markdown-extension/skills/anytime-markdown-output/references/mermaid.md` | 差分あり（レイアウト固定の指針なし） | T-NN |
   | Next.js 16.3.3 の Critical 修正 | `dev-tooling` | `package.json` | 差分なし（16.3.5 適用済み） | — |
 - 結果を `<docsRoot>/report/weekly-research/[今日の日付 YYYY-MM-DD]-weekly-research.md` に保存する
 - ファイルの先頭に以下のフロントマターを付与する（Web アプリの `/report` ページ表示用）:

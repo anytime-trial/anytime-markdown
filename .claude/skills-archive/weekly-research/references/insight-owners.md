@@ -31,7 +31,7 @@ Why not: オーナーを `themes.json` 側に持たせない。`themes.json` は
 | `prompting` | `~/.claude/CLAUDE.md`「応答」節 |
 | `local-llm` | `packages/vscode-agent-extension/skills/anytime-dev-cycle/references/delegation.md` |
 | `competitors` | `packages/vscode-agent-extension/skills/anytime-dev-cycle/references/delegation.md`（Codex 委譲） |
-| `dev-tooling` | ルートと各パッケージの `package.json`（依存の版） / `packages/vscode-markdown-extension/skills/anytime-mermaid/SKILL.md`（mermaid） |
+| `dev-tooling` | ルートと各パッケージの `package.json`（依存の版） / `packages/vscode-markdown-extension/skills/anytime-markdown-output/references/mermaid.md`（mermaid） |
 | `mcp` | `.mcp.json` / `CLAUDE.md`「Trail DB」節 |
 | `rag-search` | 本スキルのトピック 11（Trail 機能改善提案）へ回す |
 | `evaluation` / `api-sdk` / `ide-terminal` / `enterprise` / `regulation` / `labor` / `dev-culture` | オーナーなし（観測のみ。突合しない） |

@@ -42,6 +42,8 @@ export const OBSOLETE_SKILL_NAMES: readonly string[] = [
   'anytime-spec-lookup',
   // 2026-08-22: anytime-markdown-output §10（出力後の検証）へ統合
   'anytime-markdown-check',
+  // 2026-12-22: anytime-markdown-output の references/mermaid.md へ統合
+  'anytime-mermaid',
 ];
 
 /**
