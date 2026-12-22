@@ -30,9 +30,6 @@ export const BUNDLED_STATIC_SKILLS: readonly BundledSkill[] = [
   // 受け入れ試験の「自動テストの内容確認」用に、実装済みテストの内容をレビューするテスト仕様書を
   // 新規作成・更新する。実装前の試験設計（anytime-doc-authoring §5）とは向きが逆。
   { name: 'anytime-test-spec' },
-  // セッション終了時の自己評価。
-  // 2026-08-05 に anytime-debrief からリネーム（出力形式でなく発火タイミングを名前に出した）。
-  { name: 'anytime-session-exit', oldNames: ['anytime-debrief'] },
   // 環境・設定の read-only 診断。trail の DB・MCP に依存しないため、2026-07-16 に
   // trail 拡張同梱から移動した（配置済みコピーは agent marker 未記録 → 初回 activate で上書き）。
   {
@@ -69,6 +66,9 @@ export const BUNDLED_STATIC_SKILLS: readonly BundledSkill[] = [
       'anytime-impl-test-design',
       'anytime-ux-archeologist',
       'ux-archeologist',
+      // 2026-12-22 に §6（完了通知）へ統合した。anytime-debrief はその旧名。
+      'anytime-session-exit',
+      'anytime-debrief',
     ],
     // 2026-12-19 に廃止した ollama 委譲のスクリプトと判定基準。
     obsoleteFiles: [

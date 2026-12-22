@@ -133,12 +133,11 @@ The extension installs Claude Code skills into your workspace `.claude/skills/` 
 | Skill | Purpose |
 | --- | --- |
 | `anytime-note` | Lets the AI read AI Note pages (images / tables / notes) and act on them |
-| `anytime-dev-cycle` | Base development skill that combines the full development flow with subagent rotation and Codex delegation |
+| `anytime-dev-cycle` | Base development skill that combines the full development flow with subagent rotation and Codex delegation. Also covers the completion report (progress, open items, concerns) |
 | `anytime-cross-review` | Claude and Codex review the same diff independently and cross-check each other's findings |
 | `anytime-doc-authoring` | Writing guide defining what to write per document type (spec / tech / proposal, etc.) and how to maintain the index; includes the requirements-definition template and post-implementation test design (formerly `anytime-impl-test-design`) |
 | `anytime-test-spec` | Inventories the implemented automated tests and creates or updates a test specification for reviewing what each test checks, not its results |
 | `anytime-analysis` | Analyzes a subject with a thinking-method guide and outputs the result as a proposal (RFC / ADR / lightweight) or a co-occurrence graph (`.cooc.json`) |
-| `anytime-session-exit` | Closes out a session by reporting progress, open items and concerns |
 | `anytime-dev-audit` | Diagnoses the PC environment and Claude Code configuration read-only and proposes an optimization plan |
 | `anytime-loop-start` / `anytime-loop-stop` | Starts/stops a loop that automatically executes `.tickets/` tickets one at a time |
 

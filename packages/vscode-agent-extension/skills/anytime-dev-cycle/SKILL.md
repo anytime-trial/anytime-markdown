@@ -1,7 +1,7 @@
 ---
 name: anytime-dev-cycle
 effort: medium
-description: "anytime-markdown で「実装して」「直して」「リファクタして」「変更して」「追加して」「開発サイクル」「提案から実装まで」「一気通貫」「/anytime-dev-cycle」と指示された時に使用。単発委譲（「Codex にやらせて」「Codex に委任」「codex exec で実装」）、サブエージェント回転（「サブエージェント回転」「毎タスク compact」「圧縮ステートで引き継ぐ」）、環境診断（「--check」「事前チェック」「preflight」）も対象。ドキュメント作成のみ・レビューのみ・リリースのみでは使わない。"
+description: "anytime-markdown で「実装して」「直して」「リファクタして」「変更して」「追加して」「開発サイクル」「提案から実装まで」「一気通貫」「/anytime-dev-cycle」と指示された時に使用。単発委譲（「Codex にやらせて」「Codex に委任」「codex exec で実装」）、サブエージェント回転（「サブエージェント回転」「毎タスク compact」「圧縮ステートで引き継ぐ」）、環境診断（「--check」「事前チェック」「preflight」）、セッションを締める完了報告（「デブリーフ」「debrief」「振り返り」。§6 のみ使う）も対象。ドキュメント作成のみ・レビューのみ・リリースのみでは使わない。"
 ---
 
 # anytime-dev-cycle — 開発基本スキル
@@ -24,6 +24,8 @@ description: "anytime-markdown で「実装して」「直して」「リファ�
 | 開発サイクル（既定） | 「実装して」「直して」「一気通貫で」 | §1 で種別判定し、§2 の工程を必要分だけ順に実行 |
 | 単発委譲 | 「Codex にやらせて」「codex exec で実装」 | サイクルを回さず `references/delegation.md` を読む |
 | 単発回転 | 「サブエージェント回転で」「毎タスク compact」 | サイクルを回さず `references/agent-rotation.md` を読む |
+
+「デブリーフ」「振り返り」など完了報告だけの指示では、サイクルもプリフライトも実行せず、§6 の報告項目だけを書く。
 
 モード判定が曖昧な場合だけ 1 回確認する。単発の「提案書を書いて」「技術記事を書いて」は `anytime-analysis` / `anytime-doc-authoring`、レビューだけは `pr-review-toolkit:code-reviewer` subagent / `anytime-cross-review`、リリースは `production-release` へ直行する。
 
@@ -251,10 +253,20 @@ abstain 出口は `references/stopping-rules-playbook.md` 共通。abstained 返
 | 実装タスクを「設計判断が絡むから」でメイン直執行にした | §3 の除外条件 E1〜E5 に当たるか `delegation-triage.cjs` で判定し、当たらなければ Codex へ委譲する |
 | 委譲を見送ったのに記録を残さなかった | 見送り行（`- 委譲見送り: [EN] <理由>`）をプラン / 作業記録へ残す。記録の無い見送りは主観の除外と区別できない |
 
-## 6. 完了通知テンプレ
+## 6. 完了通知
+
+作業を締める**最後の応答**には、次の 3 点を必ず含める（該当が無い項目は省く）。開発サイクルを回した時は下のテンプレに沿い、完了報告だけの指示では 3 点を通常の文章で書く。
+
+| 項目 | 内容 |
+| --- | --- |
+| 達成度 | 達成（依頼された成果が検証込みで完了）/ 部分達成（一部完了・残タスクあり）/ 未達成（主タスクが完了していない） |
+| 未解決事項 | 残タスク、確認できていないこと |
+| 次回の懸念点 | 次のセッションが注意すべきこと |
+
+自己評価は誇張しない。検証していない成果を「達成」にしない。
 
 ```text
-[anytime-dev-cycle] 完了
+[anytime-dev-cycle] 達成 | 部分達成 | 未達成
 - ブランチ: <作業ブランチ> → develop（ローカルマージ）
 - ルート: <判定種別> / 実施 <段...> / 省略 <段... と理由> / 実行手段 <codex | main[EN] | subagent>
 - 成果物: proposal <path or なし> / spec <path or なし> / plan <path or なし> / review <path or なし>
@@ -262,5 +274,7 @@ abstain 出口は `references/stopping-rules-playbook.md` 共通。abstained 返
 - drift 検知: <clean / 検知 N 件と対処 / 縮退（理由）/ 段5 省略につき未実施>
 - 委譲: codex <N 件・採用/差し戻し/abstain> / 見送り <N 件・除外 ID>
 - 検証: <実行コマンドと末尾サマリ。未実施があれば理由>
+- 未解決事項: <残タスク・確認できていないこと>
+- 次回の懸念点: <次のセッションが注意すべきこと>
 次の手順: push が必要なら明示指示。本番リリースは production-release。
 ```

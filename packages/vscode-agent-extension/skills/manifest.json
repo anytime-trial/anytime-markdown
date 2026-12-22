@@ -1,11 +1,10 @@
 {
-  "anytime-session-exit": 7,
   "anytime-doc-authoring": 25,
   "anytime-cross-review": 14,
   "anytime-loop-start": 26,
   "anytime-loop-stop": 3,
   "anytime-dev-audit": 17,
-  "anytime-dev-cycle": 39,
+  "anytime-dev-cycle": 40,
   "anytime-analysis": 21,
   "anytime-note": 2,
   "anytime-test-spec": 1

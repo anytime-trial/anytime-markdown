@@ -31,6 +31,17 @@ describe('BUNDLED_STATIC_SKILLS', () => {
     expect(wired).toEqual(bundled);
   });
 
+  it('統合した anytime-session-exit の旧 dir を、統合先の配置時に掃除する', () => {
+    const devCycle = BUNDLED_STATIC_SKILLS.find((s) => s.name === 'anytime-dev-cycle');
+    expect(devCycle?.oldNames).toEqual(expect.arrayContaining(['anytime-session-exit', 'anytime-debrief']));
+  });
+
+  it('oldNames は同梱中のスキルを指さない（配置した dir を次の activate で消してしまうため）', () => {
+    const names = new Set(BUNDLED_STATIC_SKILLS.map((s) => s.name));
+    const collisions = BUNDLED_STATIC_SKILLS.flatMap((s) => s.oldNames ?? []).filter((n) => names.has(n));
+    expect(collisions).toEqual([]);
+  });
+
   it('obsoleteFiles は同梱中のファイルを指さない（配置直後に消してしまうため）', () => {
     for (const skill of BUNDLED_STATIC_SKILLS) {
       for (const rel of skill.obsoleteFiles ?? []) {
