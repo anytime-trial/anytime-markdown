@@ -61,8 +61,7 @@ SKILL.md §5 から外部化した（progressive disclosure。proposal 20260730-
 
 ## 詳細設計（Detailed design）
 
-提案の具体。API / データモデル / フロー。複雑な分岐・順序は Mermaid 図で示す
-（`anytime-mermaid` スキルに従う）。
+提案の具体。API / データモデル / フロー。複雑な分岐・順序は Mermaid 図で示す。
 
 ## 欠点（Drawbacks）
 

@@ -126,7 +126,7 @@ VS Code 設定のうちパスを値に持つもの（例: `anytimeMarkdown.docsR
 3. **理想構成案**: (a) ディレクトリ（移動マッピング。再編不要ならそう明言する）(b) Claude Code 構成。振り分け原則は「常時必要＝CLAUDE.md／手続き＝skill／強制＝hook・permissions／隔離＝subagent」。
 4. **段階的実行プラン**: フェーズ分け・各フェーズ独立承認可・破壊的操作は「対象提示→退避→承認→実行」の順序を明記。
 5. **前回比デルタ**: `report/` に前回の `*-claude-code-setup-audit*` レポートがあれば、指摘の解消/残存/新規を冒頭サマリに含める（本スキルのデルタ原則を環境監査にも適用）。
-6. report ファイルは `anytime-markdown-output` 書式（`type: report`）で `<docsRoot>/report/` へ。索引再生成は `npm run report:index`。
+6. report ファイルは `type: report` の frontmatter（`anytime-doc-authoring` §1.5）を付けて `<docsRoot>/report/` へ。索引再生成は `npm run report:index`。
 
 ## 5. 是正フェーズの注意（承認後に別プランで実施）
 

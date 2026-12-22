@@ -14,7 +14,7 @@ description: "分析と分析結果の出力。対象を調査・分析し、提
 - **提案書**: RFC / ADR / 軽量提案の 3 形式を使い分けて生成し、プロジェクト規約の `proposal/` に保存する（§1〜§8）。proposal は **「やるべきか（Why / What）」** を扱う意思決定の材料・記録である。実装手順（How）は対象外で、採用後に `anytime-dev-cycle` 段3 の実装計画（`<docsRoot>/plan/`）が担う
 - **共起グラフ**: 調査・分析で抽出した用語と共起関係を `.cooc.json` として出力し、共起ビューアで可視化する（§9）
 
-出力は `anytime-markdown-output` スキル（`type: proposal`）に準拠する。\
+提案書の frontmatter は §4、出力後の点検は §7 に従う。\
 テンプレ構造は OSS の RFC / ADR 慣行を流用し、frontmatter・出力先のみ本プロジェクト規約に合わせる。\
 各フェーズの「考え方」は後述の **思考法ガイド** に従い、論理系で整理し・創造系で広げ・俯瞰系で統合する。
 
@@ -282,7 +282,7 @@ anytime-analysis — 分析し、結果を提案書(RFC / ADR / 軽量)または
 
 ## 4. frontmatter
 
-`anytime-markdown-output` スキルに従い、先頭に付与する。`type` は必ず `proposal`。
+次の形で先頭に付与する。`type` は必ず `proposal`。
 
 ```markdown
 ---
@@ -316,7 +316,7 @@ ADR / RFC / 軽量提案のテンプレート全文は **`references/templates.m
 
 ## 7. 仕上げ
 
-1. 複雑なロジック（分岐・順序・依存）は文章で粘らず **Mermaid 図**にする（`anytime-mermaid` スキル）
+1. 複雑なロジック（分岐・順序・依存）は文章で粘らず **Mermaid 図**にする
 2. 変数名・ファイル名・テーブル名などの固有名称はインラインコードで囲む
 3. **クリティカルシンキングで自己検証**: 主要な主張ごとに `True?（事実か）/ Why so?（なぜそう言えるか）/ So what?（だから何か）` を点検し、根拠の薄い断定を削る。仕上げに**メタ内省**（§2.2）で「この分析で問うていない重要な問い」を 1 つ挙げ、結論が変わらないか確認する
 4. **因果分解の検査**（原因分析を含む場合。§2.3 の適用漏れを機械的に潰す）
@@ -327,9 +327,7 @@ ADR / RFC / 軽量提案のテンプレート全文は **`references/templates.m
     - ● 対策可が 1 件も無い枝が残っていないか（残っていれば軸を変えて掘り直す）
     - 順位表があり、インパクトの根拠が問題文の定量値に接続しているか
 5. **根拠の解決検査**（自己申告で終わらせず、機械的に確かめる。§7.1）
-6. `anytime-markdown-output` スキル §10（出力後の検証）で検証する。**`~/.claude/scripts/validate-markdown.sh` は実在しない**（2026-08-14 実測）。出力先で手段が分かれる
-    - 出力先が `<docsRoot>`（既定の proposal 出力先）の場合、`format_markdown` は **MCP ルート外で `Access denied: path outside root directory` になり使えない**（同日実測）。frontmatter 必須キー（`title` / `date` / `type: proposal` / `lang` / `author` / `excerpt`）の実在を確認し、同スキル §10.2〜10.3 の意味判断チェックリストを手動で適用する
-    - 出力先が MCP ルート（`/anytime-markdown`）配下の場合のみ `mcp__mcp-markdown__format_markdown(path, mode="fix")` を実行し、返り値の `warnings` に対応する
+6. `anytime-doc-authoring` §1.5 の手順で、出力した文書を点検する。frontmatter は §4 のキーがそろっていることを確かめる
 7. 設計判断を含む場合は `clarity` 評価（1〜100）と理由をチャットで通知し、frontmatter にも記載する（評価基準は `anytime-doc-authoring`）
 
 

@@ -56,7 +56,7 @@ develop マージ前の品質ゲートを Claude と Codex の**二者独立レ�
 - **ブランチ名の正規化**: `<branch>` は `feature/...` 等 slash を含むため、ファイル名用に `git rev-parse --abbrev-ref HEAD | tr '/ ' '--'` で `<branch-slug>` に正規化してから使う（slash のままだと review doc がサブディレクトリ扱いになり命名規約から外れる）。
 - **Codex 指摘** → `<docsRoot>/review/<YYYYMMDD>-<branch-slug>-codex.ja.md` を作成:
   - frontmatter: `title` / `date` / `type: review` / `lang: ja` / `reviewer: codex` / `severity: <maxSeverity>`（ラッパ stderr の値）。
-  - 本文: codex-review.cjs の stdout。`anytime-markdown-output` 準拠。
+  - 本文: codex-review.cjs の stdout。
   - **`~/.claude/scripts/validate-markdown.sh` は存在しない**（2026-08-08 実測。手順どおり実行すると落ちる）。代わりに frontmatter 必須キー（`title` / `date` / `type` / `lang` / `reviewer` / `severity` / `excerpt`）の実在と、本文の `### N.` 件数がラッパ報告の `findings=N` と一致することを確認する。
 - **件数突合**: ラッパが報告した `findings=N` と review doc 内の `### N.` 件数が一致することを確認する。不一致は format drift の兆候 → 統合サマリに警告。
 - **Claude 指摘** は §5 の統合サマリに載せる（単独の review doc は作らない）。
