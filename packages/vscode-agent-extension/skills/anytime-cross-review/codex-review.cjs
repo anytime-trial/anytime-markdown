@@ -68,6 +68,7 @@ function buildReviewPrompt(base) {
     '- **重大度**: error | warn | info',
     '- **カテゴリ**: logic | spec | security | perf | naming | a11y | design | other',
     '- **対象**: <file_path:line>',
+    '- **観点**: §<code-review-checklist の章番号> | none（章番号が分からなければ none）',
     '',
     '**問題:** <何が問題か>',
     '**提案:** <どう直すか>',

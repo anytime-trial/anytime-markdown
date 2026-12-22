@@ -38,7 +38,7 @@ develop マージ前の品質ゲートを Claude と Codex の**二者独立レ�
 
 ### 2. Round 1 — 独立デュアルレビュー（並行）
 
-- **Claude**: `pr-review-toolkit:code-reviewer` subagent に diff レビューを依頼する。指摘の書式は Codex と揃える（`codex-review.cjs` の `buildReviewPrompt` が定める `### N. タイトル`＋重大度 / カテゴリ / 対象＋問題 / 提案）ので、委任プロンプトへ書き写す。
+- **Claude**: `pr-review-toolkit:code-reviewer` subagent に diff レビューを依頼する。指摘の書式は Codex と揃える（`codex-review.cjs` の `buildReviewPrompt` が定める `### N. タイトル`＋重大度 / カテゴリ / 対象 / 観点＋問題 / 提案）ので、委任プロンプトへ書き写す。
 - **Codex**: `node .claude/skills/anytime-cross-review/codex-review.cjs --base <base>` を実行する（**worktree からは §0 の絶対パス + `--cwd` 形式で起動する**）。
   - stdout = レビュー本文（`### N.` 形式・bold マーカー）、stderr に `findings=N maxSeverity=...`。
   - exit 0 = 成功 / 2 = codex 失敗（非ゼロ終了・timeout。廃止・改名された slug を渡した場合も含む）/ 3 = read-only 逸脱（codex がファイルを変更）/ 4 = 引数エラー（`--model` / `--effort` の値欠落）。

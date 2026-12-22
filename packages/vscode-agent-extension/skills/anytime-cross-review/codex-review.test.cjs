@@ -10,6 +10,7 @@ test('buildReviewPrompt は指摘の書式とセンチネルと read-only 制約
   assert.match(p, /### N\. タイトル/);
   // 指摘の書式を揃える bold マーカーを強制していること。
   assert.match(p, /- \*\*重大度\*\*: error \| warn \| info/);
+  assert.match(p, /- \*\*観点\*\*: §/);
   assert.match(p, /\*\*問題:\*\*/);
   assert.match(p, /\*\*提案:\*\*/);
   assert.match(p, /<<<CROSS-REVIEW-START>>>/);
