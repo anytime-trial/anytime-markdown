@@ -119,7 +119,7 @@ const pct = (a, b) => (b > 0 ? Math.round((a / b) * 1000) / 10 : null);
   const opusCost = byModel.filter((r) => /opus/i.test(r.model || '')).reduce((s, r) => s + r.cost, 0);
   const totalCacheRead = byModel.reduce((s, r) => s + r.cacheRead, 0);
 
-  // ── 料金表未登録モデルの検知（新モデル追加の主トリガ・proposal/20260719-model-pricing-accuracy）──
+  // ── 料金表未登録モデルの検知（新モデル追加の主トリガ）──
   // 既知 family は trail-activity pricing.ts の MODEL_PRICING と同期する（fail-visible: pricing.ts に
   // family を足してここが古いままなら誤検知として浮上し、沈黙はしない）。
   // 部分一致にするのは、再集計前の旧 DB にフル ID キー（claude-fable-5 等）が残るため。
@@ -206,7 +206,7 @@ const pct = (a, b) => (b > 0 ? Math.round((a / b) * 1000) / 10 : null);
     'c',
   );
 
-  // ── 衛生行動の減衰(3 期間の平均。T-17 / proposal 20260805-session-hygiene-delegation-decay) ──
+  // ── 衛生行動の減衰(3 期間の平均) ──
   // 上の expensiveNoCompact は「compact 0 回」の件数しか見ないため、11 回 → 3.7 回のような
   // 連続的な減衰を捉えられない。高コストセッションに絞って平均値を 3 期間並べる。
   // 平均メッセージ数を併記するのは、サブエージェント数・compact 回数の低下が

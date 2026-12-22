@@ -1,7 +1,7 @@
 # テンプレート（anytime-analysis SKILL.md §5 の外部化）
 
 本ファイルは `anytime-analysis` スキルの提案書テンプレート全文（ADR / RFC / 軽量提案）。\
-SKILL.md §5 から外部化した（progressive disclosure。proposal 20260730-anytime-analysis-skill-improvement 採択による）。\
+SKILL.md §5 から外部化した（progressive disclosure）。\
 文中の「§n」参照は SKILL.md の節番号を指す。
 
 
@@ -105,7 +105,7 @@ SKILL.md §5 から外部化した（progressive disclosure。proposal 20260730-
 ## 根本原因
 
 Why思考で why-why-why を 3 段以上掘り下げ、因果関係分析・システム思考で構造（ループ）を示す
-（再発防止提案では必須。global `CLAUDE.md` ルール）。\
+（再発防止提案では必須）。\
 氷山モデル（できごと→パターン→構造→メンタルモデル）で深層に降り、**レバレッジ点**（最小介入で最大効果の一点）を特定する。
 
 掘り方は SKILL.md §2.3 の因果分解の規律に従う。本文には次を残す。

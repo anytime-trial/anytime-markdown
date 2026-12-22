@@ -1,6 +1,6 @@
 # 実装後テスト設計 — 実装後テストを「変更の出口」から導出する（旧 anytime-impl-test-design）
 
-更新日: 2026-08-22（旧 `anytime-impl-test-design` スキルを `anytime-doc-authoring` へ統合。試験設計（SKILL.md §5）と実装後テスト設計を同じスキルで扱うため。内容は統合時点の本文を維持）
+更新日: 2026-12-22（旧 `anytime-impl-test-design` スキルを `anytime-doc-authoring` へ統合。試験設計（SKILL.md §5）と実装後テスト設計を同じスキルで扱うため。内容は統合時点の本文を維持）
 
 ## Overview
 
@@ -8,9 +8,9 @@
 
 理論的背骨は **Testing Trophy**（Kent C. Dodds）の4層 **Static（lint/型）/ Unit / Integration / E2E**。原則「**テストが実利用に似ているほど信頼が高い**」ゆえ、純粋ロジックの Unit だけでは実利用（mount・配線）に似ず信頼が出ない。Static 層（`tsc`）と Integration 層を**意図的に**足すのが本ガイドの眼目。
 
-これは anytime-markdown 固有（ts-jest/testMatch/jsdom・VS Code 拡張の Extension Host reload・脱React vanilla 移行を前提）。
+例は TypeScript（ts-jest / testMatch / jsdom）の Web アプリと VS Code 拡張を前提にしている。別の構成では、同じ層に当たる手段へ読み替える。
 
-> **REQUIRED BACKGROUND**: 実装前の純粋関数は global `~/.claude/CLAUDE.md`「実装時」の TDD 規約（実装前にユニットテストを作成）が担う。本ガイドはそれが届かない出口（配線/mount/型/i18n）を**実装後**に補完する相補関係。テスト網羅の監査は段6 で `pr-test-analyzer`（行カバレッジでなく振る舞いカバレッジ・契約をテスト）に委ねられる。
+> **REQUIRED BACKGROUND**: 実装前の純粋関数は TDD（実装前にユニットテストを作成）が担う。本ガイドはそれが届かない出口（配線/mount/型/i18n）を**実装後**に補完する相補関係。テスト網羅の監査は段6 で `pr-test-analyzer`（行カバレッジでなく振る舞いカバレッジ・契約をテスト）に委ねられる。
 
 ## なぜユニット green ≠ 完了か（検知ギャップ）
 
@@ -39,7 +39,7 @@
 | host 配線（postMessage/コールバック） | Unit→Integration | `onSaveFile`・`postMessage({type})` | 配線を純粋ヘルパ抽出し payload を検証 |
 | mount/描画（パネル/ポップアップ/マーカー） | Integration | `data-*`・コンテナ ID・ラベル | 実 element で mount し DOM 出現を検証する統合テスト |
 | 装飾 CSS/イベント・最終見た目 | Integration | クラス名（`.tiptap`・`.change-gutter-mark`） | 統合テスト |
-| ユーザーフロー（画面遷移・フォーム・i18n 表示・変換取込） | E2E | — | **web-app**=Playwright `npm run e2e -w packages/web-app`／**VS Code 拡張**=実機（compile→Extension Host Reload） |
+| ユーザーフロー（画面遷移・フォーム・i18n 表示・変換取込） | E2E | — | **Web アプリ**=プロジェクトの E2E コマンド（Playwright 等）／**VS Code 拡張**=実機（compile→Extension Host Reload） |
 
 > **E2E は automated（web-app）と 実機（拡張）で別物**。web-app は Playwright e2e harness があり自動実行する。VS Code 拡張は自動 e2e harness が無いため compile→Reload→観測が E2E 相当（`実機`）。混同しない。
 
@@ -108,7 +108,7 @@
 | --- | --- |
 | Static（`tsc --noEmit`） | コマンド＋`Found 0 errors`／exit 0 |
 | Unit/Integration（jest） | コマンド＋サマリ行 `Tests: N passed, N total`（pass/fail の語でなく数字） |
-| E2E（web-app・Playwright） | `npm run e2e -w packages/web-app` のサマリ行＋exit 0。不要と判断したら理由を残す |
+| E2E（Web アプリ） | プロジェクトの E2E コマンドのサマリ行＋exit 0。不要と判断したら理由を残す |
 | Golden Master / Characterization | **スナップショットファイル自体がエビデンス**。コミット済み golden master と新出力の diff が空＝パリティ証明 |
 | 実機（VS Code 拡張） | compile→Extension Host Reload した事実＋**スクショ or 観測記述**。「実機未確認」で終えるなら**理由を必須**で残す |
 
@@ -125,5 +125,5 @@
 - Testing Trophy（Static/Unit/Integration/E2E・「実利用に似ているほど信頼が高い」）: [Kent C. Dodds](https://kentcdodds.com/blog/the-testing-trophy-and-testing-classifications)
 - Characterization / Golden Master test（旧振る舞いのスナップショットで回帰検出）: Michael Feathers『Working Effectively with Legacy Code』／[Wikipedia](https://en.wikipedia.org/wiki/Characterization_test)
 - 振る舞いカバレッジ監査（行カバレッジでなく契約をテスト）: `pr-test-analyzer`（pr-review-toolkit）
-- 実装前の純粋関数 TDD: global `~/.claude/CLAUDE.md`「実装時」
+- 実装前の純粋関数: TDD（プロジェクトの CLAUDE.md に規約があれば従う）
 - 検証器の事前テスト（pass/fail fixture・客観/意味の判定切り分け・基盤失敗の区別）: [langchain-ai/langchain-skills eval-engineering/verifier-design](https://github.com/langchain-ai/langchain-skills/blob/main/config/skills/eval-engineering/references/verifier-design.md)

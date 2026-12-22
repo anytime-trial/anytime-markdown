@@ -20,7 +20,7 @@ flowchart TD
 ```
 
 - ELK の配置を意図して使う図に限り `layout: elk` を書いてよい。理由を図の直前の本文に 1 行残す。
-- mermaid 12 は既定のレイアウト（Dagre → ELK）・テーマ・見た目が変わる。12 へ上げる時は図を 1 枚ずつ直さず、`mermaid.initialize`（`packages/markdown-rich-editor/src/hooks/useMermaidRender.ts` 等）に `layout: "dagre"` と `look: "classic"` を足して、旧挙動を一括で固定する。
+- mermaid 12 は既定のレイアウト（Dagre → ELK）・テーマ・見た目が変わる。12 へ上げる時は図を 1 枚ずつ直さず、描画側の `mermaid.initialize` に `layout: "dagre"` と `look: "classic"` を足して、旧挙動を一括で固定する。
 
 ## 2. 図種の選択
 

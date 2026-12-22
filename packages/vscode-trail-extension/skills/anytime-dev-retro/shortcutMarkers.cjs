@@ -1,10 +1,10 @@
 'use strict';
 // shortcutMarkers.cjs — SHORTCUT 意図的簡略化マーカーの判定ロジック(単一の正)。
-// 消費者: grounding.cjs(台帳・観測) と scripts/check-shortcut-markers.mjs(CI ゲート)。
+// 消費者: grounding.cjs(台帳・観測) と、開発元リポジトリの CI ゲート。
 // 両者の意味ズレを防ぐため判定はここに一本化する。スキルディレクトリに置くのは
 // grounding が .vsix 同梱で単体配布されるため(scripts/ は配布物に含まれない)。
 //
-// 規約(~/.claude/rules/code-quality.md 2.1): マーカーは <内容>. ceiling: <上限>. upgrade: <契機>.
+// マーカーの書式は <内容>. ceiling: <上限>. upgrade: <契機>.
 // の 3 要素必須。実運用ではコメント行の折り返しがあるため、マーカー行に続く連続コメント行
 // (新たなマーカーを含まない)を 1 ブロックとして判定する。
 

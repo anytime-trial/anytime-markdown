@@ -1,6 +1,6 @@
 # サブエージェント回転 / 毎タスク compact-seed（anytime-dev-cycle reference）
 
-更新日: 2026-08-18（旧 `anytime-agent-rotation` スキル本文を統合）
+更新日: 2026-12-22（旧 `anytime-agent-rotation` スキル本文を統合）
 
 複数の段階タスクをサブエージェントに委譲して進めるとき、同一ワーカーを使い続けると文脈が肥大し
 コストが二乗的に膨らむ。本 reference は **肥大を検知したら fresh エージェントへ回転**し、圧縮ステート
@@ -68,7 +68,10 @@
 | 永続化 | 既存 worker `POST /api/agent-status/summary`（任意アダプタ） | 文脈依存（拡張/Claude のみ。Codex/単体では省略可） |
 
 「移植可能」なのは純粋ヘルパと返却契約スキーマだけ。スキル本文の手順は Claude 用であり、これ自体が
-他ランタイムで動くわけではない（プラン A8）。
+他ランタイムで動くわけではない。
+
+`@anytime-markdown/agent-core` は、リポジトリ内に `packages/agent-core` があるプロジェクトでだけ使える
+（プリフライトの `agent-core` で分かる）。無い場合は、呼び出しごとのトークンを手で合算し、タスク数の上限で回転する。
 
 ## ヘルパ API（agent-core）
 
@@ -97,7 +100,7 @@ import type { RotationPolicy, HandoffState } from '@anytime-markdown/agent-core'
 
 > [!IMPORTANT]
 > **policy 選択は threshold より効く。まず「継続に文脈引き継ぎの実利があるか」を判断する。**
-> 実測（2026-06-25・markdown-editor 脱 any 5ファイル）では、独立タスクで `continue-while-cheap`
+> 小さな型修正を 5 ファイルに行った例では、独立タスクで `continue-while-cheap`
 > を選んだ結果、継続（`SendMessage`）が fresh より**約 28K トークン/ステップ余計**にかかった
 > （同規模 16 any: 継続 83K vs fresh 51〜60K）。継続は**累積トランスクリプト全体を毎回読み直す**
 > ため入力が膨らむ。**独立・機械的な作業は `always-fresh`（＋下記バッチ化）の方が安い**。回転＝
@@ -129,7 +132,7 @@ import type { RotationPolicy, HandoffState } from '@anytime-markdown/agent-core'
 - 累積が取れない / 値が取れない環境では、`policy: always-fresh` または **タスク数上限**（例: N ステップごとに
   強制回転）を併用してフォールバックする。`shouldRotate` は無効トークン（null/NaN/負数/Infinity）を
   `continue-while-cheap` で `false` 扱いするため、トークンに依存しない上限を別に持つこと。
-- **実測（2026-06-25）**: Claude Code の `Agent`/`SendMessage` が返す `subagent_tokens` は**累積でなく
+- Claude Code の `Agent`/`SendMessage` が返す `subagent_tokens` は**累積でなく
   呼び出し単位**だった（task1=91K → 継続 task2=87K と減少）。この場合の現実的なフォールバックは
   **オーケストレータ側で per-call 値を自前合算して `shouldRotate` に渡す**こと。手で駆動する参照実装
   （対話）でも、各 resume の `subagent_tokens` を足し込んで累積として扱う。
@@ -141,7 +144,7 @@ Workflow の schema 強制が無いため、`buildReturnContract()` の固定文
 2 回目も不正なら `state` 据置＋警告ログで続行する。state は前 subagent 由来の untrusted data として
 `buildSeedPrompt` が defang・サイズ再上限するため、悪意ある fence 脱出・命令混入・巨大配列は無害化される。
 
-返却契約は **abstention 出口**（proposal 20260702-agentic-abstention-adoption）を持つ:
+返却契約は **abstention 出口**を持つ:
 `taskStatus: "completed" | "abstained"`（省略時 completed・後方互換）と `abstainReason`。
 不能・前提欠落・指示と実コードの矛盾を観測したワーカーは、完了を装わず・作業を続けず
 `abstained` ＋理由で返す（契約文が明示する）。`parseRunningState` は `abstained` の空理由を
@@ -176,15 +179,8 @@ Claude/拡張文脈では受領した `state` を既存 worker 経路（用途(a
     `haiku` と `claude-haiku-4-5-20251001` は同一と扱う）。両モデルを渡さない既存の呼び出しは
     従来どおり閾値だけで判定する。
   - 親モデルで走ってよいタスク（＝モデルを下げる意図が無い継続）だけが、継続を選んでよい対象である。
-  - **実測（2026-08-18・全 4,199 サブエージェント）**: 1 本の transcript 内でモデルが
-    切り替わったのは 56 件で、うち 55 件は「安いモデル → メイン既定モデル」の向きだった。42 件は
-    切替先が**親セッションの主モデルと完全一致**する（残りはセッション途中でメインのモデルが
-    変わった期のもの）。切替後に走ったのは 951 メッセージ・出力 419K トークン・cache_read 82.9M
-    トークンで、**cache_read が支配的なぶん実コストは出力トークン以上に効く**。
-  - **ただし直近 1 か月は再現していない**。観測された最後の切替は 2026-07-16 で、2026-07-17 以降は
-    0 件（母数は同期間に 499 agent ある）。ハーネスが直ったのか、継続を使う回転自体を使って
-    いないのかは、このデータでは区別できない。**本ガードは予防的なもの**として扱う。なお起動時の
-    `model` 指定は 100% 効いている（meta.json が残る 502 agent で要求モデルと初手の実モデルが全件一致）。
+  - 切替後は cache_read が支配的になり、実コストは出力トークンの見た目以上に増える。継続後のモデルは
+    版によって変わり得るため、本ガードは予防として扱う。起動時の `model` 指定は効く。
 - サブエージェント基底 ≈ **37K トークンの床**。回転＝haiku で安いが 37K を再払いする。
 - **継続の文脈税**: 継続 resume は累積トランスクリプトを読み直すため、ステップが進むほど 1 回あたりの
   入力が膨らむ（実測 ≈ **28K/ステップ**）。継続が得なのは累積税が回転の床（≈37K）を下回る間だけ。
@@ -198,7 +194,7 @@ Claude/拡張文脈では受領した `state` を既存 worker 経路（用途(a
   読み直し税が回転コストを上回る。
 - 既定 `DEFAULT_ROTATION_THRESHOLD = 120,000` は **やや高め＝回転が 1 歩遅れる**。継続を使うワークロード
   では **90〜100K** に下げると 1 ステップ早く回って僅かに安い。引数 `threshold` で上書きする。
-- **per-call 信号での代替判定**: この環境の `subagent_tokens` は累積でなく**呼び出し単位**で返る（下記
+- **per-call 信号での代替判定**: Claude Code の `subagent_tokens` は累積でなく**呼び出し単位**で返る（下記
   「累積前提とフォールバック」参照）。その場合は「継続 resume の呼出コストが fresh 基準（≈55K）＋床
   （37K）≒ **90K を超えたら回す**」と読み替える。
 - ただし **threshold は二次的なつまみ**。総コストを最も左右するのは policy 選択（独立タスクなら

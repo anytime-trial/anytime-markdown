@@ -22,7 +22,7 @@ description: "<docsRoot>/ 配下の Markdown（spec/tech/test/manual/proposal/pl
 
 - **共通ドキュメント**（設計書・テスト項目書・マニュアル等）: `[topic]/` フォルダを作成し、その中に `[topic].[lang].md`（日英両方）を出力する。画像は `[topic]/images/` に配置する。
 - **都度作成ドキュメント**（plan・review）: `[YYYYMMDD]-[topic].[lang].md` — 指示がなければ日本語のみ出力する。
-- **予約ファイル `index.[lang].md`（各フォルダ必須・OKF 段階開示）**: 索引の構成・自動生成（`scripts/gen-spec-index.mjs`・手書き禁止）・再生成必須の運用は `anytime-doc-authoring` スキル §1.2 に集約した。ドキュメントを追加・更新・改名・削除したら同スキルに従い索引を再生成する。
+- **予約ファイル `index.[lang].md`（各フォルダ必須・OKF 段階開示）**: 索引の構成・自動生成（生成の仕組みがあれば手書き禁止）・再生成必須の運用は `anytime-doc-authoring` スキル §1.2 に集約した。ドキュメントを追加・更新・改名・削除したら同スキルに従い索引を再生成する。
 - `lang` は `ja`（日本語）/ `en`（英語）。
 - 分類が不明な場合はユーザーに確認する。
 
@@ -198,14 +198,14 @@ Mermaid 図を作成・修正する前に `references/mermaid.md` を Read し�
 
 見出し前後の空行（上1・下1）・箇条書き/テーブル/引用の前後空行・連続空行の圧縮（最大2）・インデントのタブ→4スペース・行末空白除去・テーブルセル内コードスパンのパイプエスケープは **`format_markdown` が決定論的に自動修正**する。手動で確認・修正しない。
 
-- [ ] MCP ルート（`/anytime-markdown`）配下なら mcp-markdown の `format_markdown(path, mode="fix")`、ルート外（`<docsRoot>` 等）なら `npm run docs:format -- <path>` を実行する
+- [ ] MCP ルート配下なら mcp-markdown の `format_markdown(path, mode="fix")`、ルート外（`<docsRoot>` 等）ならプロジェクトの Markdown 整形コマンドを実行する（無ければ目視で直す）
 - [ ] 返り値の `warnings` を確認する（§10.3 の自動修正されない項目に対応）
 
 > [!IMPORTANT]
-> `format_markdown` が操作できるのは MCP サーバーのルート（`ANYTIME_MARKDOWN_ROOT`。anytime-markdown では `/anytime-markdown`）の配下だけである。\
+> `format_markdown` が操作できるのは MCP サーバーのルート（`ANYTIME_MARKDOWN_ROOT`。未設定ならサーバーの `cwd`）の配下だけである。\
 > **`<docsRoot>` はルート外**で、呼ぶと `Access denied: path outside root directory` を返す。出力先の大半がここなので、ルート外を既定と考える。
 
-ルート外のファイルは、コードリポジトリのルートで次を実行する。整形規則と書込ガード（ロック節に触れる変更は書き込まず exit 1）は MCP と同じで、ディレクトリを渡すと `*.md` を再帰処理する。
+ルート外のファイルは、プロジェクトの整形コマンドで直す。コードリポジトリの npm scripts に `docs:format` があれば次を実行する（整形規則と書込ガードは MCP と同じで、ロック節に触れる変更は書き込まず exit 1。ディレクトリを渡すと `*.md` を再帰処理する）。無ければ、上に挙げた整形の項目を目視で直す。
 
 - 書き込み: `npm run docs:format -- <path>...`
 - 検出のみ（変更ありなら exit 1）: `npm run docs:format:check -- <path>...`

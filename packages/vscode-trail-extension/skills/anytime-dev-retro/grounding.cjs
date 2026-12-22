@@ -8,7 +8,7 @@
  *
  * 使い方:
  *   node grounding.cjs [dbDir]
- *   dbDir 省略時は <cwd>/.anytime/trail/db → /anytime-markdown/.anytime/trail/db の順で探索。
+ *   dbDir 省略時は <cwd>/.anytime/trail/db を読む。
  *
  * 出力はそのまま <docs>/report/_signals/<YYYYMMDD>.json に保存してデルタ比較に使う。
  */
@@ -70,8 +70,8 @@ function summarizeCost(cost) {
   return {
     byModel: cost.map((r) => ({ model: r.model, sessions: r.sessions, cost: r.cost })),
     totalCost: Math.round(totalCost * 100) / 100,
-    // 占有率(比)だけでは分母の縮小で上昇し「増加=悪化」を誤判定する(2026-08-19 実測:
-    // 占有率 53.7->62.4% の一方で Opus 絶対コストは 11,766->11,431 USD と微減)。
+    // 占有率(比)だけでは分母の縮小で上昇し「増加=悪化」を誤判定する
+    // (Opus の絶対コストが減っていても、ほかのモデルがそれ以上に減れば占有率は上がる)。
     // 昇格閾値を「占有率 +5pt かつ絶対増」の AND 条件にするための絶対値を併記する。
     opusCostUsd: Math.round((opus ? opus.cost || 0 : 0) * 100) / 100,
     opusCostSharePct: pct(opus ? opus.cost || 0 : 0, totalCost),
@@ -224,8 +224,7 @@ const snapshot = { generatedAt: new Date().toISOString(), dbDir: DB_DIR, errors:
     bugToReviewRatio: reviewFindings > 0 ? Math.round((bugFixes / reviewFindings) * 10) / 10 : null,
     findingsBySeverity: rows(q(db, 'SELECT severity, COUNT(*) c FROM caravan_review_findings GROUP BY severity')),
     addressedFindings: num(q(db, 'SELECT COUNT(*) c FROM caravan_review_findings WHERE addressed_commit_sha IS NOT NULL'), 'c'),
-    // 重大度別の対処率。info は対処任意のため全体の対処率は実態より悪く出る
-    // (2026-08-19 実測: 未対処 1,117 件のうち 589 件=47.6% が info)。
+    // 重大度別の対処率。info は対処任意のため全体の対処率は実態より悪く出る。
     // 全体だけを見ると閾値が毎回発火し、提案の量産がチケット滞留を増やす。
     bySeverity: rows(q(db, `SELECT severity,
               COUNT(*) total,
@@ -408,7 +407,6 @@ const snapshot = { generatedAt: new Date().toISOString(), dbDir: DB_DIR, errors:
 // 主材料は **申告が空なのに人が modified した判断**（一意に定まると言い切ったのに覆された）で、
 // これが具体化観点(elaboration checklist)の昇格候補になる。申告できたもの(非空)は既に
 // 運用が働いた記録なので、学ぶべきは取りこぼした側にある。
-// 正本: <docsRoot>/proposal/20260807-elaboration-checklist.ja.md
 {
   const hasTable = (db, name) =>
     db != null && rows(q(db, `SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?`, [name])).length > 0;
@@ -489,7 +487,7 @@ const snapshot = { generatedAt: new Date().toISOString(), dbDir: DB_DIR, errors:
       originPrompt: r.originPrompt == null ? null : String(r.originPrompt).replace(/\s+/g, ' ').slice(0, 120),
       points: r.points.map((p) => String(p).slice(0, 100)),
     });
-    // ゲート理由分布（DCT-19 観測・proposal 20260815-ai-review-approval-intake）。
+    // ゲート理由分布（DCT-19 観測）。
     // doctrine_silent / no_canon_citation の比率は canon 補完で削れる母集団、
     // underspecified_instruction は論点の回答（log.md の承認の子項目「論点: <論点> → <回答>」）が書かれているかを映す。
     // 全期間で数える（分布の前回比デルタを取るため。SINCE で切ると母数が薄く比率が暴れる）
@@ -548,7 +546,7 @@ const snapshot = { generatedAt: new Date().toISOString(), dbDir: DB_DIR, errors:
     '.next', 'coverage', '.worktrees', '.vscode-test',
   ]);
   const EXT = new Set(['.ts', '.tsx', '.js', '.jsx', '.cjs', '.mjs']);
-  // 判定は shortcutMarkers.cjs に一本化(CI ゲート scripts/check-shortcut-markers.mjs と同一実装。
+  // 判定は shortcutMarkers.cjs に一本化(CI の検査がある場合も同じ実装を使う。
   // 折り返しコメント行を 1 ブロックとして ceiling/upgrade を判定する)。
   const { collectShortcutMarkers, MARKER_NEEDLE } = require('./shortcutMarkers.cjs');
   const MAX_FILES = 20000;
@@ -650,8 +648,8 @@ const snapshot = { generatedAt: new Date().toISOString(), dbDir: DB_DIR, errors:
              WHERE skill IS NOT NULL AND skill != '' AND timestamp >= datetime('now','-30 days')
              GROUP BY skill ORDER BY n DESC`),
     );
-    // 前 30 日窓(60〜30 日前)。版数バンプ(改訂)後に発火が減ったかを 2 窓比較で判定する材料
-    // (proposal/20260716-prompt-feedback-loops)。判定自体は SKILL.md §2 のデルタ比較が行う。
+    // 前 30 日窓(60〜30 日前)。版数バンプ(改訂)後に発火が減ったかを 2 窓比較で判定する材料。
+    // 判定自体は SKILL.md §2 のデルタ比較が行う。
     const usagePrev = rows(
       q(db, `SELECT skill, COUNT(*) n FROM activity_messages
              WHERE skill IS NOT NULL AND skill != ''
@@ -721,7 +719,7 @@ const snapshot = { generatedAt: new Date().toISOString(), dbDir: DB_DIR, errors:
 
 // ── docs: 委任成績(委譲契約テンプレの版数×結果) ─────────────────────────────
 // plan ファイルの「- 委譲結果: 雛形vN <採用|差し戻し|abstain>」行を集計し、委任テンプレ改訂の
-// 効果測定材料にする(proposal/20260716-prompt-feedback-loops)。記録書式は
+// 効果測定材料にする。記録書式は
 // anytime-dev-cycle references/delegation.md が定義する(書式変更時は本正規表現も追随)。
 {
   try {

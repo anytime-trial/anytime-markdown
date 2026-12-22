@@ -2,7 +2,7 @@
 /**
  * anytime-cross-review: Codex code review の headless 起動ラッパ。
  * 純ロジックは export し node:test でテスト。副作用(codex spawn / git status)は
- * 依存注入で分離する。bwrap 不可環境のため codex は --dangerously-bypass-approvals-and-sandbox。
+ * 依存注入で分離する。サンドボックス(bwrap)を起動できない環境でも動くよう codex は --dangerously-bypass-approvals-and-sandbox。
  */
 'use strict';
 
@@ -41,7 +41,7 @@ function buildCodexArgs({ model, effort }) {
 
 /**
  * Round 1 / Round 2 共通で Codex に渡す信頼境界。
- * Why: Codex は ~/.claude/rules/untrusted-content.md を読まず、bypass 起動で機構的な縛りも無い。
+ * Why: Codex は Claude 側の CLAUDE.md・rules を読まず、bypass 起動で機構的な縛りも無い。
  * diff・コメント・文字列リテラルや、Round 2 で転載される指摘本文に仕込まれた指示はプロンプトで止めるしかない。
  */
 const TRUST_BOUNDARY = [
@@ -238,7 +238,7 @@ if (require.main === module) {
   };
   const runCodex = ({ prompt }) => {
     // `codex exec review --base` は [PROMPT] と併用不可のため汎用 `codex exec` を使い、
-    // diff の取得方法はプロンプト側で指示する。bwrap 不可環境ゆえ bypass。timeout で degrade 可能に(指摘#3)。
+    // diff の取得方法はプロンプト側で指示する。サンドボックスを起動できない環境でも動くよう bypass。timeout で degrade 可能に(指摘#3)。
     const r = spawnSync('codex', buildCodexArgs(codexOptions), {
       cwd, input: prompt, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024, timeout: CODEX_TIMEOUT_MS,
     });

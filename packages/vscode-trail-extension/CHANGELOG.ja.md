@@ -6,6 +6,10 @@
 
 ## [Unreleased]
 
+### 変更
+
+- 同梱スキル `anytime-dev-retro`: 開発元の環境だけにある資料・スクリプト・パスへの参照を外し、どのプロジェクトでも使える記述にしました。チケットの `workspace` は、固定の名前でなく設定かフォルダ名から決めます。
+
 ### 削除
 
 - Kill Switch のコマンド（`Anytime Trail: Kill Switch` / `Kill Switch 解除`）を削除しました。Anytime Agent 拡張の `Anytime Agent: Kill Switch` / `Kill Switch 解除` を使ってください。遮断するフックを入れるのは Agent 拡張なので、Trail 拡張だけの環境では、発動しても遮断されませんでした。

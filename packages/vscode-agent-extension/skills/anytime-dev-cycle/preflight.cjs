@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// anytime-dev-cycle プリフライト（設計書 spec/90.skill/anytime-dev-cycle.ja.md §2.1）。
+// anytime-dev-cycle プリフライト。
 //
 // 実行環境の前提（git/develop・docs リポ・スキル完全性・委譲先 CLI 等）と事前調査
 // （未完了プラン・git 概況）を検査し、結果を <workspace>/.anytime/dev-cycle-preflight.json
