@@ -2824,11 +2824,11 @@ export class TrailDataServer {
    * 手動の Rollback / Kill Switch は理由を記録しないため、突き合わせが無い行は reasonSource: null
    * （viewer が「理由未記入」と出す）。log.md 側が読めなくても一覧そのものは返す。
    */
-  private async handleListEmergencyEvents(res: http.ServerResponse, params: URLSearchParams): Promise<void> {
+  private handleListEmergencyEvents(res: http.ServerResponse, params: URLSearchParams): void {
     try {
       const limit = Number.parseInt(params.get('limit') ?? '100', 10);
       const recorded = this.trailDb.listEmergencyEvents(Number.isNaN(limit) ? 100 : limit);
-      const events = withJudgmentLogReasons(recorded, await this.caravanApi.listJudgmentLogEmergencyReasons());
+      const events = withJudgmentLogReasons(recorded, this.caravanApi.listJudgmentLogEmergencyReasons());
       res.writeHead(200, JSON_HEADERS);
       res.end(JSON.stringify({ events }));
     } catch (e) {

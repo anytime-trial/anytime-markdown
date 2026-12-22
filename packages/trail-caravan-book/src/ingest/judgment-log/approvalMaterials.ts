@@ -77,7 +77,12 @@ const ARTIFACT_VERSION_VALUE = /^(\/.+)@([0-9a-fA-F]{7,40}|sha256:[0-9a-fA-F]{12
  * 埋め忘れた雛形を材料として数えると、材料の無い代行が成立してしまう（fail-closed に反する）。
  * `Array<string>` のような山括弧の本文と区別するため、括弧の中に日本語を含むものだけを雛形とみなす。
  */
-const TEMPLATE_PLACEHOLDER = /<[^<>]*[\u3040-\u30ff\u4e00-\u9fff][^<>]*>/;
+const ANGLE_BRACKETED = /<[^<>]*>/g;
+const JAPANESE_CHAR = /[\u3040-\u30ff\u4e00-\u9fff]/;
+
+function hasTemplatePlaceholder(value: string): boolean {
+  return (value.match(ANGLE_BRACKETED) ?? []).some((part) => JAPANESE_CHAR.test(part));
+}
 
 function badValue(child: JudgmentLogChild, expected: string): MaterialProblem {
   return { kind: 'invalid_child_value', text: `「${child.key}」の値「${child.value}」は ${expected} ではありません` };
@@ -85,7 +90,7 @@ function badValue(child: JudgmentLogChild, expected: string): MaterialProblem {
 
 /** 材料の子項目 1 件を積む。書式外の値は捨てて警告を返す。根拠と想定失敗は最初の値を使う。 */
 export function applyMaterial(acc: MaterialsAccumulator, child: JudgmentLogChild, key: ApprovalMaterialKey): MaterialProblem {
-  if (TEMPLATE_PLACEHOLDER.test(child.value)) return badValue(child, '雛形の <…> を埋めた本文');
+  if (hasTemplatePlaceholder(child.value)) return badValue(child, '雛形の <…> を埋めた本文');
   switch (key) {
     case '根拠':
     case '想定失敗':

@@ -1737,7 +1737,7 @@ export class CaravanApiHandler {
    * log.md の `緊急操作` から取り込んだ理由（spec 31.trail/24 FR-JL-11）。緊急イベントの一覧 API で
    * activity_emergency_log の行と突き合わせる。DB が無い・読めないときは空（理由未記入として出る）。
    */
-  async listJudgmentLogEmergencyReasons(): Promise<JudgmentLogEmergencyReason[]> {
+  listJudgmentLogEmergencyReasons(): JudgmentLogEmergencyReason[] {
     const db = this.openReadOnly();
     if (!db) return [];
     try {

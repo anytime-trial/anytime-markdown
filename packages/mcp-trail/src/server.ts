@@ -347,8 +347,8 @@ export function createMcpServer(options: McpTrailOptions = {}): McpServer {
     { description: 'Evaluate whether a What approval may be delegated, BEFORE asking the human. Writes nothing (no DB, no file): the record is the 承認 entry you append to the task judgment log <docsRoot>/records/tasks/<task_id>/log.md. Flow (D2): call this → if gate.verdict is "delegable" AND your judgment is "approve" (canDelegate=true), proceed WITHOUT asking and append "- 承認: <subject>（代行: 承認）。<理由>" with 引用 and 規範版 children (a delegation without them is not counted); otherwise ask the human and append "- 承認: <subject>（人: 承認 | 修正して承認 | 差し戻し）。<理由>". Every 承認 (human or delegated) must also carry 根拠 / 却下案 (one line per alternative, or なし) / 想定失敗 / 成果物版 (one line per artifact) children: a delegation missing any is not counted, a human approval missing any is ingested with a missing_materials warning. howToRecord returns the entry template. Citations are resolution-checked (file exists + verbatim quote). Omitting target_paths, severity, operation_kind or underspecified_points escalates (fail-closed); a non-empty underspecified_points escalates with underspecified_instruction — ask the human those points and write their answers as "論点: <点> → <回答>" in log.md, then call again: answered points count as resolved. Points declared in earlier 承認 entries of the same subject are read straight from log.md and cannot be dropped (unioned back and reported in droppedPoints, DCT-19). A task without a log.md escalates with task_log_missing. Package add/update, destructive operations, remote push and production release always escalate — declare them via operation_kind.', inputSchema: {
       ...EvaluateDoctrineGateInputSchema.shape,
     }, },
-    async (args) => {
-      const result = await handleEvaluateDoctrineGate(args);
+    (args) => {
+      const result = handleEvaluateDoctrineGate(args);
       return { content: [{ type: 'text' as const, text: JSON.stringify(result, null, 2) }] };
     },
   );

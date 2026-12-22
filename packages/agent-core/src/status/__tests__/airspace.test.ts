@@ -690,6 +690,13 @@ describe('parseBashWriteTargets — Bash 経由の書き込み対象を推定す
       '/repo/b.ts',
     ]);
   });
+
+  test('サブシェルの途中に極端に長い空白があっても時間がかからない', () => {
+    const command = `(cd /repo/sub && echo a${' '.repeat(200_000)}b > out.txt )`;
+    const start = performance.now();
+    expect(parseBashWriteTargets(command, '/repo')).toEqual(['/repo/sub/out.txt']);
+    expect(performance.now() - start).toBeLessThan(1_000);
+  });
 });
 
 describe('evaluateWriteConflict — claim.files と突合する', () => {
