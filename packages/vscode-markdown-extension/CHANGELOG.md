@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 - The edit lock check no longer reads Claude Code conversation logs (`~/.claude/projects/`). The lock behaves as before.
 - The bundled skill `anytime-mermaid` was merged into `anytime-markdown-output`. The copy deployed by this extension in `.claude/skills/anytime-mermaid/` is deleted on activation.
+- The bundled skill `anytime-markdown-output` is shorter. General Markdown syntax was removed, and the details of `c4Scope` and chart design moved to `references/`, so they are read only when needed.
 
 ### Removed
 
