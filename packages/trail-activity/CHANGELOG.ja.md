@@ -6,6 +6,12 @@
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-22
+
+### 削除
+
+- C4 の手入力（`activity_c4_manual_*` の表、`mergeManualIntoC4Model` など）、検証台帳（`activity_verification_runs`）、トークン予算の判定を削除しました。廃止した表の名前は `RETIRED_ACTIVITY_TABLES` にあり、DB の初期化時に削除されます。
+
 ## [2.1.1] - 2026-12-21
 
 ### 修正

@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.59.0] - 2026-12-22
+
+### Removed
+
+- Removed the ticket board page `/tickets` and its APIs (`/api/tickets`, `/api/github/tickets`).
+- Removed adding and editing elements, relationships and groups in the C4 diagram, together with the APIs (`/api/c4/manual-*`). The C4 diagram now shows only the results of code analysis.
+
 ## [0.58.3] - 2026-12-21
 
 ### Security

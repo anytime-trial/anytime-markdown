@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-22
+
 ### Added
 
 - Commands to engage and release the Kill Switch by hand: `Anytime Agent: Kill Switch` / `Release Kill Switch`. They moved here from the Anytime Trail extension, so the commands now live in the same extension as the blocking hook.
@@ -61,6 +63,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - The bundled development-process skills no longer refer to Anytime Trail. `anytime-analysis`, `anytime-cross-review` and `anytime-dev-cycle` use the Git history, review documents and searches of the design documents instead of the Trail databases and MCP server.
 - Bundled skill `anytime-dev-audit`: the diagnosis of Anytime Trail ingestion (D1–D5) and its scripts were removed. The check for settings that still point to another project (formerly D7) remains as a written step.
 - Bundled skills no longer refer to the skills of the Anytime Markdown extension (`anytime-markdown-output`, `anytime-markdown-usage`, `anytime-mermaid`). The rules for front matter, output folders and the check after writing are now in `anytime-doc-authoring`, so the skills work with this extension alone.
+- The ticket board was removed: the sidebar view, the open, reload and GitHub sign-in commands, and the settings `anytimeAgent.tickets.provider` and `anytimeAgent.tickets.github.*`. Your ticket files are kept. `anytimeAgent.tickets.directory` and `anytimeAgent.tickets.workspace`, which `anytime-loop-start` uses, are unchanged.
 
 ### Fixed
 

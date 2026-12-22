@@ -86,7 +86,7 @@ describe('removeTrailHooks', () => {
   });
 
   test.each([
-    ['後ろへつなげた', 'bash ~/.claude/scripts/safe-point.sh && bash ~/.claude/scripts/own.sh'],
+    ['後ろへつなげた', 'bash ~/.claude/scripts/safe-point.sh && bash ~/.claude/scripts/own.sh'], // test-safety-allow: フックのコマンド文字列。HOME は一時ディレクトリへ差し替え済みで、実パスへは書き込まない
     ['改行でつなげた', 'bash ~/own.sh\nbash "$HOME/.claude/scripts/safe-point.sh"'],
   ])('利用者が%s登録は残し、参照先のスクリプトと部品も消さずに知らせる', (_name, command) => {
     write({ hooks: { Stop: [{ hooks: [{ type: 'command', command }] }] } });
@@ -142,12 +142,12 @@ describe('removeTrailHooks', () => {
   });
 
   test.each([
-    ['シェルなし', '~/.claude/scripts/safe-point.sh'],
+    ['シェルなし', '~/.claude/scripts/safe-point.sh'], // test-safety-allow: フックのコマンド文字列。HOME は一時ディレクトリへ差し替え済みで、実パスへは書き込まない
     ['$HOME', 'bash $HOME/.claude/scripts/safe-point.sh'],
     ['${HOME}', 'bash ${HOME}/.claude/scripts/safe-point.sh'],
     ['引用符つき', 'bash "$HOME"/.claude/scripts/safe-point.sh'],
     ['全体を引用', 'bash "$HOME/.claude/scripts/safe-point.sh"'],
-    ['環境変数つき', `TRAIL_HOME='/w/.anytime/trail' bash ~/.claude/scripts/safe-point.sh`],
+    ['環境変数つき', `TRAIL_HOME='/w/.anytime/trail' bash ~/.claude/scripts/safe-point.sh`], // test-safety-allow: フックのコマンド文字列。HOME は一時ディレクトリへ差し替え済みで、実パスへは書き込まない
     ['絶対パス', () => `bash ${path.join(home, '.claude', 'scripts', 'safe-point.sh')}`],
   ])('ホームの書き方や前置きが違う旧版の登録も外す: %s', (_name, command) => {
     const value = typeof command === 'string' ? command : command();

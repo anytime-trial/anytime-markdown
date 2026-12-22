@@ -98,8 +98,8 @@ describe('memoryHookSetup', () => {
     expect(count()).toBe(first);
     // 判断ログの確認と記憶フックだけ
     expect(commands('Stop')).toEqual([
-      'node ~/.claude/scripts/agent-status-report.mjs judgment-log-check',
-      'node ~/.claude/scripts/memory-hook.cjs stop 240000',
+      'node ~/.claude/scripts/agent-status-report.mjs judgment-log-check', // test-safety-allow: フックのコマンド文字列。HOME は一時ディレクトリへ差し替え済みで、実パスへは書き込まない
+      'node ~/.claude/scripts/memory-hook.cjs stop 240000', // test-safety-allow: フックのコマンド文字列。HOME は一時ディレクトリへ差し替え済みで、実パスへは書き込まない
     ]);
   });
 });
