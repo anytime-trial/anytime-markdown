@@ -11,9 +11,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - Commands to engage and release the Kill Switch by hand: `Anytime Agent: Kill Switch` / `Release Kill Switch`. They moved here from the Anytime Trail extension, so the commands now live in the same extension as the blocking hook.
 - Added the bundled skill `anytime-doc-authoring` and the Claude Code Stop hook that asks for a review of edited Markdown. Both moved from the Anytime Markdown extension.
   - The setting is `anytimeAgent.docCheckHook` (default `true`). While it is not set, the former setting `anytimeMarkdown.claudeDocCheckHook` is honored.
-  - Update the Anytime Markdown extension as well. Running "Reinstall Markdown Skills" from 1.29.0 or earlier puts the older version of the skill back. Those versions also register or remove the hook based only on the former setting, so set both settings to `false` to turn it off while using them.
+  - Update the Anytime Markdown extension as well. Versions 1.29.0 and earlier can put the older version of the skill back when you run "Reinstall Markdown Skills" or open a workspace where they have not installed the skill yet. Those versions also register or remove the hook based only on the former setting, so set both settings to `false` to turn it off while using them.
 - Added the bundled skill `anytime-reverse-spec`, which moved from the Anytime Markdown extension. Generating the basic design documents still requires the Anytime Trail extension.
-  - Update the Anytime Markdown extension as well. Running "Reinstall Markdown Skills" from 1.29.0 or earlier puts the older version of the skill back.
+  - Update the Anytime Markdown extension as well. Versions 1.29.0 and earlier can put the older version of the skill back when you run "Reinstall Markdown Skills" or open a workspace where they have not installed the skill yet.
 
 ### Changed
 

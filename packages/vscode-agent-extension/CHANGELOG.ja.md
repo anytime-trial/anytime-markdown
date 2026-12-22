@@ -11,9 +11,9 @@
 - Kill Switch を手動で発動・解除するコマンド `Anytime Agent: Kill Switch` / `Kill Switch 解除` を追加しました。Anytime Trail 拡張から移したもので、遮断するフックと同じ拡張にそろえました。
 - 同梱スキル `anytime-doc-authoring` と、編集した Markdown の点検を求める Claude Code の Stop フックを追加しました。Anytime Markdown 拡張から移したものです。
   - 設定は `anytimeAgent.docCheckHook`（既定 `true`）です。未設定の間は、旧設定 `anytimeMarkdown.claudeDocCheckHook` に従います。
-  - Anytime Markdown 拡張も更新してください。1.29.0 以前の「Markdown スキルを再配置」を実行すると、スキルが古い版に戻ります。また、1.29.0 以前は旧設定だけを見てフックを登録・削除するため、併用中に無効にするには両方の設定を `false` にしてください。
+  - Anytime Markdown 拡張も更新してください。1.29.0 以前では、「Markdown スキルを再配置」を実行した時や、スキルをまだ配置していないワークスペースを開いた時に、スキルが古い版に戻ることがあります。また、1.29.0 以前は旧設定だけを見てフックを登録・削除するため、併用中に無効にするには両方の設定を `false` にしてください。
 - 同梱スキル `anytime-reverse-spec` を追加しました。Anytime Markdown 拡張から移したものです。基本設計書の生成には、これまでどおり Anytime Trail 拡張が必要です。
-  - Anytime Markdown 拡張も更新してください。1.29.0 以前の「Markdown スキルを再配置」を実行すると、スキルが古い版に戻ります。
+  - Anytime Markdown 拡張も更新してください。1.29.0 以前では、「Markdown スキルを再配置」を実行した時や、スキルをまだ配置していないワークスペースを開いた時に、スキルが古い版に戻ることがあります。
 
 ### 変更
 
