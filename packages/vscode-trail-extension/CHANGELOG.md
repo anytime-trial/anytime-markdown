@@ -19,6 +19,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Fixed
 
+- The severity (`重大度`) written in review documents is now imported. Previously it was ignored and guessed from the words in the text, so `error` and `warn` findings could be stored as `info`.
 - When a worktree is open, judgment logs (`log.md`) are now imported from the location of the main repository. Previously, the worktree itself was searched if `docsRoot` was relative or not set.
 
 ## [2.1.1] - 2026-12-21
