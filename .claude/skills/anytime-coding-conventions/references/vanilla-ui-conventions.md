@@ -9,7 +9,7 @@
 
 | 対象 | 例 |
 | --- | --- |
-| ui-vanilla コンポーネント | `packages/markdown-editor/src/components-vanilla/*` |
+| vanilla UI コンポーネント | `packages/markdown-editor/src/components-vanilla/*`。他パッケージの `ui-vanilla/` には §3〜§4 を準用する |
 | エディタ状態購読 | `editor.on(...)` を張る host / chrome / panel |
 | コメント状態の購読・変更・クリア | `CommentPanel` / `commentNotifications` / クリア経路 |
 
