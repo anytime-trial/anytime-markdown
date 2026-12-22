@@ -46,16 +46,16 @@ describe('installSkills', () => {
   }
 
   it('copies bundled skills into <workspace>/.claude/skills and writes a marker', () => {
-    const ext = setupExtension({ 'anytime-mermaid': 1 });
+    const ext = setupExtension({ 'anytime-markdown-output': 1 });
     const ws = fs.mkdtempSync(path.join(os.tmpdir(), 'ws-'));
     try {
       const logs: string[] = [];
       const res = installSkills({ extensionFsPath: ext, workspaceFsPath: ws, log: (l, m) => logs.push(`${l}:${m}`) });
-      expect(res.installed.map((i) => i.name)).toEqual(['anytime-mermaid']);
-      const dest = path.join(ws, '.claude', 'skills', 'anytime-mermaid', 'SKILL.md');
-      expect(fs.readFileSync(dest, 'utf8')).toContain('anytime-mermaid');
+      expect(res.installed.map((i) => i.name)).toEqual(['anytime-markdown-output']);
+      const dest = path.join(ws, '.claude', 'skills', 'anytime-markdown-output', 'SKILL.md');
+      expect(fs.readFileSync(dest, 'utf8')).toContain('anytime-markdown-output');
       const marker = JSON.parse(fs.readFileSync(path.join(ws, '.claude', 'skills', SKILL_MARKER), 'utf8'));
-      expect(marker['anytime-mermaid']).toBe(1);
+      expect(marker['anytime-markdown-output']).toBe(1);
     } finally {
       fs.rmSync(ext, { recursive: true });
       fs.rmSync(ws, { recursive: true });
@@ -85,7 +85,7 @@ describe('installSkills', () => {
   });
 
   it('is a no-op on the second run (idempotent by version)', () => {
-    const ext = setupExtension({ 'anytime-mermaid': 1 });
+    const ext = setupExtension({ 'anytime-markdown-output': 1 });
     const ws = fs.mkdtempSync(path.join(os.tmpdir(), 'ws-'));
     try {
       installSkills({ extensionFsPath: ext, workspaceFsPath: ws, log: () => {} });
@@ -98,12 +98,12 @@ describe('installSkills', () => {
   });
 
   it('re-copies with force even when versions match', () => {
-    const ext = setupExtension({ 'anytime-mermaid': 1 });
+    const ext = setupExtension({ 'anytime-markdown-output': 1 });
     const ws = fs.mkdtempSync(path.join(os.tmpdir(), 'ws-'));
     try {
       installSkills({ extensionFsPath: ext, workspaceFsPath: ws, log: () => {} });
       const forced = installSkills({ extensionFsPath: ext, workspaceFsPath: ws, force: true, log: () => {} });
-      expect(forced.installed.map((i) => i.name)).toEqual(['anytime-mermaid']);
+      expect(forced.installed.map((i) => i.name)).toEqual(['anytime-markdown-output']);
     } finally {
       fs.rmSync(ext, { recursive: true });
       fs.rmSync(ws, { recursive: true });
@@ -111,15 +111,15 @@ describe('installSkills', () => {
   });
 
   it('rejects unsafe skill names (path traversal) without copying outside the skills dir', () => {
-    const ext = setupExtension({ 'anytime-mermaid': 1 });
+    const ext = setupExtension({ 'anytime-markdown-output': 1 });
     // 不正名を manifest に注入（同梱は信頼境界内だが defense-in-depth を検証）
     const manifestPath = path.join(ext, 'skills', 'manifest.json');
-    fs.writeFileSync(manifestPath, JSON.stringify({ '../evil': 1, 'anytime-mermaid': 1 }));
+    fs.writeFileSync(manifestPath, JSON.stringify({ '../evil': 1, 'anytime-markdown-output': 1 }));
     const ws = fs.mkdtempSync(path.join(os.tmpdir(), 'ws-'));
     try {
       const logs: Array<[string, string]> = [];
       const res = installSkills({ extensionFsPath: ext, workspaceFsPath: ws, log: (l, m) => logs.push([l, m]) });
-      expect(res.installed.map((i) => i.name)).toEqual(['anytime-mermaid']);
+      expect(res.installed.map((i) => i.name)).toEqual(['anytime-markdown-output']);
       expect(logs.some(([l, m]) => l === 'error' && m.includes('../evil'))).toBe(true);
       expect(fs.existsSync(path.join(ws, 'evil'))).toBe(false);
     } finally {
@@ -129,7 +129,7 @@ describe('installSkills', () => {
   });
 
   it('isSafeSkillName accepts plain names and rejects traversal', () => {
-    expect(isSafeSkillName('anytime-mermaid')).toBe(true);
+    expect(isSafeSkillName('anytime-markdown-output')).toBe(true);
     expect(isSafeSkillName('../evil')).toBe(false);
     expect(isSafeSkillName('a/b')).toBe(false);
     expect(isSafeSkillName('')).toBe(false);
@@ -232,6 +232,8 @@ describe('installSkills', () => {
     expect(OBSOLETE_SKILL_NAMES).toContain('anytime-spec-lookup');
     // 2026-08-22: anytime-markdown-output §10 へ統合。既定リストから落ちると旧 dir が恒久残置する。
     expect(OBSOLETE_SKILL_NAMES).toContain('anytime-markdown-check');
+    // 2026-12-22: anytime-markdown-output の references/mermaid.md へ統合。
+    expect(OBSOLETE_SKILL_NAMES).toContain('anytime-mermaid');
     const ext = setupExtension({ 'anytime-markdown-usage': 6 });
     const ws = fs.mkdtempSync(path.join(os.tmpdir(), 'ws-'));
     try {

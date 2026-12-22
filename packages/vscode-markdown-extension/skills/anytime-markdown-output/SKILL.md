@@ -1,12 +1,12 @@
 ---
 name: anytime-markdown-output
 effort: low
-description: "<docsRoot>/ 配下の Markdown（spec/tech/test/manual/proposal/plan/review/report）を出力・編集する際の構文・フロントマター・整形規約と、出力後の検証手順（旧 anytime-markdown-check）。見出し・テーブル・コードブロック・脚注・アドモニション・図表・frontmatter（type/c4Scope 等）を書く時、Markdown 出力仕様を確認する時、出力後の検証時に使用。"
+description: "<docsRoot>/ 配下の Markdown（spec/tech/test/manual/proposal/plan/review/report）を出力・編集する際の構文・フロントマター・整形規約と、出力後の検証手順（旧 anytime-markdown-check）。見出し・テーブル・コードブロック・脚注・アドモニション・図表・frontmatter（type/c4Scope 等）を書く時、Markdown 出力仕様を確認する時、出力後の検証時に使用。README やチャットの応答も含め、Mermaid 図（flowchart / block-beta / stateDiagram-v2 等）を作成・修正・図解する時にも使用（旧 anytime-mermaid。references/mermaid.md）。"
 ---
 
 # Claude Code Markdown 出力仕様
 
-更新日: 2026-12-08
+更新日: 2026-12-22
 
 > type 別の記載内容（何を書くか）・索引 `index.[lang].md` 運用は `anytime-doc-authoring` スキル、既存設計書の読み方・低トークン検索は `anytime-markdown-usage` スキル（旧 `anytime-spec-lookup` を統合）を参照。`anytime-doc-authoring` は Anytime Agent 拡張が配る（入っていなければ、本スキルの規約だけに従う）。本スキルは構文・フロントマター・整形（どう書くか）と、出力後の検証（§10。旧 `anytime-markdown-check` を統合）を扱う。
 
@@ -566,7 +566,8 @@ AI エージェント（Claude Code 等）は設計書をファイル全体で�
 
 ## 5. Mermaid 図
 
-Mermaid 図を含む場合は `anytime-mermaid` スキルに従う。
+Mermaid 図を作成・修正する前に `references/mermaid.md` を Read し、その規約に従う（旧 `anytime-mermaid` スキルを統合）。\
+図だけの依頼（README・チャットの応答など `<docsRoot>` 以外を含む）では、同ファイルだけを適用し、本スキルのフロントマター等の規約は適用しない。
 
 ## 6. 画像の alt テキスト
 
@@ -593,7 +594,7 @@ Mermaid 図を含む場合は `anytime-mermaid` スキルに従う。
 | --- | --- |
 | 網羅的な一覧・正確な値の参照 | Markdown テーブル |
 | 傾向・比較・構成比（量の変化） | グラフ／チャート（折れ線・棒・円。プロジェクトのチャート記法または画像） |
-| 構造・関係・フロー・状態遷移 | Mermaid（`anytime-mermaid` スキル） |
+| 構造・関係・フロー・状態遷移 | Mermaid（`references/mermaid.md`） |
 | 実物・スクリーンショット | 画像（alt 必須・第6章） |
 
 - 大量の数値を文章に埋め込まない。一覧性が要るならテーブル、傾向なら図にする。
