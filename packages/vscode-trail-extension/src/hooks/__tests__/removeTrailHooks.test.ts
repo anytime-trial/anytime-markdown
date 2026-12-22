@@ -156,6 +156,19 @@ describe('removeTrailHooks', () => {
     expect(read().hooks.Stop).toEqual([]);
   });
 
+  test('極端に長いコマンドでも照合に時間がかからない', () => {
+    const own = [
+      `${bashCmd('safe-point.sh')}${' a'.repeat(200_000)} ;`,
+      `TRAIL_HOME='${'x '.repeat(200_000)}`,
+      '/safe-point.sh.bak '.repeat(20_000),
+    ];
+    write({ hooks: { Stop: [{ hooks: own.map((command) => ({ type: 'command', command })) }] } });
+    const start = performance.now();
+    expect(cleanup()).toBe(true);
+    expect(performance.now() - start).toBeLessThan(1_000);
+    expect(commands(read(), 'Stop')).toEqual(own);
+  });
+
   test('hooks や command を持たないエントリがあっても落ちず、そのまま残す', () => {
     const odd = [{ matcher: 'Bash' }, { hooks: [] }, { hooks: [{ type: 'prompt', prompt: 'x' }] }];
     write({ hooks: { Stop: odd } });
