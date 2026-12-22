@@ -15,6 +15,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 ### Changed
 
 - The guidance shown to Claude Code at session start now tells Claude to read the previous record before continuing earlier work: read the last block of the task's `log.md`, check it against `git log` and the actual working location, and report the current state, next action, and open issues in three lines. It does not apply to new tasks or review sessions, and it is not shown right after a conversation is compacted.
+- Aligned the bundled skills with the development guideline.
+  - `anytime-dev-cycle`: the reason for an intentional deviation from the design document is now recorded in the task's `log.md`. When you change skills, hooks, or extension settings, `guideline` under docsRoot is checked as well.
+  - `anytime-analysis`: the ADR template now includes the predicted outcome and the conditions for revisiting the decision.
+  - `anytime-doc-authoring`: lists may now be nested up to three levels, and the technical article rules no longer recommend restating points with "in other words".
+  - `anytime-doc-authoring`, `anytime-dev-cycle`: a test specification is now also written when a release procedure asks for one for a new feature, not only when you ask.
 
 ## [2.2.0] - 2026-12-22
 
