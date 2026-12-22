@@ -24,6 +24,7 @@
 - 同梱スキル `anytime-analysis`: 起動時の文脈を減らすため、説明文を短くしました。起動の言葉と手順は変わりません。
 - 同梱スキル `anytime-doc-authoring`: レビュー文書に書く指摘の書式を、例と許容値で示しました。
 - 同梱スキル `anytime-dev-audit`: 診断の基準を Claude Code 2.1.355 に合わせました。`MEMORY.md` の上限（200 行または 25KB）、`paths` 付き rules のロード、`AGENTS.md` の直接読み込み、auto モードの既定化、フックの `onFailure`、`Explore` が CLAUDE.md を受け取らない点などを直しています。
+- 同梱スキル `anytime-dev-audit`: 開発元の環境だけにある資料・スクリプト・コマンドへの参照を外し、どのプロジェクトでも使える記述にしました。
 
 ### 削除
 
