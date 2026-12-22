@@ -17,7 +17,7 @@ import {
 // 作業フォルダーから親へ（無ければ worktree の本体で）ワークスペースを 1 つ特定し、その DB の隣に
 // daemon が書く trail-server.json を読む。特定したワークスペースの daemon が停止中でも、別の
 // ワークスペースへは探しに行かない。
-// 書式と生存判定は trail-activity の serverEndpoint.ts / processIdentity.ts、DB の場所は trail-server の
+// 書式は trail-activity の serverEndpoint.ts、生存判定は process-core の processIdentity.ts、DB の場所は trail-server の
 // LepConfig.ts と同じ規則に保つ（フックは拡張のバンドルを読めないため複製する。
 // 一致は vscode-trail-extension の trailHookRouting.test.ts が確かめる）。
 // 制約: anytimeTrail.lep.configPath は VS Code の設定なので読めない。その設定ファイルで DB の保存先を
@@ -33,7 +33,7 @@ const { delimiter, dirname, isAbsolute, join, resolve } = require('node:path');
 const DEFAULT_STORAGE_PATH = '.anytime/trail/db';
 
 // Resolve git to an absolute path. Run by name, Windows searches the current folder before PATH
-// and would run a git.exe placed in the repository. Same rule as trail-activity's
+// and would run a git.exe placed in the repository. Same rule as process-core's
 // resolveGitExecutable; this script runs on its own and cannot import it.
 function resolveGit() {
   const override = process.env.ANYTIME_GIT_PATH;

@@ -238,6 +238,7 @@
     "@anytime-markdown/agent-core": "*",
     "@anytime-markdown/graph-core": "*",
     "@anytime-markdown/mcp-trail": "*",
+    "@anytime-markdown/process-core": "*",
     "@anytime-markdown/trail-activity": "*",
     "@anytime-markdown/trail-caravan-book": "*",
     "@anytime-markdown/trail-db": "*",

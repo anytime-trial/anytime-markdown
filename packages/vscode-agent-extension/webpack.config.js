@@ -33,7 +33,7 @@ const extensionConfig = {
     rules: [
       {
         test: /\.ts$/,
-        exclude: /node_modules[\\/](?!@anytime-markdown[\\/](agent-core|vscode-common|section-lock-core))/,
+        exclude: /node_modules[\\/](?!@anytime-markdown[\\/](agent-core|vscode-common|section-lock-core|process-core))/,
         use: [
           {
             loader: 'ts-loader',

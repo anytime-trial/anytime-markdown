@@ -18,7 +18,7 @@ import {
 import { randomUUID } from 'node:crypto';
 import { basename, dirname, join } from 'node:path';
 
-import { currentProcessIdentity, isProcessAlive } from '@anytime-markdown/trail-activity/processIdentity';
+import { currentProcessIdentity, isProcessAlive } from '@anytime-markdown/process-core';
 
 export type SpoolErrorReporter = (message: string) => void;
 

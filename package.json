@@ -72,6 +72,7 @@
     "packages/markdown-catalog",
     "packages/agent-core",
     "packages/markdown-eval-core",
+    "packages/process-core",
     "packages/section-lock-core",
     "packages/diagram-core",
     "packages/diagram-viewer",

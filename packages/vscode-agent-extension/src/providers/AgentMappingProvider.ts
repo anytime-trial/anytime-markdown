@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { resolveGitExecutable } from '@anytime-markdown/trail-activity/gitExecutable';
+import { resolveGitExecutable } from '@anytime-markdown/process-core';
 import * as vscode from 'vscode';
 import { ClaudeStatusWatcher, jstDateString } from '@anytime-markdown/vscode-common';
 import type { AgentInfo, ClaudeUsageCoordinator, ClaudeUsageRefreshResult, CodexRateLimitSnapshot, CodexSessionScanner, UsageLimitRow } from '@anytime-markdown/vscode-common';

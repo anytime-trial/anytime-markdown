@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { resolveGitExecutable } from '@anytime-markdown/trail-activity/gitExecutable';
+import { resolveGitExecutable } from '@anytime-markdown/process-core';
 import { createHash } from 'node:crypto';
 
 import type { Database as BetterSqlite3Database } from 'better-sqlite3';

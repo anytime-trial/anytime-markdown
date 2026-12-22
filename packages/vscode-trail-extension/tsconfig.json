@@ -9,6 +9,7 @@
     "types": ["node", "jest"],
     "paths": {
       "@anytime-markdown/trail-activity": ["../trail-activity/src/index.ts"],
+      "@anytime-markdown/process-core": ["../process-core/src/index.ts"],
       "@anytime-markdown/trail-db": ["../trail-db/src/index.ts"],
       "@anytime-markdown/trail-db/*": ["../trail-db/src/*"],
       "@anytime-markdown/trail-activity/*": ["../trail-activity/src/*"],

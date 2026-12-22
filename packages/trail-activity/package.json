@@ -14,8 +14,6 @@
     "./transform": "./src/transform/index.ts",
     "./model": "./src/model/index.ts",
     "./formatDate": "./src/formatDate.ts",
-    "./gitExecutable": "./src/gitExecutable.ts",
-    "./processIdentity": "./src/processIdentity.ts",
     "./serverEndpoint": "./src/serverEndpoint.ts",
     "./domain": "./src/domain/index.ts",
     "./domain/model": "./src/domain/model/index.ts",
@@ -72,6 +70,7 @@
     "typescript": "6.0.3"
   },
   "dependencies": {
+    "@anytime-markdown/process-core": "*",
     "ignore": "7.0.5",
     "minimatch": "11.0.9"
   }
