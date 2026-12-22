@@ -95,7 +95,7 @@ node "${CLAUDE_SKILL_DIR}/preflight.cjs" --if-needed
 | 2 | 要件書・機能仕様書の作成・改訂（AI） | 既存の設計書を索引 `index.ja.md` と検索で絞って読む + `anytime-doc-authoring`（要件定義書・component spec・E2E シナリオ・試験設計書） | ファイル存在 + ユーザー承認（What の確定。実装前で唯一の内容承認） |
 | 3 | 実装計画の作成（AI・承認不要） | プランファイルを `<docsRoot>/plan/` へ作成（構成は `anytime-doc-authoring` のプランファイル節） | ファイル存在のみ（承認ゲートなし。検証コマンドの実在確認は必須） |
 | 4 | 実装 | §3 の手段選択 + `anytime-doc-authoring` §6（実装後テスト設計。旧 `anytime-impl-test-design`） | 出口から導出した検証が通過 |
-| 5 | 設計書更新・ドリフト検知 | component spec / E2E シナリオ / 試験設計書 + 設計書とコードの突合 | 振る舞い変更が正本へ反映済み + 未解消の drift なし（是正 or 逸脱理由を log.md に記録） |
+| 5 | 設計書更新・ドリフト検知 | component spec / E2E シナリオ / 試験設計書 + 設計書とコードの突合 | 振る舞い変更が正本へ反映済み + 未解消の drift なし（是正 or 逸脱理由を記録。書き先は §2.3） |
 | 6 | マージ前レビュー | `pr-review-toolkit:code-reviewer` subagent / 高重大度（冒頭の定義）は `anytime-cross-review`（実装と別系統モデルで検証） | error/warn 解消、検証再確認、結果を log.md に記録（§2.4） |
 | 7 | マージ | develop へローカルマージ | push / リリースは別指示 |
 
