@@ -135,11 +135,14 @@ Claude Code の長期記憶（`~/.claude/projects/*/memory/`）と、タスク�
 | `anytime-note` | AI が AI ノートのページ（画像・表・メモ）を読み取って作業する |
 | `anytime-dev-cycle` | 開発フロー全体、サブエージェント回転、Codex への委譲を統合した基本スキル |
 | `anytime-cross-review` | Claude と Codex が同一 diff を独立レビューし、指摘を相互検証する |
+| `anytime-doc-authoring` | type（spec / tech / proposal 等）別に何を書くかと索引運用を定義する執筆ガイド。要件定義書テンプレートと実装後テスト設計（旧 `anytime-impl-test-design`）を含む |
 | `anytime-test-spec` | 実装済みの自動テストを棚卸しし、結果でなく「何を確かめているか」を人がレビューするテスト仕様書を新規作成・更新する |
 | `anytime-analysis` | 思考法ガイド付きで対象を分析し、結果を提案書（RFC / ADR / 軽量提案）または共起グラフ（`.cooc.json`）として出力する |
 | `anytime-session-exit` | セッションを締めて達成度・未解決事項・懸念点を報告する |
 | `anytime-dev-audit` | PC 環境と Claude Code 設定を read-only で診断し、最適化プランを提示する |
 | `anytime-loop-start` / `anytime-loop-stop` | `.tickets/` のチケットを 1 件ずつ自動実行するループを開始・停止する |
+
+構文と整形の規約（`anytime-markdown-output`・`anytime-mermaid`）と文書検索の手順（`anytime-markdown-usage`）は、Anytime Markdown 拡張が配置します。`anytime-doc-authoring` などから参照するため、併用をおすすめします。
 
 
 ## 8. 設定
@@ -169,6 +172,7 @@ Claude Code の長期記憶（`~/.claude/projects/*/memory/`）と、タスク�
 | 設定 | デフォルト | 説明 |
 | --- | --- | --- |
 | `anytimeAgent.claudeMdGuidance` | `true` | 有効化時にワークスペースの `CLAUDE.md` へ管理ブロックを upsert し、開発指示の基本スキルを `anytime-dev-cycle` にする。書き換えはマーカー内のみで本文には触れない |
+| `anytimeAgent.docCheckHook` | `true` | 編集した Markdown を `anytime-doc-authoring` のシンプル化規約で点検させる Claude Code の Stop フックを、`.claude/settings.local.json` に登録する。未設定の間は旧設定 `anytimeMarkdown.claudeDocCheckHook` に従う |
 | `anytimeAgent.tickets.directory` | `""` | `anytime-loop-start` が使うチケットリポジトリの場所。未設定時はワークスペース直下の `.tickets/` → 環境変数 `ANYTIME_TICKETS_DIR` の順で解決 |
 | `anytimeAgent.tickets.workspace` | `""` | 自動実行の対象を絞り込むワークスペース識別子。未設定時はワークスペースルートのディレクトリ名で判定するため通常は設定不要 |
 

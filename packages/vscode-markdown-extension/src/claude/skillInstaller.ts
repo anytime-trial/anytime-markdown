@@ -33,6 +33,9 @@ export const SKILL_MARKER = '.anytime-skills.json';
  * 「manifest に無いものを一括削除」にしないのは、ユーザー自作スキルや他拡張の配置分を
  * 巻き込まないため — 削除対象は本拡張が過去に配置した名前の列挙に限り、さらに実行時にも
  * 配置済み marker にその名前の記録があることを削除の前提条件にする）。
+ *
+ * agent 拡張へ移した `anytime-doc-authoring` は載せない。marker には本拡張が配置した記録が残るため、
+ * 載せると agent 拡張が配置した同名の dir を消す。
  */
 export const OBSOLETE_SKILL_NAMES: readonly string[] = [
   // 2026-08-22: anytime-markdown-usage §D へ統合（トークン軽減の利用手順として一本化）
@@ -181,7 +184,7 @@ export function installSkills(opts: InstallOptions): InstallResult {
       const destDir = path.join(skillsDestDir, item.name);
       fs.mkdirSync(destDir, { recursive: true });
       // SKILL.md 単体でなくスキル dir 全体を再帰コピーする。references/ 等のサブファイルを
-      // 持つスキル（anytime-doc-authoring 等）を配布ターゲットへ確実に届けるため
+      // 持つスキル（anytime-reverse-spec 等）を配布ターゲットへ確実に届けるため
       // （agent/trail 拡張の installStaticSkillDir と挙動を揃える）。
       fs.cpSync(srcSkillDir, destDir, { recursive: true });
       succeeded.push(item);

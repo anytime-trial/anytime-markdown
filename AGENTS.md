@@ -78,7 +78,7 @@
 
 - プランファイル: `<docsRoot>/plan/*.md`。レビュー: `<docsRoot>/review/`。提案: `<docsRoot>/proposal/`。
 - マニュアル（type: manual）は例外的に本リポジトリの `docs/manual/` に置く。索引は `npm run manual:index` で再生成する。マニュアル同士のリンクは相対パス、設計書への参照は `/spec/...` 表記のまま残す。
-- 構文・フロントマター・整形は `anytime-markdown-output` 規約、type 別の記載内容・component spec は `anytime-doc-authoring` 規約（いずれも `packages/vscode-markdown-extension/skills/`）に従う。
+- 構文・フロントマター・整形は `anytime-markdown-output` 規約（`packages/vscode-markdown-extension/skills/`）、type 別の記載内容・component spec は `anytime-doc-authoring` 規約（`packages/vscode-agent-extension/skills/`）に従う。
 - 各フォルダに予約索引 `index.[lang].md` を置き、`scripts/gen-spec-index.mjs` で frontmatter から自動生成する（手書き禁止）。運用詳細は `anytime-doc-authoring` 規約 §1.2。
 
 ## モノレポ構造

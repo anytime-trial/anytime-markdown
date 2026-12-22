@@ -8,7 +8,7 @@ description: "<docsRoot>/ 配下の Markdown（spec/tech/test/manual/proposal/pl
 
 更新日: 2026-12-08
 
-> type 別の記載内容（何を書くか）・索引 `index.[lang].md` 運用は `anytime-doc-authoring` スキル、既存設計書の読み方・低トークン検索は `anytime-markdown-usage` スキル（旧 `anytime-spec-lookup` を統合）を参照。本スキルは構文・フロントマター・整形（どう書くか）と、出力後の検証（§10。旧 `anytime-markdown-check` を統合）を扱う。
+> type 別の記載内容（何を書くか）・索引 `index.[lang].md` 運用は `anytime-doc-authoring` スキル、既存設計書の読み方・低トークン検索は `anytime-markdown-usage` スキル（旧 `anytime-spec-lookup` を統合）を参照。`anytime-doc-authoring` は Anytime Agent 拡張が配る（入っていなければ、本スキルの規約だけに従う）。本スキルは構文・フロントマター・整形（どう書くか）と、出力後の検証（§10。旧 `anytime-markdown-check` を統合）を扱う。
 
 ## 1. ファイル命名規則
 

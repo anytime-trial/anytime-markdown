@@ -246,11 +246,6 @@
           "type": "string",
           "default": "",
           "description": "%configuration.docsRoot.description%"
-        },
-        "anytimeMarkdown.claudeDocCheckHook": {
-          "type": "boolean",
-          "default": true,
-          "description": "%configuration.claudeDocCheckHook.description%"
         }
       }
     },
