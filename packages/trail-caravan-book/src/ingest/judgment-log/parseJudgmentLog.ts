@@ -35,7 +35,8 @@ export function parseJudgmentLog(markdown: string, sourcePath: string): ParsedJu
 }
 
 const TASK_DIR = /^TASK-\d{8}-\S+$/;
-const HEADING = /^## (\d{4}-\d{2}-\d{2} \d{2}:\d{2}) 判断ログ$/;
+/** 見出しの種類は 3 つ（spec §2.1）。取り込み先は項目のラベルで決めるので、種類は区別しない。 */
+const HEADING = /^## (\d{4}-\d{2}-\d{2} \d{2}:\d{2}) (?:判断ログ|承認記録|レビュー記録)$/;
 const SESSION_PREFIX = 'セッション ID:';
 const SESSION_LINE =
   /^セッション ID: ([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})(?:（[^）]*）)?$/;
@@ -126,7 +127,7 @@ class JudgmentLogParser {
     const m = HEADING.exec(line);
     const headingAt = m ? toUtcIso(m[1]) : null;
     if (headingAt === null) {
-      this.warn(lineNo, 'invalid_heading', '見出しは「## YYYY-MM-DD HH:MM 判断ログ」（UTC）です。次の見出しまで取り込みません');
+      this.warn(lineNo, 'invalid_heading', '見出しは「## YYYY-MM-DD HH:MM <判断ログ | 承認記録 | レビュー記録>」（UTC）です。次の見出しまで取り込みません');
       this.state = { kind: 'skipping' };
       return;
     }

@@ -19,6 +19,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Fixed
 
+- Blocks in the judgment log (`log.md`) headed `承認記録` or `レビュー記録` are now imported. Previously only blocks headed `判断ログ` were read and the others were skipped.
 - The severity (`重大度`) written in review documents is now imported. Previously it was ignored and guessed from the words in the text, so `error` and `warn` findings could be stored as `info`.
 - When a worktree is open, judgment logs (`log.md`) are now imported from the location of the main repository. Previously, the worktree itself was searched if `docsRoot` was relative or not set.
 

@@ -19,10 +19,10 @@ import { type DerivationIssue,insertJudgmentLogDerivedRows } from './judgmentLog
 import { PipelineRunLedger } from './PipelineRunLedger';
 
 /**
- * 解釈の規則の版。内容ハッシュに含め、規則（必須の子項目・代行の条件・警告の分類）を変えたら上げる。
+ * 解釈の規則の版。内容ハッシュに含め、規則（見出しの種類・必須の子項目・代行の条件・警告の分類）を変えたら上げる。
  * 上げないと、本文の変わらない取り込み済みの log.md は読み直されず、古い規則の解釈が DB に残る。
  */
-export const JUDGMENT_LOG_INTERPRETER_VERSION = 'judgment-log-interpreter/2';
+export const JUDGMENT_LOG_INTERPRETER_VERSION = 'judgment-log-interpreter/3';
 
 /**
  * 判断ログ（`<docsRoot>/records/tasks/<タスク ID>/log.md`）の取り込み（spec 31.trail/24 FR-JL-1〜5）。
