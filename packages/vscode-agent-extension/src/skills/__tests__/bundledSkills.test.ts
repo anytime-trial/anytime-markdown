@@ -36,6 +36,13 @@ describe('BUNDLED_STATIC_SKILLS', () => {
     expect(devCycle?.oldNames).toEqual(expect.arrayContaining(['anytime-session-exit', 'anytime-debrief']));
   });
 
+  it('markdown 拡張から移した anytime-reverse-spec を配置し、markdown 拡張の同梱には残さない', () => {
+    expect(BUNDLED_STATIC_SKILLS.map((s) => s.name)).toContain('anytime-reverse-spec');
+    // 2 つの拡張が同名の dir を配置すると、別々の版数ゲートで上書きし合う。
+    const markdownManifest = path.join(skillsDir, '..', '..', 'vscode-markdown-extension', 'skills', 'manifest.json');
+    expect(Object.keys(JSON.parse(fs.readFileSync(markdownManifest, 'utf-8')))).not.toContain('anytime-reverse-spec');
+  });
+
   it('oldNames は同梱中のスキルを指さない（配置した dir を次の activate で消してしまうため）', () => {
     const names = new Set(BUNDLED_STATIC_SKILLS.map((s) => s.name));
     const collisions = BUNDLED_STATIC_SKILLS.flatMap((s) => s.oldNames ?? []).filter((n) => names.has(n));

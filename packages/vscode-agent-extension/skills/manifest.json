@@ -7,5 +7,6 @@
   "anytime-dev-cycle": 40,
   "anytime-analysis": 21,
   "anytime-note": 2,
-  "anytime-test-spec": 1
+  "anytime-test-spec": 1,
+  "anytime-reverse-spec": 12
 }

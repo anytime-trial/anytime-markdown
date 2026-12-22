@@ -11,7 +11,9 @@
 - Kill Switch を手動で発動・解除するコマンド `Anytime Agent: Kill Switch` / `Kill Switch 解除` を追加しました。Anytime Trail 拡張から移したもので、遮断するフックと同じ拡張にそろえました。
 - 同梱スキル `anytime-doc-authoring` と、編集した Markdown の点検を求める Claude Code の Stop フックを追加しました。Anytime Markdown 拡張から移したものです。
   - 設定は `anytimeAgent.docCheckHook`（既定 `true`）です。未設定の間は、旧設定 `anytimeMarkdown.claudeDocCheckHook` に従います。
-  - Anytime Markdown 拡張も更新してください。1.29.0 以前の「Markdown スキルを再配置」を実行すると、スキルが古い版に戻ります。また、1.29.0 以前は旧設定だけを見てフックを登録・削除するため、併用中に無効にするには両方の設定を `false` にしてください。
+  - Anytime Markdown 拡張も更新してください。1.29.0 以前では、「Markdown スキルを再配置」を実行した時や、スキルをまだ配置していないワークスペースを開いた時に、スキルが古い版に戻ることがあります。また、1.29.0 以前は旧設定だけを見てフックを登録・削除するため、併用中に無効にするには両方の設定を `false` にしてください。
+- 同梱スキル `anytime-reverse-spec` を追加しました。Anytime Markdown 拡張から移したものです。基本設計書の生成には、これまでどおり Anytime Trail 拡張が必要です。
+  - Anytime Markdown 拡張も更新してください。1.29.0 以前では、「Markdown スキルを再配置」を実行した時や、スキルをまだ配置していないワークスペースを開いた時に、スキルが古い版に戻ることがあります。
 
 ### 変更
 
@@ -21,7 +23,7 @@
 
 - ループ検知・節ロック違反・Kill Switch の操作を Anytime Trail 拡張へ渡す記録を廃止しました。警告と遮断の動作は変わりません。
 - 同梱スキル `anytime-session-exit`: `anytime-dev-cycle` の完了通知（§6）へ統合しました。`.claude/skills/anytime-session-exit/` は有効化時に削除します。Anytime Trail が取り込んでいた `debrief` ブロックの出力をやめ、達成度・未解決事項・次回の懸念点を通常の文章で書くようにしました。タスクの `log.md` へ完了を書く手順も外しました。
-- 同梱スキルから Anytime Trail への参照を外しました。`anytime-analysis`・`anytime-cross-review`・`anytime-dev-cycle` は、Trail の DB や MCP の代わりに Git の履歴・レビュー文書・設計書の検索を使います。
+- 開発工程の同梱スキルから Anytime Trail への参照を外しました。`anytime-analysis`・`anytime-cross-review`・`anytime-dev-cycle` は、Trail の DB や MCP の代わりに Git の履歴・レビュー文書・設計書の検索を使います。
 - 同梱スキル `anytime-dev-audit`: Anytime Trail の取込を調べる診断（D1〜D5）とスクリプトを削除しました。設定に残った他プロジェクトのパスの点検（旧 D7）は、手順として残しています。
 - 同梱スキルから Anytime Markdown 拡張のスキル（`anytime-markdown-output`・`anytime-markdown-usage`・`anytime-mermaid`）への参照を外しました。frontmatter・出力先・出力後の点検の決まりは `anytime-doc-authoring` に書いたため、本拡張だけで使えます。
 
