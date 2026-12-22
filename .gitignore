@@ -29,6 +29,7 @@ packages/web-app/anytime-trial-*.json
 .claude/skills/anytime-cross-review/
 .claude/skills/anytime-doc-authoring/
 .claude/skills/anytime-test-spec/
+.claude/skills/anytime-reverse-spec/
 .claude/skills/anytime-session-exit/
 .claude/skills/anytime-dev-audit/
 .claude/skills/anytime-dev-cycle/
@@ -40,7 +41,6 @@ packages/web-app/anytime-trial-*.json
 .claude/skills/anytime-dev-retro/
 .claude/skills/anytime-reverse-codegraph/
 .claude/skills/anytime-reverse-doctrine/
-.claude/skills/anytime-reverse-spec/
 .claude/skills/anytime-trail-review/
 .claude/skills/.anytime-skills.json
 .claude/skills/.anytime-agent-skills.json

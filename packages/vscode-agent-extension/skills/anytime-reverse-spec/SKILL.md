@@ -7,7 +7,7 @@ trigger: /anytime-reverse-spec
 
 # /anytime-reverse-spec
 
-更新日: 2026-09-23
+更新日: 2026-12-22
 
 `anytime-reverse-codegraph` でコミュニティに `name` / `summary` / `mappings_json` が付与済みであることを前提に、`{outputDir}` 配下に基本設計書 11 章（システム概要 / 機能一覧 / 機能詳細 / データモデル / 外部 I/F / 画面仕様 / データフロー / 用語集 / ビジネス概要 / コード構造 / コード品質評価）と `_meta.json` を生成する。任意のリポジトリに適用可能。
 
@@ -502,7 +502,7 @@ slugifyAll() {
 
 ### 1-4: フロントマター付与
 
-各ファイルの先頭に以下を付ける（`anytime-markdown-output` スキル準拠）。`updated` は本日付（再生成時に更新）。
+各ファイルの先頭に以下を付ける（`anytime-doc-authoring` §1.5 準拠）。`updated` は本日付（再生成時に更新）。
 
 ```yaml
 ---
@@ -804,7 +804,7 @@ Phase 0-4 「テスト / Lint / CI 検出」「技術的負債検出」「静的
 
 ### 5-1: 全ファイルにフロントマター付与
 
-各章のフロントマター（`anytime-markdown-output` スキル準拠）を付与。`updated` は本日付（全章共通）。
+各章のフロントマター（`anytime-doc-authoring` §1.5 準拠）を付与。`updated` は本日付（全章共通）。
 
 | ファイル | category | c4Scope | excerpt |
 | --- | --- | --- | --- |
@@ -879,6 +879,8 @@ Phase 0-4 「テスト / Lint / CI 検出」「技術的負債検出」「静的
 
 ### 5-3: Markdown 検証
 
+`mcp__mcp-markdown__format_markdown` は Anytime Markdown 拡張が提供する。使えない環境では、出力先によらず下の「ルート外の場合」に従う。
+
 `{outputDir}` が mcp-markdown のルート（`ANYTIME_MARKDOWN_ROOT`。未設定ならサーバーの `cwd`。anytime-markdown では `/anytime-markdown`）の**配下にあるか外にあるか**で手段が分かれる。`{outputDir}` の既定は `lep.json` の `workspace.docsPath` で、docs リポジトリ等の別領域を指していることが多い（＝ルート外が既定と考える）。
 
 **ルート配下の場合**: 対象ファイルを列挙し、1 件ずつ `mcp__mcp-markdown__format_markdown(path, mode="fix")` を実行して返り値の `warnings` を集計する。
@@ -888,7 +890,7 @@ Phase 0-4 「テスト / Lint / CI 検出」「技術的負債検出」「静的
 find {outputDir} -name '*.ja.md' -not -path '*/_eval/*' -print
 ```
 
-**ルート外の場合**: `format_markdown` は `Access denied: path outside root directory` を返すため使えない。コードリポジトリ root で `npm run docs:format -- <path>` を実行し、返り値 `warn` は `anytime-markdown-output` スキル §10.3 の意味判断チェックリストで手動確認する（同 §10）。
+**ルート外の場合**: `format_markdown` は `Access denied: path outside root directory` を返すため使えない。コードリポジトリ root で `npm run docs:format -- <path>` を実行し、`warn` の行を直す。この npm script が無い環境では目視で直す。続けて `anytime-doc-authoring` §1.5 の点検項目を確認する。
 
 いずれの経路でも、`warnings` または手動確認で NG が出たファイルは 1 度だけ自動修正リトライ（フロントマター・空行・テーブル整形）。再度 NG なら該当ファイル名を提示して中断。
 

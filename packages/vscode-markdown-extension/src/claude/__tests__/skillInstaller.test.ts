@@ -65,17 +65,17 @@ describe('installSkills', () => {
   it('copies reference subfiles (references/) alongside SKILL.md', () => {
     const ext = fs.mkdtempSync(path.join(os.tmpdir(), 'ext-'));
     const skillsDir = path.join(ext, 'skills');
-    fs.mkdirSync(path.join(skillsDir, 'anytime-reverse-spec', 'references'), { recursive: true });
-    fs.writeFileSync(path.join(skillsDir, 'manifest.json'), JSON.stringify({ 'anytime-reverse-spec': 1 }));
-    fs.writeFileSync(path.join(skillsDir, 'anytime-reverse-spec', 'SKILL.md'), '# reverse-spec\n');
+    fs.mkdirSync(path.join(skillsDir, 'anytime-markdown-output', 'references'), { recursive: true });
+    fs.writeFileSync(path.join(skillsDir, 'manifest.json'), JSON.stringify({ 'anytime-markdown-output': 1 }));
+    fs.writeFileSync(path.join(skillsDir, 'anytime-markdown-output', 'SKILL.md'), '# markdown-output\n');
     fs.writeFileSync(
-      path.join(skillsDir, 'anytime-reverse-spec', 'references', 'sample.ja.md'),
+      path.join(skillsDir, 'anytime-markdown-output', 'references', 'sample.ja.md'),
       '# 文章規範\n',
     );
     const ws = fs.mkdtempSync(path.join(os.tmpdir(), 'ws-'));
     try {
       installSkills({ extensionFsPath: ext, workspaceFsPath: ws, log: () => {} });
-      const ref = path.join(ws, '.claude', 'skills', 'anytime-reverse-spec', 'references', 'sample.ja.md');
+      const ref = path.join(ws, '.claude', 'skills', 'anytime-markdown-output', 'references', 'sample.ja.md');
       expect(fs.existsSync(ref)).toBe(true);
       expect(fs.readFileSync(ref, 'utf8')).toContain('文章規範');
     } finally {

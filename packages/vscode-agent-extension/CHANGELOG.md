@@ -12,6 +12,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - Added the bundled skill `anytime-doc-authoring` and the Claude Code Stop hook that asks for a review of edited Markdown. Both moved from the Anytime Markdown extension.
   - The setting is `anytimeAgent.docCheckHook` (default `true`). While it is not set, the former setting `anytimeMarkdown.claudeDocCheckHook` is honored.
   - Update the Anytime Markdown extension as well. Running "Reinstall Markdown Skills" from 1.29.0 or earlier puts the older version of the skill back. Those versions also register or remove the hook based only on the former setting, so set both settings to `false` to turn it off while using them.
+- Added the bundled skill `anytime-reverse-spec`, which moved from the Anytime Markdown extension. Generating the basic design documents still requires the Anytime Trail extension.
+  - Update the Anytime Markdown extension as well. Running "Reinstall Markdown Skills" from 1.29.0 or earlier puts the older version of the skill back.
 
 ### Changed
 
@@ -21,7 +23,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 - Loop detections, section lock violations and Kill Switch operations are no longer recorded for the Anytime Trail extension. Warnings and blocking work as before.
 - Bundled skill `anytime-session-exit`: merged into the completion report of `anytime-dev-cycle` (§6). `.claude/skills/anytime-session-exit/` is deleted on activation. The `debrief` block that Anytime Trail imported is no longer output; the degree of completion, unresolved items and next concerns are written as ordinary text. The step that wrote the completion to the task `log.md` is gone as well.
-- Bundled skills no longer refer to Anytime Trail. `anytime-analysis`, `anytime-cross-review` and `anytime-dev-cycle` use the Git history, review documents and searches of the design documents instead of the Trail databases and MCP server.
+- The bundled development-process skills no longer refer to Anytime Trail. `anytime-analysis`, `anytime-cross-review` and `anytime-dev-cycle` use the Git history, review documents and searches of the design documents instead of the Trail databases and MCP server.
 - Bundled skill `anytime-dev-audit`: the diagnosis of Anytime Trail ingestion (D1–D5) and its scripts were removed. The check for settings that still point to another project (formerly D7) remains as a written step.
 - Bundled skills no longer refer to the skills of the Anytime Markdown extension (`anytime-markdown-output`, `anytime-markdown-usage`, `anytime-mermaid`). The rules for front matter, output folders and the check after writing are now in `anytime-doc-authoring`, so the skills work with this extension alone.
 

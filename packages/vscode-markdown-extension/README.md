@@ -104,7 +104,6 @@ To reinstall them, run `Anytime Markdown: Reinstall Markdown Skills (.claude/ski
 | Skill | Purpose |
 | --- | --- |
 | `anytime-markdown-output` | Output conventions for syntax, frontmatter, and formatting, plus post-output verification (semantic judgments that can't be auto-formatted; absorbs the former `anytime-markdown-check`). Also covers Mermaid diagram conventions (absorbs the former `anytime-mermaid`) and low-token search, reading and partial editing with `mcp-markdown` (absorbs the former `anytime-markdown-usage`) |
-| `anytime-reverse-spec` | Generates a full set of basic design documents from the code graph, DB schema, external I/F, and screen definitions (moved from the Trail extension); its exterior-reverse mode (formerly `anytime-ux-archeologist`) extracts DESIGN.md / UX concept / UX evaluation reports from running web apps without source access |
 
 
 ## 10. Settings

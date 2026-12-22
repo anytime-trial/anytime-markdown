@@ -104,7 +104,6 @@ Markdown ファイルを開くと、**Anytime Markdown** サイドバーの **Ti
 | スキル | 用途 |
 | --- | --- |
 | `anytime-markdown-output` | 構文・フロントマター・整形の出力規約と、出力後の検証（自動整形できない意味判断の確認。旧 `anytime-markdown-check` を統合）。Mermaid 図の規約（旧 `anytime-mermaid` を統合）と、`mcp-markdown` を使った低トークンな検索・参照・部分編集の手順（旧 `anytime-markdown-usage` を統合）も含む |
-| `anytime-reverse-spec` | コードグラフ・DB スキーマ・外部 I/F・画面定義から基本設計書一式を生成する（Trail 拡張から移管）。外形リバースモード（旧 `anytime-ux-archeologist`）でソース非アクセスの稼働中 Web アプリから DESIGN.md / UX 設計思想 / UX 評価レポートも抽出する |
 
 
 ## 10. 設定
