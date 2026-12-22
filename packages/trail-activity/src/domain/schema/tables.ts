@@ -627,13 +627,13 @@ export const JUDGMENT_LOG_SOURCE_PATH_COLUMN = `source_path TEXT CHECK (source_p
 
 /**
  * 振り返りの手動訂正を判断ログ（`振り返り訂正`）から入れたときの出所（spec 31.trail/24 §2.2）。
- * caravan_flight_reviews の行そのものは Stop フックの機械集計が作るため、行の出所（source_path）では
+ * caravan_flight_reviews の行そのものは廃止した Stop フックの機械集計が作ったため、行の出所（source_path）では
  * なく「訂正の出所」として分ける。NULL は log.md 由来の訂正が無い行。
  */
 export const FLIGHT_REVIEW_CORRECTION_SOURCE_PATH_COLUMN = `correction_source_path TEXT CHECK (correction_source_path IS NULL OR length(correction_source_path) > 0)`;
 
 // Phase 6 S1 (Flight Review): フライト（セッション）単位の運航後レビュー。
-// Stop フック（機械集計）が 1 セッション 1 行を UPSERT する。
+// 記録用の Stop フックは 2026-12-22 に廃止した。以後は行が増えず、既存行の閲覧と log.md からの訂正だけを行う。
 // session_id へ FK を張らない: activity_safe_points と同じく Stop フック経由の記録は
 // sessions 行の取込（インポートラグ数十分〜）より先に届くため。
 // outcome は S1 では 'unknown' 固定（機械集計で成否を断定しない）。self は S2、manual は S3 で使用開始。
@@ -667,8 +667,8 @@ export const CREATE_FLIGHT_REVIEW_INDEXES = [
 ];
 
 // Phase 6 S2 (User Feedback Logging): ユーザーの事後修正指示の記録。
-// UserPromptSubmit フック（プレフィルタ）→ /api/trail/user-feedback → detectUserFeedback 再判定を
-// 経て記録される。session_id へ FK を張らない: フック記録が sessions 取込より先に届くため。
+// 記録用の UserPromptSubmit フックは 2026-12-22 に廃止した。以後は行が増えず、既存行の閲覧だけを行う。
+// session_id へ FK を張らない: フック記録が sessions 取込より先に届くため。
 // 再送（at-least-once）は内容キー冪等 INSERT で吸収する（activity_emergency_log と同型）。
 export const CREATE_USER_FEEDBACK_ENTRIES = `CREATE TABLE IF NOT EXISTS activity_user_feedback_entries (
   id INTEGER PRIMARY KEY,

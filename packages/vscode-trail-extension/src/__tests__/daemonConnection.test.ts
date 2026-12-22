@@ -9,7 +9,6 @@ const flushed = () => new Promise((resolve) => setImmediate(resolve));
 describe('daemonConnection', () => {
   const originalFetch = globalThis.fetch;
   const fetchMock = jest.fn();
-  const onConnected = jest.fn();
   let connection: ReturnType<typeof createDaemonConnection>;
 
   const sentTo = (text: string) =>
@@ -17,9 +16,8 @@ describe('daemonConnection', () => {
 
   beforeEach(() => {
     fetchMock.mockReset().mockResolvedValue({ ok: true, status: 200 });
-    onConnected.mockReset();
     globalThis.fetch = fetchMock as unknown as typeof fetch;
-    connection = createDaemonConnection({ minLevel: 'info', onConnected });
+    connection = createDaemonConnection({ minLevel: 'info' });
   });
 
   afterEach(() => {
@@ -44,11 +42,5 @@ describe('daemonConnection', () => {
     connection.connect(NEW_URL);
     await flushed();
     expect(sentTo('while-down')).toEqual([`${NEW_URL}/api/logs`]);
-  });
-
-  it('接続するたびに通知する', () => {
-    connection.connect(OLD_URL);
-    connection.connect(NEW_URL);
-    expect(onConnected).toHaveBeenCalledTimes(2);
   });
 });

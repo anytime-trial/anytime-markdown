@@ -9,7 +9,10 @@
 ### 削除
 
 - Kill Switch のコマンド（`Anytime Trail: Kill Switch` / `Kill Switch 解除`）を削除しました。Anytime Agent 拡張の `Anytime Agent: Kill Switch` / `Kill Switch 解除` を使ってください。遮断するフックを入れるのは Agent 拡張なので、Trail 拡張だけの環境では、発動しても遮断されませんでした。
-- Trail Viewer の緊急パネルを表示専用にしました。Kill Switch の発動・解除とセーフポイントへのロールバックはできなくなりました。ロールバックは、これまでどおり `Anytime Trail: セーフポイントへロールバック` で行えます。
+- Trail Viewer の緊急パネル（右下の Kill Switch の状態表示と、緊急イベント・セーフポイントの一覧）を削除しました。ロールバックは、これまでどおり `Anytime Trail: セーフポイントへロールバック` で行えます。
+- 振り返り・セーフポイント・事後修正指示の自動記録を廃止しました。Claude Code フック `flight-review.sh`・`safe-point.sh`・`user-feedback.sh` は、次の起動時に `~/.claude/settings.json` と `~/.claude/scripts/` から外します。記録済みのデータは残り、これまでどおり閲覧できます。セーフポイントは `Anytime Trail: セーフポイントを記録` で手動で記録できます。
+- Anytime Agent 拡張が検知したループや Kill Switch の操作を、Trail に取り込まなくなりました。
+- 同梱スキル `anytime-dev-retro`: 振り返りの自動記録から集計していた指標（`flightRecord.reviews30d`・`staleDays`）を削除しました。
 - トークン予算の通知を削除しました。設定 `anytimeTrail.budget.*` も削除しています。旧 Anytime Agent 拡張の設定 `anytimeAgent.budget.*` も読まなくなりました。Claude Code の Stop フック `token-budget.sh` は、次の起動時に `~/.claude/settings.json` と `~/.claude/scripts/` から外します。
 
 ## [2.1.1] - 2026-12-21

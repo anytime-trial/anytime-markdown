@@ -12,7 +12,7 @@
 [**オンラインビューアで試す**](https://www.anytime-trial.com/trail)
 
 
-> 本拡張は、VS Code で信頼したワークスペースでのみ動作します。制限モードでは起動せず、Trail Viewer は使えません。スキルの配置・フックの登録・サーバーの起動も行いません。登録済みのフックは動き続けます。Git リポジトリでは、セーフポイント・デブリーフ・事後修正指示の記録が 2,000 件まで残り、ワークスペースを信頼した後に取り込まれます。
+> 本拡張は、VS Code で信頼したワークスペースでのみ動作します。制限モードでは起動せず、Trail Viewer は使えません。スキルの配置やサーバーの起動も行いません。
 
 
 ## 1. 行動の可視化（Trail Viewer）
@@ -29,7 +29,7 @@
 **使い方:** **ダッシュボード** サイドバーパネル → **Trail Viewer を開く**（または `Anytime Trail: Trail ビューアを開く`）でブラウザ（`http://localhost:19841`）が開きます。
 
 > [!IMPORTANT]
-> トークン消費・セーフポイント・デブリーフ・事後修正指示を記録する Claude Code フックは、本拡張が登録します（第 5 節）。編集状態とコミット履歴の表示には **Anytime Agent 拡張の併用が必要です**。
+> 編集状態とコミット履歴の表示には **Anytime Agent 拡張の併用が必要です**。
 
 
 ## 2. 構造の可視化（C4 アーキテクチャ図 & DSM）
@@ -84,9 +84,8 @@ Marketplace から導入すれば従来通り利用できます。\
 > 配置し直す場合はコマンドパレットで `Anytime Trail: スキル再インストール` を実行します。
 
 > [!IMPORTANT]
-> **本拡張は有効化時に、Claude Code フック 3 本を `~/.claude/settings.json` へ登録します。**\
-> `safe-point.sh`（セーフポイント）・`flight-review.sh`（デブリーフ）・
-> `user-feedback.sh`（事後修正指示）を `~/.claude/scripts/` へ配置します。`~/.claude/` が無い場合と、フォルダーを開いていない場合は登録しません。
+> **本拡張は Claude Code フックを登録しません。**\
+> 旧版が登録した `safe-point.sh`・`flight-review.sh`・`user-feedback.sh` は、次の起動時に `~/.claude/settings.json` と `~/.claude/scripts/` から外します。
 > 編集状態とコミット履歴は [Anytime Agent](https://marketplace.visualstudio.com/items?itemName=anytime-trial.anytime-agent)
 > 拡張のフックが記録します。表示するには Anytime Agent を併せて導入してください。
 

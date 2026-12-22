@@ -613,26 +613,6 @@ export const ja: TrailI18n = {
   'c4.callHierarchy.scope.file': '同ファイル',
   'c4.callHierarchy.excludeTests': 'テスト除外',
   'c4.callHierarchy.revisited': '(既出)',
-  'emergency.fab.label': '緊急停止',
-  'emergency.status.active': 'Kill Switch 発動中',
-  'emergency.status.inactive': '平常',
-  'emergency.status.unknown': '状態不明',
-  'emergency.panel.title': '緊急停止（Kill Switch）',
-  'emergency.panel.close': '閉じる',
-  'emergency.activeSince': '発動時刻',
-  'emergency.triggeredBy': '発動者',
-  'emergency.safePoints.title': 'セーフポイント',
-  'emergency.safePoints.empty': 'セーフポイントがまだありません',
-  'emergency.safePoints.autoLabel': '(自動: セッション終了)',
-  'emergency.events.title': '緊急イベント',
-  'emergency.events.empty': '緊急イベントはまだありません',
-  'emergency.events.reasonMissing': '理由未記入',
-  'emergency.events.reasonHint':
-    '理由はタスクの log.md に「- 緊急操作: <イベント> <時刻>。理由: <理由>」と追記すると、次の取り込みで表示されます。',
-  'emergency.unknown.notice':
-    '状態を取得できません（Trail サーバー停止の可能性）。',
-  'emergency.operateHint':
-    'この画面は表示専用です。Kill Switch のオン・オフは VS Code コマンド「Anytime Agent: Kill Switch」、復旧は「Anytime Trail: セーフポイントへロールバック」から行います。',
   // flightReview (Phase 6 S3: Flight Review UI)
   'viewer.tab.flightRecord': '実行記録',
   // knowledgeGraph (実行記録 の右隣。trail-caravan-book の知識グラフを共起ネットワークで表示)

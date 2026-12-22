@@ -123,7 +123,7 @@ function ensureStyle(doc: Document, tokens: TrailThemeTokens): void {
   doc.head.appendChild(style);
 }
 
-/** `{{name}}` を values で置換する（i18n 文字列の補間。emergencyPanel と同形）。 */
+/** `{{name}}` を values で置換する（i18n 文字列の補間）。 */
 function format(template: string, values: Record<string, string>): string {
   return template.replace(/\{\{(\w+)\}\}/g, (_m, k: string) => values[k] ?? '');
 }

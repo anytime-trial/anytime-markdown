@@ -12,7 +12,7 @@ This document introduces the **currently available features** by functional area
 [**Try the Online Viewer**](https://www.anytime-trial.com/trail)
 
 
-> This extension runs only in workspaces you have trusted in VS Code. In Restricted Mode it does not start: the Trail Viewer is unavailable, and no skills, hooks or servers are set up. Hooks registered earlier still run. In a Git repository, the safe points, debriefs and corrections they record are kept (up to 2,000) and imported after you trust the workspace.
+> This extension runs only in workspaces you have trusted in VS Code. In Restricted Mode it does not start: the Trail Viewer is unavailable, and no skills or servers are set up.
 
 
 ## 1. Behavior Visibility (Trail Viewer)
@@ -29,7 +29,7 @@ This document introduces the **currently available features** by functional area
 **How to use:** **Dashboard** sidebar panel → **Open Trail Viewer** (or run `Anytime Trail: Open Trail Viewer`) to open the browser viewer at `http://localhost:19841`.
 
 > [!IMPORTANT]
-> This extension registers the Claude Code hooks that record token consumption, safe points, debriefs and post-hoc corrections (see Section 5). Showing edit state and commit history **requires installing the Anytime Agent extension alongside**.
+> Showing edit state and commit history **requires installing the Anytime Agent extension alongside**.
 
 
 ## 2. Structure Visibility (C4 Architecture Diagrams & DSM)
@@ -84,10 +84,9 @@ When the extension activates, it places Trail's Claude Code skills into the work
 > To reinstall the skills, run `Anytime Trail: Reinstall Skills` from the command palette.
 
 > [!IMPORTANT]
-> **On activation, this extension registers three Claude Code hooks in `~/.claude/settings.json`.**\
-> `safe-point.sh` (safe points), `flight-review.sh` (session debrief)
-> and `user-feedback.sh` (post-hoc corrections) are placed in `~/.claude/scripts/`. Registration is skipped when
-> `~/.claude/` does not exist or no folder is open. Edit state and commit history come from the hooks of the
+> **This extension does not register any Claude Code hooks.**\
+> `safe-point.sh`, `flight-review.sh` and `user-feedback.sh`, registered by earlier versions, are removed from
+> `~/.claude/settings.json` and `~/.claude/scripts/` on the next activation. Edit state and commit history come from the hooks of the
 > [Anytime Agent](https://marketplace.visualstudio.com/items?itemName=anytime-trial.anytime-agent)
 > extension, so install it alongside this extension to see them.
 

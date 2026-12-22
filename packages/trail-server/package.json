@@ -25,7 +25,6 @@
     "test": "NODE_OPTIONS=--experimental-vm-modules jest --maxWorkers=1"
   },
   "dependencies": {
-    "@anytime-markdown/agent-core": "*",
     "@anytime-markdown/cms-core": "*",
     "@anytime-markdown/code-analysis-core": "*",
     "@anytime-markdown/code-analysis-python": "*",

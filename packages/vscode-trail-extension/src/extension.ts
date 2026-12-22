@@ -36,16 +36,13 @@ import {
 import {
 	installStaticSkillDir,
 	readBundledSkillManifest,
-	setupTrailHooks,
+	removeTrailHooks,
 } from '@anytime-markdown/vscode-common';
 import * as vscode from 'vscode';
 
 import { registerMcpRegistrationCommand, reconcileMcpServerRegistration } from './commands/mcpRegistrationCommand';
 import { getTraceOutputDir, registerTraceCommands } from './commands/traceCommands';
 import { registerEmergencyCommands } from './commands/emergencyCommands';
-import type { SpoolDrainHandle } from './emergency/spoolDrain';
-import { startEmergencySpoolDrain } from './emergency/emergencySpoolDrain';
-import { startStopHookSpoolDrain } from './emergency/stopHookSpoolDrain';
 import { logIntegrityAlerts, notifyKbShrink, registerKbSnapshotCommands } from './commands/kbSnapshotCommands';
 import { AlignmentDiagnosticsProvider } from './providers/AlignmentDiagnosticsProvider';
 import { AlignmentTreeProvider } from './providers/AlignmentTreeProvider';
@@ -268,16 +265,16 @@ export async function activate(context: vscode.ExtensionContext) {
 		installTrailSkills(false);
 	}
 
-	// Trail 専用の Claude Code フックを ~/.claude/settings.json へ登録する。
+	// 旧版が ~/.claude へ登録した Trail 専用の Claude Code フックを外す（現在は 1 本も登録しない）。
 	// 失敗しても Viewer などの機能は使えるため、起動は止めずにログへ残す。
 	if (workspaceRoot) {
 		try {
-			const registered = setupTrailHooks();
+			const cleaned = removeTrailHooks();
 			TrailLogger.info(
-				`Claude hooks setup: ${registered ? 'registered' : 'skipped (~/.claude not found or settings.json unreadable)'}`,
+				`Claude hooks cleanup: ${cleaned ? 'done' : 'skipped (~/.claude not found or settings.json unreadable)'}`,
 			);
 		} catch (err) {
-			TrailLogger.error('Claude hooks setup failed', err);
+			TrailLogger.error('Claude hooks cleanup failed', err);
 		}
 	}
 
@@ -428,13 +425,8 @@ export async function activate(context: vscode.ExtensionContext) {
 	const useExternalDaemon = vscode.workspace
 		.getConfiguration('anytimeTrail.daemon')
 		.get<boolean>('useExternalDaemon', false);
-	// 登録は下の Emergency Protocol 節。接続するたびに、停止中に溜まった spool をすぐ送る。
-	const spoolDrains: SpoolDrainHandle[] = [];
 	const daemonConnection = createDaemonConnection({
 		minLevel: lepConfig.logs.minLevel,
-		onConnected: () => {
-			for (const drain of spoolDrains) drain.drainNow();
-		},
 	});
 	context.subscriptions.push(daemonConnection);
 
@@ -996,33 +988,6 @@ export async function activate(context: vscode.ExtensionContext) {
 		getWorkspacePath: getEffectiveWorkspacePath,
 		getServerUrl: TrailPanel.getDaemonUrl,
 	});
-
-	// Emergency spool drain (Phase 5 S2): フック検知イベント（ループ検知・自動 Kill Switch）を
-	// spool から activity_emergency_log へ定期取込する
-	// drain 対象は設定値だけでなく workspaceFolders と lep.json の gitRoots も含める。設定値が
-	// 存在しないパスを指すと、フックの書き先（workspaceFolders 側の git-common-dir）が 29 日間
-	// drain されず Flight Record が欠落した（2026-08-29〜09-26・T-32）。
-	const getSpoolDrainRoots = (): (string | undefined)[] => [
-		getEffectiveWorkspacePath(),
-		...(vscode.workspace.workspaceFolders ?? []).map((f) => f.uri.fsPath),
-		...lepConfig.sources.gitRoots,
-	];
-	spoolDrains.push(
-		startEmergencySpoolDrain({
-			getWorkspacePaths: getSpoolDrainRoots,
-			getServerUrl: TrailPanel.getDaemonUrl,
-		}),
-	);
-
-	// Stop フック記録 spool drain: flight-review / safe-point の Stop フック記録を
-	// spool から既存 API へ定期取込する（旧 curl 直接 POST はデーモン停止中の記録を全損した）
-	spoolDrains.push(
-		startStopHookSpoolDrain({
-			getWorkspacePaths: getSpoolDrainRoots,
-			getServerUrl: TrailPanel.getDaemonUrl,
-		}),
-	);
-	context.subscriptions.push(...spoolDrains);
 
 	// KB Persistence commands (Phase 5 S3): snapshot restore
 	registerKbSnapshotCommands(context, {
