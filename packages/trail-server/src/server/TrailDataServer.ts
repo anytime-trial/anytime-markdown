@@ -3,7 +3,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 
-import { type AcceptanceDecidedBy, type AcceptanceRoute, type AcceptanceVerdict, computeBusFactor, computeFlightOutcome, type CurrentCoverageRow, detectUserFeedback, extractLessonCandidates, extractSelfAssessment, type FlightOutcome, type RationaleAuditStatus, type ReleaseCoverageRow, type TrailGraph } from '@anytime-markdown/trail-activity';
+import { type AcceptanceDecidedBy, type AcceptanceRoute, type AcceptanceVerdict, computeBusFactor, type CurrentCoverageRow, type FlightOutcome, type RationaleAuditStatus, type ReleaseCoverageRow, type TrailGraph } from '@anytime-markdown/trail-activity';
 import type { C4Model, C4ModelPayload, DsmMatrix, FeatureMatrix,MessageInput } from '@anytime-markdown/trail-activity/c4';
 import {
   aggregateCoverageFromDb,
@@ -74,7 +74,6 @@ import type { Logger, LogLevel } from '../runtime/Logger';
 import type { LogService } from '../services/LogService';
 import { combineLoggers,LogSink } from '../services/LogSink';
 import { AlignmentApiHandler } from './AlignmentApiHandler';
-import { EmergencyApiHandler } from './EmergencyApiHandler';
 import { CommunityApiHandler } from './CommunityApiHandler';
 import { CodeGraphApiHandler } from './CodeGraphApiHandler';
 import { sumDailyTokensFromJsonl } from './dailyTokensFromJsonl';
@@ -347,7 +346,6 @@ export class TrailDataServer {
   private readonly codeGraphApi: CodeGraphApiHandler;
   private readonly docsApi: DocsApiHandler;
   private readonly alignmentApi: AlignmentApiHandler;
-  private readonly emergencyApi: EmergencyApiHandler;
   /**
    * Flight Record（caravan_flight_reviews / instructions / caravan_instruction_sessions）の永続化層。
    * 保存先は caravan-book.db（2026-08-07 移設）のため caravanDbPath 未注入の構成では null になり、
@@ -447,10 +445,6 @@ export class TrailDataServer {
     this.alignmentApi = new AlignmentApiHandler(
       this.trailDb,
       this.logger.child('AlignmentApiHandler'),
-      { gitRepoRoot: this.gitRoot },
-    );
-    this.emergencyApi = new EmergencyApiHandler(
-      this.logger.child('EmergencyApiHandler'),
       { gitRepoRoot: this.gitRoot },
     );
     this.docsApi = new DocsApiHandler(
@@ -722,7 +716,6 @@ export class TrailDataServer {
     this.registerTrailRoutes(table);
     this.registerAnalyzeRoutes(table);
     this.registerRecordRoutes(table);
-    this.registerEmergencyRoutes(table);
     this.registerOpsRoutes(table);
     this.registerC4ModelRoutes(table);
     this.registerC4AnalysisRoutes(table);
@@ -877,7 +870,6 @@ export class TrailDataServer {
     t.exact('GET', '/api/trail/safe-points', ({ res, url }) => this.handleListSafePoints(res, url.searchParams));
     t.exact('POST', '/api/trail/emergency-log', ({ req, res }) => this.handleRecordEmergencyEvent(req, res));
     t.exact('GET', '/api/trail/emergency-log', ({ res, url }) => this.handleListEmergencyEvents(res, url.searchParams));
-    t.exact('POST', '/api/trail/flight-reviews', ({ req, res }) => this.handleRecordFlightReview(req, res));
     t.exact('GET', '/api/trail/flight-reviews', ({ res, url }) => this.handleListFlightReviews(res, url.searchParams));
     t.pattern('PATCH', /^\/api\/trail\/flight-reviews\/([^/]+)$/, ({ req, res, params }) =>
       this.handleUpdateFlightReviewAudit(req, res, decodeURIComponent(params[0] ?? '')));
@@ -890,7 +882,6 @@ export class TrailDataServer {
     t.exact('GET', '/api/trail/instructions', ({ res, url }) => this.handleListInstructionRecords(res, url.searchParams));
     t.pattern('GET', /^\/api\/trail\/instructions\/([^/]+)\/sessions$/, ({ res, params }) =>
       this.handleListInstructionSessions(res, decodeURIComponent(params[0] ?? '')));
-    t.exact('POST', '/api/trail/user-feedback', ({ req, res }) => this.handleRecordUserFeedback(req, res));
     t.exact('GET', '/api/trail/user-feedback', ({ res, url }) => this.handleListUserFeedback(res, url.searchParams));
     // 自律受入基盤 S5: 受入台帳（farm と人手記録の書き込み・retro の参照経路）
     t.exact('POST', '/api/trail/acceptance', ({ req, res }) => this.handleUpsertAcceptanceRecord(req, res));
@@ -900,14 +891,6 @@ export class TrailDataServer {
       if (!this.requireJsonContentType(req, res)) return;
       this.handleInsertMessageCommit(req, res);
     });
-  }
-
-  /**
-   * Phase 5 S5: trail-viewer の EmergencyPanel 経路。パネルは表示専用で、状態の読み取りだけを出す。
-   * Kill Switch のオン・オフは Agent 拡張、ロールバックは Trail 拡張のコマンドが行う。
-   */
-  private registerEmergencyRoutes(t: RouteTable): void {
-    t.exact('GET', '/api/trail/emergency-state', ({ req, res }) => this.emergencyApi.handleGetState(req, res));
   }
 
   /** ログ・設定・トレースファイル。 */
@@ -2859,9 +2842,6 @@ export class TrailDataServer {
   //  API: /api/trail/flight-reviews (Phase 6 S1)
   // -------------------------------------------------------------------------
 
-  /** transcript 読取の上限。超過時は集計せず最小行に縮退する（Stop フックの fail-open を保つ）。 */
-  private static readonly FLIGHT_REVIEW_TRANSCRIPT_MAX_BYTES = 50 * 1024 * 1024;
-
   /** flight record ストア。caravanDbPath 未注入・init 失敗時は明示エラー（暗黙の activity.db フォールバック禁止）。 */
   private requireFlightRecordDb(): FlightRecordDatabase {
     if (this.flightRecordDb === null) {
@@ -2869,143 +2849,6 @@ export class TrailDataServer {
     }
     return this.flightRecordDb;
   }
-
-  private handleRecordFlightReview(req: http.IncomingMessage, res: http.ServerResponse): void {
-    if (!this.requireJsonContentType(req, res)) {
-      return;
-    }
-    let body = '';
-    req.on('data', (chunk: Buffer) => { body += chunk.toString(); });
-    req.on('end', () => {
-      try {
-        let parsed: Record<string, unknown>;
-        try {
-          parsed = JSON.parse(body) as Record<string, unknown>;
-        } catch {
-          res.writeHead(400, JSON_HEADERS);
-          res.end(JSON.stringify({ error: 'invalid JSON body' }));
-          return;
-        }
-        const sessionId = parsed['sessionId'];
-        const endedAt = parsed['endedAt'];
-        if (typeof sessionId !== 'string' || sessionId === '' || typeof endedAt !== 'string' || endedAt === '') {
-          res.writeHead(400, JSON_HEADERS);
-          res.end(JSON.stringify({ error: 'sessionId, endedAt required' }));
-          return;
-        }
-        const transcriptPath = typeof parsed['transcriptPath'] === 'string' ? parsed['transcriptPath'] : '';
-        const workspacePath = typeof parsed['cwd'] === 'string' ? parsed['cwd'] : '';
-        const lines = this.readFlightTranscriptLines(transcriptPath);
-        const aggregate = computeFlightOutcome(lines);
-        const flightDb = this.requireFlightRecordDb();
-        flightDb.upsertFlightReviewFromMachine({
-          sessionId,
-          workspacePath,
-          startedAt: aggregate.startedAt,
-          endedAt: aggregate.endedAt ?? endedAt,
-          durationSeconds: aggregate.durationSeconds,
-          toolCallCount: aggregate.toolCallCount,
-          toolFailureCount: aggregate.toolFailureCount,
-          reworkCount: aggregate.reworkCount,
-        });
-        // Phase 6 S2: 自己評価と学習候補は付加情報。失敗しても機械集計行（主効果）は
-        // 既に成立しているため、記録全体を失敗にしない（warn ログのみ）。
-        try {
-          const assessment = extractSelfAssessment(lines);
-          if (assessment !== null) {
-            flightDb.applySelfAssessmentToFlightReview(sessionId, assessment);
-          }
-          // activity_user_feedback_entries は activity.db 残留（移設対象は flight record 3 テーブルのみ）
-          const feedbackEntries = this.trailDb.listUserFeedbackEntries({ sessionId });
-          const candidates = extractLessonCandidates({ lines, feedbackEntries });
-          if (candidates.length > 0) {
-            flightDb.saveFlightReviewLessonCandidates(sessionId, candidates);
-          }
-        } catch (e) {
-          this.logger.warn(`[handleRecordFlightReview] debrief enrichment failed for ${sessionId}: ${e instanceof Error ? e.message : String(e)}`);
-        }
-        res.writeHead(200, JSON_HEADERS);
-        res.end(JSON.stringify({ ok: true }));
-      } catch (e) {
-        this.logger.error('handleRecordFlightReview failed', e);
-        sendServerError(res, 'Failed to record flight review');
-      }
-    });
-  }
-
-  /**
-   * transcript JSONL を行配列として読む（機械集計・自己評価抽出・学習候補抽出で共用）。
-   * 読取不能・巨大ファイルは空配列に縮退する（最小行の記録は落とさない。FR-4）。
-   */
-  private readFlightTranscriptLines(transcriptPath: string): string[] {
-    if (transcriptPath === '') {
-      return [];
-    }
-    try {
-      const stat = fs.statSync(transcriptPath);
-      if (!stat.isFile() || stat.size > TrailDataServer.FLIGHT_REVIEW_TRANSCRIPT_MAX_BYTES) {
-        this.logger.warn(`[handleRecordFlightReview] transcript skipped (size=${stat.size}): ${transcriptPath}`);
-        return [];
-      }
-      return fs.readFileSync(transcriptPath, 'utf8').split('\n');
-    } catch (e) {
-      this.logger.warn(`[handleRecordFlightReview] transcript read failed: ${transcriptPath}: ${e instanceof Error ? e.message : String(e)}`);
-      return [];
-    }
-  }
-
-  private handleRecordUserFeedback(req: http.IncomingMessage, res: http.ServerResponse): void {
-    if (!this.requireJsonContentType(req, res)) {
-      return;
-    }
-    let body = '';
-    req.on('data', (chunk: Buffer) => { body += chunk.toString(); });
-    req.on('end', () => {
-      try {
-        let parsed: Record<string, unknown>;
-        try {
-          parsed = JSON.parse(body) as Record<string, unknown>;
-        } catch {
-          res.writeHead(400, JSON_HEADERS);
-          res.end(JSON.stringify({ error: 'invalid JSON body' }));
-          return;
-        }
-        const sessionId = parsed['sessionId'];
-        const occurredAt = parsed['occurredAt'];
-        const prompt = parsed['prompt'];
-        if (
-          typeof sessionId !== 'string' || sessionId === '' ||
-          typeof occurredAt !== 'string' || occurredAt === '' ||
-          typeof prompt !== 'string'
-        ) {
-          res.writeHead(400, JSON_HEADERS);
-          res.end(JSON.stringify({ error: 'sessionId, occurredAt, prompt required' }));
-          return;
-        }
-        // 判定の正はサーバー側 detectUserFeedback。フックのプレフィルタと不一致なら破棄する
-        const match = detectUserFeedback(prompt);
-        if (match === null) {
-          res.writeHead(200, JSON_HEADERS);
-          res.end(JSON.stringify({ ok: true, recorded: false }));
-          return;
-        }
-        this.trailDb.recordUserFeedbackEntry({
-          sessionId,
-          occurredAt,
-          promptExcerpt: prompt.slice(0, TrailDataServer.USER_FEEDBACK_EXCERPT_MAX_CHARS),
-          matchedPattern: match.matchedPattern,
-        });
-        res.writeHead(200, JSON_HEADERS);
-        res.end(JSON.stringify({ ok: true, recorded: true }));
-      } catch (e) {
-        this.logger.error('handleRecordUserFeedback failed', e);
-        sendServerError(res, 'Failed to record user feedback');
-      }
-    });
-  }
-
-  /** prompt_excerpt の保存上限（提示用の抜粋。全文は保存しない）。 */
-  private static readonly USER_FEEDBACK_EXCERPT_MAX_CHARS = 500;
 
   private handleListUserFeedback(res: http.ServerResponse, params: URLSearchParams): void {
     try {

@@ -11,7 +11,7 @@
  *   store.dispose()    → ポーリング停止・in-flight fetch の中断
  *
  * 設計の要点:
- *   - サーバー不達（loadFailed）と 0 件（空配列）を区別する（emergencyStore の unknown 原則）。
+ *   - サーバー不達（loadFailed）と 0 件（空配列）を区別する。
  *   - 編集中（editing=true）はポーリング結果を反映しない — 再取得が監査 select の未保存の値を
  *     消さないため（要件 §17 pre-mortem「ポーリングと編集の競合」）。
  */

@@ -8,7 +8,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Added
 
-- Commands to engage and release the Kill Switch by hand: `Anytime Agent: Kill Switch` / `Release Kill Switch`. They moved here from the Anytime Trail extension, so the commands now live in the same extension as the blocking hook. The Trail extension imports the engage and release records into its execution log.
+- Commands to engage and release the Kill Switch by hand: `Anytime Agent: Kill Switch` / `Release Kill Switch`. They moved here from the Anytime Trail extension, so the commands now live in the same extension as the blocking hook.
+
+### Removed
+
+- Loop detections, section lock violations and Kill Switch operations are no longer recorded for the Anytime Trail extension. Warnings and blocking work as before.
+- Bundled skill `anytime-session-exit`: it no longer outputs the `debrief` block that Anytime Trail imported. The degree of completion, unresolved items and next concerns are now written as ordinary text.
 
 ## [2.1.0] - 2026-12-21
 

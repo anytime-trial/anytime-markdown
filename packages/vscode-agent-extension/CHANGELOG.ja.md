@@ -8,7 +8,12 @@
 
 ### 追加
 
-- Kill Switch を手動で発動・解除するコマンド `Anytime Agent: Kill Switch` / `Kill Switch 解除` を追加しました。Anytime Trail 拡張から移したもので、遮断するフックと同じ拡張にそろえました。発動・解除の記録は、Trail 拡張が実行記録へ取り込みます。
+- Kill Switch を手動で発動・解除するコマンド `Anytime Agent: Kill Switch` / `Kill Switch 解除` を追加しました。Anytime Trail 拡張から移したもので、遮断するフックと同じ拡張にそろえました。
+
+### 削除
+
+- ループ検知・節ロック違反・Kill Switch の操作を Anytime Trail 拡張へ渡す記録を廃止しました。警告と遮断の動作は変わりません。
+- 同梱スキル `anytime-session-exit`: Anytime Trail が取り込んでいた `debrief` ブロックの出力をやめ、達成度・未解決事項・次回の懸念点を通常の文章で書くようにしました。
 
 ## [2.1.0] - 2026-12-21
 

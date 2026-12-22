@@ -614,26 +614,6 @@ export const en: TrailI18n = {
   'c4.callHierarchy.scope.file': 'File',
   'c4.callHierarchy.excludeTests': 'Exclude tests',
   'c4.callHierarchy.revisited': '(seen)',
-  'emergency.fab.label': 'Emergency stop',
-  'emergency.status.active': 'Kill Switch active',
-  'emergency.status.inactive': 'Normal',
-  'emergency.status.unknown': 'Status unknown',
-  'emergency.panel.title': 'Emergency stop (Kill Switch)',
-  'emergency.panel.close': 'Close',
-  'emergency.activeSince': 'Activated at',
-  'emergency.triggeredBy': 'Triggered by',
-  'emergency.safePoints.title': 'Safe points',
-  'emergency.safePoints.empty': 'No safe points recorded yet',
-  'emergency.safePoints.autoLabel': '(auto: session end)',
-  'emergency.events.title': 'Emergency events',
-  'emergency.events.empty': 'No emergency events recorded yet',
-  'emergency.events.reasonMissing': 'Reason not recorded',
-  'emergency.events.reasonHint':
-    'To add a reason, append "- 緊急操作: <event> <time>。理由: <reason>" to the task log.md. It appears after the next ingest.',
-  'emergency.unknown.notice':
-    'Cannot read the status (the Trail server may be stopped).',
-  'emergency.operateHint':
-    'This panel is read-only. Turn the Kill Switch on or off with the VS Code command "Anytime Agent: Kill Switch", and recover with "Anytime Trail: Rollback to Safe Point".',
   // flightReview (Phase 6 S3: Flight Review UI)
   'viewer.tab.flightRecord': 'CaravanBook',
   // knowledgeGraph (to the right of CaravanBook; trail-caravan-book knowledge graph as a cooccurrence network)

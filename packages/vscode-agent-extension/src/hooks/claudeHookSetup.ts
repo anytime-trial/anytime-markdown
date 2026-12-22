@@ -558,7 +558,7 @@ function judgmentLogCheck(input, cwd) {
 }
 
 // Phase 5 S2: ループ検知（PostToolUse・全ツール）。exit code を返す（0=通常 / 2=Mayday 警告）。
-// 判定・状態・spool の実装は airspace.cjs バンドル側（agent-core）。ここでは配線のみ行う。
+// 判定・状態の実装は airspace.cjs バンドル側（agent-core）。ここでは配線のみ行う。
 function loopCheck(input, cwd) {
   const loaded = loadAirspace(cwd);
   if (loaded === null) return 0;
@@ -569,7 +569,6 @@ function loopCheck(input, cwd) {
     typeof api.readLoopState !== 'function' ||
     typeof api.evaluateLoop !== 'function' ||
     typeof api.writeLoopState !== 'function' ||
-    typeof api.appendEmergencySpool !== 'function' ||
     typeof api.writeEmergencyState !== 'function'
   ) {
     return 0;
@@ -583,28 +582,14 @@ function loopCheck(input, cwd) {
   const verdict = result.verdict;
   if (verdict.kind !== 'warn' && verdict.kind !== 'kill') return 0;
 
-  const now = new Date().toISOString();
-  const detailJson = JSON.stringify({
-    kind: 'loop_detected',
-    tool: toolName,
-    signature: verdict.signature, // 要件書 §12.4。同一 tool の異なる引数のループを事後に区別する
-    count: verdict.count,
-    pattern: verdict.pattern,
-  });
-
   if (verdict.kind === 'kill') {
     const reason = \`ループ検知: \${toolName} が同一引数で \${verdict.count} 回連続実行されました\`;
     api.writeEmergencyState(dir, {
       active: true,
       reason,
       triggeredBy: 'loop-detector',
-      triggeredAt: now,
+      triggeredAt: new Date().toISOString(),
     });
-    api.appendEmergencySpool(
-      dir,
-      { occurredAt: now, event: 'kill_switch_on', reason, actor: 'agent', sessionId, detailJson },
-      warn,
-    );
     process.stderr.write(
       \`[Mayday] \${reason}。Kill Switch を自動発動しました。以後のツール実行は遮断されます。\` +
         \`解除は VS Code コマンド「Anytime Agent: Kill Switch 解除」または台帳 \` +
@@ -617,11 +602,6 @@ function loopCheck(input, cwd) {
     verdict.pattern === 'oscillation'
       ? \`ループ検知: 直近 \${verdict.count} 回のツール呼出が 2 種類の操作の往復になっています\`
       : \`ループ検知: \${toolName} が同一引数で \${verdict.count} 回連続実行されています\`;
-  api.appendEmergencySpool(
-    dir,
-    { occurredAt: now, event: 'anomaly_detected', reason, actor: 'agent', sessionId, detailJson },
-    warn,
-  );
   const killAt = typeof api.KILL_CONSECUTIVE === 'number' ? api.KILL_CONSECUTIVE : 10;
   process.stderr.write(
     \`[Mayday] \${reason}。方針を再評価してください（同一呼出が \${killAt} 回連続に達すると \` +
@@ -732,7 +712,7 @@ async function main() {
   //   内評価は Bash/Edit|Write にしか登録されないため、Read 等を含む「全ツール deny」
   //   （要件書 §12.3）はこのモードが成立させる。Bash/Edit の二重評価は無害（同じ台帳を読むだけ）。
   // - loop-check: PostToolUse（matcher なし）。ループ検知 → warn は exit 2 の Mayday 警告、
-  //   kill は台帳書込（次のツール呼出から gate が遮断）+ spool 記録。失敗は fail-open。
+  //   kill は台帳書込（次のツール呼出から gate が遮断）。失敗は fail-open。
   if (mode === 'gate') {
     try {
       const loaded = loadAirspace(cwd);
@@ -751,40 +731,18 @@ async function main() {
         }
       }
       // Phase 5 S4: Section Lock 検査（変更系ツールのみ・判定不能は fail-open で pass）。
-      // deny/warn イベントは emergency spool 経由で activity_emergency_log へ届く（S2 と同機構）。
       if (loaded !== null && typeof loaded.api.evaluateSectionLockGate === 'function') {
         const verdict = loaded.api.evaluateSectionLockGate(
           input && input.tool_name,
           input && input.tool_input,
           cwd,
         );
-        if (
-          verdict &&
-          Array.isArray(verdict.spoolEvents) &&
-          verdict.spoolEvents.length > 0 &&
-          typeof loaded.api.appendEmergencySpool === 'function'
-        ) {
-          for (const ev of verdict.spoolEvents) {
-            loaded.api.appendEmergencySpool(
-              loaded.dir,
-              {
-                occurredAt: new Date().toISOString(),
-                event: ev.event,
-                reason: ev.reason,
-                actor: 'agent',
-                sessionId: (input && input.session_id) || null,
-                detailJson: ev.detailJson ?? null,
-              },
-              (msg) => warn(msg),
-            );
-          }
-        }
         if (verdict && verdict.kind === 'deny') {
           process.stdout.write(
             JSON.stringify(toPreToolUse({ kind: 'deny', reason: verdict.reason })),
           );
         } else if (verdict && verdict.kind === 'warn') {
-          // tamper は stderr 通知 + spool 記録に留め、権限判定は Claude Code の既定に委ねる
+          // tamper は stderr 通知に留め、権限判定は Claude Code の既定に委ねる
           // （cross-review 合意 #7）。
           warn(verdict.reason || 'section lock tamper detected');
         }
@@ -952,8 +910,8 @@ function removeStatusFileHooks(entries: HookEntry[]): HookEntry[] {
 }
 
 /**
- * Agent 拡張の起動時に呼ぶ入口。Trail 専用フック（safe-point 等 3 本）は Trail 拡張の setupTrailHooks が
- * 所有するため、登録も削除もしない（削除すると、次に Trail 拡張が起動するまで記録が途切れる）。
+ * Agent 拡張の起動時に呼ぶ入口。廃止済みの Trail 専用フック（safe-point 等 3 本）は
+ * Trail 拡張の removeTrailHooks が外すため、ここでは触れない（旧版の Trail 拡張がまだ使っていることがある）。
  */
 export function setupClaudeHooks(workspaceRoot?: string): boolean {
   if (!fs.existsSync(CLAUDE_DIR)) {

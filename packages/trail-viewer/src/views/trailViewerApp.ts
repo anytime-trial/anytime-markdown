@@ -29,8 +29,6 @@ import { mountTrailViewer } from './trailViewer';
 import type { TrailViewerViewProps } from './trailViewer';
 import { isC4RelatedTab } from '../components/trailTabs';
 import { createTrailI18n } from '../i18n/createTrailI18n';
-import { createEmergencyStore, type EmergencyStore } from '../data/emergencyStore';
-import { mountEmergencyPanel, type EmergencyPanelProps } from './emergencyPanel';
 
 // ---------------------------------------------------------------------------
 // Public props contract
@@ -45,14 +43,6 @@ export interface TrailViewerAppViewProps {
   readonly initialTab?: number;
   readonly initialC4Level?: number;
   readonly disableWebSocket?: boolean;
-  /**
-   * Phase 5 S5: フローティング Kill Switch 表示（EmergencyPanel・表示専用）を出すか。既定 false。
-   *
-   * この viewer は web-app（公開デプロイ）にも埋め込まれる。表示はローカル機の
-   * `.git/anytime/emergency.json` を読む API に依存するため、standalone（TrailDataServer 同居）
-   * でのみ有効にする。`disableWebSocket` を代理条件に使わない（WS の有無と緊急 UI の可否は別軸）。
-   */
-  readonly emergencyEnabled?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -357,35 +347,6 @@ export function mountTrailViewerApp(
   // ── Initial inner mount ──
   let innerHandle = mountTrailViewer(container, buildViewerProps());
 
-  // ── Emergency (Phase 5 S5) ──
-  // FAB は position:fixed なので DOM 上の位置に依存しない。inner viewer の外へ並べて
-  // マウントし、TrailViewerViewProps へ緊急系の props を通さずに済ませる。
-  const emergencyStore: EmergencyStore | null = props.emergencyEnabled
-    ? createEmergencyStore(props.serverUrl, { enabled: true })
-    : null;
-  let emergencyHandle: VanillaViewHandle<EmergencyPanelProps> | null = null;
-  let unsubEmergency: (() => void) | null = null;
-
-  function buildEmergencyProps(store: EmergencyStore): EmergencyPanelProps {
-    const isDark = props.isDark ?? true;
-    return {
-      isDark,
-      tokens: getTokens(isDark),
-      t: createTrailI18n(props.locale),
-      state: store.getState(),
-      fetchSafePoints: () => store.fetchSafePoints(),
-      fetchEmergencyEvents: () => store.fetchEmergencyEvents(),
-    };
-  }
-
-  if (emergencyStore !== null) {
-    emergencyHandle = mountEmergencyPanel(container, buildEmergencyProps(emergencyStore));
-    unsubEmergency = emergencyStore.subscribe(() => {
-      if (destroyed) return;
-      emergencyHandle?.update(buildEmergencyProps(emergencyStore));
-    });
-  }
-
   /** initialTab===1 のとき最初のセッションを一度だけ自動選択する（旧 didAutoSelect ロジック）。 */
   function maybeAutoSelectFirstSession(): void {
     if (didAutoSelect || props.initialTab !== 1 || selectedSessionId) return;
@@ -401,8 +362,6 @@ export function mountTrailViewerApp(
     if (destroyed) return;
     maybeAutoSelectFirstSession();
     innerHandle.update(buildViewerProps());
-    // テーマ・ロケール変更を FAB へも波及させる（store の状態変化は subscribe 側で拾う）
-    if (emergencyStore !== null) emergencyHandle?.update(buildEmergencyProps(emergencyStore));
   }
 
   return {
@@ -422,9 +381,6 @@ export function mountTrailViewerApp(
       trailStore.dispose();
       c4Store.dispose();
       traceStore.dispose();
-      unsubEmergency?.();
-      emergencyHandle?.destroy();
-      emergencyStore?.dispose();
       innerHandle.destroy();
     },
   };

@@ -42,8 +42,6 @@ On activation, the extension registers Claude Code hooks in `~/.claude/settings.
 | `PostToolUse` | `Bash` | `commit-tracker.sh` detects and records git commits |
 | `UserPromptSubmit` | — | `handoff-inject.sh` (handoff injection) |
 
-> The hooks that record safe points, debriefs and post-hoc corrections are registered by the Anytime Trail extension (2.1.0 or later).
-
 > Registration is skipped when Claude Code is not installed (i.e. `~/.claude/` is absent).
 
 If no sessions appear:
@@ -116,9 +114,8 @@ Protects Claude Code's long-term memory (`~/.claude/projects/*/memory/`) and tas
 
 Stops tool execution (Edit / Write / Bash and others) for every Claude Code session in the workspace when an agent runs away.
 
-- Engage it with `Anytime Agent: Kill Switch (Block Claude Tool Execution)` from the Command Palette, and release it with `Anytime Agent: Release Kill Switch`. Engaging it asks for a reason
+- Engage it with `Anytime Agent: Kill Switch (Block Claude Tool Execution)` from the Command Palette, and release it with `Anytime Agent: Release Kill Switch`
 - The `PreToolUse` hook that this extension registers does the blocking. It also engages the Kill Switch automatically when it detects a loop of repeated tool calls
-- The Anytime Trail extension collects the engage and release records into its execution log. The emergency panel in Trail Viewer shows the status and the safe points (read-only)
 
 ## 6. AI Note
 
@@ -140,7 +137,7 @@ The extension installs Claude Code skills into your workspace `.claude/skills/` 
 | `anytime-cross-review` | Claude and Codex review the same diff independently and cross-check each other's findings |
 | `anytime-test-spec` | Inventories the implemented automated tests and creates or updates a test specification for reviewing what each test checks, not its results |
 | `anytime-analysis` | Analyzes a subject with a thinking-method guide and outputs the result as a proposal (RFC / ADR / lightweight) or a co-occurrence graph (`.cooc.json`) |
-| `anytime-session-exit` | Closes out a session with a structured debrief (progress / open items / concerns) |
+| `anytime-session-exit` | Closes out a session by reporting progress, open items and concerns, and writing the completion to the task record |
 | `anytime-dev-audit` | Diagnoses the PC environment and Claude Code configuration read-only and proposes an optimization plan |
 | `anytime-loop-start` / `anytime-loop-stop` | Starts/stops a loop that automatically executes `.tickets/` tickets one at a time |
 

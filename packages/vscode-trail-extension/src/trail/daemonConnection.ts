@@ -18,12 +18,11 @@ export interface DaemonConnection {
 }
 
 /**
- * このウィンドウが使う daemon の接続先を、利用側（ビューア・ログ送信・spool の取込）へまとめて反映する。
+ * このウィンドウが使う daemon の接続先を、利用側（ビューア・ログ送信）へまとめて反映する。
  * 個別に更新すると、切断時に一部だけ古い URL を使い続ける。
  */
 export function createDaemonConnection(options: {
   readonly minLevel: LogLevel;
-  readonly onConnected: () => void;
 }): DaemonConnection {
   const sink = new DaemonSinkLogger({ baseUrl: undefined, component: 'TrailLogger', minLevel: options.minLevel });
   TrailLogger.addSink(sink);
@@ -36,7 +35,6 @@ export function createDaemonConnection(options: {
     connect(url) {
       TrailPanel.setDaemonUrl(url);
       sink.setBaseUrl(url);
-      options.onConnected();
     },
     disconnect,
     handleLifecycle(event) {

@@ -1,5 +1,5 @@
 export { ClaudeStatusWatcher, jstDateString } from './claude/ClaudeStatusWatcher';
-export { setupTrailHooks } from './claude/trailHookSetup';
+export { removeTrailHooks } from './claude/trailHookSetup';
 export {
   CLAUDE_DIR,
   readClaudeSettings,

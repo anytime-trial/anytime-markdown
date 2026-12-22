@@ -619,24 +619,6 @@ export interface TrailI18n {
   'c4.callHierarchy.excludeTests': string;
   'c4.callHierarchy.revisited': string;
   // logs (extension/daemon log streaming)
-  // emergency (Phase 5 S5: Kill Switch / EmergencyPanel)
-  'emergency.fab.label': string;
-  'emergency.status.active': string;
-  'emergency.status.inactive': string;
-  'emergency.status.unknown': string;
-  'emergency.panel.title': string;
-  'emergency.panel.close': string;
-  'emergency.activeSince': string;
-  'emergency.triggeredBy': string;
-  'emergency.safePoints.title': string;
-  'emergency.safePoints.empty': string;
-  'emergency.safePoints.autoLabel': string;
-  'emergency.events.title': string;
-  'emergency.events.empty': string;
-  'emergency.events.reasonMissing': string;
-  'emergency.events.reasonHint': string;
-  'emergency.unknown.notice': string;
-  'emergency.operateHint': string;
   // flightReview (Phase 6 S3: Flight Review UI)
   'viewer.tab.flightRecord': string;
   'viewer.tab.knowledgeGraph': string;

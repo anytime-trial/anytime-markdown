@@ -9,7 +9,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 ### Removed
 
 - The Kill Switch commands (`Anytime Trail: Kill Switch` / `Release Kill Switch`) were removed. Use `Anytime Agent: Kill Switch` / `Release Kill Switch` in the Anytime Agent extension instead. The blocking hook comes from the Agent extension, so with only the Trail extension installed, engaging the Kill Switch did not block anything.
-- The emergency panel in Trail Viewer is now read-only. It can no longer engage or release the Kill Switch or roll back to a safe point. Rolling back is still available with `Anytime Trail: Rollback to Safe Point`.
+- The emergency panel in Trail Viewer (the Kill Switch status in the bottom right corner, with the lists of emergency events and safe points) was removed. Rolling back is still available with `Anytime Trail: Rollback to Safe Point`.
+- Session debriefs, safe points and post-hoc corrections are no longer recorded automatically. The Claude Code hooks `flight-review.sh`, `safe-point.sh` and `user-feedback.sh` are removed from `~/.claude/settings.json` and `~/.claude/scripts/` on the next activation. Existing records are kept and can still be viewed. Safe points can be recorded by hand with `Anytime Trail: Record Safe Point`.
+- Loop detections and Kill Switch operations from the Anytime Agent extension are no longer imported into Trail.
+- Bundled skill `anytime-dev-retro`: the metrics computed from the automatic debriefs (`flightRecord.reviews30d`, `staleDays`) were removed.
 - The token budget notifications were removed, together with the `anytimeTrail.budget.*` settings. The former Anytime Agent settings `anytimeAgent.budget.*` are no longer read either. The Claude Code Stop hook `token-budget.sh` is removed from `~/.claude/settings.json` and `~/.claude/scripts/` on the next activation.
 
 ## [2.1.1] - 2026-12-21

@@ -87,9 +87,9 @@ describe('memoryHookSetup', () => {
 
   test('Agent 拡張と Trail 拡張のフックと共存する', () => {
     const { setupClaudeHooks } = require('../claudeHookSetup') as typeof import('../claudeHookSetup');
-    const { setupTrailHooks } = require('@anytime-markdown/vscode-common') as typeof import('@anytime-markdown/vscode-common');
+    const { removeTrailHooks } = require('@anytime-markdown/vscode-common') as typeof import('@anytime-markdown/vscode-common');
     const startAll = (): void => {
-      setupTrailHooks();
+      removeTrailHooks();
       setupClaudeHooks();
       load().setupMemoryHooks({ bundlePath, flushThresholdTokens: 240_000 });
     };
@@ -98,10 +98,8 @@ describe('memoryHookSetup', () => {
     const first = count();
     startAll();
     expect(count()).toBe(first);
-    // Trail の safe-point / flight-review、Agent の判断ログ確認、記憶フック。token-budget.sh は登録しない
+    // Agent の判断ログ確認と記憶フックだけ。Trail 拡張はフックを登録しない
     expect(commands('Stop')).toEqual([
-      'bash ~/.claude/scripts/safe-point.sh',
-      'bash ~/.claude/scripts/flight-review.sh',
       'node ~/.claude/scripts/agent-status-report.mjs judgment-log-check',
       'node ~/.claude/scripts/memory-hook.cjs stop 240000',
     ]);

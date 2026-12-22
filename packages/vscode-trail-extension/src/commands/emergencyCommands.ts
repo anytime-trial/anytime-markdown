@@ -2,7 +2,7 @@
 //
 // - Kill Switch のオン・オフは Agent 拡張のコマンド（anytime-agent.killSwitch）へ移した。
 //   遮断フックを配る拡張と同じ所に置かないと、Trail 拡張だけの環境で「停止したのに遮断されない」
-//   状態が起きるため。Trail 拡張は自動・手動の停止記録を emergency spool から回収するだけ。
+//   状態が起きるため。
 // - ロールバックは非破壊（`git switch -c recover-<sha>`）。stash → reset --hard は
 //   要件定義で却下済み（緊急時ほど誤操作被害が大きい）。未コミットの変更と既存ブランチは残るが、
 //   チェックアウト中のブランチとファイルは切り替わる。確認文でそのことを明示する。
@@ -88,7 +88,7 @@ function notifyCancelled(operation: string): void {
 }
 
 /**
- * イベントだけを記録する。理由は空にする: 理由の正本はタスクの log.md の `緊急操作` で、緊急パネルが
+ * イベントだけを記録する。理由は空にする: 理由の正本はタスクの log.md の `緊急操作` で、一覧 API が
  * 発生時刻で突き合わせる（spec 31.trail/24 FR-JL-11）。activity_emergency_log.reason は NOT NULL DEFAULT ''
  * のため、'' を「理由未記入」として読む。セーフポイントのラベルは理由ではないので detail に置く。
  */
