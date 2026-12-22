@@ -70,7 +70,7 @@ describe('real-trace eval cases: target path resolution', () => {
     expect(extractTargetFromFinding(text)).toBeNull();
   });
 
-  // anytime-trail-review 書式の対象マーカー行（正の対照）。:line は除去される。
+  // レビュー指摘の書式の対象マーカー行（正の対照）。:line は除去される。
   test('EVAL-005: canonical target marker line resolves to the path without line suffix', () => {
     const text = '- **対象**: `packages/trail-caravan-book/src/ingest/review/findingHelpers.ts:434`';
     expect(parseTargetMarker(text)).toBe(

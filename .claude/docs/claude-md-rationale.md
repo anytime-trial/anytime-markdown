@@ -15,7 +15,7 @@
 - 設計原則「定常処理は決定論・LLM は意味的判断に限定」の抽出根拠: doctrine `<docsRoot>/spec/92.doctrine/principles.ja.md`。外部整合は Anthropic「finding the simplest solution possible, and only increasing complexity when needed」。
 - `anytime-dev-cycle` 規約の正本は `packages/vscode-agent-extension/skills/anytime-dev-cycle/SKILL.md`。Claude Code では anytime-agent 拡張が `.claude/skills/` へ複製する（git 追跡外）。
 - マニュアルを本リポジトリ `docs/manual/` に置く理由（2026-08-19 移設）: 利用者が実利用時に参照する手順書で、共有ボリューム `<docsRoot>` を持たない環境でもチェックアウトだけで読める必要がある。マニュアル同士は相対リンク、設計書への参照は `/spec/...` 表記のまま残す（リポジトリ単体で解決できない点は許容）。
-- Codex 段6 の自己レビューを `anytime-trail-review` 書式で `<docsRoot>/review/` へ出す理由: この経路なら Trail のレビュー記録に残る。
+- Codex 段6 の自己レビューの結果をタスクの `log.md` に書く理由: 指摘への対処を、ほかの判断と同じ場所で Trail に残すため（書式は `anytime-dev-cycle` §2.4）。
 - Codex に mcp-trail が未設定（`codex mcp list` が空）のため、段5 ドリフト検知・Flight Record・ドクトリン接地は縮退となる。
 - Conventional Commits の型一覧は global `~/.claude/rules/git-workflow.md` と同期を保つ（2026-08-02 に旧 9 型から 11 型＋固有 2 型へ改訂）。
 
