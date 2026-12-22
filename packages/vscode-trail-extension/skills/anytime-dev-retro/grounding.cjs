@@ -546,7 +546,7 @@ const snapshot = { generatedAt: new Date().toISOString(), dbDir: DB_DIR, errors:
     '.next', 'coverage', '.worktrees', '.vscode-test',
   ]);
   const EXT = new Set(['.ts', '.tsx', '.js', '.jsx', '.cjs', '.mjs']);
-  // 判定は shortcutMarkers.cjs に一本化(CI ゲート scripts/check-shortcut-markers.mjs と同一実装。
+  // 判定は shortcutMarkers.cjs に一本化(CI の検査がある場合も同じ実装を使う。
   // 折り返しコメント行を 1 ブロックとして ceiling/upgrade を判定する)。
   const { collectShortcutMarkers, MARKER_NEEDLE } = require('./shortcutMarkers.cjs');
   const MAX_FILES = 20000;
@@ -648,8 +648,8 @@ const snapshot = { generatedAt: new Date().toISOString(), dbDir: DB_DIR, errors:
              WHERE skill IS NOT NULL AND skill != '' AND timestamp >= datetime('now','-30 days')
              GROUP BY skill ORDER BY n DESC`),
     );
-    // 前 30 日窓(60〜30 日前)。版数バンプ(改訂)後に発火が減ったかを 2 窓比較で判定する材料
-    // 。判定自体は SKILL.md §2 のデルタ比較が行う。
+    // 前 30 日窓(60〜30 日前)。版数バンプ(改訂)後に発火が減ったかを 2 窓比較で判定する材料。
+    // 判定自体は SKILL.md §2 のデルタ比較が行う。
     const usagePrev = rows(
       q(db, `SELECT skill, COUNT(*) n FROM activity_messages
              WHERE skill IS NOT NULL AND skill != ''

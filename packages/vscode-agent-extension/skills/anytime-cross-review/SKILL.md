@@ -13,7 +13,7 @@ develop マージ前の品質ゲートを Claude と Codex の**二者独立レ�
 - **適用範囲**: 高重大度の変更（定義は `anytime-dev-cycle` SKILL.md 冒頭）。実装と同一基盤モデルだけで検証すると欠陥を共有し、AI レビュアー自身が騙され得る（cognitive monoculture / verification subversion）ため、実装とは別系統モデル（Codex）による独立検証を行う。`anytime-dev-cycle` 段6 は高重大度のとき本スキルを選択する。それ以外の変更は `pr-review-toolkit:code-reviewer` subagent の単独レビューでよい。
 - 対象: 作業ブランチ → develop の diff（`<base>..HEAD`・既定 base=develop）。
 - 同梱ラッパ: `.claude/skills/anytime-cross-review/codex-review.cjs`（Codex review を headless 起動・read-only ガード付き）。`.claude/skills/` 配下は anytime-agent 拡張が配置する複製で、拡張の更新時に上書きされるため直接編集しない。
-- Codex CLI の起動作法・環境制約（bwrap 不可のため `--dangerously-bypass-approvals-and-sandbox` 必須）は `.claude/skills/anytime-dev-cycle/references/codex-cli.md` を参照する（委譲系と共通）。
+- Codex CLI の起動作法・環境制約は `.claude/skills/anytime-dev-cycle/references/codex-cli.md` を参照する（委譲系と共通）。
 - 起動: `/anytime-cross-review [base]`、または `anytime-dev-cycle` 段6 が高重大度と判定したときの選択。全マージへ一律に適用するかは、プロジェクトの規約に従う。
 
 ## 手順
@@ -21,7 +21,7 @@ develop マージ前の品質ゲートを Claude と Codex の**二者独立レ�
 ### 0. 前提
 
 - **ゲート判定はその場の統合サマリで行う**（§5）。
-- Codex 実行は bwrap 不可環境のため `--dangerously-bypass-approvals-and-sandbox`（ラッパが付与）。レビューは read-only。
+- ラッパは、環境によらず `--dangerously-bypass-approvals-and-sandbox` を付けて Codex を起動する（サンドボックスを起動できない環境でも動かすため）。Codex の書き込みと通信は機構では止まらない。レビューは read-only とし、書き込みは事後の fingerprint で検出する。
 - **Codex のモデルはラッパが `-m gpt-6-astra -c model_reasoning_effort=medium` を既定で付ける**。本スキルは高重大度の変更にだけ適用するため、`anytime-dev-cycle` SKILL.md §3.1「コードレビュー（高重大度）」の opus 相当段を使う（`~/.codex/config.toml` の既定モデルには任せない）。変えるときは `--model <slug>` / `--effort <level>`（`--model=<slug>` 形式も可）を渡す。実行したモデルは stderr の `codex model=... effort=...` に出る。
 - **worktree から起動するときはラッパを本体チェックアウトの絶対パスで呼ぶ**。`.claude/skills/` は git 追跡外（拡張が本体チェックアウトへ配置する複製）だと worktree には存在せず、相対パスの起動は `MODULE_NOT_FOUND` で落ちる。
 

@@ -23,7 +23,7 @@ trigger: /anytime-reverse-spec
 
 - 手順の正本は `references/ux-archeologist.ja.md`。ブラウザ巡回（playwright MCP）・Computed Style 抽出（`references/extract-styles.js`）・代理指標計測（`references/measure-ux.js`）で、`DESIGN.md`（`references/design-md-spec.md`）・`ux-concept.md`・`ux-report.md` の 3 系統を分離出力する。
 - 本モードでは本編の前提条件 / ガード（Trail DB・mcp-trail サーバ・anytime-reverse-codegraph・C4 モデル）と Phase 0〜5・評価モードを**適用しない**。着手ゲート・入力・Phase・Red Flags はすべて references 側に従う。
-- 使い分け: CSS/Tailwind 設定やスクリーンショットが手元にある場合は global スキル `design-md`、暗黙知の明文化は `anytime-dev-retro` の doctrine 抽出モードを使う。
+- 使い分け: CSS/Tailwind 設定やスクリーンショットが手元にある場合はスキル `design-md`（あれば）、暗黙知の明文化は `anytime-dev-retro` の doctrine 抽出モードを使う。
 
 ## 適用するコンテキスト・ツール効率ルール
 

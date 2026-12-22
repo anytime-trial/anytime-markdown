@@ -2,7 +2,7 @@
 /**
  * anytime-cross-review: Codex code review の headless 起動ラッパ。
  * 純ロジックは export し node:test でテスト。副作用(codex spawn / git status)は
- * 依存注入で分離する。bwrap 不可環境のため codex は --dangerously-bypass-approvals-and-sandbox。
+ * 依存注入で分離する。サンドボックス(bwrap)を起動できない環境でも動くよう codex は --dangerously-bypass-approvals-and-sandbox。
  */
 'use strict';
 
@@ -238,7 +238,7 @@ if (require.main === module) {
   };
   const runCodex = ({ prompt }) => {
     // `codex exec review --base` は [PROMPT] と併用不可のため汎用 `codex exec` を使い、
-    // diff の取得方法はプロンプト側で指示する。bwrap 不可環境ゆえ bypass。timeout で degrade 可能に(指摘#3)。
+    // diff の取得方法はプロンプト側で指示する。サンドボックスを起動できない環境でも動くよう bypass。timeout で degrade 可能に(指摘#3)。
     const r = spawnSync('codex', buildCodexArgs(codexOptions), {
       cwd, input: prompt, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024, timeout: CODEX_TIMEOUT_MS,
     });

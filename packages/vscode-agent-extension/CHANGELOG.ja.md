@@ -27,7 +27,8 @@
 - 同梱スキル（`anytime-loop-stop` を除く 8 本）: 開発元の環境だけにある資料・スクリプト・パスへの参照を外し、どのプロジェクトでも使える記述にしました。
   - `anytime-dev-cycle` の起動条件を、特定のリポジトリ名からコードの開発・変更全般に改めました。
   - `anytime-doc-authoring` の索引の再生成は、プロジェクトにコマンドがあれば使い、無ければ手で更新します。
-  - `anytime-loop-start` は、委譲の前に force push を止める設定があるかを確かめます。
+  - `anytime-loop-start` が子セッションに許可する push を、`push origin HEAD` だけに絞りました。force push は許可されません。
+  - Codex への委譲では、サンドボックスを起動できる環境なら `--sandbox workspace-write` を使います。
   - `Explore`・`Plan` サブエージェントが CLAUDE.md を受け取らないことを、委任の手順に書きました。
 
 ### 削除

@@ -1,6 +1,6 @@
 'use strict';
 // shortcutMarkers.cjs — SHORTCUT 意図的簡略化マーカーの判定ロジック(単一の正)。
-// 消費者: grounding.cjs(台帳・観測) と scripts/check-shortcut-markers.mjs(CI ゲート)。
+// 消費者: grounding.cjs(台帳・観測) と、開発元リポジトリの CI ゲート。
 // 両者の意味ズレを防ぐため判定はここに一本化する。スキルディレクトリに置くのは
 // grounding が .vsix 同梱で単体配布されるため(scripts/ は配布物に含まれない)。
 //

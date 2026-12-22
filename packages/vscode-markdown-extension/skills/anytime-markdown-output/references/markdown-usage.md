@@ -68,7 +68,7 @@ related:
 
 ### 手順
 
-1. **索引から入る**: `spec/index.ja.md` と各フォルダの `index.ja.md` を Grep し、タイトル・category・excerpt で当たりを付ける。索引を全 Read しない（索引は生成物）。
+1. **索引から入る**: `spec/index.ja.md` と各フォルダの `index.ja.md` を Grep し、タイトル・category・excerpt で当たりを付ける。索引を全 Read しない。
 2. **対象の frontmatter だけ読む**: 候補は `get_frontmatter` で `title` / `excerpt` / `related` を確認する（fallback: `Read` の `limit` で先頭 frontmatter 〜20 行のみ）。本文が必要と判断してから `get_outline` → `get_section` で該当節だけ読む。
 3. **型に応じて辿る**:
    - `depends-on` / `implements`: 前提・実装先へ。仕様の根拠を辿るときに優先。
@@ -87,7 +87,7 @@ related:
 
 ### 索引の再生成
 
-索引は生成物のため手で編集しない。再生成コマンド・運用（再生成必須の条件を含む）は `anytime-doc-authoring` スキル（Anytime Agent 拡張が配る）§1.2 に集約した（書き手側の運用。本節は読み手側ナビに徹する）。
+索引は、生成の仕組みがあれば手で編集しない（無ければ手で更新する）。再生成コマンド・運用（再生成必須の条件を含む）は `anytime-doc-authoring` スキル（Anytime Agent 拡張が配る）§1.2 に集約した（書き手側の運用。本節は読み手側ナビに徹する）。
 
 ## よくある失敗
 

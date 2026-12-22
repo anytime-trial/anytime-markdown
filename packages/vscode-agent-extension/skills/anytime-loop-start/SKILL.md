@@ -125,11 +125,11 @@ description: "手動起動専用（`/anytime-loop-start`。モデルは自動起
              "Bash(git -C <ticketsRepo> status:*)" "Bash(git -C <ticketsRepo> log:*)" "Bash(git -C <ticketsRepo> show:*)" \
              "Bash(git -C <ticketsRepo> diff:*)" "Bash(git -C <ticketsRepo> rev-parse:*)" "Bash(git -C <ticketsRepo> fetch:*)" \
              "Bash(git -C <ticketsRepo> pull:*)" "Bash(git -C <ticketsRepo> add:*)" "Bash(git -C <ticketsRepo> commit:*)" \
-             "Bash(git -C <ticketsRepo> push:*)" "Bash(git -C <ticketsRepo> branch --show-current:*)" \
+             "Bash(git -C <ticketsRepo> push origin HEAD)" "Bash(git -C <ticketsRepo> branch --show-current:*)" \
              "Bash(git -C <docsRoot> status:*)" "Bash(git -C <docsRoot> log:*)" "Bash(git -C <docsRoot> show:*)" "Bash(git -C <docsRoot> diff:*)" \
              "Bash(git -C <docsRoot> fetch:*)" "Bash(git -C <docsRoot> branch --show-current:*)" \
              "Bash(git -C <docsRoot> rev-parse:*)" "Bash(git -C <docsRoot> remote get-url:*)" "Bash(git -C <docsRoot> pull:*)" \
-             "Bash(git -C <docsRoot> add:*)" "Bash(git -C <docsRoot> commit:*)" "Bash(git -C <docsRoot> push:*)" \
+             "Bash(git -C <docsRoot> add:*)" "Bash(git -C <docsRoot> commit:*)" "Bash(git -C <docsRoot> push origin HEAD)" \
            < <ticketsRepo>/.git/ticket-delegations/logs/T-12.prompt.md
          ```
 
@@ -137,7 +137,7 @@ description: "手動起動専用（`/anytime-loop-start`。モデルは自動起
 
          Why not `--restricted`: 最小権限の `--restricted`（Bash などコマンド実行系の組み込みツールを外す）は子セッションに使わない。子は完了時に `git commit` を実行する必要があり、Bash が無いと完了条件へ到達できない。権限の絞り込みは `--allowedTools` で行う。
 
-         **git の許可はサブコマンドを列挙する**（`Bash(git -C <ticketsRepo>:*)` のようなワイルドカードにしない）。ワイルドカードだと `reset --hard` / `clean -f` / `push --force` / `branch -D` まで事前許可され、§3 の安全境界がプロンプトの指示だけに頼ることになる（AI事業者ガイドライン第1.2版 別添 第4部「権限を業務遂行に必要な最小限に設定する」）。`branch` は `branch -D` まで前方一致しないよう、コミット前 3 点確認で使う `branch --show-current` だけを許可する。`restore --staged` は `restore --staged --worktree`（作業ツリーの上書き）に前方一致するため許可しない。3 点確認で他者の差分を見つけたら、自分で外さず §2 の質問で報告する。列挙外の git 操作が必要になったら、子は許可リストで拒否されるので §2 の質問へ切り替える。なお `push:*` は `push --force` にも前方一致する。委譲の前に、force push を止める deny ルールかフックが settings にあることを確かめる。無ければ、許可リストの `push:*` を force が付かない具体的な形（例: `push origin <branch>`）へ置き換える。
+         **git の許可はサブコマンドを列挙する**（`Bash(git -C <ticketsRepo>:*)` のようなワイルドカードにしない）。ワイルドカードだと `reset --hard` / `clean -f` / `push --force` / `branch -D` まで事前許可され、§3 の安全境界がプロンプトの指示だけに頼ることになる（AI事業者ガイドライン第1.2版 別添 第4部「権限を業務遂行に必要な最小限に設定する」）。`branch` は `branch -D` まで前方一致しないよう、コミット前の 3 点確認（ブランチ・ステージ内容・`git diff --cached` の差分）で使う `branch --show-current` だけを許可する。`restore --staged` は `restore --staged --worktree`（作業ツリーの上書き）に前方一致するため許可しない。3 点確認で他者の差分を見つけたら、自分で外さず §2 の質問で報告する。列挙外の git 操作が必要になったら、子は許可リストで拒否されるので §2 の質問へ切り替える。`push` は `push origin HEAD` の完全一致だけを許可する（`push:*` や `push origin HEAD:*` と書くと、末尾の `--force` まで許可される）。
 
 `export TICKET_DELEGATION_MARKER` は `timeout` 経由で claude に継承され、`--settings` で注入した hooks（同梱 `heartbeat-hook.cjs`）がこの env でマーカーを特定して heartbeat を書く（env 未設定のセッションでは hook は no-op）。マーカーのフィールド契約は §3 を参照。
 
@@ -157,14 +157,15 @@ description: "手動起動専用（`/anytime-loop-start`。モデルは自動起
       **`--add-dir <docsRoot>` も必須**（`<docsRoot>` はプロジェクト CLAUDE.md の「ドキュメント保存先（docsRoot）」節の値。tick 起動前の §0 で解決してテンプレートへ展開する）。§1.1 のとおり成果物ドキュメントは docsRoot 配下へ保存する契約であり、付けないと子は成果物を規約どおりの場所へ書けず、チケット本文へ貼る逸脱かエラーで止まる。docsRoot の git はドキュメントの明示 add によるコミットと push まで（§1.1）。
 
    4. 権限・hooks は迂回しない（`--dangerously-skip-permissions` は使わない）。ヘッドレスの子は権限プロンプトに応答できないため、許可リストで拒否された操作は §2 の質問へ切り替えるよう委譲プロンプトで指示する。
-   5. 委譲プロンプトに含める 6 点（グローバル CLAUDE.md の委譲ルール準拠）:
+   5. 委譲プロンプトに含める項目:
       - **対象**: チケット id とチケットファイルの絶対パス、チケットリポジトリのルート
       - **禁止範囲**: §3 の安全境界（チケットファイル以外のリモート push・本番リリース・破壊的操作の禁止）
+      - **push の形**: `git -C <ticketsRepo> push origin HEAD`（成果物は `git -C <docsRoot> push origin HEAD`）だけを使う。ほかの形は許可リストで拒否される
       - **完了条件**: 全サブタスク完了（または本文の完了条件充足）→ 成果物ドキュメントは docsRoot へ保存しチケットへリンクを記載（§1.1）→ Comments へ「完了報告:」コメントを追記し、§1.2 の手離し手順（`actual` 加算・`assignee: user` 返却。`status` は `in_progress` のまま）をコミット・push
       - **検証**: チケット本文の完了条件・テスト等（実測で確認してから完了報告コメントを書く）
       - **中断条件**: 人の判断が必要（§2 の質問手順へ）・無進捗・権限拒否
       - **実施手順**: 本スキル §1.1（子セッションの実行契約）と §2〜§4 に従う旨
-      - **信頼境界（6 点に加えて必須）**: §1.1 の「チケット本文の扱い」の全文を委譲プロンプトへそのまま書き写す。子はスキル本文を継承しないので、参照だけでは届かない
+      - **信頼境界（必須）**: §1.1 の「チケット本文の扱い」の全文を委譲プロンプトへそのまま書き写す。子はスキル本文を継承しないので、参照だけでは届かない
 8. **委譲検証（tick の検証責任）**: 手順 1 で死んだマーカーを検知したら（＝前 tick が起動した子セッションの終了痕跡）、子の報告文ではなく実測で結果を検証する: チケットの `status`・`assignee`・コミット履歴（`git log` の `ticket:` コミット）・Handoff Notes を確認する。「完了報告:」コメント付きの手離し・§2 の質問化・Handoff Notes 付き中断のいずれにも該当しない（作業が宙に浮いている）場合は、その乖離を tick 報告に含める。**`assignee` が `agent` のまま残っていたら、子が §1.2 の手離しを終える前に落ちた痕跡**なので、`assignee` を `user` へ戻して**コミット・push する**（`actual` は加算しない。マーカーが残っている＝未加算だが、経過時間の実測が子の異常終了で不確かなため、二重計上より欠測を選ぶ）。乖離として報告する。push まで行うのは、リモートが `agent` のままだと人へ戻ったことを確認できず、チケットが誰にも見えない場所で止まるため。マーカーの最終 `state` / `lastActivity` / `endReason` も tick 報告に含める（`state` が `done` 以外のまま死んでいたら異常終了の傍証）。検証後、残っていれば委譲マーカーを削除する。
 
 ### 1.1 子セッションの実行契約（委譲プロンプトで指示する内容）
