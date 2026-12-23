@@ -140,7 +140,7 @@ The extension installs Claude Code skills into your workspace `.claude/skills/` 
 | `anytime-reverse-spec` | Generates a full set of basic design documents from the code graph, DB schema, external I/F, and screen definitions (requires the Anytime Trail extension). Its exterior-reverse mode extracts DESIGN.md / UX concept / UX evaluation reports from running web apps without source access (requires the Playwright MCP server) |
 | `anytime-analysis` | Analyzes a subject with a thinking-method guide and outputs the result as a proposal (RFC / ADR / lightweight) |
 | `anytime-dev-audit` | Diagnoses the PC environment and Claude Code configuration read-only and proposes an optimization plan. `/anytime-dev-audit adopt` plans the setup of Claude Code and the development baseline in a project, and creates only the items you approve. `/anytime-dev-audit verify` compares models, effort levels, instruction files, and skills by running the same tasks repeatedly |
-| `anytime-loop-start` / `anytime-loop-stop` | Starts/stops a loop that automatically executes `.tickets/` tickets one at a time |
+| `anytime-loop-start` / `anytime-loop-stop` | Starts/stops a loop that automatically executes GitHub issues labeled `agent`, one at a time |
 
 
 ## 8. Settings
@@ -171,8 +171,6 @@ The extension installs Claude Code skills into your workspace `.claude/skills/` 
 | --- | --- | --- |
 | `anytimeAgent.claudeMdGuidance` | `true` | On activation, upsert a managed block into the workspace `CLAUDE.md` that makes `anytime-dev-cycle` the base skill for development instructions. Only the marked block is rewritten; the rest of the file is untouched |
 | `anytimeAgent.docCheckHook` | `true` | Register a Claude Code Stop hook in `.claude/settings.local.json` that asks Claude to review edited Markdown against the simplicity rules of `anytime-doc-authoring`. While not set, the former setting `anytimeMarkdown.claudeDocCheckHook` is honored |
-| `anytimeAgent.tickets.directory` | `""` | Location of the ticket repository used by `anytime-loop-start`. When unset, resolution falls back to `.tickets/` at the workspace root, then the `ANYTIME_TICKETS_DIR` environment variable |
-| `anytimeAgent.tickets.workspace` | `""` | Workspace identifier used to scope automatic execution. When unset, the workspace root directory name is used, so this is usually not needed |
 
 
 ## 9. License
