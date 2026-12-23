@@ -165,7 +165,7 @@ The extension installs Claude Code skills into your workspace `.claude/skills/` 
 | `anytimeAgent.memory.enabled` | `true` | Enable memory protection. Takes effect after reloading the window |
 | `anytimeAgent.memory.flushThresholdTokens` | `240000` | Context size (tokens) at which Claude is asked to write unrecorded decisions. `0` disables it. Lower it for models with a smaller context window |
 
-### 8.3 Skill / Ticket Integration
+### 8.3 Skill Integration
 
 | Setting | Default | Description |
 | --- | --- | --- |

@@ -225,7 +225,7 @@ const snapshot = { generatedAt: new Date().toISOString(), dbDir: DB_DIR, errors:
     findingsBySeverity: rows(q(db, 'SELECT severity, COUNT(*) c FROM caravan_review_findings GROUP BY severity')),
     addressedFindings: num(q(db, 'SELECT COUNT(*) c FROM caravan_review_findings WHERE addressed_commit_sha IS NOT NULL'), 'c'),
     // 重大度別の対処率。info は対処任意のため全体の対処率は実態より悪く出る。
-    // 全体だけを見ると閾値が毎回発火し、提案の量産がチケット滞留を増やす。
+    // 全体だけを見ると閾値が毎回発火し、提案の量産が issue の滞留を増やす。
     bySeverity: rows(q(db, `SELECT severity,
               COUNT(*) total,
               SUM(CASE WHEN addressed_commit_sha IS NOT NULL THEN 1 ELSE 0 END) addressed

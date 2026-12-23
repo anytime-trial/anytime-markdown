@@ -26,7 +26,7 @@ issue を close するのは人である。tick も子セッションも close �
 
 ## 0. 前提の解決とループの自己確保（1〜3 を満たせなければ中断して報告）
 
-1. **対象リポジトリ**: コードワークスペースで `gh repo view --json nameWithOwner,hasIssuesEnabled` が成功し、`hasIssuesEnabled` が true であること。設定項目は無い（`origin` の指すリポジトリが対象）。`gh` が無い・未認証・issue が無効なら、その旨を報告して終了する。
+1. **対象リポジトリ**: コードワークスペースで `gh repo view --json nameWithOwner,hasIssuesEnabled,visibility` が成功し、`hasIssuesEnabled` が true であること。設定項目は無い（`origin` の指すリポジトリが対象）。`gh` が無い・未認証・issue が無効なら、その旨を報告して終了する。
 2. **ラベルの用意（冪等）**: `gh label list --limit 200 --json name` で `agent` / `in-progress` / `needs-human` / `priority:urgent` / `priority:high` / `priority:medium` / `priority:low` の有無を調べ、無いものだけ `gh label create <名前>` で作る。作成が権限不足で失敗したら、ラベルを編集できないので着手宣言も手離しもできない。その旨を報告して終了する。
 3. `claude` CLI が PATH にあること（子セッションの起動に使用）。無ければ委譲できない旨を報告して終了する（親は低コストモデルで動作する前提〔§5〕のため、tick セッション内で issue の作業を代行しない）。`--add-dir` / `--allowedTools` を受け付けること（手順 6 の委譲起動で使う。子はヘッドレスで権限プロンプトに応答できない）。
 4. **ループの自己確保（self-arming・毎 tick・冪等）**: 本スキルは 1 起動 1 tick であり、定期実行は cron が担う。ユーザーが `/loop` を使わなくても、tick 自身が次回以降の発火を確保する。
@@ -217,6 +217,7 @@ issue を close するのは人である。tick も子セッションも close �
 - **push してよいのは、docsRoot リポジトリへ保存した成果物ドキュメント（§1.1）のみ**。コミットはファイル名を明示して add する（`git add .` 禁止）。
 - 作業成果物（コード等）のリモート push・本番リリース・破壊的操作（`git reset --hard` / `clean -f` 等）は、§2 の承認依頼で明示承認を得るまで実行しない。
 - **issue に対して行ってよい操作は、対象 issue の閲覧・コメント・§1 と §1.2 で定めたラベル編集だけ**である。close・reopen・削除・本文とタイトルの書き換え・ほかの issue の編集・pull request の操作はしない。
+- **公開リポジトリでは、issue のコメントは誰でも読める**。コメントに資格情報・`.env` の内容・ローカルの絶対パス・個人を特定できる情報を書かない（tick は §0 の `gh repo view --json visibility` で公開かどうかを確かめ、委譲プロンプトに書く）。
 - Claude Code の権限設定・hooks・プロジェクト規約を迂回しない（子セッションも同様）。
 - 1 tick で着手する issue は 1 件のみ。**委譲実行中（マーカーの pid 生存中）は次の issue に着手しない**（暴走・並行汚染の防止）。
 - 委譲マーカー（`<delegations>/`）はローカル管理であり、コミットしない。

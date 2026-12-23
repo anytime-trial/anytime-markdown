@@ -165,7 +165,7 @@ Claude Code の長期記憶（`~/.claude/projects/*/memory/`）と、タスク�
 | `anytimeAgent.memory.enabled` | `true` | 記憶の保護を有効にする。変更はウィンドウの再読み込み後に有効 |
 | `anytimeAgent.memory.flushThresholdTokens` | `240000` | 未記録の決定を書くよう促す文脈量（トークン）。`0` で無効。文脈の上限が小さいモデルでは下げる |
 
-### 8.3 スキル・チケット連携
+### 8.3 スキル連携
 
 | 設定 | デフォルト | 説明 |
 | --- | --- | --- |
