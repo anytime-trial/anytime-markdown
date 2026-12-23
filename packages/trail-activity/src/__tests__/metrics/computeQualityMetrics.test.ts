@@ -17,7 +17,7 @@ describe('computeQualityMetrics', () => {
     expect(result.metrics.changeFailureRate.sampleSize).toBe(0);
   });
 
-  it('returns 3 unmeasured metrics (MTTR and TCR are now measured)', () => {
+  it('returns 3 unmeasured metrics (MTTR is now measured)', () => {
     const result = computeQualityMetrics(emptyInputs(), range);
     expect(result.unmeasured.length).toBe(3);
     const ids = result.unmeasured.map((u) => u.id);
@@ -25,7 +25,6 @@ describe('computeQualityMetrics', () => {
     expect(ids).toContain('recoveryRate');
     expect(ids).toContain('autonomyIndex');
     expect(result.metrics.meanTimeToRecovery.id).toBe('meanTimeToRecovery');
-    expect(result.metrics.taskCompletionRate.id).toBe('taskCompletionRate');
   });
 
   it('previousRange is same length as range, just before', () => {

@@ -15,6 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Changed
 
+- **Breaking:** bundled skills `anytime-loop-start` / `anytime-loop-stop` now work on GitHub issues instead of Markdown tickets under `.tickets/`. The loop picks up open issues labeled `agent` that were created by people associated with the repository, marks progress with the `in-progress` and `needs-human` labels, and reports in issue comments. A human closes the issue. It requires an authenticated `gh` CLI. Existing tickets are not migrated.
 - Bundled skill `anytime-dev-cycle`: changed how the execution route is decided (`delegation-triage.cjs`). `--verify` is now required. When the verify command does not exist, the result sends you back to planning instead of running the task in the main session. Use `--manual-verify` for tasks with no automated check and `--doc-only` (exclusion ID `E6`) for documentation-only tasks.
 - `anytime-dev-cycle` preflight now checks for `codex` on every run and expires its cached result after 7 days. It lists only incomplete plans updated in the last 30 days, and its first line becomes a warning when another session is using the same worktree.
 - `anytime-dev-cycle`: revised the stopping rules and the trust-boundary sentence. A test written to fail first and failures that existed before the work started no longer count as repeated failures, and reading files is stated as allowed.
@@ -44,6 +45,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - Fixed the `anytime-note` skill pointing at the old notes folder after the workspace folder is moved, renamed or copied. If the only difference is the notes folder path written by the extension, it is rewritten with the new path. A path you changed to another location, or an edited body, is left as is.
 - Fixed the worktree ownership and Git Activity lists staying stale until refreshed by hand. Worktree ownership refreshes every 10 seconds while visible; Git Activity refreshes when its records change, when fetching starts to succeed or fail, and after a snapshot is created.
 - Fixed "Copy Command" in worktree ownership embedding the branch name into the command as-is. Branch names with symbols are replaced with safe characters, and the commit ID of that row is stated as the base.
+
+### Removed
+
+- Removed the settings `anytimeAgent.tickets.directory` and `anytimeAgent.tickets.workspace`. The issue loop uses the GitHub repository that the workspace `origin` points to.
 
 ## [2.2.0] - 2026-12-22
 

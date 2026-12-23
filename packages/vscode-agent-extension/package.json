@@ -359,18 +359,6 @@
           "default": true,
           "markdownDescription": "%configuration.docCheckHook.markdownDescription%"
         },
-        "anytimeAgent.tickets.directory": {
-          "type": "string",
-          "default": "",
-          "scope": "resource",
-          "markdownDescription": "%configuration.tickets.directory.markdownDescription%"
-        },
-        "anytimeAgent.tickets.workspace": {
-          "type": "string",
-          "default": "",
-          "scope": "resource",
-          "markdownDescription": "%configuration.tickets.workspace.markdownDescription%"
-        },
         "anytimeAgent.showUsage": {
           "type": "boolean",
           "default": true,

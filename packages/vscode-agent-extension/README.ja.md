@@ -140,7 +140,7 @@ Claude Code の長期記憶（`~/.claude/projects/*/memory/`）と、タスク�
 | `anytime-reverse-spec` | コードグラフ・DB スキーマ・外部 I/F・画面定義から基本設計書一式を生成する（Anytime Trail 拡張が必要）。外形リバースモードでは、ソースを見ずに稼働中の Web アプリから DESIGN.md / UX 設計思想 / UX 評価レポートを抽出する（Playwright MCP が必要） |
 | `anytime-analysis` | 思考法ガイド付きで対象を分析し、結果を提案書（RFC / ADR / 軽量提案）として出力する |
 | `anytime-dev-audit` | PC 環境と Claude Code 設定を read-only で診断し、最適化プランを提示する。`/anytime-dev-audit 導入` では、Claude Code と開発基盤の導入を計画し、承認した項目だけを作る。`/anytime-dev-audit 検証` では、モデル・effort・指示ファイル・スキルの違いを、同じタスクの繰り返し実行で比べる |
-| `anytime-loop-start` / `anytime-loop-stop` | `.tickets/` のチケットを 1 件ずつ自動実行するループを開始・停止する |
+| `anytime-loop-start` / `anytime-loop-stop` | ラベル `agent` の付いた GitHub issue を 1 件ずつ自動実行するループを開始・停止する |
 
 
 ## 8. 設定
@@ -165,14 +165,12 @@ Claude Code の長期記憶（`~/.claude/projects/*/memory/`）と、タスク�
 | `anytimeAgent.memory.enabled` | `true` | 記憶の保護を有効にする。変更はウィンドウの再読み込み後に有効 |
 | `anytimeAgent.memory.flushThresholdTokens` | `240000` | 未記録の決定を書くよう促す文脈量（トークン）。`0` で無効。文脈の上限が小さいモデルでは下げる |
 
-### 8.3 スキル・チケット連携
+### 8.3 スキル連携
 
 | 設定 | デフォルト | 説明 |
 | --- | --- | --- |
 | `anytimeAgent.claudeMdGuidance` | `true` | 有効化時にワークスペースの `CLAUDE.md` へ管理ブロックを upsert し、開発指示の基本スキルを `anytime-dev-cycle` にする。書き換えはマーカー内のみで本文には触れない |
 | `anytimeAgent.docCheckHook` | `true` | 編集した Markdown を `anytime-doc-authoring` のシンプル化規約で点検させる Claude Code の Stop フックを、`.claude/settings.local.json` に登録する。未設定の間は旧設定 `anytimeMarkdown.claudeDocCheckHook` に従う |
-| `anytimeAgent.tickets.directory` | `""` | `anytime-loop-start` が使うチケットリポジトリの場所。未設定時はワークスペース直下の `.tickets/` → 環境変数 `ANYTIME_TICKETS_DIR` の順で解決 |
-| `anytimeAgent.tickets.workspace` | `""` | 自動実行の対象を絞り込むワークスペース識別子。未設定時はワークスペースルートのディレクトリ名で判定するため通常は設定不要 |
 
 
 ## 9. ライセンス

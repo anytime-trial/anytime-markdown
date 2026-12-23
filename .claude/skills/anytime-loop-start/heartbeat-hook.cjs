@@ -2,19 +2,19 @@
 // heartbeat-hook.cjs — 委譲マーカーの heartbeat 更新（anytime-loop-start 同梱スクリプト）
 //
 // 委譲子セッション（headless claude -p）の hooks から呼ばれ、環境変数
-// TICKET_DELEGATION_MARKER が指すマーカー JSON へ state / lastActivity / updatedAt を
+// ISSUE_DELEGATION_MARKER が指すマーカー JSON へ state / lastActivity / updatedAt を
 // 追記する。ランチャーが --settings で本スクリプトを配線し、export した env で
 // マーカーを特定する（グローバル・プロジェクト settings には配線しない）。
 //
 // 不変条件:
-// - 既存フィールド（ticket / pid / startedAt）には触れない（tick 手順 1 の死亡検知と互換）
+// - 既存フィールド（issue / pid / startedAt）には触れない（tick 手順 1 の死亡検知と互換）
 // - マーカー不在時に新規作成しない（「マーカーを先に書いてから起動」の契約を侵さない）
 // - 書き込みは同一ディレクトリ tmp → rename の原子置換（tick が半端な JSON を読まない）
 // - hook はいかなる失敗でも exit 0（heartbeat の失敗で子の本作業を止めない。ただし
 //   stderr へ WARN を出す — silent catch 禁止）
 //
 // state enum: running（PostToolUse）/ done（Stop・SessionEnd）。
-// blocked / failed は予約値（blocked は §2 の質問化がチケット側に現れるため Phase 1 では
+// blocked / failed は予約値（blocked は §2 の質問化が issue 側に現れるため
 // 書かない。failed はマーカーが自身のクラッシュを書けないため tick の死亡検知が担う）。
 'use strict';
 
@@ -49,7 +49,7 @@ function readStdinJson() {
 }
 
 function main() {
-  const markerPath = process.env.TICKET_DELEGATION_MARKER;
+  const markerPath = process.env.ISSUE_DELEGATION_MARKER;
   // 委譲子セッション以外（env 未設定）では何もしない — 設計上の分岐でありエラーではない
   if (!markerPath) return;
 
@@ -86,7 +86,7 @@ function main() {
   // SHORTCUT: 書き手同士（並行 PostToolUse hook）の read-modify-write は排他しない（最後の rename が勝つ）.
   // ceiling: 並行発火時に lastActivity/state が僅差の別イベント値で上書きされ得る（updatedAt は各 hook が
   // 自身の現在時刻を書くため鮮度は保たれ、死亡検知は pid 判定で本 state に依存しない）.
-  // upgrade: 手順 1/8 の観測で state 誤りが実測されたらファイルロック（flock / 楽観 CAS）を導入.
+  // upgrade: 手順 1/7 の観測で state 誤りが実測されたらファイルロック（flock / 楽観 CAS）を導入.
   const tmp = path.join(
     path.dirname(markerPath),
     `.${path.basename(markerPath)}.tmp-${process.pid}`

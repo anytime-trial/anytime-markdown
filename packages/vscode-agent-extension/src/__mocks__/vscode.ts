@@ -1,6 +1,6 @@
 // VS Code API minimal mock for unit testing
 
-/** チケットパネル（webview）用。GitHub 認証・ロケール・設定更新先の各 API を追加で提供する。 */
+/** webview パネル用。GitHub 認証・ロケール・設定更新先の各 API を追加で提供する。 */
 export const authentication = { getSession: jest.fn() };
 
 export const env = { language: 'ja', clipboard: { writeText: jest.fn() } };

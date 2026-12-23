@@ -1,13 +1,13 @@
 ---
 title: "開発環境構築手順"
 date: "2026-07-17"
-updated: "2026-12-22"
+updated: "2026-12-23"
 type: "manual"
 lang: "ja"
 author: "Claude Code v2.1.212"
 skill: "anytime-doc-authoring (2026-08-19)"
 category: "setup"
-excerpt: "VS Code Dev Container 上で Claude Code と anytime 拡張 3 種が動く状態まで開発環境を構築する手順。Ubuntu（WSL2）・Docker Desktop のインストールから、Git/GitHub 認証（SSH 鍵・GH_TOKEN）・Claude Code・Dev Container 定義・anytime 拡張 3 種のインストールまでを順に整える。追加セットアップとして Google Drive「アプリで開く」連携・Google Drive Reader（サービスアカウント）・チケットループ・Supabase リモート同期の設定手順を含む。"
+excerpt: "VS Code Dev Container 上で Claude Code と anytime 拡張 3 種が動く状態まで開発環境を構築する手順。Ubuntu（WSL2）・Docker Desktop のインストールから、Git/GitHub 認証（SSH 鍵・GH_TOKEN）・Claude Code・Dev Container 定義・anytime 拡張 3 種のインストールまでを順に整える。追加セットアップとして Google Drive「アプリで開く」連携・Google Drive Reader（サービスアカウント）・issue ループ・Supabase リモート同期の設定手順を含む。"
 related:
     - to: "../dev-operations/dev-operations.ja.md"
       type: "references"
@@ -259,7 +259,7 @@ claude    # 初回起動でログイン（サブスクリプションまたは A
 
 拡張の activate 時に以下が自動セットアップされる。
 
-- **Agent 拡張**: ワークスペースの `.claude/skills/` へ同梱スキルを展開する。`anytime-dev-cycle`（開発基本）・`anytime-cross-review`（相互レビュー）・`anytime-analysis`（旧 `anytime-proposal`）・`anytime-loop-start` / `anytime-loop-stop`（チケットループ）・`anytime-dev-audit`・`anytime-note` が含まれる。設定がまだ無いプロジェクトでは、`/anytime-dev-audit 導入` で `CLAUDE.md`・docsRoot・`develop`・権限を整えられる。モデルや effort などの設定の違いは、`/anytime-dev-audit 検証` で比べられる
+- **Agent 拡張**: ワークスペースの `.claude/skills/` へ同梱スキルを展開する。`anytime-dev-cycle`（開発基本）・`anytime-cross-review`（相互レビュー）・`anytime-analysis`（旧 `anytime-proposal`）・`anytime-loop-start` / `anytime-loop-stop`（issue ループ）・`anytime-dev-audit`・`anytime-note` が含まれる。設定がまだ無いプロジェクトでは、`/anytime-dev-audit 導入` で `CLAUDE.md`・docsRoot・`develop`・権限を整えられる。モデルや effort などの設定の違いは、`/anytime-dev-audit 検証` で比べられる
 - **Agent 拡張**: `~/.claude/settings.json` へ Claude Code hooks（編集状態・コミットの記録など）を登録する
 
 展開結果を確認する。
@@ -300,8 +300,8 @@ claude
 | 追加設定 | 使う機能 | 主な作業場所 |
 | --- | --- | --- |
 | 10. Google Drive「アプリで開く」 | Drive から web-app エディタを起動 | GCP コンソール・Marketplace |
-| 11. Google Drive Reader（サービスアカウント） | Claude Code / チケットループが非公開 Google ドキュメントを読む | GCP コンソール・`.env.local`・許可リスト |
-| 12. チケットループ | `.tickets/` 正本のチケットを AI が自動実行 | `.vscode/settings.json`・チケットリポジトリ |
+| 11. Google Drive Reader（サービスアカウント） | Claude Code / issue ループが非公開 Google ドキュメントを読む | GCP コンソール・`.env.local`・許可リスト |
+| 12. issue ループ | ラベル `agent` の付いた GitHub issue を AI が自動実行 | `gh` CLI・GitHub のラベル |
 | 13. Supabase リモート同期 | Trail データのリモート集約 | `.vscode/settings.json` |
 
 ### 10. Google Drive「アプリで開く」連携（web-app）
@@ -356,7 +356,7 @@ claude
 
 ### 11. Google Drive Reader（`read_google_doc`・サービスアカウント）
 
-Claude Code（対話セッション・ヘッドレスの委譲セッションとも）が**非公開の Google ドキュメントを読む**ための恒久経路である。mcp-cms MCP サーバーの `read_google_doc` ツールがサービスアカウント認証で読み取る。claude.ai の Google Drive MCP は対話セッションの認証に紐づき**ヘッドレスの委譲セッション（チケットループの子）では使えない**ため、委譲で読ませる場合は本経路が唯一の手段になる。
+Claude Code（対話セッション・ヘッドレスの委譲セッションとも）が**非公開の Google ドキュメントを読む**ための恒久経路である。mcp-cms MCP サーバーの `read_google_doc` ツールがサービスアカウント認証で読み取る。claude.ai の Google Drive MCP は対話セッションの認証に紐づき**ヘッドレスの委譲セッション（issue ループの子）では使えない**ため、委譲で読ませる場合は本経路が唯一の手段になる。
 
 1. **GCP 側**: Drive API を有効化 → サービスアカウントを作成 → JSON 鍵を発行する
 2. **鍵の配置**: 鍵ファイルをワークスペース内に置き、`packages/web-app/.env.local` に絶対パスを設定する（mcp-cms は `.mcp.json` の `DOTENV_CONFIG_PATH` でこのファイルを読む）。**鍵ファイルはコミットしない**（`.gitignore` で `*service-account*.json` / `*.pem` を除外済み）
@@ -367,37 +367,20 @@ Claude Code（対話セッション・ヘッドレスの委譲セッションと
    ```
 
 3. **ドキュメントの共有**: 読ませたい Google ドキュメントをサービスアカウントのメールアドレス（鍵 JSON の `client_email`。`xxx@yyy.iam.gserviceaccount.com` 形式）へ**閲覧者権限で共有**する。以後、新しいドキュメントを読ませたいときは**この共有だけ**でよい
-4. **ヘッドレス委譲で使う場合**: `.claude/settings.local.json` の `permissions.allow` へ `"mcp__mcp-cms__read_google_doc"` を追加する。ヘッドレスの子は権限プロンプトに応答できないため、許可リストに無いと実行に到達しない（チケットループがここで停止した実例あり）
+4. **ヘッドレス委譲で使う場合**: `.claude/settings.local.json` の `permissions.allow` へ `"mcp__mcp-cms__read_google_doc"` を追加する。ヘッドレスの子は権限プロンプトに応答できないため、許可リストに無いと実行に到達しない（ループがここで停止した実例あり）
 
 **確認**: 対話セッションで `read_google_doc` に対象ドキュメントの URL または ID を渡し、本文が返ることを確認する。未設定（`GOOGLE_SERVICE_ACCOUNT_KEY_PATH` なし）の場合はツール自体が登録されない。
 
-### 12. チケットループ（anytime-agent 拡張）
+### 12. issue ループ（anytime-agent 拡張）
 
-`.tickets/` 配下の Markdown を正本とし、担当 `agent` のチケットを AI が自動実行するチケットループの前提設定である。
+ラベル `agent` の付いた GitHub issue を AI が自動実行する、issue ループの前提設定である。対象は、ワークスペースの `origin` が指す GitHub リポジトリで、拡張の設定項目は無い。
 
-1. **チケットリポジトリのクローン**: チケット正本リポジトリをローカルへクローンする（コミット・push 権限が必須。ループは着手宣言・進捗・手離しを都度 push する）
-2. **ワークスペース設定**（`.vscode/settings.json`）:
-
-   ```json
-   {
-     "anytimeAgent.tickets.directory": "/path/to/<tickets-repo>",
-     "anytimeAgent.tickets.workspace": "anytime-markdown"
-   }
-   ```
-
-   - `tickets.directory`: チケットリポジトリのルートまたは `.tickets/` 自体（絶対パスまたはワークスペース相対）
-   - `tickets.workspace`: チケットの `workspace` と完全一致で照合する自ワークスペース識別子（任意の文字列。未設定時はフォルダ名）。**worktree 配下や別名クローンではフォルダ名がチケットの `workspace` と一致せず全チケットが対象外になる**ため、明示設定が必須
+1. **`gh` CLI の認証**: `gh auth status` が成功し、対象リポジトリの issue の読み書きとラベルの編集ができること。fine-grained トークンなら、Issues の Read and write 権限が要る
+2. **ラベル**: `agent` / `in-progress` / `needs-human` / `priority:urgent` / `priority:high` / `priority:medium` / `priority:low` を使う。リポジトリに無いラベルは、最初の tick が作る
 3. **ループの起動・停止**: Claude Code で `/anytime-loop-start` を 1 回実行すると 20 分間隔の cron が自己確保され、以後自動で tick が回る。停止は `/anytime-loop-stop`。cron はセッション限り（Claude 終了で消え、次回 `/anytime-loop-start` で再確保）
-4. **チケット返却通知（任意・LINE）**: 子セッションがチケットを手離した（担当が `user` へ戻った）ことを LINE へ push 通知する。
+4. **人への通知**: AI が issue を手離すと、コメントとラベルの変更が GitHub の通知で届く。通知を受けるには、リポジトリを Watch するか issue を Subscribe する
 
-   1. hooks を配線する: `git -C <tickets-repo> config core.hooksPath <code-workspace>/scripts/ticket-hooks`
-   2. `<tickets-repo>/.git/anytime/notify.json` に LINE Messaging API の資格情報を置く（`.git/` 配下＝コミット対象外・worktree 共有）:
-
-      ```json
-      { "line": { "channelAccessToken": "<token>", "to": "<userId>" } }
-      ```
-
-   通知は best-effort であり、失敗してもコミットは妨げない。設定ファイルが無い場合はスキップされる。
+**確認**: `gh issue list --label agent` が対象の issue を返すこと。使い方は「新規アプリ開発運用手順（Trail 連携）」§5 を参照する。
 
 ### 13. Supabase リモート同期（Trail 拡張・任意）
 

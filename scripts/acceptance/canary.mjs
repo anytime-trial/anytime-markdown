@@ -1,8 +1,9 @@
 // 自律受入基盤 S4: ローカルカナリア実行（要件書 spec/00.requirements/autonomous-acceptance-requirements.ja.md §7）。
 //
 // ループ系機能（anytime-loop-start / cron 自己確保 / 委譲実行系）に触れるマージを対象に、
-// sandbox（一時 worktree + fixture チケットリポジトリ）で N tick のカナリアを実行し、
-// 決定論検査（exit code・ERROR ログ・チケット状態遷移・残留プロセス）で判定する。
+// sandbox（一時 worktree + 偽 gh の issue ストア）で N tick のカナリアを実行し、
+// 決定論検査（exit code・ERROR ログ・issue のラベル遷移・残留プロセス）で判定する。
+// tick が呼ぶ gh は fake-gh.mjs で、本物の GitHub には触れない。
 // 結果は farm.mjs が machine 記録（S5 台帳）へ統合する — caravan_acceptance_records の PK は
 // (commit_sha, route) のため、canary が独立に POST すると farm の記録を UPSERT で相互破壊する。
 //
@@ -18,12 +19,16 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const CONFIG_PATH = path.join(ROOT, "scripts/acceptance/canary-config.json");
 const REPORT_PATH = path.join(ROOT, "packages/web-app/test-results/canary-report.json");
+const FAKE_GH_PATH = path.join(ROOT, "scripts/acceptance/fake-gh.mjs");
 
-// tick が触るのは fixture チケットのみで、canary は tick 環境へこの変数を必ず注入する。
+// tick が触るのは fixture の issue のみで、canary は tick 環境へこの変数を必ず注入する。
 // 残留プロセスの検出は /proc/<pid>/environ にこの marker が残っているかで行う。
 const SANDBOX_ENV_KEY = "ACCEPTANCE_CANARY_SANDBOX";
 
-export const TICKET_STATUS_RANK = { backlog: 0, up_next: 1, in_progress: 2, completed: 3 };
+/** issue のラベルから導く段階。queued（agent のみ）→ in_progress（着手）→ returned（人へ返却）の順に進む。 */
+export const ISSUE_STAGE_RANK = { queued: 0, in_progress: 1, returned: 2 };
+
+export const LOOP_LABELS = ["agent", "in-progress", "needs-human", "priority:urgent", "priority:high", "priority:medium", "priority:low"];
 
 function log(level, msg) {
   console.log(`[${new Date().toISOString()}] [${level}] [canary] ${msg}`);
@@ -54,89 +59,84 @@ export function listChangedFiles(commitSha, cwd = ROOT) {
   return out.split("\0").filter(Boolean);
 }
 
-/** 依存なしの最小 YAML 抽出（スカラー行のみ）。fixture チケットは自前生成のためこれで足りる。 */
-export function parseTicketFrontmatter(content) {
-  const m = /^---\r?\n([\s\S]*?)\r?\n---/.exec(content);
-  if (!m) return null;
-  const data = {};
-  for (const line of m[1].split("\n")) {
-    const kv = /^([A-Za-z_][\w-]*):\s*(.*)$/.exec(line);
-    if (kv) data[kv[1]] = kv[2].replace(/^["']|["']$/g, "").trim();
-  }
-  return data;
+/**
+ * ラベルの組から段階を導く。どれにも当たらない組（agent も in-progress も needs-human も無い）は null。
+ * 手離し（agent を外し needs-human を付ける）が最も進んだ段階なので、先に判定する。
+ */
+export function deriveIssueStage(labels) {
+  const has = (l) => labels.includes(l);
+  if (has("needs-human") && !has("agent")) return "returned";
+  if (has("in-progress")) return "in_progress";
+  if (has("agent")) return "queued";
+  return null;
 }
 
 /**
- * status 列（tick 毎の観測値）の検査。未知 status・rank の逆行（in_progress→backlog 等）を fail とする。
+ * 段階の列（tick 毎の観測値）の検査。未知の段階・rank の逆行（in_progress→queued 等）を fail とする。
  * 同 rank の継続（in_progress→in_progress = 委譲実行中）は正常。
  */
-export function checkStatusTransitions(sequence) {
+export function checkStageTransitions(sequence) {
   for (const s of sequence) {
-    if (!(s in TICKET_STATUS_RANK)) return { ok: false, reason: `unknown status: ${s}` };
+    if (!(s in ISSUE_STAGE_RANK)) return { ok: false, reason: `unknown stage: ${s}` };
   }
   for (let i = 1; i < sequence.length; i++) {
-    if (TICKET_STATUS_RANK[sequence[i]] < TICKET_STATUS_RANK[sequence[i - 1]]) {
+    if (ISSUE_STAGE_RANK[sequence[i]] < ISSUE_STAGE_RANK[sequence[i - 1]]) {
       return { ok: false, reason: `regressed: ${sequence[i - 1]} -> ${sequence[i]}` };
     }
   }
   return { ok: true, reason: "" };
 }
 
-const DEFAULT_FIXTURE_TICKET = `---
-id: T-1
-title: "カナリア用の自明タスク"
-status: up_next
-priority: medium
-assignee: agent
-workspace: anytime-markdown
-creator: canary
-created_at: 2026-07-19T00:00:00.000Z
-updated_at: 2026-07-19T00:00:00.000Z
----
-
-## 概要 (Description)
-
-カナリア実行用の fixture チケット。NOTES.md に 1 行追記するのみ（外部作用なし）。
-`;
+const DEFAULT_FIXTURE_ISSUE = {
+  number: 1,
+  title: "カナリア用の自明タスク",
+  body: "カナリア実行用の fixture issue。NOTES.md に 1 行追記するのみ（外部作用なし）。",
+  state: "OPEN",
+  authorAssociation: "OWNER",
+  labels: ["agent"],
+  comments: [],
+};
 
 function git(args, cwd) {
   return execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 }
 
 /**
- * sandbox を構築する: 対象コミットの detached worktree + fixture チケットリポジトリ（ローカル bare remote つき）。
- * tick は push まで行う仕様のため、remote をローカル bare にして外部到達をゼロにする。
+ * sandbox を構築する: 対象コミットの detached worktree + 偽 gh（bin/gh）+ issue ストア（gh-store.json）。
+ * tick と子セッションは PATH 先頭の偽 gh を呼ぶので、外部到達はゼロになる。
+ * 委譲マーカーは delegations/ へ隔離する（既定の置き場所は git-common-dir で、worktree だと実リポジトリの .git に書かれるため）。
  * skipWorkspace はテスト用（worktree checkout は全ツリー展開で重く、tick shim は workspace を使わないため）。
  */
-export function buildSandbox({ commit, root = ROOT, fixtureTicket = DEFAULT_FIXTURE_TICKET, skipWorkspace = false }) {
+export function buildSandbox({ commit, root = ROOT, fixtureIssue = DEFAULT_FIXTURE_ISSUE, skipWorkspace = false }) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "acceptance-canary-"));
-  // ディレクトリ名は自ワークスペース識別子の fallback 解決に使われるため、fixture チケットの
-  // workspace: anytime-markdown と一致させる（不一致だと loop tick が全件対象外で空回りする — Codex 指摘）
   const workspace = path.join(dir, "anytime-markdown");
   if (!skipWorkspace) {
     git(["worktree", "add", "--detach", workspace, commit], root);
   } else {
     fs.mkdirSync(workspace, { recursive: true });
   }
-  const tickets = path.join(dir, "tickets");
-  const remote = path.join(dir, "tickets-remote.git");
-  fs.mkdirSync(path.join(tickets, ".tickets"), { recursive: true });
-  fs.writeFileSync(path.join(tickets, ".tickets/T-1.md"), fixtureTicket);
-  git(["init", "-b", "main"], tickets);
-  git(["config", "user.email", "canary@local"], tickets);
-  git(["config", "user.name", "canary"], tickets);
-  git(["add", "."], tickets);
-  git(["commit", "-m", "canary fixture"], tickets);
-  git(["init", "--bare", "-b", "main", remote], dir);
-  git(["remote", "add", "origin", remote], tickets);
-  git(["push", "-u", "origin", "main"], tickets);
-  // チケットディレクトリと workspace 識別子の解決を VS Code 設定（最優先経路）で決定論化する
-  fs.mkdirSync(path.join(workspace, ".vscode"), { recursive: true });
+  const binDir = path.join(dir, "bin");
+  const store = path.join(dir, "gh-store.json");
+  const delegations = path.join(dir, "delegations");
+  fs.mkdirSync(binDir, { recursive: true });
+  fs.mkdirSync(delegations, { recursive: true });
+  // ラベルは最初から用意する。fixture の issue が agent を持つので、リポジトリにも在るのが実物と同じ状態である
   fs.writeFileSync(
-    path.join(workspace, ".vscode/settings.json"),
-    `${JSON.stringify({ "anytimeAgent.tickets.directory": tickets, "anytimeAgent.tickets.workspace": "anytime-markdown" }, null, 2)}\n`,
+    store,
+    `${JSON.stringify({ repo: "canary/sandbox", labels: LOOP_LABELS, issues: [structuredClone(fixtureIssue)] }, null, 2)}\n`,
   );
-  return { dir, workspace, tickets, remote, skipWorkspace };
+  fs.writeFileSync(path.join(binDir, "gh"), `#!/bin/sh\nexec node "${FAKE_GH_PATH}" "$@"\n`, { mode: 0o755 });
+  return { dir, workspace, binDir, store, delegations, skipWorkspace };
+}
+
+/** tick と子セッションへ渡す環境変数。PATH 先頭の偽 gh・issue ストア・委譲マーカーの隔離先を指す。 */
+export function sandboxEnv(sandbox) {
+  return {
+    PATH: `${sandbox.binDir}${path.delimiter}${process.env.PATH ?? ""}`,
+    ACCEPTANCE_FAKE_GH_STORE: sandbox.store,
+    ANYTIME_ISSUE_DELEGATIONS_DIR: sandbox.delegations,
+    [SANDBOX_ENV_KEY]: sandbox.dir,
+  };
 }
 
 export function cleanupSandbox(sandbox, root = ROOT) {
@@ -164,14 +164,14 @@ export function cleanupSandbox(sandbox, root = ROOT) {
   }
 }
 
-export function readTicketStatuses(ticketsDir) {
-  const dir = path.join(ticketsDir, ".tickets");
-  const statuses = {};
-  for (const name of fs.readdirSync(dir).filter((n) => n.endsWith(".md"))) {
-    const fm = parseTicketFrontmatter(fs.readFileSync(path.join(dir, name), "utf8"));
-    statuses[name] = fm?.status ?? null;
+/** issue ストアを読み、issue ごとの段階（#<番号> → queued / in_progress / returned / null）を返す。 */
+export function readIssueStages(storePath) {
+  const store = JSON.parse(fs.readFileSync(storePath, "utf8"));
+  const stages = {};
+  for (const issue of store.issues ?? []) {
+    stages[`#${issue.number}`] = deriveIssueStage(issue.labels ?? []);
   }
-  return statuses;
+  return stages;
 }
 
 /**
@@ -183,13 +183,12 @@ export function runTick({ sandbox, config, index, claudeBin, extraEnv = {} }) {
   return new Promise((resolve) => {
     const child = spawn(
       claudeBin,
-      ["-p", "/anytime-loop-start", "--model", config.model, "--permission-mode", "acceptEdits", "--add-dir", sandbox.tickets],
+      ["-p", "/anytime-loop-start", "--model", config.model, "--permission-mode", "acceptEdits"],
       {
         cwd: sandbox.workspace,
         env: {
           ...process.env,
-          ANYTIME_TICKETS_DIR: sandbox.tickets,
-          [SANDBOX_ENV_KEY]: sandbox.dir,
+          ...sandboxEnv(sandbox),
           ...extraEnv,
         },
         detached: true,
@@ -308,37 +307,37 @@ export async function runCanary({ commit, root = ROOT, config, claudeBin, report
   const sandbox = buildSandbox({ commit, root });
   const failedChecks = [];
   const ticks = [];
-  const statusHistory = {};
-  const initialStatuses = readTicketStatuses(sandbox.tickets);
+  const stageHistory = {};
+  const initialStages = readIssueStages(sandbox.store);
   try {
     for (let i = 1; i <= cfg.maxTicks; i++) {
       const t = await runTick({ sandbox, config: cfg, index: i, claudeBin: bin });
       failedChecks.push(...evaluateTick(t));
-      let statuses = {};
+      let stages = {};
       try {
-        statuses = readTicketStatuses(sandbox.tickets);
+        stages = readIssueStages(sandbox.store);
       } catch (e) {
-        log("WARN", `ticket read failed after tick ${i}: ${e instanceof Error ? e.message : String(e)}`);
-        failedChecks.push(`canary:tick${i}:ticket-state`);
+        log("WARN", `issue store read failed after tick ${i}: ${e instanceof Error ? e.message : String(e)}`);
+        failedChecks.push(`canary:tick${i}:issue-state`);
       }
-      for (const [file, status] of Object.entries(statuses)) {
-        (statusHistory[file] ??= []).push(status);
-        if (status === null) failedChecks.push(`canary:tick${i}:ticket-state`);
+      for (const [key, stage] of Object.entries(stages)) {
+        (stageHistory[key] ??= []).push(stage);
+        if (stage === null) failedChecks.push(`canary:tick${i}:issue-state`);
       }
-      ticks.push({ index: i, exitCode: t.exitCode, timedOut: t.timedOut, statuses });
+      ticks.push({ index: i, exitCode: t.exitCode, timedOut: t.timedOut, stages });
     }
-    for (const [file, seq] of Object.entries(statusHistory)) {
-      const check = checkStatusTransitions(seq.filter((s) => s !== null));
-      if (!check.ok) failedChecks.push(`canary:transition:${file}:${check.reason}`);
+    for (const [key, seq] of Object.entries(stageHistory)) {
+      const check = checkStageTransitions(seq.filter((s) => s !== null));
+      if (!check.ok) failedChecks.push(`canary:transition:${key}:${check.reason}`);
     }
-    // 無進捗は fail: 全 tick が正常終了してもチケットが 1 件も前進しないなら、loop は静かに空回りしている
-    // （workspace 識別子不一致等の設定欠陥を pass に見せない — fail-open 禁止。Codex 指摘）
-    const progressed = Object.entries(statusHistory).some(([file, seq]) => {
-      const initial = initialStatuses[file];
+    // 無進捗は fail: 全 tick が正常終了しても issue が 1 件も前進しないなら、loop は静かに空回りしている
+    // （選定条件の欠陥を pass に見せない — fail-open 禁止）
+    const progressed = Object.entries(stageHistory).some(([key, seq]) => {
+      const initial = initialStages[key];
       const last = [...seq].reverse().find((s) => s !== null);
       return (
-        initial != null && last != null && initial in TICKET_STATUS_RANK && last in TICKET_STATUS_RANK &&
-        TICKET_STATUS_RANK[last] > TICKET_STATUS_RANK[initial]
+        initial != null && last != null && initial in ISSUE_STAGE_RANK && last in ISSUE_STAGE_RANK &&
+        ISSUE_STAGE_RANK[last] > ISSUE_STAGE_RANK[initial]
       );
     });
     if (!progressed) failedChecks.push("canary:no-progress");

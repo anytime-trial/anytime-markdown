@@ -6,6 +6,10 @@
 
 ## [Unreleased]
 
+### 削除
+
+- **破壊的変更:** ツール `create_ticket` と `TICKETS_*` の設定を削除しました。デプロイのたびに、Worker に残った `TICKETS_*` の secret を撤去します。
+
 ## [0.4.6] - 2026-12-22
 
 ### 変更

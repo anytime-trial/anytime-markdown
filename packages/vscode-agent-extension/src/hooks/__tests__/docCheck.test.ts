@@ -13,7 +13,7 @@ describe('doc-check target selection', () => {
     expect(check.isTargetDoc(null)).toBe(false);
     for (const path of [
       '/repo/.claude/projects/a/memory/note.md', '/repo/CHANGELOG.md',
-      '/repo/.tickets/a.md', '/repo/node_modules/a.md', '/repo/scratchpad/a.md', 'C:\\repo\\CHANGELOG.md',
+      '/repo/node_modules/a.md', '/repo/scratchpad/a.md', 'C:\\repo\\CHANGELOG.md',
     ]) { expect(check.isTargetDoc(path)).toBe(false); }
   });
 
@@ -80,7 +80,7 @@ describe('doc-check Bash edits', () => {
     ['excluded paths', 'echo x > /repo/scratchpad/a.md'],
     ['excluded paths behind a variable', 'S=/tmp/x/scratchpad; echo x > $S/a.md'],
     ['excluded paths behind cd', 'cd /home/u/.claude/projects/p/memory && echo x >> MEMORY.md'],
-    ['excluded relative paths', 'echo x > CHANGELOG.md; echo x > node_modules/p/a.md; echo x > .tickets/1.md; echo x > scratchpad/a.md'],
+    ['excluded relative paths', 'echo x > CHANGELOG.md; echo x > node_modules/p/a.md; echo x > scratchpad/a.md'],
     ['sed and tee as plain arguments', 'grep -n tee a.md; man tee b.md; echo sed -i c.md'],
     ['a sed script that names a document', "sed -i '1i see README.md' src/a.ts; sed -i -e '1i see README.md' src/a.ts"],
     ['escaped operators', 'echo \\> a.md; echo "a \\" > b.md"'],

@@ -13,7 +13,6 @@ export interface ThresholdsConfig {
   changeFailureRate: ThresholdLevels;
   aiFirstTrySuccessRate: ThresholdLevels;
   meanTimeToRecovery: ThresholdLevels;
-  taskCompletionRate: ThresholdLevels;
 }
 
 export const DEFAULT_THRESHOLDS: ThresholdsConfig = {
@@ -23,7 +22,6 @@ export const DEFAULT_THRESHOLDS: ThresholdsConfig = {
   changeFailureRate: { elite: 15, high: 30, medium: 45 },
   aiFirstTrySuccessRate: { elite: 80, high: 60, medium: 40 },
   meanTimeToRecovery: { elite: 1, high: 24, medium: 168 },   // hours, smaller is better (DORA: 1h / 1day / 1week)
-  taskCompletionRate: { elite: 90, high: 75, medium: 50 },
 };
 
 /** Classify value where higher is better (value >= threshold). */
@@ -68,8 +66,6 @@ export function classifyDoraLevel(
       return classifyHigherIsBetter(value, thresholds.aiFirstTrySuccessRate);
     case 'meanTimeToRecovery':
       return classifyLowerIsBetterStrict(value, thresholds.meanTimeToRecovery);
-    case 'taskCompletionRate':
-      return classifyHigherIsBetter(value, thresholds.taskCompletionRate);
     default:
       return undefined;
   }
@@ -104,6 +100,5 @@ export function mergeThresholds(
     changeFailureRate: mergeLevel(user.changeFailureRate, defaults.changeFailureRate),
     aiFirstTrySuccessRate: mergeLevel(user.aiFirstTrySuccessRate, defaults.aiFirstTrySuccessRate),
     meanTimeToRecovery: mergeLevel(user.meanTimeToRecovery, defaults.meanTimeToRecovery),
-    taskCompletionRate: mergeLevel(user.taskCompletionRate, defaults.taskCompletionRate),
   };
 }
