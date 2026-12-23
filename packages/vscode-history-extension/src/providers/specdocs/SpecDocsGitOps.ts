@@ -83,6 +83,8 @@ const SCP_LIKE_URL = /^(?:[^/\\@]+@)?[^/\\:@]{2,}:(.*)$/;
 /** Windows でフォルダ名に使えない文字 */
 const INVALID_NAME_CHARS = /[<>:"|?*\u0000-\u001f]/g;
 
+const MAX_REPO_NAME_CHARS = 255;
+
 /** URL のうち、リポジトリのパスに当たる部分を返す。認証情報・ホスト・クエリは含めない */
 function repoPathOf(url: string): string {
 	if (SCHEME_URL.test(url)) {
@@ -103,6 +105,8 @@ function repoPathOf(url: string): string {
 export function deriveRepoName(url: string): string {
 	const segments = repoPathOf(url).split(/[/\\]/).filter(seg => seg.length > 0);
 	const name = (segments.at(-1) ?? '')
+		// フォルダ名の上限（多くのファイルシステムで 255）。後続の正規表現に長い入力を渡さない
+		.slice(0, MAX_REPO_NAME_CHARS)
 		.replace(/(?:\.git)+$/i, '')
 		.replaceAll(INVALID_NAME_CHARS, '_')
 		// Windows は末尾の空白とドットを無視するので、落としてから判定する
@@ -113,12 +117,15 @@ export function deriveRepoName(url: string): string {
 /** 伏せる対象のメッセージの上限。git の stderr はサーバーが送る文字列を含み、巨大になり得る */
 const MAX_ERROR_MESSAGE_CHARS = 4000;
 
+const TRUNCATED_MESSAGE = '(git output was too long and has been omitted)';
+
 /** メッセージの末尾を、行の区切りで上限まで残す（git の致命的なエラーは末尾に出る） */
 function tailOfMessage(message: string): string {
 	if (message.length <= MAX_ERROR_MESSAGE_CHARS) { return message; }
 	const tail = message.slice(-MAX_ERROR_MESSAGE_CHARS);
 	const firstBreak = tail.indexOf('\n');
-	return firstBreak >= 0 ? tail.slice(firstBreak + 1) : tail;
+	// 行の途中から残すと、URL の認証情報が途中から始まり、伏せる処理が一致しない。切れ目の行は捨てる
+	return firstBreak >= 0 ? tail.slice(firstBreak + 1) : TRUNCATED_MESSAGE;
 }
 
 /** 入力した URL の、認証情報とクエリを除いた表示用の形 */
@@ -141,7 +148,9 @@ function displayUrl(url: string): string {
  */
 export function redactUrlCredentials(message: string, inputUrl?: string): string {
 	const tail = tailOfMessage(message);
-	const withoutInput = inputUrl ? tail.replaceAll(inputUrl, displayUrl(inputUrl)) : tail;
+	// 置換は関数で渡す。文字列で渡すと、URL に含まれる `$&` などが置換パターンとして展開される
+	const safeUrl = inputUrl ? displayUrl(inputUrl) : '';
+	const withoutInput = inputUrl ? tail.replaceAll(inputUrl, () => safeUrl) : tail;
 	return withoutInput.replace(/([a-z][a-z0-9+.-]{0,30}:\/\/)\S*@/gi, '$1***@');
 }
 

@@ -76,13 +76,15 @@ export class ChangesProvider implements vscode.TreeDataProvider<ChangesTreeItem>
 		}
 		if (generation !== this.targetRootsGeneration) { return; }
 
-		// 新しい watcher を作り終えてから差し替える。途中で失敗しても、今の監視と一覧を残す
+		// watcher を作れなかったルートは、自動リフレッシュが効かないだけで操作はできる。一覧は必ず最新にする
+		// （失敗で旧一覧を残すと、外したリポジトリが Commit / Push の対象に残る）
 		const created: vscode.FileSystemWatcher[] = [];
-		try {
-			for (const e of entries) { created.push(this.createRefreshWatcher(e.gitRoot)); }
-		} catch (err) {
-			for (const w of created) { w.dispose(); }
-			throw err;
+		for (const e of entries) {
+			try {
+				created.push(this.createRefreshWatcher(e.gitRoot));
+			} catch (err) {
+				GitLogger.error(`Failed to watch ${e.gitRoot}`, err);
+			}
 		}
 		for (const w of this.watchers) { w.dispose(); }
 		this.watchers = created;
@@ -123,6 +125,8 @@ export class ChangesProvider implements vscode.TreeDataProvider<ChangesTreeItem>
 			{ placeHolder: `Select the repository to ${action}` },
 		);
 		if (!picked) { return { kind: 'cancelled' }; }
+		// 選んでいる間に始まったルートの更新も、済むまで待ってから確かめる
+		await this.waitForTargetRoots();
 		// 選んでいる間に一覧から外れたリポジトリは対象にしない
 		if (!this.gitRootEntries.some(e => e.gitRoot === picked.gitRoot)) {
 			vscode.window.showWarningMessage(`The repository is no longer open: ${picked.gitRoot}`);

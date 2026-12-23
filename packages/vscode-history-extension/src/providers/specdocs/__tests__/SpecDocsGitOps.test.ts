@@ -55,6 +55,17 @@ describe('deriveRepoName', () => {
 	);
 });
 
+describe('deriveRepoName（長い入力）', () => {
+	it('長い繰り返しでも短時間で終え、名前を上限の長さに収める', () => {
+		const started = Date.now();
+
+		const name = deriveRepoName(`https://example.com/${'.git'.repeat(500_000)}x`);
+
+		expect(Date.now() - started).toBeLessThan(1000);
+		expect(name.length).toBeLessThanOrEqual(255);
+	});
+});
+
 describe('redactUrlCredentials', () => {
 	it('URL に埋め込まれた認証情報を伏せる', () => {
 		expect(redactUrlCredentials("fatal: unable to access 'https://user:s3cret@example.com/a.git/'"))
@@ -84,6 +95,22 @@ describe('redactUrlCredentials', () => {
 
 		expect(Date.now() - started).toBeLessThan(1000);
 		expect(redacted).toBe("fatal: unable to access 'https://***@example.com/a.git/'");
+	});
+
+	it('切れ目が行の途中に来る長い 1 行は、認証情報の断片を残さず省く', () => {
+		const url = `https://user:${'s3cret'.repeat(1000)}@example.com/a.git`;
+
+		const redacted = redactUrlCredentials(`fatal: unable to access '${url}'`);
+
+		expect(redacted).not.toContain('s3cret');
+	});
+
+	it('URL に置換パターン（$&）が含まれていても、除いたクエリを復活させない', () => {
+		const url = 'https://example.com/$&/a.git?token=s3cret';
+
+		const redacted = redactUrlCredentials(`Command failed: git clone -- ${url} /dest/a`, url);
+
+		expect(redacted).not.toContain('s3cret');
 	});
 
 	it('認証情報の無い文字列は変えない', () => {

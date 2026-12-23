@@ -17,7 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - With "Markdown only" on, Discard All, Stage All and Unstage All also affected files that were not listed. They now affect only the listed files, and the Discard All confirmation shows how many files it affects.
 - In the Repository view, entering the name of an existing file in New File emptied that file. A file is no longer created under an existing name. Rename and drag-and-drop move now ask before overwriting.
 - The Stage All, Unstage All and Discard All buttons in the Changes view always failed with an error.
-- With several repositories open, Commit and Push under More Actions could run against a repository other than the one you were working in. With more than one repository, you now choose the target.
+- With several repositories open, Commit and Push under More Actions could run against a repository other than the one you were working in. With more than one repository, Commit, Push and Sync without an explicit target now ask you to choose one.
 - Right after adding or removing a repository, a removed repository could stay in the Changes view.
 - A failed clone showed no reason. The Git error is now shown.
 - File names with spaces or non-ASCII characters, and renamed files, appeared in the Changes view with a broken path and could not be staged or opened.

@@ -91,24 +91,21 @@ describe('ChangesProvider.dispose', () => {
 		expect(createFileSystemWatcher).not.toHaveBeenCalled();
 	});
 
-	it('watcher の生成に失敗したら、作りかけを破棄して今の監視を残す', async () => {
+	it('watcher の生成に失敗しても、一覧は最新にする（外したリポジトリを対象に残さない）', async () => {
 		jest.clearAllMocks();
 		resolveRootsImmediately();
 		const provider = new ChangesProvider();
 		await provider.setTargetRoots(['/a']);
-		const kept = createFileSystemWatcher.mock.results[0].value as { dispose: jest.Mock };
-		const half = { onDidChange: jest.fn(), onDidCreate: jest.fn(), onDidDelete: jest.fn(), dispose: jest.fn() };
-		createFileSystemWatcher
-			.mockImplementationOnce(() => half)
-			.mockImplementationOnce(() => { throw new Error('watch limit'); });
+		const old = createFileSystemWatcher.mock.results[0].value as { dispose: jest.Mock };
+		createFileSystemWatcher.mockImplementationOnce(() => { throw new Error('watch limit'); });
 
-		await provider.setTargetRoots(['/b', '/c']);
+		await provider.setTargetRoots(['/b']);
+		await provider.push();
 
 		expect(GitLogger.error).toHaveBeenCalledTimes(1);
-
-		expect(half.dispose).toHaveBeenCalledTimes(1);
-		expect(kept.dispose).not.toHaveBeenCalled();
-		expect(provider.primaryGitRoot).toBe('/a');
+		expect(old.dispose).toHaveBeenCalledTimes(1);
+		expect(provider.primaryGitRoot).toBe('/b');
+		expect(GitOps.push).toHaveBeenCalledWith(provider, '/b');
 	});
 });
 
@@ -186,6 +183,30 @@ describe('ChangesProvider の Commit / Push の対象', () => {
 		});
 
 		await provider.push();
+
+		expect(GitOps.push).not.toHaveBeenCalled();
+	});
+
+	it('選んだ後に、選択中に始まったルートの更新を待ってから確かめる', async () => {
+		const provider = new ChangesProvider();
+		await provider.setTargetRoots(['/a', '/b']);
+		let release: () => void = () => undefined;
+		let switching: Promise<void> = Promise.resolve();
+		showQuickPick.mockImplementation(async (items: Array<{ gitRoot: string }>) => {
+			// 選択中に /b を外す更新が始まり、解決が済む前に選択が確定する
+			mockGitExec.mockImplementation((_args, options) => new Promise(resolve => {
+				release = () => resolve({ stdout: `${String(options?.cwd)}\n`, stderr: '' });
+			}));
+			switching = provider.setTargetRoots(['/a']);
+			return items.find(i => i.gitRoot === '/b');
+		});
+
+		const pushing = provider.push();
+		await new Promise(resolve => setImmediate(resolve));
+		expect(GitOps.push).not.toHaveBeenCalled();
+		release();
+		await switching;
+		await pushing;
 
 		expect(GitOps.push).not.toHaveBeenCalled();
 	});
