@@ -539,6 +539,15 @@ describe('setupClaudeHooks', () => {
     expect(report).toContain("typeof api.evaluateWriteConflict !== 'function'");
   });
 
+  // file を省くと前回編集したファイルが行に残り、Bash の実行中にそのファイルが編集中として扱われる
+  test('agent-status-report.mjs は bash-start / bash-end で file を空にして送る', () => {
+    const { setupClaudeHooks } = loadModule();
+    setupClaudeHooks(tmpWorkspace);
+
+    const report = readScript('agent-status-report.mjs');
+    expect(report).toMatch(/editing: mode === 'bash-start',\n(?:\s*\/\/.*\n)*\s*file: '',/);
+  });
+
   test('agent-status-report.mjs は構文として解釈できる', () => {
     const { setupClaudeHooks } = loadModule();
     setupClaudeHooks(tmpWorkspace);

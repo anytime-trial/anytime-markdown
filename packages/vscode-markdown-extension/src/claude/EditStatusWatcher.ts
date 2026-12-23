@@ -92,12 +92,13 @@ export class EditStatusWatcher {
     if (latest.updatedAt === this.lastTimestamp) return;
     this.lastTimestamp = latest.updatedAt;
 
-    const editing = latest.editing;
+    // file が空の editing=true は Bash の実行で、ファイルの編集ではない。ロックの対象にしない。
+    const editing = latest.editing && latest.file !== '';
 
     // PreToolUse と PostToolUse が連続して同一のポーリングサイクルに合流した場合、
     // editing=false しか観測できない。直前に editing=true があったことを示すため、
     // synthetic な true イベントを先に発火してから false を発火する。
-    if (!editing && this.lastEditing !== true) {
+    if (!editing && this.lastEditing !== true && latest.file !== '') {
       this.lastEditing = true;
       this.lastFile = latest.file;
       this.emit(true, latest.file);

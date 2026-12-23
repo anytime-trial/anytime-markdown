@@ -691,6 +691,9 @@ function buildBody(mode, input, cwd, root, branch) {
     return {
       sessionId: sid,
       editing: mode === 'bash-start',
+      // file は編集中のファイルだけを表す。省略すると前回編集したファイルが行に残り、
+      // Bash の実行中にそのファイルが編集中として扱われる（markdown 拡張がロックする）。
+      file: '',
       workspacePath: cwd,
       branch,
       pid: pids ? pids.pid : undefined,

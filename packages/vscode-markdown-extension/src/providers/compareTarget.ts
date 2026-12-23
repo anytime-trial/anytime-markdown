@@ -34,6 +34,14 @@ export class CompareTarget<TUri> {
     return this.pendingContent !== null;
   }
 
+  /**
+   * 保存先だけを忘れる。比較を終えた時と、右側が別の内容に差し替わった時に呼ぶ。
+   * 残すと、右側の保存が、前に比較したファイルを別の内容で上書きする。
+   */
+  clearSaveDestination(): void {
+    this.file = null;
+  }
+
   clear(): void {
     this.file = null;
     this.pendingContent = null;

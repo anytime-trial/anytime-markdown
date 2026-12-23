@@ -38,6 +38,9 @@ export type ApplyDecision =
 /** synced: webview は既にこの内容を持つ（自分の反映・送信済みの内容への読み直し）。 */
 export type DocumentChangeOrigin = 'synced' | 'external';
 
+/** reformatted: 保存中に文書が変わり、webview の本文が古くなった。 */
+export type SaveOutcome = 'unchanged' | 'reformatted';
+
 /** ウォッチャーの通知が遅れても自分の保存と分かるように覚えておく保存の数。 */
 const RECENT_SAVES_LIMIT = 8;
 
@@ -57,6 +60,9 @@ export class EditorSyncState {
   private normalizationSeen = false;
   /** 最近保存した全文（改行コードは LF にそろえる）。古いものから捨てる。 */
   private readonly recentSaves: string[] = [];
+  /** 保存の最中か。保存時の整形（formatOnSave など）による変更を外部変更と見分けるために持つ。 */
+  private saving = false;
+  private changedDuringSave = false;
 
   /**
    * webview へ本文を送ったことを記録し、送る版番号を返す。
@@ -130,6 +136,19 @@ export class EditorSyncState {
     this.applying = null;
   }
 
+  /**
+   * ホスト自身がこの文書を書き換える（webview の編集の反映ではない）。書き換えの変更通知を
+   * 外部変更と取り違えないように全文を覚える。書き換えの後は {@link endHostEdit} を呼び、
+   * 成功していれば文書を webview へ送り直す。
+   */
+  beginHostEdit(content: string): void {
+    this.applying = content;
+  }
+
+  endHostEdit(): void {
+    this.applying = null;
+  }
+
   /** 自分が保存した全文を記録する。 */
   markSaved(docText: string): void {
     this.recentSaves.push(docText.replaceAll('\r\n', '\n'));
@@ -141,12 +160,42 @@ export class EditorSyncState {
     return this.recentSaves.includes(diskText.replaceAll('\r\n', '\n'));
   }
 
+  /** 文書の保存が始まる。保存が終わるまでの変更は {@link endSave} でまとめて扱う。 */
+  beginSave(): void {
+    this.saving = true;
+    this.changedDuringSave = false;
+  }
+
+  /**
+   * 文書の保存が終わった（失敗を含む）。保存中に文書が変わっていれば、その全文を同期点にする。
+   * 保存の完了通知と、保存を呼んだ側の後始末の両方から呼ばれてよい。
+   * @returns reformatted なら、呼び出し側が文書を webview へ送り直す
+   */
+  endSave(docText: string): SaveOutcome {
+    const changed = this.saving && this.changedDuringSave;
+    this.saving = false;
+    this.changedDuringSave = false;
+    if (!changed) { return 'unchanged'; }
+    if (this.syncedDocText !== null && sameText(docText, this.syncedDocText)) { return 'unchanged'; }
+    if (this.pending !== null) {
+      // 保存中に次の編集が届いた。webview の方が新しいので送り直さず、次の反映で整形後の文書を上書きする
+      this.syncedDocText = docText;
+      return 'unchanged';
+    }
+    return 'reformatted';
+  }
+
   classifyDocumentChange(docText: string): DocumentChangeOrigin {
     if (this.applying !== null && sameText(docText, this.applying)) { return 'synced'; }
     if (this.syncedDocText !== null && sameText(docText, this.syncedDocText)) { return 'synced'; }
     if (this.sentContent !== null && sameText(docText, this.sentContent)) {
       // 送信済みのディスクの内容へ文書が読み直された。以後はこの全文を同期点にする
       this.syncedDocText = docText;
+      return 'synced';
+    }
+    if (this.saving) {
+      // 保存時の整形による変更。webview へは保存が終わってから送る
+      this.changedDuringSave = true;
       return 'synced';
     }
     return 'external';

@@ -29,6 +29,21 @@ describe('CompareTarget', () => {
     expect(target.takePendingContent()).toBeNull();
   });
 
+  // 比較を終えた後や、右側を別のファイルで差し替えた後も保存先が残り、右側の保存が前のファイルを上書きしていた
+  it('clearSaveDestination forgets the file so that a later save has no destination', () => {
+    const target = new CompareTarget<string>();
+    target.startWithFile('file:///b.md');
+    target.clearSaveDestination();
+    expect(target.getSaveDestination()).toBeNull();
+  });
+
+  it('clearSaveDestination keeps the content waiting for the panel', () => {
+    const target = new CompareTarget<string>();
+    target.startWithContent('commit content');
+    target.clearSaveDestination();
+    expect(target.takePendingContent()).toBe('commit content');
+  });
+
   it('clear removes both the destination and the pending content', () => {
     const target = new CompareTarget<string>();
     target.startWithFile('file:///a.md');

@@ -632,6 +632,8 @@ export function createInlineMergeView(
       .then((text) => {
         if (destroyed) return;
         store.setCompareText(text);
+        // ホスト（VS Code 拡張）が持つ保存先は、差し替え前のファイルを指す。差し替えを知らせて消させる
+        globalThis.dispatchEvent(new CustomEvent("vscode-compare-file-replaced"));
       })
       .catch((e: unknown) => {
         console.error("[InlineMergeView] ファイル読込に失敗:", file.name, e);

@@ -2,6 +2,8 @@ import * as path from 'node:path';
 
 import * as vscode from 'vscode';
 
+import { buildMcpMarkdownServerEnv } from './mcpMarkdownServerEnv';
+
 /**
  * VS Code ネイティブの MCP 探索 (`vscode.lm.registerMcpServerDefinitionProvider`)
  * に対し、拡張へ同梱した mcp-markdown サーバー (`dist/mcp-markdown-server.js`) の
@@ -26,11 +28,7 @@ export class McpMarkdownServerProvider
 
   provideMcpServerDefinitions(_token: vscode.CancellationToken): vscode.McpServerDefinition[] {
     const serverScriptPath = path.join(this.extensionDistPath, 'mcp-markdown-server.js');
-    const env: Record<string, string | number | null> = {};
-    const workspacePath = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
-    if (workspacePath) {
-      env['ANYTIME_MARKDOWN_ROOT'] = workspacePath;
-    }
+    const env = buildMcpMarkdownServerEnv(vscode.workspace.workspaceFolders?.[0]?.uri.fsPath);
     const definition = new vscode.McpStdioServerDefinition(
       'mcp-markdown',
       process.execPath,

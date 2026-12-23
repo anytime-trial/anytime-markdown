@@ -32,6 +32,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   - `anytime-doc-authoring`: lists may now be nested up to three levels, and the technical article rules no longer recommend restating points with "in other words".
   - `anytime-doc-authoring`, `anytime-dev-cycle`: a test specification is now also written when a release procedure asks for one for a new feature, not only when you ask.
 
+### Fixed
+
+- While Claude Code ran a Bash command, the file edited just before stayed recorded as being edited, and the Anytime Markdown extension locked it by mistake.
+
 ## [2.2.0] - 2026-12-22
 
 ### Added

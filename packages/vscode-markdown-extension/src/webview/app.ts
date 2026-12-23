@@ -778,6 +778,10 @@ export function startApp(container: HTMLElement): void {
     const content = (e as CustomEvent<string>).detail;
     vscode.postMessage({ type: 'saveCompareFile', content });
   });
+  // 右側がドロップやファイル選択で差し替わった。ホストが持つ前の保存先を消させる
+  window.addEventListener('vscode-compare-file-replaced', () => {
+    vscode.postMessage({ type: 'compareFileReplaced' });
+  });
   for (const type of USER_ACTION_EVENTS) {
     document.addEventListener(type, () => contentOrigin.onUserAction(), { capture: true, passive: true });
   }
