@@ -4,9 +4,9 @@ import * as path from 'node:path';
 import { GitLogger } from '../utils/GitLogger';
 import { gitExec } from '../utils/gitExec';
 import {
-	ChangesRepoItem, ChangesGroupItem, ChangesFileItem, ChangesSyncItem,
+	ChangesRepoItem, ChangesGroupItem, ChangesFileItem, ChangesSyncItem, filterVisibleChanges,
 } from './changes/types';
-import type { ChangesTreeItem, ParsedChange } from './changes/types';
+import type { ChangesTreeItem } from './changes/types';
 import { getChanges, getSyncInfo, getRepoInfo } from './changes/GitStatusParser';
 import * as GitOps from './changes/GitOperations';
 import type { GitOperationsHost } from './changes/GitOperations';
@@ -33,7 +33,7 @@ export class ChangesProvider implements vscode.TreeDataProvider<ChangesTreeItem>
 		this._mdOnlyGetter = getter;
 	}
 
-	private get mdOnly(): boolean {
+	get mdOnly(): boolean {
 		return this._mdOnlyGetter ? this._mdOnlyGetter() : false;
 	}
 
@@ -130,10 +130,7 @@ export class ChangesProvider implements vscode.TreeDataProvider<ChangesTreeItem>
 
 		if (element instanceof ChangesGroupItem) {
 			const { staged, unstaged } = await getChanges(element.gitRoot);
-			let changes = element.group === 'staged' ? staged : unstaged;
-			if (this.mdOnly) {
-				changes = changes.filter(c => { const l = c.filePath.toLowerCase(); return l.endsWith('.md') || l.endsWith('.markdown'); });
-			}
+			const changes = filterVisibleChanges(element.group === 'staged' ? staged : unstaged, this.mdOnly);
 			return changes.map(c => new ChangesFileItem(c, element.gitRoot));
 		}
 
@@ -142,11 +139,8 @@ export class ChangesProvider implements vscode.TreeDataProvider<ChangesTreeItem>
 
 	private async getGroupItems(gitRoot: string): Promise<ChangesTreeItem[]> {
 		const { staged, unstaged } = await getChanges(gitRoot);
-		const filterFn = this.mdOnly
-			? (c: ParsedChange) => { const l = c.filePath.toLowerCase(); return l.endsWith('.md') || l.endsWith('.markdown'); }
-			: () => true;
-		const filteredStaged = staged.filter(filterFn);
-		const filteredUnstaged = unstaged.filter(filterFn);
+		const filteredStaged = filterVisibleChanges(staged, this.mdOnly);
+		const filteredUnstaged = filterVisibleChanges(unstaged, this.mdOnly);
 		const items: ChangesTreeItem[] = [];
 		if (filteredStaged.length > 0) {
 			items.push(new ChangesGroupItem('staged', filteredStaged.length, gitRoot));

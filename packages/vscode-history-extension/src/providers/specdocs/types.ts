@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import * as path from 'node:path';
 import * as fs from 'node:fs';
 
+import { confirmOverwrite } from '../../utils/confirmOverwrite';
 import { showError } from '../../utils/errorHelpers';
 
 export function isMarkdownFile(name: string): boolean {
@@ -113,6 +114,7 @@ export class SpecDocsDragAndDrop implements vscode.TreeDragAndDropController<Spe
 					const name = path.basename(srcPath);
 					const dest = path.join(destDir, name);
 					if (srcPath === dest) continue;
+					if (fs.existsSync(dest) && !(await confirmOverwrite(name))) continue;
 					try {
 						fs.renameSync(srcPath, dest);
 					} catch (e: unknown) {
@@ -176,14 +178,7 @@ export class SpecDocsDragAndDrop implements vscode.TreeDragAndDropController<Spe
 		const dest = path.join(destDir, name);
 		if (srcPath === dest) return;
 
-		if (fs.existsSync(dest)) {
-			const answer = await vscode.window.showWarningMessage(
-				`"${name}" already exists. Overwrite?`,
-				{ modal: true },
-				'Overwrite',
-			);
-			if (answer !== 'Overwrite') return;
-		}
+		if (fs.existsSync(dest) && !(await confirmOverwrite(name))) return;
 
 		try {
 			fs.copyFileSync(srcPath, dest);

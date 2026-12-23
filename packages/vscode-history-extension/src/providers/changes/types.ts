@@ -18,6 +18,31 @@ export interface ParsedChange {
 	group: 'staged' | 'changes';
 }
 
+/** パスが Markdown ファイルを指すか（mdOnly フィルタの判定） */
+export function isMarkdownPath(filePath: string): boolean {
+	const lower = filePath.toLowerCase();
+	return lower.endsWith('.md') || lower.endsWith('.markdown');
+}
+
+/**
+ * ツリーに表示する変更だけを返す。
+ * 表示と一括操作（すべてステージ・解除・破棄）が同じ集合を見るよう、絞り込みはここに集約する。
+ */
+export function filterVisibleChanges(changes: readonly ParsedChange[], mdOnly: boolean): ParsedChange[] {
+	return mdOnly ? changes.filter(c => isMarkdownPath(c.filePath)) : [...changes];
+}
+
+/**
+ * コマンド引数から gitRoot を取り出す。
+ * view/item/context のインラインボタンはツリー要素を、TreeItem.command の arguments は文字列を渡す。
+ */
+export function resolveGitRootArg(arg: unknown): string | undefined {
+	if (typeof arg === 'string') { return arg || undefined; }
+	if (typeof arg !== 'object' || arg === null || !('gitRoot' in arg)) { return undefined; }
+	const { gitRoot } = arg;
+	return typeof gitRoot === 'string' && gitRoot ? gitRoot : undefined;
+}
+
 export type ChangesTreeItem = ChangesRepoItem | ChangesGroupItem | ChangesFileItem | ChangesSyncItem;
 
 export class ChangesRepoItem extends vscode.TreeItem {
@@ -93,8 +118,7 @@ export class ChangesFileItem extends vscode.TreeItem {
 			getStatusColor(change.status, change.group),
 		);
 
-		const lower = fileName.toLowerCase();
-		const isMd = lower.endsWith('.md') || lower.endsWith('.markdown');
+		const isMd = isMarkdownPath(fileName);
 		this.command = {
 			command: 'anytime-history.changesOpenFile',
 			title: 'Open Changes',

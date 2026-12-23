@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import * as path from 'node:path';
 import { ChangesProvider, ChangesFileItem } from '../providers/ChangesProvider';
+import { resolveGitRootArg } from '../providers/changes/types';
 import { TimelineProvider, TimelineItem } from '@anytime-markdown/vscode-common';
 import { isMarkdownFile } from './specDocsCommands';
 import { gitExec } from '../utils/gitExec';
@@ -62,14 +63,15 @@ export function registerChangesCommands(
 	const unstageFile = vscode.commands.registerCommand(
 		'anytime-history.unstageFile', (item: ChangesFileItem) => changesProvider?.unstageFile(item)
 	);
+	// インラインボタンはツリー要素を渡すので、gitRoot は resolveGitRootArg で取り出す
 	const stageAll = vscode.commands.registerCommand(
-		'anytime-history.stageAll', (gitRoot?: string) => changesProvider?.stageAll(gitRoot)
+		'anytime-history.stageAll', (arg?: unknown) => changesProvider?.stageAll(resolveGitRootArg(arg))
 	);
 	const unstageAll = vscode.commands.registerCommand(
-		'anytime-history.unstageAll', (gitRoot?: string) => changesProvider?.unstageAll(gitRoot)
+		'anytime-history.unstageAll', (arg?: unknown) => changesProvider?.unstageAll(resolveGitRootArg(arg))
 	);
 	const discardAll = vscode.commands.registerCommand(
-		'anytime-history.discardAll', (gitRoot?: string) => changesProvider?.discardAll(gitRoot)
+		'anytime-history.discardAll', (arg?: unknown) => changesProvider?.discardAll(resolveGitRootArg(arg))
 	);
 	const discardChanges = vscode.commands.registerCommand(
 		'anytime-history.discardChanges', (item: ChangesFileItem) => changesProvider?.discardChanges(item)

@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import * as path from 'node:path';
 import * as fs from 'node:fs';
 
+import { confirmOverwrite } from '../../utils/confirmOverwrite';
 import { showError } from '../../utils/errorHelpers';
 import type { SpecDocsNode } from './types';
 import { SpecDocsRootItem, SpecDocsItem } from './types';
@@ -22,6 +23,10 @@ function resolveDestDir(host: SpecDocsFileOpsHost, item?: SpecDocsNode): string 
 	return host.roots[0];
 }
 
+function isFileExistsError(e: unknown): boolean {
+	return e instanceof Error && 'code' in e && e.code === 'EEXIST';
+}
+
 export async function createFile(host: SpecDocsFileOpsHost, item?: SpecDocsNode): Promise<void> {
 	const dir = resolveDestDir(host, item);
 	if (!dir) return;
@@ -29,9 +34,14 @@ export async function createFile(host: SpecDocsFileOpsHost, item?: SpecDocsNode)
 	if (!name) return;
 	const filePath = path.join(dir, name);
 	try {
-		fs.writeFileSync(filePath, '', 'utf-8');
+		// wx: 既存ファイルがあれば失敗させる。存在確認と作成を分けると、その間に作られたファイルを空にし得る
+		fs.writeFileSync(filePath, '', { encoding: 'utf-8', flag: 'wx' });
 		host.refresh();
 	} catch (e: unknown) {
+		if (isFileExistsError(e)) {
+			vscode.window.showErrorMessage(`Create file failed: "${name}" already exists.`);
+			return;
+		}
 		showError('Create file failed', e);
 	}
 }
@@ -60,6 +70,9 @@ export async function renameItem(host: SpecDocsFileOpsHost, item: SpecDocsItem):
 	const name = await vscode.window.showInputBox({ prompt: 'New name', value: oldName });
 	if (!name || name === oldName) return;
 	const newPath = path.join(path.dirname(item.resourceUri.fsPath), name);
+	// 大文字小文字だけの変更は、大文字小文字を区別しないファイルシステムで自分自身が既存と判定されるので除く
+	const isCaseOnlyChange = name.toLowerCase() === oldName.toLowerCase();
+	if (!isCaseOnlyChange && fs.existsSync(newPath) && !(await confirmOverwrite(name))) return;
 	try {
 		fs.renameSync(item.resourceUri.fsPath, newPath);
 		host.refresh();
@@ -98,14 +111,7 @@ export async function importFiles(host: SpecDocsFileOpsHost, item?: SpecDocsNode
 		const name = path.basename(uri.fsPath);
 		const dest = path.join(destDir, name);
 		if (uri.fsPath === dest) continue;
-		if (fs.existsSync(dest)) {
-			const answer = await vscode.window.showWarningMessage(
-				`"${name}" already exists. Overwrite?`,
-				{ modal: true },
-				'Overwrite',
-			);
-			if (answer !== 'Overwrite') continue;
-		}
+		if (fs.existsSync(dest) && !(await confirmOverwrite(name))) continue;
 		try {
 			fs.copyFileSync(uri.fsPath, dest);
 		} catch (e: unknown) {
@@ -126,15 +132,6 @@ export function cut(item: SpecDocsItem): Clipboard {
 
 export function copy(item: SpecDocsItem): Clipboard {
 	return { paths: [item.resourceUri.fsPath], isCut: false };
-}
-
-async function confirmOverwrite(name: string): Promise<boolean> {
-	const answer = await vscode.window.showWarningMessage(
-		`"${name}" already exists. Overwrite?`,
-		{ modal: true },
-		'Overwrite',
-	);
-	return answer === 'Overwrite';
 }
 
 function copyOrMoveFile(srcPath: string, dest: string, isCut: boolean): void {

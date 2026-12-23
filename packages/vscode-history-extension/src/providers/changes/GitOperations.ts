@@ -2,14 +2,43 @@ import * as vscode from 'vscode';
 import * as path from 'node:path';
 import * as fs from 'node:fs';
 
-import type { ChangesFileItem } from './types';
+import type { ChangesFileItem, ParsedChange } from './types';
+import { filterVisibleChanges, GitStatus } from './types';
 import { getChanges, getSyncInfo } from './GitStatusParser';
 import { gitExec } from '../../utils/gitExec';
 import { GitLogger } from '../../utils/GitLogger';
 
 export interface GitOperationsHost {
 	readonly primaryGitRoot: string | null;
+	/** Markdown だけを表示中か。一括操作の対象を表示中のファイルに揃えるために使う */
+	readonly mdOnly: boolean;
 	refresh(): void;
+}
+
+/** 1 回の git 呼び出しに渡すパス数の上限（コマンドライン長の上限を超えないため） */
+const PATHSPEC_CHUNK_SIZE = 200;
+
+/**
+ * 明示したパスだけを対象に git を実行する。
+ * ファイル名の `[` `*` などを glob として解釈させないため、--literal-pathspecs を付ける。
+ */
+async function gitExecOnPaths(subcommand: readonly string[], paths: readonly string[], cwd: string): Promise<void> {
+	for (let i = 0; i < paths.length; i += PATHSPEC_CHUNK_SIZE) {
+		const chunk = paths.slice(i, i + PATHSPEC_CHUNK_SIZE);
+		await gitExec(['--literal-pathspecs', ...subcommand, '--', ...chunk], { cwd });
+	}
+}
+
+/** ツリーに表示中の変更（mdOnly なら Markdown だけ）を返す */
+async function getVisibleChanges(
+	host: GitOperationsHost,
+	gitRoot: string,
+): Promise<{ staged: ParsedChange[]; unstaged: ParsedChange[] }> {
+	const { staged, unstaged } = await getChanges(gitRoot);
+	return {
+		staged: filterVisibleChanges(staged, host.mdOnly),
+		unstaged: filterVisibleChanges(unstaged, host.mdOnly),
+	};
 }
 
 export async function stageFile(host: GitOperationsHost, item: ChangesFileItem): Promise<void> {
@@ -36,7 +65,13 @@ export async function stageAll(host: GitOperationsHost, gitRoot?: string): Promi
 	const target = gitRoot ?? host.primaryGitRoot;
 	if (!target) return;
 	try {
-		await gitExec(['add', '-A'], { cwd: target });
+		if (host.mdOnly) {
+			// 表示していないファイルを巻き込まないよう、表示中のパスだけを渡す
+			const { unstaged } = await getVisibleChanges(host, target);
+			await gitExecOnPaths(['add', '-A'], unstaged.map(c => c.filePath), target);
+		} else {
+			await gitExec(['add', '-A'], { cwd: target });
+		}
 		host.refresh();
 	} catch (e: unknown) {
 		const msg = e instanceof Error ? e.message : String(e);
@@ -48,7 +83,12 @@ export async function unstageAll(host: GitOperationsHost, gitRoot?: string): Pro
 	const target = gitRoot ?? host.primaryGitRoot;
 	if (!target) return;
 	try {
-		await gitExec(['reset', 'HEAD'], { cwd: target });
+		if (host.mdOnly) {
+			const { staged } = await getVisibleChanges(host, target);
+			await gitExecOnPaths(['reset', '-q', 'HEAD'], staged.map(c => c.filePath), target);
+		} else {
+			await gitExec(['reset', 'HEAD'], { cwd: target });
+		}
 		host.refresh();
 	} catch (e: unknown) {
 		const msg = e instanceof Error ? e.message : String(e);
@@ -59,32 +99,61 @@ export async function unstageAll(host: GitOperationsHost, gitRoot?: string): Pro
 export async function discardAll(host: GitOperationsHost, gitRoot?: string): Promise<void> {
 	const target = gitRoot ?? host.primaryGitRoot;
 	if (!target) return;
+	let visible: ParsedChange[];
+	try {
+		visible = (await getVisibleChanges(host, target)).unstaged;
+	} catch (e: unknown) {
+		const msg = e instanceof Error ? e.message : String(e);
+		vscode.window.showErrorMessage(`Discard all failed: ${msg}`);
+		return;
+	}
+	const scope = host.mdOnly ? ' (Markdown files only)' : '';
 	const answer = await vscode.window.showWarningMessage(
-		'Discard all changes? This cannot be undone.',
+		`Discard all changes in ${visible.length} file(s)${scope}? This cannot be undone.`,
 		{ modal: true },
 		'Discard All',
 	);
 	if (answer !== 'Discard All') return;
 	try {
-		// clean -fd で物理削除される untracked ファイルのタブだけ事前収集
-		const untrackedAbsPaths: string[] = [];
-		try {
-			const r = await gitExec(['ls-files', '--others', '--exclude-standard', '-z'], { cwd: target });
-			for (const rel of r.stdout.split('\0')) {
-				if (rel) { untrackedAbsPaths.push(path.join(target, rel)); }
-			}
-		} catch (err) {
-			GitLogger.warn(`discardAll: failed to enumerate untracked files in ${target}: ${err instanceof Error ? err.message : String(err)}`);
+		if (host.mdOnly) {
+			await discardVisibleChanges(visible, target);
+		} else {
+			await discardWholeWorkTree(target);
 		}
-		await gitExec(['checkout', '--', '.'], { cwd: target });
-		// 未追跡ファイルも削除
-		await gitExec(['clean', '-fd'], { cwd: target });
-		for (const p of untrackedAbsPaths) { await closeTab(p); }
 		host.refresh();
 	} catch (e: unknown) {
 		const msg = e instanceof Error ? e.message : String(e);
 		vscode.window.showErrorMessage(`Discard all failed: ${msg}`);
 	}
+}
+
+/** 表示中の未ステージ変更だけを破棄する（追跡済みはインデックスの内容へ戻し、未追跡は削除する） */
+async function discardVisibleChanges(visible: readonly ParsedChange[], gitRoot: string): Promise<void> {
+	const untracked = visible.filter(c => c.status === GitStatus.UNTRACKED);
+	const tracked = visible.filter(c => c.status !== GitStatus.UNTRACKED);
+	await gitExecOnPaths(['checkout'], tracked.map(c => c.filePath), gitRoot);
+	for (const change of untracked) {
+		fs.rmSync(change.absPath, { force: true });
+		await closeTab(change.absPath);
+	}
+}
+
+/** リポジトリ全体の未ステージ変更と未追跡ファイルを破棄する */
+async function discardWholeWorkTree(gitRoot: string): Promise<void> {
+	// clean -fd で物理削除される untracked ファイルのタブだけ事前収集
+	const untrackedAbsPaths: string[] = [];
+	try {
+		const r = await gitExec(['ls-files', '--others', '--exclude-standard', '-z'], { cwd: gitRoot });
+		for (const rel of r.stdout.split('\0')) {
+			if (rel) { untrackedAbsPaths.push(path.join(gitRoot, rel)); }
+		}
+	} catch (err) {
+		GitLogger.warn(`discardAll: failed to enumerate untracked files in ${gitRoot}: ${err instanceof Error ? err.message : String(err)}`);
+	}
+	await gitExec(['checkout', '--', '.'], { cwd: gitRoot });
+	// 未追跡ファイルも削除
+	await gitExec(['clean', '-fd'], { cwd: gitRoot });
+	for (const p of untrackedAbsPaths) { await closeTab(p); }
 }
 
 export async function commit(host: GitOperationsHost, gitRoot?: string): Promise<void> {
@@ -169,8 +238,10 @@ export async function discardChanges(host: GitOperationsHost, item: ChangesFileI
 			// untracked は物理削除されるためタブも閉じる
 			await closeTab(item.absPath);
 		} else {
-			// tracked は HEAD 内容に戻るだけ。タブは残し、エディタの再読込に任せる
-			await gitExec(['checkout', 'HEAD', '--', item.filePath], { cwd: item.gitRoot });
+			// 未ステージ側の破棄はインデックスの内容へ戻す。`checkout HEAD` はインデックスも HEAD へ
+			// 戻すので、同じファイルのステージ済み変更まで消える。タブは残し、エディタの再読込に任せる
+			const source = item.group === 'staged' ? ['HEAD'] : [];
+			await gitExecOnPaths(['checkout', ...source], [item.filePath], item.gitRoot);
 		}
 		host.refresh();
 	} catch (e: unknown) {
