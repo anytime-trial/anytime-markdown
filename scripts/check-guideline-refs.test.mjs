@@ -181,3 +181,31 @@ test('明示した場所が無ければ 1、誤りが無ければ 0 で終わる
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('一覧がフォルダの外の冊を指すとき、その冊の見出しと本文も照合する', () => {
+  const root = fixture({
+    'process/g-010-overview.ja.md': '# 全体像\n\n## 1. 一覧\n\n[『権限の実装』](../tool/permissions.ja.md)\n\n『権限の実装』第2章。『権限の実装』第9章。\n',
+    'tool/permissions.ja.md': '# 権限の実装\n\n## 2. 固定する項目\n\n『全体像』は一覧に無い。第2章と第8章。\n',
+    'tool/other.ja.md': '# 一覧に無い冊\n\n第7章\n',
+  });
+  try {
+    const { errors } = lintGuidelineDir(join(root, 'process'));
+    assert.deepEqual(errors.map((e) => [e.kind, e.file]), [
+      ['missing-section', 'g-010-overview.ja.md'],
+      ['missing-section', '../tool/permissions.ja.md'],
+    ]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('一覧が指すフォルダの外の冊が無ければ、例外にせず切れたリンクとして返す', () => {
+  const dir = fixture({
+    'g-010-overview.ja.md': '# 全体像\n\n[『無い冊』](../tool/none.ja.md)\n\n『無い冊』第1章\n',
+  });
+  try {
+    assert.deepEqual(lintGuidelineDir(dir).errors.map((e) => e.kind), ['broken-link', 'broken-link']);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

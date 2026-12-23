@@ -6,6 +6,7 @@
 // (3) 相対リンクの先の .md があるか
 // (4) 文書定義（document-definition/）に、同じ名前のレビュー観点（review-viewpoint/）があるか
 // (5) 1 冊 400 行の上限（警告のみ）
+// 『全体像』の一覧に載る冊は、dir の外にあっても (1)〜(3) を検査する。
 //
 // 使い方: node scripts/check-guideline-refs.mjs [--json] [dir]
 //   dir 省略時は /Shared/anytime-markdown-docs/guideline/agent-dev-process。
@@ -176,7 +177,6 @@ function titleOf(text) {
 function loadDocs(dir) {
   const files = listMarkdown(dir);
   const texts = new Map(files.map((f) => [f, readFileSync(join(dir, f), 'utf8')]));
-  const headings = new Map([...texts].map(([f, t]) => [f, extractHeadingNumbers(t)]));
   const overview = files.find((f) => !f.includes('/') && /-overview\.[a-z]+\.md$/.test(f)) ?? null;
   const { books, conflicts } = overview ? parseBookTable(texts.get(overview)) : { books: new Map(), conflicts: [] };
   const titled = new Map();
@@ -184,6 +184,11 @@ function loadDocs(dir) {
     const title = f.includes('/') ? titleOf(t) : null;
     if (title) titled.set(title, f);
   }
+  // 一覧に載る冊は、フォルダの外（ツール別の当てはめなど）にあっても、見出しと本文を照合する。
+  for (const f of books.values()) {
+    if (!texts.has(f) && existsSync(join(dir, f))) texts.set(f, readFileSync(join(dir, f), 'utf8'));
+  }
+  const headings = new Map([...texts].map(([f, t]) => [f, extractHeadingNumbers(t)]));
   return { files, texts, headings, overview, books, conflicts, titled };
 }
 
