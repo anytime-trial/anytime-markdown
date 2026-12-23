@@ -78,7 +78,10 @@ jobs:
           printf '%s' "${{ secrets.OPENALEX_MAILTO }}" | npx wrangler secret put OPENALEX_MAILTO 2>/dev/null
           printf '%s' "${{ vars.WEB_IMPORT_ALLOW_ORIGIN }}" | npx wrangler secret put WEB_IMPORT_ALLOW_ORIGIN 2>/dev/null
           # create_ticket は廃止した。過去のデプロイが残した secret を撤去する
-          existing=$(npx wrangler secret list 2>/dev/null || true)
+          if ! existing=$(npx wrangler secret list 2>/dev/null); then
+            echo "::warning::wrangler secret list に失敗したため、TICKETS 残留 secret の撤去を確認できない"
+            existing=""
+          fi
           for key in TICKETS_GITHUB_TOKEN TICKETS_REPO TICKETS_BRANCH TICKETS_PROVIDER; do
             if printf '%s' "$existing" | grep -q "\"$key\""; then
               echo y | npx wrangler secret delete "$key" || echo "::warning::TICKETS 残留 secret $key の削除に失敗"

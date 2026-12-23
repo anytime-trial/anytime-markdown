@@ -148,7 +148,8 @@ export function buildFlakyIssue(title, commitSha) {
 }
 
 function fileFlakyIssue(title, commitSha) {
-  return fileIssue({ repo: ISSUE_REPO, ...buildFlakyIssue(title, commitSha) });
+  // 件名はテスト名で決まる。直して close した後の再発を新しい issue で追うため、重複は open だけで判定する
+  return fileIssue({ repo: ISSUE_REPO, dedupeState: "open", ...buildFlakyIssue(title, commitSha) });
 }
 
 async function postRecord(server, payload) {

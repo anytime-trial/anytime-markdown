@@ -23,12 +23,12 @@ function runGh(ghBin, args, input) {
 }
 
 /**
- * 同じ件名の issue（open / closed とも）を探す。件名の完全一致で判定する。
+ * 同じ件名の issue を探す。件名の完全一致で判定する。state は "open"（open だけ）か "all"（close 済みも含む）。
  * 返り値: { ok, url }（url は見つかったときだけ）。検索の失敗は ok:false で返し、呼び出し側は起票しない。
  */
-function findIssueByTitle({ repo, title, ghBin }) {
+function findIssueByTitle({ repo, title, state, ghBin }) {
   const res = runGh(ghBin, [
-    "issue", "list", "-R", repo, "--state", "all", "--limit", "100",
+    "issue", "list", "-R", repo, "--state", state, "--limit", "100",
     "--search", `${JSON.stringify(title)} in:title`, "--json", "title,url",
   ]);
   if (!res.ok) return { ok: false, reason: res.reason };
@@ -44,10 +44,12 @@ function findIssueByTitle({ repo, title, ghBin }) {
 
 /**
  * GitHub issue を起票する（外部への書き込み）。同じ件名の issue が既にあれば起票しない（冪等）。
+ * dedupeState は重複判定の範囲。"all"（既定）は close 済みも起票済みと扱い、"open" は open だけを見る。
+ * 件名が再発し得るもの（flaky の再現調査）は "open" にする。close 後の再発を新しい issue で追うためである。
  * 返り値: { filed: true, url } | { filed: false, reason, url? }
  * 起票先未設定・gh の失敗は filed:false で返し、例外にしない（受入判定を起票の失敗で壊さない）。
  */
-export function fileIssue({ repo, title, body, ghBin = process.env.ACCEPTANCE_GH_BIN ?? "gh" }) {
+export function fileIssue({ repo, title, body, dedupeState = "all", ghBin = process.env.ACCEPTANCE_GH_BIN ?? "gh" }) {
   if (!repo) {
     log("WARN", `ACCEPTANCE_ISSUE_REPO is not set — issue not filed (title: ${title})`);
     return { filed: false, reason: "issue repo unset" };
@@ -56,7 +58,11 @@ export function fileIssue({ repo, title, body, ghBin = process.env.ACCEPTANCE_GH
     log("WARN", `ACCEPTANCE_ISSUE_REPO is not owner/repo — issue not filed: ${repo}`);
     return { filed: false, reason: "issue repo invalid" };
   }
-  const existing = findIssueByTitle({ repo, title, ghBin });
+  if (dedupeState !== "all" && dedupeState !== "open") {
+    log("WARN", `dedupeState must be "all" or "open" — issue not filed (title: ${title})`);
+    return { filed: false, reason: "dedupe state invalid" };
+  }
+  const existing = findIssueByTitle({ repo, title, state: dedupeState, ghBin });
   if (!existing.ok) {
     log("WARN", `issue search failed, skip filing (repo=${repo}, title=${title}): ${existing.reason}`);
     return { filed: false, reason: `search failed: ${existing.reason}` };

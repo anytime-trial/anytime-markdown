@@ -5,6 +5,7 @@
 // 対応するのは anytime-loop-start が使う形だけで、それ以外は exit 1 にする
 // （未対応の呼び出しを成功に見せると、スキルの変更で壊れた経路をカナリアが見逃すため）。
 //
+// events（ラベルの変更履歴）は edit のたびに issue へ積む。
 // ストアの形: { repo, labels: string[], issues: [{ number, title, body, state: "OPEN"|"CLOSED",
 //   authorAssociation, labels: string[], comments: [{ author, authorAssociation, body, createdAt }] }] }
 
@@ -13,7 +14,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 const STORE_PATH = process.env.ACCEPTANCE_FAKE_GH_STORE ?? "";
-const BOOLEAN_FLAGS = new Set(["--comments", "--force", "--web"]);
+const BOOLEAN_FLAGS = new Set(["--comments", "--force", "--web", "--paginate"]);
 
 function fail(msg) {
   process.stderr.write(`[${new Date().toISOString()}] [ERROR] fake-gh: ${msg}\n`);
@@ -110,9 +111,12 @@ const toRestShape = (i) => ({
 
 function cmdApi(store, { positional, flags }) {
   const endpoint = positional[0] ?? "";
+  if (last(flags, "--method", "-X") && last(flags, "--method", "-X") !== "GET") fail("api supports GET only");
+  // ラベルの変更履歴（tick は「agent が外された記録」で正常な手離しを判定する）
+  const ev = /^\/?repos\/[^/]+\/[^/]+\/issues\/(\d+)\/events(?:\?.*)?$/.exec(endpoint);
+  if (ev) return output(findIssue(store, ev[1]).events ?? [], flags);
   const m = /^\/?repos\/[^/]+\/[^/]+\/issues(?:\/(\d+))?(?:\?(.*))?$/.exec(endpoint);
   if (!m) fail(`unsupported api endpoint: ${endpoint}`);
-  if (last(flags, "--method", "-X") && last(flags, "--method", "-X") !== "GET") fail("api supports GET only");
   if (m[1]) return output(toRestShape(findIssue(store, m[1])), flags);
   const params = new URLSearchParams(m[2] ?? "");
   const state = params.get("state") ?? "open";
@@ -142,6 +146,10 @@ function cmdIssue(store, sub, { positional, flags }) {
     const unknown = add.filter((l) => !store.labels.includes(l));
     // 実物の gh はリポジトリに無いラベルの付与を失敗させる
     if (unknown.length > 0) fail(`'${unknown.join(", ")}' not found`);
+    const now = new Date().toISOString();
+    const events = (issue.events ??= []);
+    for (const name of remove.filter((l) => issue.labels.includes(l))) events.push({ event: "unlabeled", label: { name }, created_at: now });
+    for (const name of add.filter((l) => !issue.labels.includes(l))) events.push({ event: "labeled", label: { name }, created_at: now });
     issue.labels = [...new Set([...issue.labels.filter((l) => !remove.includes(l)), ...add])];
     writeStore(store);
     process.stdout.write(`https://github.com/${store.repo}/issues/${issue.number}\n`);
