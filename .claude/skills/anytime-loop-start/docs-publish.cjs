@@ -38,14 +38,28 @@ function validateRelPath(rel) {
 function toBlobUrl(originUrl, branch, rel) {
   const m =
     /^git@github\.com:([\w.-]+)\/([\w.-]+?)(?:\.git)?$/.exec(originUrl) ??
+    /^ssh:\/\/git@github\.com\/([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/.exec(originUrl) ??
     /^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/.exec(originUrl);
   if (!m) return null;
-  const encoded = rel.split('/').map(encodeURIComponent).join('/');
-  return `https://github.com/${m[1]}/${m[2]}/blob/${branch}/${encoded}`;
+  // ブランチ名もエスケープする。`#` をそのまま埋めると、それ以降が URL のフラグメントになる
+  const encode = (p) => p.split('/').map(encodeURIComponent).join('/');
+  return `https://github.com/${m[1]}/${m[2]}/blob/${encode(branch)}/${encode(rel)}`;
 }
 
 function git(root, args) {
-  return execFileSync('git', ['-C', root, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  // --literal-pathspecs: `--` はオプションの解釈を止めるだけで、`*.md` や `:(glob)` の展開は止めない。
+  // 検査したパスだけを扱うために、パスを文字どおりに解釈させる
+  return execFileSync('git', ['--literal-pathspecs', '-C', root, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+}
+
+function currentBranch(root) {
+  let branch = '';
+  try {
+    branch = git(root, ['symbolic-ref', '--short', 'HEAD']);
+  } catch (e) {
+    fail(`ブランチ上にいない（detached HEAD）ため公開できない（${e instanceof Error ? e.message : String(e)}）`);
+  }
+  return branch;
 }
 
 function fail(message) {
@@ -90,6 +104,16 @@ function main(argv) {
   if (message.trim().length === 0) fail('コミットメッセージが空');
   for (const rel of rels) assertPublishable(root, rel);
 
+  // push は HEAD までの全コミットを送る。未 push のコミットが既にあると、ここで検査していない内容まで公開される
+  const branch = currentBranch(root);
+  let ahead = '';
+  try {
+    ahead = git(root, ['rev-list', '--count', `refs/remotes/origin/${branch}..HEAD`]);
+  } catch (e) {
+    fail(`origin/${branch} が無いため、未 push のコミットの有無を確かめられない（${e instanceof Error ? e.message : String(e)}）`);
+  }
+  if (ahead !== '0') fail(`未 push のコミットが ${ahead} 件ある。検査していない内容を公開しないよう、公開を止めた`);
+
   try {
     // `--` より後ろはパスとして扱われる。commit にもパスを渡し、他人がステージした変更を巻き込まない
     git(root, ['add', '--', ...rels]);
@@ -100,7 +124,6 @@ function main(argv) {
     fail(`git の実行に失敗した: ${stderr.trim() || (e instanceof Error ? e.message : String(e))}`);
   }
 
-  const branch = git(root, ['rev-parse', '--abbrev-ref', 'HEAD']);
   let origin = '';
   try {
     origin = git(root, ['remote', 'get-url', 'origin']);

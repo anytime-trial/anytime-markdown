@@ -63,6 +63,13 @@ describe('toBlobUrl', () => {
     expect(toBlobUrl('https://github.com/org/repo.git', 'feature/x', 'a.md')).toBe(
       'https://github.com/org/repo/blob/feature/x/a.md',
     );
+    expect(toBlobUrl('ssh://git@github.com/org/repo.git', 'main', 'a.md')).toBe('https://github.com/org/repo/blob/main/a.md');
+  });
+
+  test('ブランチ名の # などをエスケープする（そのまま埋めると # 以降がフラグメントになる）', () => {
+    expect(toBlobUrl('git@github.com:org/repo.git', 'docs/issue#12', 'a.md')).toBe(
+      'https://github.com/org/repo/blob/docs/issue%2312/a.md',
+    );
   });
 
   test('GitHub でない origin と、資格情報を含む URL は null を返す', () => {
@@ -88,6 +95,36 @@ describe('docs-publish.cjs', () => {
     expect(git(root, 'status', '--short')).toBe('A  other.md');
     expect(res.stdout).toContain('spec/a.md');
     expect(res.stdout).toContain('URL 未確定');
+  });
+
+  test('ワイルドカードを含む名前のファイルを指定しても、ほかのファイルを巻き込まない', () => {
+    const { root, message } = setup();
+    fs.mkdirSync(path.join(root, 'spec'));
+    fs.writeFileSync(path.join(root, 'spec', '*.md'), '# star\n');
+    fs.writeFileSync(path.join(root, 'spec', 'unchecked.md'), '# unchecked\n');
+
+    const res = run(root, message, 'spec/*.md');
+
+    expect(res.status).toBe(0);
+    expect(git(root, 'show', '--name-only', '--format=', 'HEAD')).toBe('spec/*.md');
+    expect(git(root, 'status', '--short')).toBe('?? spec/unchecked.md');
+  });
+
+  test('未 push のコミットが既にあれば、公開せずに止める（検査していない内容を push しない）', () => {
+    const { origin, root, message } = setup();
+    fs.writeFileSync(path.join(root, 'earlier.md'), '# earlier\n');
+    git(root, 'add', 'earlier.md');
+    git(root, 'commit', '-q', '-m', 'earlier');
+    const head = git(root, 'rev-parse', 'HEAD');
+    const remoteHead = git(origin, 'rev-parse', 'main');
+    fs.writeFileSync(path.join(root, 'a.md'), '# a\n');
+
+    const res = run(root, message, 'a.md');
+
+    expect(res.status).toBe(1);
+    expect(res.stderr).toContain('未 push');
+    expect(git(root, 'rev-parse', 'HEAD')).toBe(head);
+    expect(git(origin, 'rev-parse', 'main')).toBe(remoteHead);
   });
 
   test('1 つでも不正なパスがあれば、何もコミットしない', () => {
