@@ -6,8 +6,7 @@ export type MetricId =
   | 'tokensPerLoc'
   | 'aiFirstTrySuccessRate'
   | 'changeFailureRate'
-  | 'meanTimeToRecovery'
-  | 'taskCompletionRate';
+  | 'meanTimeToRecovery';
 
 export interface MetricValue {
   id: MetricId;
@@ -44,7 +43,6 @@ export interface QualityMetrics {
     aiFirstTrySuccessRate: MetricValue;
     changeFailureRate: MetricValue;
     meanTimeToRecovery: MetricValue;
-    taskCompletionRate: MetricValue;
   };
   unmeasured: UnmeasuredMetric[];
   costPerLocTimeSeries?: ReadonlyArray<{ bucketStart: string; value: number }>;

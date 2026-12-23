@@ -86,7 +86,6 @@ import { PromptsApiHandler } from './PromptsApiHandler';
 import { badRequestMessage, isForbiddenMutation, isLocalhostOrigin, parseRequestUrl } from './requestGuards';
 import { ANY_METHOD, createRouteContext, type RouteDescriptor, RouteTable } from './routing';
 import type { ClientMessage, ServerMessage } from './types';
-import { readWorkspaceTickets } from './workspaceTickets';
 
 const LOG_CLEANUP_INTERVAL_MS = 24 * 3600 * 1000;
 
@@ -2425,8 +2424,7 @@ export class TrailDataServer {
       const prevFrom = new Date(fromMs - 1 - duration).toISOString();
 
       const raw = this.trailDb.getQualityMetricsInputs(from, to, prevFrom, prevTo);
-      const tickets = readWorkspaceTickets(this.gitRoot ?? process.cwd(), (m) => this.logger.info(m));
-      const metrics = computeQualityMetrics({ ...raw, tickets }, { from, to }, thresholds);
+      const metrics = computeQualityMetrics(raw, { from, to }, thresholds);
 
       res.writeHead(200, JSON_HEADERS);
       res.end(JSON.stringify(metrics));

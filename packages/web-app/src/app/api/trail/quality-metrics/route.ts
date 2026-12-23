@@ -11,7 +11,7 @@ function emptyMetrics(from: string, to: string): QualityMetrics {
   const duration = toMs - fromMs;
   const prevTo = new Date(fromMs - 1).toISOString();
   const prevFrom = new Date(fromMs - 1 - duration).toISOString();
-  const emptyMetric = (id: 'deploymentFrequency' | 'leadTimePerLoc' | 'tokensPerLoc' | 'aiFirstTrySuccessRate' | 'changeFailureRate' | 'meanTimeToRecovery' | 'taskCompletionRate', unit: 'perDay' | 'minPerLoc' | 'tokensPerLoc' | 'percent' | 'hours') => ({
+  const emptyMetric = (id: 'deploymentFrequency' | 'leadTimePerLoc' | 'tokensPerLoc' | 'aiFirstTrySuccessRate' | 'changeFailureRate' | 'meanTimeToRecovery', unit: 'perDay' | 'minPerLoc' | 'tokensPerLoc' | 'percent' | 'hours') => ({
     id, value: 0, unit, sampleSize: 0, timeSeries: [],
   });
   return {
@@ -25,7 +25,6 @@ function emptyMetrics(from: string, to: string): QualityMetrics {
       aiFirstTrySuccessRate: emptyMetric('aiFirstTrySuccessRate', 'percent'),
       changeFailureRate: emptyMetric('changeFailureRate', 'percent'),
       meanTimeToRecovery: emptyMetric('meanTimeToRecovery', 'hours'),
-      taskCompletionRate: emptyMetric('taskCompletionRate', 'percent'),
     },
     unmeasured: [],
   };

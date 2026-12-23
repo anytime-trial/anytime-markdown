@@ -9,7 +9,6 @@ import { computeTokensPerLoc, computeTokensAndCostPerLocTimeSeries } from './tok
 import { computeAiFirstTrySuccessRate } from './aiFirstTrySuccessRate';
 import { computeChangeFailureRate } from './changeFailureRate';
 import { computeMeanTimeToRecovery } from './meanTimeToRecovery';
-import { computeTaskCompletionRate } from './taskCompletionRate';
 import { DEFAULT_THRESHOLDS } from './thresholds';
 import type { ThresholdsConfig } from './thresholds';
 import type { DateRange, QualityMetrics, UnmeasuredMetric } from './types';
@@ -75,8 +74,6 @@ export interface QualityMetricsInputs {
     lines_added?: number;
     lines_deleted?: number;
   }>;
-  /** `.tickets/` フロントマター由来（供給は trail-server）。全量配列を渡し範囲フィルタは compute 側で行う。 */
-  tickets?: Array<{ assignee?: string; status: string; updated_at: string }>;
 }
 
 const UNMEASURED: UnmeasuredMetric[] = [
@@ -183,16 +180,6 @@ export function computeQualityMetrics(
     thresholds,
   );
 
-  const ticketInputs = { tickets: inputs.tickets ?? [] };
-  const taskCompletionRate = computeTaskCompletionRate(
-    ticketInputs,
-    range,
-    previousRange,
-    bucket,
-    hasPrevious ? ticketInputs : undefined,
-    thresholds,
-  );
-
   const { cost: costPerLocTimeSeries } = computeTokensAndCostPerLocTimeSeries(
     productivityInputs,
     range,
@@ -228,7 +215,6 @@ export function computeQualityMetrics(
       aiFirstTrySuccessRate,
       changeFailureRate,
       meanTimeToRecovery,
-      taskCompletionRate,
     },
     unmeasured: UNMEASURED,
     costPerLocTimeSeries,
