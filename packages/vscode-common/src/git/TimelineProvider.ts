@@ -1,10 +1,15 @@
 import * as vscode from 'vscode';
 import * as path from 'node:path';
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
 import { formatLocalDateTimeHyphen } from '../dateFormat';
 
-const execFileAsync = promisify(execFile);
+/**
+ * git を実行して stdout を返す関数。各拡張が、git を絶対パスへ解決する実装を渡す。
+ *
+ * Why not ここで `execFile('git', ...)` を呼ぶ: コマンド名だけを渡すと、Windows は cwd を PATH より
+ * 先に探す。本クラスは任意のリポジトリを cwd にするので、リポジトリ内の `git.exe` が実行され得る。
+ * 既定の実装を持たせないのも同じ理由で、渡し忘れを型エラーにする。
+ */
+export type GitRunner = (args: readonly string[], cwd: string) => Promise<string>;
 
 interface GitExtension {
 	getAPI(version: 1): GitAPI;
@@ -70,6 +75,7 @@ export class TimelineProvider implements vscode.TreeDataProvider<TimelineItem> {
 
 	constructor(
 		private readonly clickCommand: string,
+		private readonly runGit: GitRunner,
 		private readonly logError: (msg: string, err: unknown) => void = (msg, err) => {
 			// フォールバック: console.error。各拡張は OutputChannel を渡すこと推奨
 			console.error(msg, err);
@@ -139,11 +145,8 @@ export class TimelineProvider implements vscode.TreeDataProvider<TimelineItem> {
 	private async getChildrenFromGitCommand(gitRoot: string, fileUri: vscode.Uri): Promise<TimelineItem[]> {
 		const relativePath = path.relative(gitRoot, fileUri.fsPath).replaceAll("\\", '/');
 		try {
-			const result = await execFileAsync(
-				'git', ['log', '--format=%H%n%s%n%an%n%aI', '-50', '--', relativePath],
-				{ cwd: gitRoot, encoding: 'utf-8' },
-			) as { stdout: string; stderr: string };
-			const lines = result.stdout.trim().split('\n');
+			const stdout = await this.runGit(['log', '--format=%H%n%s%n%an%n%aI', '-50', '--', relativePath], gitRoot);
+			const lines = stdout.trim().split('\n');
 			const commits: TimelineItem[] = [];
 			for (let i = 0; i + 3 < lines.length; i += 4) {
 				const hash = lines[i];
@@ -167,11 +170,7 @@ export class TimelineProvider implements vscode.TreeDataProvider<TimelineItem> {
 	private async detectGitRoot(absPath: string): Promise<string | null> {
 		try {
 			const dir = path.dirname(absPath);
-			const result = await execFileAsync(
-				'git', ['rev-parse', '--show-toplevel'],
-				{ cwd: dir, encoding: 'utf-8' },
-			) as { stdout: string; stderr: string };
-			const root = result.stdout.trim();
+			const root = (await this.runGit(['rev-parse', '--show-toplevel'], dir)).trim();
 			return root || null;
 		} catch {
 			// git リポジトリでない場合 — 正常系のためログ不要
@@ -185,11 +184,7 @@ export class TimelineProvider implements vscode.TreeDataProvider<TimelineItem> {
 		if (effectiveGitRoot) {
 			const relativePath = path.relative(effectiveGitRoot, item.fileUri.fsPath).replaceAll("\\", '/');
 			try {
-				const result = await execFileAsync(
-					'git', ['show', `${item.commit.hash}:${relativePath}`],
-					{ cwd: effectiveGitRoot, encoding: 'utf-8' },
-				) as { stdout: string; stderr: string };
-				return result.stdout;
+				return await this.runGit(['show', `${item.commit.hash}:${relativePath}`], effectiveGitRoot);
 			} catch (err) {
 				this.logError(`[TimelineProvider] git show command failed (gitRoot=${effectiveGitRoot}, relativePath=${relativePath}, hash=${item.commit.hash})`, err);
 				return null;

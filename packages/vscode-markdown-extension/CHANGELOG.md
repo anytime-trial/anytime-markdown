@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Security
+
+- The Timeline started Git by name only. On Windows, a `git.exe` placed in the opened folder could run instead. It now uses Git resolved to an absolute path.
+
 ### Fixed
 
 - Markdown files in an encoding other than UTF-8 (such as Shift_JIS): the editor's own save was taken for an external change and garbled content was loaded.

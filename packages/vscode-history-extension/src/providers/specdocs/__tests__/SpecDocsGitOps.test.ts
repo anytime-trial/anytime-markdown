@@ -1,0 +1,106 @@
+import * as vscode from 'vscode';
+
+jest.mock('../../../utils/gitExec', () => {
+	const actual = jest.requireActual('../../../utils/gitExec');
+	return { ...actual, gitExec: jest.fn() };
+});
+
+import { gitExec, GitExecError } from '../../../utils/gitExec';
+import { buildCloneArgs, cloneRepository, deriveRepoName, redactUrlCredentials } from '../SpecDocsGitOps';
+import type { SpecDocsGitOpsHost } from '../SpecDocsGitOps';
+
+const mockGitExec = gitExec as jest.MockedFunction<typeof gitExec>;
+
+describe('buildCloneArgs', () => {
+	it('URL と保存先を -- の後ろに置き、オプションとして解釈させない', () => {
+		const args = buildCloneArgs('--upload-pack=touch /tmp/pwned', '/dest/repo');
+		const separator = args.indexOf('--');
+		expect(args.indexOf('clone')).toBeLessThan(separator);
+		expect(args.slice(separator + 1)).toEqual(['--upload-pack=touch /tmp/pwned', '/dest/repo']);
+	});
+
+	it('コマンドを実行できる ext トランスポートを無効にする', () => {
+		const args = buildCloneArgs('https://example.com/a.git', '/dest/a');
+		const i = args.indexOf('-c');
+		expect(i).toBeGreaterThanOrEqual(0);
+		expect(args[i + 1]).toBe('protocol.ext.allow=never');
+		expect(i).toBeLessThan(args.indexOf('clone'));
+	});
+});
+
+describe('deriveRepoName', () => {
+	it.each([
+		['https://github.com/user/repo.git', 'repo'],
+		['https://github.com/user/repo', 'repo'],
+		['https://github.com/user/repo.git/', 'repo'],
+		['git@github.com:user/repo.git', 'repo'],
+		['git@host:repo.git', 'repo'],
+		['C:\\work\\repo.git', 'repo'],
+	])('%s から %s を取り出す', (url, expected) => {
+		expect(deriveRepoName(url)).toBe(expected);
+	});
+
+	it.each(['https://example.com/a/..', 'https://example.com/a/.', '', '///', '.git'])(
+		'保存先の外へ出る名前や空の名前（%s）は repo に置き換える',
+		(url) => {
+			expect(deriveRepoName(url)).toBe('repo');
+		},
+	);
+});
+
+describe('redactUrlCredentials', () => {
+	it('URL に埋め込まれた認証情報を伏せる', () => {
+		expect(redactUrlCredentials("fatal: unable to access 'https://user:s3cret@example.com/a.git/'"))
+			.toBe("fatal: unable to access 'https://***@example.com/a.git/'");
+		expect(redactUrlCredentials('https://token@example.com/a.git')).toBe('https://***@example.com/a.git');
+	});
+
+	it('認証情報の無い文字列は変えない', () => {
+		expect(redactUrlCredentials('fatal: repository not found: git@github.com:user/repo.git'))
+			.toBe('fatal: repository not found: git@github.com:user/repo.git');
+	});
+});
+
+describe('cloneRepository', () => {
+	const showInputBox = vscode.window.showInputBox as unknown as jest.Mock;
+	const showOpenDialog = vscode.window.showOpenDialog as unknown as jest.Mock;
+	const showErrorMessage = vscode.window.showErrorMessage as unknown as jest.Mock;
+	const withProgress = vscode.window.withProgress as unknown as jest.Mock;
+	let host: SpecDocsGitOpsHost & { addRoot: jest.Mock };
+
+	beforeEach(() => {
+		jest.clearAllMocks();
+		withProgress.mockImplementation((_options: unknown, task: () => Promise<unknown>) => task());
+		showOpenDialog.mockResolvedValue([{ fsPath: '/dest' }]);
+		host = { roots: [], getRepoInfo: jest.fn(), addRoot: jest.fn(), fireTreeDataChange: jest.fn() };
+	});
+
+	it('成功したら、クローン先をルートに加える', async () => {
+		showInputBox.mockResolvedValue('  https://example.com/user/repo.git  ');
+		mockGitExec.mockResolvedValue({ stdout: '', stderr: '' });
+
+		await cloneRepository(host);
+
+		expect(mockGitExec).toHaveBeenCalledWith(buildCloneArgs('https://example.com/user/repo.git', '/dest/repo'));
+		expect(host.addRoot).toHaveBeenCalledWith('/dest/repo');
+	});
+
+	it('失敗したら、git のエラーを認証情報を伏せて表示し、ルートに加えない', async () => {
+		showInputBox.mockResolvedValue('https://user:s3cret@example.com/a.git');
+		mockGitExec.mockRejectedValue(new GitExecError(
+			'Command failed: git clone https://user:s3cret@example.com/a.git',
+			128,
+			'',
+			"fatal: unable to access 'https://user:s3cret@example.com/a.git/': Could not resolve host\n",
+			undefined,
+		));
+
+		await expect(cloneRepository(host)).resolves.toBeUndefined();
+
+		expect(host.addRoot).not.toHaveBeenCalled();
+		expect(showErrorMessage).toHaveBeenCalledTimes(1);
+		const message = showErrorMessage.mock.calls[0][0] as string;
+		expect(message).toContain('Could not resolve host');
+		expect(message).not.toContain('s3cret');
+	});
+});

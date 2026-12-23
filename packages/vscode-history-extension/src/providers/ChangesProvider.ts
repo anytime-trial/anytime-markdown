@@ -25,6 +25,8 @@ export class ChangesProvider implements vscode.TreeDataProvider<ChangesTreeItem>
 	private _primaryGitRoot: string | null = null;
 	private _mdOnlyGetter: (() => boolean) | null = null;
 	private refreshTimer: ReturnType<typeof setTimeout> | null = null;
+	/** setTargetRoots の世代。重なった呼び出しのうち、最後に始めたものだけを反映する */
+	private targetRootsGeneration = 0;
 
 	get targetGitRoot(): string | null { return this._primaryGitRoot; }
 	get primaryGitRoot(): string | null { return this._primaryGitRoot; }
@@ -37,37 +39,62 @@ export class ChangesProvider implements vscode.TreeDataProvider<ChangesTreeItem>
 		return this._mdOnlyGetter ? this._mdOnlyGetter() : false;
 	}
 
-	/** マークダウン管理のルートパス一覧に基づく git リポジトリを設定 */
+	/**
+	 * マークダウン管理のルートパス一覧に基づく git リポジトリを設定する。
+	 * await をまたぐので、結果はローカルに組み立ててから一度に差し替える。起動時のタイマーとルート変更が
+	 * 重なっても、古い呼び出しが新しい一覧を上書きしない。
+	 */
 	async setTargetRoots(rootPaths: string[]): Promise<void> {
-		// 既存の watcher を破棄
-		for (const w of this.watchers) { w.dispose(); }
-		this.watchers = [];
-		this.gitRootEntries = [];
-
+		const generation = ++this.targetRootsGeneration;
+		const entries: { rootPath: string; gitRoot: string }[] = [];
 		for (const rootPath of rootPaths) {
 			try {
 				const r = await gitExec(['rev-parse', '--show-toplevel'], { cwd: rootPath });
 				const gitRoot = r.stdout.trim();
 				// gitRoot の重複排除
-				if (!this.gitRootEntries.some(e => e.gitRoot === gitRoot)) {
-					this.gitRootEntries.push({ rootPath, gitRoot });
-					// ファイル変更を監視して自動リフレッシュ
-					const pattern = new vscode.RelativePattern(gitRoot, '**/*');
-					const watcher = vscode.workspace.createFileSystemWatcher(pattern);
-					const debouncedRefresh = () => {
-						if (this.refreshTimer) { clearTimeout(this.refreshTimer); }
-						this.refreshTimer = setTimeout(() => this.refresh(), REFRESH_DEBOUNCE_MS);
-					};
-					watcher.onDidChange(debouncedRefresh);
-					watcher.onDidCreate(debouncedRefresh);
-					watcher.onDidDelete(debouncedRefresh);
-					this.watchers.push(watcher);
-				}
-			} catch (err) { GitLogger.warn(`Not a git repo: ${rootPath}`); }
+				if (!entries.some(e => e.gitRoot === gitRoot)) { entries.push({ rootPath, gitRoot }); }
+			} catch (err) {
+				GitLogger.warn(`Not a git repo: ${rootPath} (${err instanceof Error ? err.message : String(err)})`);
+			}
 		}
+		if (generation !== this.targetRootsGeneration) { return; }
 
-		this._primaryGitRoot = this.gitRootEntries[0]?.gitRoot ?? null;
+		for (const w of this.watchers) { w.dispose(); }
+		this.watchers = entries.map(e => this.createRefreshWatcher(e.gitRoot));
+		this.gitRootEntries = entries;
+		// 直前の primary が残っていれば保つ。先頭へ戻すと、操作中のリポジトリと Commit / Push の対象がずれる
+		const previous = this._primaryGitRoot;
+		this._primaryGitRoot = entries.some(e => e.gitRoot === previous) ? previous : (entries[0]?.gitRoot ?? null);
 		this.refresh();
+	}
+
+	/** ファイル変更を監視して自動リフレッシュする watcher を作る */
+	private createRefreshWatcher(gitRoot: string): vscode.FileSystemWatcher {
+		const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(gitRoot, '**/*'));
+		const debouncedRefresh = () => {
+			if (this.refreshTimer) { clearTimeout(this.refreshTimer); }
+			this.refreshTimer = setTimeout(() => this.refresh(), REFRESH_DEBOUNCE_MS);
+		};
+		watcher.onDidChange(debouncedRefresh);
+		watcher.onDidCreate(debouncedRefresh);
+		watcher.onDidDelete(debouncedRefresh);
+		return watcher;
+	}
+
+	/**
+	 * 対象を明示しない Commit / Push の対象リポジトリを決める。
+	 * リポジトリが複数あるときは選ばせる（primary を黙って使うと、意図しないリポジトリへ push し得る）。
+	 * @returns 対象の gitRoot。選択を取り消したら undefined
+	 */
+	private async pickOperationRoot(action: string): Promise<string | undefined> {
+		const roots = this.gitRootEntries.map(e => e.gitRoot);
+		if (roots.length <= 1) { return roots[0]; }
+		const ordered = [...roots].sort((x, y) => Number(y === this._primaryGitRoot) - Number(x === this._primaryGitRoot));
+		const picked = await vscode.window.showQuickPick(
+			ordered.map(gitRoot => ({ label: path.basename(gitRoot), description: gitRoot, gitRoot })),
+			{ placeHolder: `Select the repository to ${action}` },
+		);
+		return picked?.gitRoot;
 	}
 
 	/** アクティブルート変更時に primary を切り替える */
@@ -165,8 +192,19 @@ export class ChangesProvider implements vscode.TreeDataProvider<ChangesTreeItem>
 	async stageAll(gitRoot?: string): Promise<void> { return GitOps.stageAll(this, gitRoot); }
 	async unstageAll(gitRoot?: string): Promise<void> { return GitOps.unstageAll(this, gitRoot); }
 	async discardAll(gitRoot?: string): Promise<void> { return GitOps.discardAll(this, gitRoot); }
-	async commit(gitRoot?: string): Promise<void> { return GitOps.commit(this, gitRoot); }
-	async push(gitRoot?: string): Promise<void> { return GitOps.push(this, gitRoot); }
+	async commit(gitRoot?: string): Promise<void> { return this.runOnOperationRoot('commit', gitRoot, GitOps.commit); }
+	async push(gitRoot?: string): Promise<void> { return this.runOnOperationRoot('push', gitRoot, GitOps.push); }
+
+	private async runOnOperationRoot(
+		action: string,
+		gitRoot: string | undefined,
+		operation: (host: GitOperationsHost, gitRoot?: string) => Promise<void>,
+	): Promise<void> {
+		const target = gitRoot ?? await this.pickOperationRoot(action);
+		// 複数リポジトリで選択を取り消したときは、primary へ落とさずに何もしない
+		if (!target && this.gitRootEntries.length > 1) { return; }
+		return operation(this, target);
+	}
 	async sync(gitRoot?: string): Promise<void> { return GitOps.sync(this, gitRoot); }
 	async discardChanges(item: ChangesFileItem): Promise<void> { return GitOps.discardChanges(this, item); }
 

@@ -94,3 +94,14 @@ export enum FileType {
 export const extensions = {
   getExtension: jest.fn(),
 };
+
+export class RelativePattern {
+  constructor(public base: string, public pattern: string) {}
+}
+
+(workspace as Record<string, unknown>).createFileSystemWatcher = jest.fn(() => ({
+  onDidChange: jest.fn(),
+  onDidCreate: jest.fn(),
+  onDidDelete: jest.fn(),
+  dispose: jest.fn(),
+}));

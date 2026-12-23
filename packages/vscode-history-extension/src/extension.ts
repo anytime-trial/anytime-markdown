@@ -47,6 +47,7 @@ export async function activate(context: vscode.ExtensionContext) {
 
 		timelineProvider = new TimelineProvider(
 			'anytime-history.compareWithCommit',
+			async (args, cwd) => (await gitExec(args, { cwd })).stdout,
 			(msg, err) => GitLogger.error(msg, err),
 		);
 		timelineTreeView = vscode.window.createTreeView('anytimeHistory.timeline', {

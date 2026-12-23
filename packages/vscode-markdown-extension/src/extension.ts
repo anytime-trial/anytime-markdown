@@ -8,6 +8,7 @@ import { WorkerStatusSource } from './claude/WorkerStatusSource';
 import { McpMarkdownServerProvider } from './providers/McpMarkdownServerProvider';
 import { registerMcpRegistrationCommand } from './commands/mcpRegistrationCommand';
 import { MarkdownLogger } from './utils/MarkdownLogger';
+import { runGit } from './utils/gitRunner';
 import { DocIndexRunner } from './docCore/DocIndexRunner';
 import { DocIndexScheduler } from './docCore/docIndexScheduler';
 import { registerWorkspaceIntegration } from './claude/workspaceIntegration';
@@ -101,6 +102,7 @@ export function activate(context: vscode.ExtensionContext) {
 	);
 	const timelineProvider = new TimelineProvider(
 		'anytime-markdown.compareWithCommit',
+		runGit,
 		(msg, err) => {
 			const ts = new Date().toISOString();
 			const errStr = err instanceof Error
