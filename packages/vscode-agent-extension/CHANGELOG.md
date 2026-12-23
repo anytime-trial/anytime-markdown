@@ -8,12 +8,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Added
 
+- Bundled skill `anytime-dev-cycle`: added a contract check to run before delegating to Codex (`delegation-contract-check.cjs`). It checks that target paths exist, that they do not overlap the forbidden scope, that adjacent tests are not left out of the allowed paths, and how the verify command behaves before work starts. It also prints a recommended `timeout` (3× the estimate, 20–90 minutes).
 - Added a verification mode to the bundled skill `anytime-dev-audit`. `/anytime-dev-audit verify` compares models, effort levels, instruction files, and skills by running the same tasks (implementation and review) repeatedly, and tabulates the success rate, cost per success, and time. Because agent runs cost money, it shows the number of runs and the cost limit and starts only after you approve. It does not change your settings.
 - Added a warning for missing task records. If Claude commits but does not update the task's `log.md`, a warning appears on your screen at the end of the response. It appears once until the record is updated, and it does not stop Claude. It is not shown in non-interactive runs such as `claude -p`.
 - Added a setup mode to the bundled skill `anytime-dev-audit`. `/anytime-dev-audit adopt` checks what a new or existing project is missing (`CLAUDE.md`, docsRoot, the `develop` branch, permissions, and so on), shows a plan, and creates only the items you approve. Without an argument, the skill still diagnoses without changing anything.
 
 ### Changed
 
+- Bundled skill `anytime-dev-cycle`: changed how the execution route is decided (`delegation-triage.cjs`). `--verify` is now required. When the verify command does not exist, the result sends you back to planning instead of running the task in the main session. Use `--manual-verify` for tasks with no automated check and `--doc-only` (exclusion ID `E6`) for documentation-only tasks.
+- `anytime-dev-cycle` preflight now checks for `codex` on every run and expires its cached result after 7 days. It lists only incomplete plans updated in the last 30 days, and its first line becomes a warning when another session is using the same worktree.
+- `anytime-dev-cycle`: revised the stopping rules and the trust-boundary sentence. A test written to fail first and failures that existed before the work started no longer count as repeated failures, and reading files is stated as allowed.
 - Bundled skill `anytime-analysis`: the procedure changed.
   - A request is first sorted into one of four kinds (root-cause analysis, comparison with an external source, comparison of options, request for a decision), and the kind decides the steps and the format. A gap template was added for taking in external sources.
   - The evidence ledger and the step that looks for evidence against the root cause before proposing fixes now run in ordinary analyses too, not only with `--deep`. The ledger is kept at the end of the proposal.
