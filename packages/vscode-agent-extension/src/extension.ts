@@ -1,7 +1,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
-import type { WorkSnapshot } from '@anytime-markdown/agent-core';
+import type { GitActivityRow, WorkSnapshot } from '@anytime-markdown/agent-core';
 import {
   AgentStatusClient,
   createWorkSnapshot,
@@ -36,6 +36,7 @@ import {
   WorktreeOwnershipProvider,
 } from './providers/WorktreeOwnershipProvider';
 import { registerMemoryLayer } from './memory/registerMemoryLayer';
+import { latestNotePagePath, nextNotePageNumber } from './notes/notePages';
 import { buildNotePageContent } from './notes/noteTemplate';
 import { installClaudeMdGuidance } from './skills/claudeMdGuidance';
 import { aiNoteSkillPath, installWorkspaceSkills } from './skills/installWorkspaceSkills';
@@ -66,6 +67,13 @@ const WARNED_GIT_OP_KEY = 'anytimeAgent.lastWarnedGitOp';
 /** ID だけを覚えていた旧版のキー。新しいキーに記録が無いときだけ読む。 */
 const LEGACY_WARNED_GIT_OP_KEY = 'anytimeAgent.lastWarnedGitActivityId';
 const GIT_ACTIVITY_POLL_INTERVAL_MS = 3000;
+/** 通知済みの記録が無いウィンドウで、過去の破壊的操作を一斉に警告しないための基準時刻。 */
+const WATCH_STARTED_AT = new Date().toISOString();
+/**
+ * worktree 占有ビューの自動更新の間隔。クレームの生死はプロセスの終了で変わり、ファイルの変更を
+ * 伴わないことがあるため、監視ではなく定期更新にする。ビューが見えているときだけ再計算する。
+ */
+const WORKTREE_OWNERSHIP_REFRESH_INTERVAL_MS = 10_000;
 
 /**
  * ポーリングの多重実行ガード。
@@ -94,17 +102,26 @@ function commandForOwnershipItem(item: WorktreeOwnershipItem | undefined): strin
   return item?.worktreeCommand ?? null;
 }
 
+/**
+ * 一覧の再描画が要るかを見分ける指紋（取得の成否・件数・最大 ID）。行の追加と、保持期間切れの削除の
+ * 両方で変わる。成否を含めるのは、取得失敗と 0 件がどちらも空配列で、含めないとワーカーの復旧を
+ * 見分けられず、一覧に取得失敗の表示が残るためである。
+ */
+function gitActivitySignatureOf(result: { readonly rows: readonly GitActivityRow[]; readonly failed: boolean }): string {
+  const maxId = result.rows.reduce((max, r) => Math.max(max, r.id), 0);
+  return `${result.failed ? 'failed' : 'ok'}:${result.rows.length}:${maxId}`;
+}
+
 async function warnOnDestructiveGitOps(
-  client: AgentStatusClient,
+  rows: readonly GitActivityRow[],
   context: vscode.ExtensionContext,
   logger: Pick<typeof AgentLogger, 'warn'>,
   snapshotRepoRoot: string | null,
 ): Promise<boolean> {
-  const rows = await client.getGitActivity();
   const lastWarned =
     context.workspaceState.get<DestructiveOpWatermark>(WARNED_GIT_OP_KEY) ??
     context.workspaceState.get<number>(LEGACY_WARNED_GIT_OP_KEY);
-  const fresh = selectUnwarned(rows, lastWarned);
+  const fresh = selectUnwarned(rows, lastWarned, WATCH_STARTED_AT);
   if (fresh.length === 0) return false;
 
   // 添え書きはループ不変。ループ内で引くと、未通知の破壊的操作が N 件あるたびに同期の
@@ -142,6 +159,47 @@ async function warnOnDestructiveGitOps(
 
   await context.workspaceState.update(WARNED_GIT_OP_KEY, toWatermark(fresh));
   return true;
+}
+
+/**
+ * Claude Code のフックと airspace のバンドルを配置する。失敗しても例外を外へ出さない。
+ * settings.json が読み取り専用（dotfiles 管理など）だと書き込みが例外になり、そのまま伝えると
+ * activate が途中で止まって、ワーカー・各ビュー・Kill Switch が登録されない。
+ */
+function registerClaudeIntegration(workspacePath: string, extensionPath: string): void {
+  try {
+    const registered = setupClaudeHooks(workspacePath);
+    AgentLogger.info(
+      `Claude hooks setup: ${registered ? 'registered' : 'skipped (.claude not found, or settings.json unreadable / unexpected shape)'}`,
+    );
+  } catch (err) {
+    AgentLogger.error('Claude hooks setup failed', err);
+  }
+  try {
+    installAirspaceBundle(workspacePath, extensionPath, (message) => AgentLogger.info(message));
+  } catch (err) {
+    AgentLogger.error('airspace bundle install failed', err);
+  }
+}
+
+/**
+ * worktree 占有ビューを、見えている間だけ定期的に更新する。手動更新だけだと、表示は最初に描画した
+ * 時点のまま古くなる（「空き」を見て同じ作業ツリーで始めて衝突する）。
+ */
+function autoRefreshWorktreeOwnership(
+  treeView: vscode.TreeView<WorktreeOwnershipItem>,
+  provider: WorktreeOwnershipProvider,
+): vscode.Disposable[] {
+  const timer = setInterval(() => {
+    if (treeView.visible) provider.refreshIfIdle();
+  }, WORKTREE_OWNERSHIP_REFRESH_INTERVAL_MS);
+  timer.unref?.();
+  return [
+    { dispose: () => clearInterval(timer) },
+    treeView.onDidChangeVisibility((e) => {
+      if (e.visible) provider.refresh();
+    }),
+  ];
 }
 
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
@@ -239,7 +297,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const copyAiNotePath = vscode.commands.registerCommand(
     'anytime-agent.copyAiNotePath',
     async () => {
-      const filePath = path.join(noteStorageDir, 'anytime-context.md');
+      // 貼り付けて読ませる用途なので、実在するページを指す（最新＝番号が最大のページ）。
+      const filePath = latestNotePagePath(noteStorageDir);
+      if (filePath === null) {
+        void vscode.window.showWarningMessage('コピーできるノートページがまだありません。');
+        return;
+      }
       await vscode.env.clipboard.writeText(filePath);
       void vscode.window.showInformationMessage(`Copied: ${filePath}`);
     },
@@ -276,12 +339,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       if (!fs.existsSync(noteStorageDir)) {
         fs.mkdirSync(noteStorageDir, { recursive: true });
       }
-      const existing = fs.existsSync(noteStorageDir)
-        ? fs.readdirSync(noteStorageDir)
-            .filter((f) => /^anytime-note-\d+\.md$/.test(f))
-            .map((f) => Number.parseInt(f.replace('anytime-note-', '').replace('.md', ''), 10))
-        : [];
-      const nextNum = existing.length > 0 ? Math.max(...existing) + 1 : 1;
+      const nextNum = nextNotePageNumber(noteStorageDir);
       const fileName = `anytime-note-${nextNum}.md`;
       const filePath = path.join(noteStorageDir, fileName);
 
@@ -319,7 +377,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
   const deleteAiNotePage = vscode.commands.registerCommand(
     'anytime-agent.deleteAiNotePage',
-    async (item: AiNoteItem) => {
+    async (item: AiNoteItem | undefined) => {
+      // ツリーの行から呼ぶ前提。キーバインド等で引数なしに呼ばれても落とさない。
+      if (item === undefined) {
+        void vscode.window.showWarningMessage('削除するノートページを AI ノートの一覧から選んでください。');
+        return;
+      }
       const answer = await vscode.window.showWarningMessage(
         `"${item.label as string}" を削除しますか？`,
         { modal: true },
@@ -335,7 +398,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
   const openAiNotePage = vscode.commands.registerCommand(
     'anytime-agent.openAiNotePage',
-    async (filePath: string) => {
+    async (filePath: string | undefined) => {
+      if (typeof filePath !== 'string') return;
       await openNoteFile(filePath);
     },
   );
@@ -357,11 +421,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
   // Claude Code hook を ~/.claude/settings.json に自動登録
   if (workspaceFolder) {
-    const registered = setupClaudeHooks(workspacePath);
-    AgentLogger.info(
-      `Claude hooks setup: ${registered ? 'registered' : 'skipped (already registered or .claude not found)'}`,
-    );
-    installAirspaceBundle(workspacePath, context.extensionPath, (message) => AgentLogger.info(message));
+    registerClaudeIntegration(workspacePath, context.extensionPath);
   }
 
   registerMemoryLayer(context);
@@ -393,7 +453,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
   // snapshotRepoRoot は warnOnDestructiveGitOps 呼び出し（下記 gitActivityTimer 内）より前に
   // 宣言する。workspacePath はサブディレクトリの可能性があるため、実際の git リポジトリルートを解決する。
-  const snapshotRepoRoot = resolveRepoRoot(workspacePath);
+  // フォルダを開いていないウィンドウでは null にする。workspacePath は process.cwd() へ縮退しており、
+  // そのまま解決すると、拡張ホストの cwd が属する無関係なリポジトリ（dotfiles 管理のホーム等）へ
+  // スナップショットを取り続ける。
+  const snapshotRepoRoot = workspaceFolder ? resolveRepoRoot(workspacePath) : null;
 
   const gitActivityProvider = new GitActivityProvider(agentStatusClient, snapshotRepoRoot);
   const gitActivityTreeView = vscode.window.createTreeView('anytimeAgent.gitActivity', {
@@ -408,15 +471,30 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   });
   context.subscriptions.push(worktreeOwnershipTreeView);
 
+  // リポジトリが無いウィンドウには、更新する対象が無い。
+  if (snapshotRepoRoot !== null) {
+    context.subscriptions.push(...autoRefreshWorktreeOwnership(worktreeOwnershipTreeView, worktreeOwnershipProvider));
+  }
+
+  let gitActivitySignature: string | null = null;
   const gitActivityTimer = setInterval(() => {
+    // フォルダ未オープンのウィンドウには監視する対象が無い。
+    if (!workspaceFolder) return;
     // 前回のティックが終わる前に次を走らせない（通知済み ID の更新が最後にあるため、重なると
     // 同じ行を二重通知し、TreeView の再構築まで二重に走る）。
     if (gitActivityPollInFlight) return;
     gitActivityPollInFlight = true;
 
-    void warnOnDestructiveGitOps(agentStatusClient, context, AgentLogger, snapshotRepoRoot)
-      .then((notified) => {
-        if (notified) gitActivityProvider.refresh();
+    void agentStatusClient
+      .getGitActivityResult()
+      .then(async (result) => {
+        const notified = await warnOnDestructiveGitOps(result.rows, context, AgentLogger, snapshotRepoRoot);
+        // 通常のコミットなど、警告の対象でない行が増えたときも一覧へ反映する。最初の取得でも更新する
+        // （一覧の最初の描画はワーカーの起動前に走ることがあり、そのときの取得失敗の表示を消すため）。
+        const signature = gitActivitySignatureOf(result);
+        const changed = gitActivitySignature !== signature;
+        gitActivitySignature = signature;
+        if (notified || changed) gitActivityProvider.refresh();
       })
       .catch((err) => {
         AgentLogger.warn(
@@ -448,6 +526,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         AgentLogger.info(
           `[work-snapshot] created ${result.snapshot.ref} (${result.snapshot.fileCount} files)`,
         );
+        gitActivityProvider.refresh();
       }
       const retentionDays = vscode.workspace
         .getConfiguration('anytimeAgent')
@@ -635,11 +714,16 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         !mappingProvider.showStale,
       );
     }),
-    vscode.commands.registerCommand('anytime-agent.mapping.copySessionId', (item: SessionTreeItem) => {
-      void vscode.env.clipboard.writeText(item.session.sessionId);
+    // ツリーの行から呼ぶ前提。キーバインド等で引数なしに呼ばれても落とさない。
+    vscode.commands.registerCommand('anytime-agent.mapping.copySessionId', (item: SessionTreeItem | undefined) => {
+      const sessionId = item?.session?.sessionId;
+      if (!sessionId) return;
+      void vscode.env.clipboard.writeText(sessionId);
     }),
-    vscode.commands.registerCommand('anytime-agent.mapping.deleteStatusFile', (item: SessionTreeItem) => {
-      void mappingProvider.deleteSessionFile(item.session.sessionId);
+    vscode.commands.registerCommand('anytime-agent.mapping.deleteStatusFile', (item: SessionTreeItem | undefined) => {
+      const sessionId = item?.session?.sessionId;
+      if (!sessionId) return;
+      void mappingProvider.deleteSessionFile(sessionId);
     }),
   );
 

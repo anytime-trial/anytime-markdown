@@ -619,6 +619,37 @@ describe('setupClaudeHooks', () => {
     expect(result).toBe(false);
   });
 
+  // JSON としては正しいが設定の形でないものを書き換えると、TypeError で拡張の起動が止まるか、
+  // 利用者の内容を失う。読めない設定と同じく、触らずに中止する。
+  test.each([
+    ['最上位が null', 'null'],
+    ['最上位が配列', '[]'],
+    ['最上位が文字列', '"x"'],
+    ['hooks が配列', '{"hooks":[]}'],
+    ['hooks のイベントが配列でない', '{"hooks":{"PreToolUse":{}}}'],
+    ['hooks のエントリがオブジェクトでない', '{"hooks":{"Stop":["x"]}}'],
+    ['エントリの hooks が配列でない', '{"hooks":{"Stop":[{"hooks":"x"}]}}'],
+    ['ハンドラが null', '{"hooks":{"Stop":[{"hooks":[null]}]}}'],
+    ['ハンドラが文字列', '{"hooks":{"Stop":[{"hooks":["x"]}]}}'],
+    ['ハンドラの command が文字列でない', '{"hooks":{"Stop":[{"hooks":[{"type":"command","command":1}]}]}}'],
+  ])('settings.json の形が想定外（%s）なら、書き換えずに false を返す', (_label, content) => {
+    const settingsPath = path.join(tmpHome, '.claude', 'settings.json');
+    fs.writeFileSync(settingsPath, content, 'utf-8');
+    const { setupClaudeHooks } = loadModule();
+    expect(setupClaudeHooks(tmpWorkspace)).toBe(false);
+    expect(fs.readFileSync(settingsPath, 'utf-8')).toBe(content);
+  });
+
+  test('command を持たない種類のハンドラは、そのまま残して登録する', () => {
+    const settingsPath = path.join(tmpHome, '.claude', 'settings.json');
+    const other = { type: 'prompt', prompt: 'check' };
+    fs.writeFileSync(settingsPath, JSON.stringify({ hooks: { Stop: [{ hooks: [other] }] } }), 'utf-8');
+    const { setupClaudeHooks } = loadModule();
+    expect(setupClaudeHooks(tmpWorkspace)).toBe(true);
+    const stop = (JSON.parse(fs.readFileSync(settingsPath, 'utf-8')) as { hooks: { Stop: Array<{ hooks: unknown[] }> } }).hooks.Stop;
+    expect(stop.some((entry) => entry.hooks.some((h) => JSON.stringify(h) === JSON.stringify(other)))).toBe(true);
+  });
+
   test('settings.json が存在しない（ENOENT）場合は空の設定で続行する', () => {
     // ENOENT は「設定ファイル未作成」として許容 → hooks を初期化して true を返す
     const { setupClaudeHooks } = loadModule();

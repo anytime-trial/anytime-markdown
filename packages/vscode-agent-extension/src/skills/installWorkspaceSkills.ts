@@ -11,6 +11,23 @@ import { installTemplatedSkill } from './installTemplatedSkill';
 import { AgentLogger } from '../utils/AgentLogger';
 import { AGENT_SKILL_MARKER, BUNDLED_STATIC_SKILLS, OBSOLETE_AGENT_SKILL_NAMES } from './bundledSkills';
 
+const NOTE_DIR_TAIL = /[\\/]\.anytime[\\/]notes$/;
+
+/**
+ * anytime-note スキルから取り出した値が、拡張が展開したノートフォルダの形か。
+ *
+ * 拡張が書くのは `<ワークスペース>/.anytime/notes` と、その下の `images` だけである。それ以外の値
+ * （利用者が別のフォルダへ書き換えた、同じ行へ追記した）は編集として扱い、書き直さない。
+ */
+export function isRenderedNotePaths(values: Readonly<Record<string, string>>): boolean {
+  const noteDir = values.__NOTE_DIR__;
+  const imagesDir = values.__IMAGES_DIR__;
+  if (noteDir === undefined || imagesDir === undefined || noteDir.includes('`')) return false;
+  if (!path.posix.isAbsolute(noteDir) && !path.win32.isAbsolute(noteDir)) return false;
+  if (!NOTE_DIR_TAIL.test(noteDir)) return false;
+  return imagesDir === `${noteDir}/images` || imagesDir === `${noteDir}\\images`;
+}
+
 export interface RemoveObsoleteSkillsOptions {
   /** ワークスペースの `.claude` ディレクトリ。 */
   readonly claudeDir: string;
@@ -134,6 +151,7 @@ export function installWorkspaceSkills(opts: InstallWorkspaceSkillsOptions): voi
         __NOTE_DIR__: opts.noteStorageDir,
         __IMAGES_DIR__: path.join(opts.noteStorageDir, 'images'),
       },
+      isStaleValues: isRenderedNotePaths,
       version: manifest['anytime-note'],
       markerFile: AGENT_SKILL_MARKER,
       logger,

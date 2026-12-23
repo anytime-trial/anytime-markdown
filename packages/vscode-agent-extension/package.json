@@ -208,6 +208,36 @@
       }
     ],
     "menus": {
+      "commandPalette": [
+        {
+          "command": "anytime-agent.mapping.handoffSession",
+          "when": "false"
+        },
+        {
+          "command": "anytime-agent.mapping.copySessionId",
+          "when": "false"
+        },
+        {
+          "command": "anytime-agent.mapping.deleteStatusFile",
+          "when": "false"
+        },
+        {
+          "command": "anytime-agent.gitActivity.copyCommand",
+          "when": "false"
+        },
+        {
+          "command": "anytime-agent.worktreeOwnership.copyCommand",
+          "when": "false"
+        },
+        {
+          "command": "anytime-agent.deleteAiNotePage",
+          "when": "false"
+        },
+        {
+          "command": "anytime-agent.openAiNotePage",
+          "when": "false"
+        }
+      ],
       "view/title": [
         {
           "command": "anytime-agent.mapping.refresh",

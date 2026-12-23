@@ -1,8 +1,9 @@
-import { execFileSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { resolveGitExecutable } from '@anytime-markdown/process-core';
 import { formatLocalDateTime } from '@anytime-markdown/vscode-common';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
+import { promisify } from 'node:util';
 
 import type { AirspaceClaim } from '@anytime-markdown/agent-core';
 import { isClaimLive } from '@anytime-markdown/agent-core';
@@ -14,7 +15,12 @@ import {
   describeIdleSince,
   type OwnershipRow,
   parseWorktreeList,
+  worktreeAddCommand,
 } from './worktreeOwnershipModel';
+
+const execFileAsync = promisify(execFile);
+/** git の応答が無いときに、ビューの更新を諦めるまでの時間。 */
+const GIT_TIMEOUT_MS = 5000;
 
 type WorktreeOwnershipItemInput =
   | { readonly kind: 'row'; readonly row: OwnershipRow }
@@ -44,11 +50,6 @@ function isAirspaceClaim(value: unknown): value is AirspaceClaim {
 
 // 文言は兄弟ビュー（GitActivityItem）に合わせて日本語直書きにする。
 // 同じサイドバーに並ぶビューで言語が食い違うと読み手が混乱するため。
-function commandForWorktree(branch: string | null): string {
-  const suffix = branch === null || branch === '' ? 'new-work' : `${branch.replaceAll('/', '-')}-next`;
-  return `git worktree add .worktrees/${suffix} -b ${suffix}`;
-}
-
 function itemLabel(input: WorktreeOwnershipItemInput): string {
   if (input.kind === 'error') return '作業ツリーの占有状況を取得できません';
   if (input.row.orphan) return `孤立クレーム  ${input.row.worktreePath}`;
@@ -101,7 +102,7 @@ export class WorktreeOwnershipItem extends vscode.TreeItem {
 
     this.tooltip = itemTooltip(input.row);
     this.contextValue = 'worktreeOwnershipRow';
-    this.worktreeCommand = commandForWorktree(input.row.branch);
+    this.worktreeCommand = worktreeAddCommand(input.row.branch, input.row.head);
     this.iconPath =
       input.row.state === 'occupied'
         ? new vscode.ThemeIcon('lock', new vscode.ThemeColor('charts.yellow'))
@@ -113,10 +114,26 @@ export class WorktreeOwnershipProvider implements vscode.TreeDataProvider<Worktr
   private readonly _onDidChangeTreeData = new vscode.EventEmitter<void>();
   readonly onDidChangeTreeData = this._onDidChangeTreeData.event;
 
+  /** 構築中の件数。定期更新が、前の構築（git の応答待ち）に重ならないようにする。 */
+  private _building = 0;
+  /** 出力済みの警告。定期更新のたびに同じ行を書き、他のログを埋もれさせないようにする。 */
+  private readonly _warned = new Set<string>();
+
   constructor(private readonly repoRoot: string | null) {}
 
   refresh(): void {
     this._onDidChangeTreeData.fire();
+  }
+
+  /** 定期更新用。前の構築が終わっていなければ何もしない。 */
+  refreshIfIdle(): void {
+    if (this._building === 0) this.refresh();
+  }
+
+  private _warnOnce(message: string): void {
+    if (this._warned.has(message)) return;
+    this._warned.add(message);
+    AgentLogger.warn(message);
   }
 
   getTreeItem(element: WorktreeOwnershipItem): vscode.TreeItem {
@@ -128,40 +145,49 @@ export class WorktreeOwnershipProvider implements vscode.TreeDataProvider<Worktr
     return this._buildRoot();
   }
 
-  private _buildRoot(): WorktreeOwnershipItem[] {
-    if (this.repoRoot === null) {
+  private async _buildRoot(): Promise<WorktreeOwnershipItem[]> {
+    const repoRoot = this.repoRoot;
+    if (repoRoot === null) {
       const message = '[worktree-ownership] disabled: not a git repository';
-      AgentLogger.warn(message);
+      this._warnOnce(message);
       return [new WorktreeOwnershipItem({ kind: 'error', message })];
     }
 
+    this._building += 1;
     try {
-      const worktrees = parseWorktreeList(this._git(['worktree', 'list', '--porcelain']));
-      const claims = this._loadClaims(this._resolveGitCommonDir());
-      return buildOwnershipRows(worktrees, claims).map(
+      // 同期の git は、応答が遅い環境で拡張ホスト全体を止める。非同期にしてタイムアウトを付ける。
+      const [worktreeList, commonDir] = await Promise.all([
+        this._git(repoRoot, ['worktree', 'list', '--porcelain']),
+        this._resolveGitCommonDir(repoRoot),
+      ]);
+      const claims = this._loadClaims(commonDir);
+      return buildOwnershipRows(parseWorktreeList(worktreeList), claims).map(
         (row) => new WorktreeOwnershipItem({ kind: 'row', row }),
       );
     } catch (error: unknown) {
       const message = `[worktree-ownership] failed to load ownership rows: ${errorDetail(error)}`;
       AgentLogger.warn(message);
       return [new WorktreeOwnershipItem({ kind: 'error', message })];
+    } finally {
+      this._building -= 1;
     }
   }
 
-  private _git(args: readonly string[]): string {
-    return execFileSync(resolveGitExecutable(), [...args], {
-      cwd: this.repoRoot ?? process.cwd(),
+  private async _git(repoRoot: string, args: readonly string[]): Promise<string> {
+    const { stdout } = await execFileAsync(resolveGitExecutable(), [...args], {
+      cwd: repoRoot,
       encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'pipe'],
+      timeout: GIT_TIMEOUT_MS,
     });
+    return stdout;
   }
 
-  private _resolveGitCommonDir(): string {
-    const raw = this._git(['rev-parse', '--git-common-dir']).trim();
+  private async _resolveGitCommonDir(repoRoot: string): Promise<string> {
+    const raw = (await this._git(repoRoot, ['rev-parse', '--git-common-dir'])).trim();
     if (raw === '') {
-      throw new Error(`git common dir is empty for ${this.repoRoot ?? '(unknown)'}`);
+      throw new Error(`git common dir is empty for ${repoRoot}`);
     }
-    return isAbsolute(raw) ? raw : resolve(this.repoRoot ?? process.cwd(), raw);
+    return isAbsolute(raw) ? raw : resolve(repoRoot, raw);
   }
 
   private _loadClaims(commonDir: string): AirspaceClaim[] {
@@ -178,10 +204,10 @@ export class WorktreeOwnershipProvider implements vscode.TreeDataProvider<Worktr
           if (isClaimLive(parsed)) {
             claims.push(parsed);
           } else {
-            AgentLogger.warn(`[worktree-ownership] ignored stale claim: ${filePath}`);
+            this._warnOnce(`[worktree-ownership] ignored stale claim: ${filePath}`);
           }
         } else {
-          AgentLogger.warn(`[worktree-ownership] ignored invalid claim: ${filePath}`);
+          this._warnOnce(`[worktree-ownership] ignored invalid claim: ${filePath}`);
         }
       } catch (error: unknown) {
         AgentLogger.warn(`[worktree-ownership] failed to read claim ${filePath}: ${errorDetail(error)}`);
