@@ -188,4 +188,67 @@ describe('EditorSyncState', () => {
       expect(state.takePendingContent()).toBeNull();
     });
   });
+
+  // 保存時の整形（formatOnSave など）が外部変更として扱われ、入力中の本文の置き換えと競合の確認が起きていた
+  describe('changes made while saving', () => {
+    it('does not treat a change made during a save as an external change', () => {
+      const { state } = synced('a\n');
+      state.beginSave();
+      expect(state.classifyDocumentChange('a formatted\n')).toBe('synced');
+    });
+
+    it('reports the reformatted document when the save ends', () => {
+      const { state } = synced('a\n');
+      state.beginSave();
+      state.classifyDocumentChange('a formatted\n');
+      expect(state.endSave('a formatted\n')).toBe('reformatted');
+    });
+
+    it('reports nothing when the save did not change the document', () => {
+      const { state } = synced('a\n');
+      state.beginSave();
+      expect(state.endSave('a\n')).toBe('unchanged');
+    });
+
+    it('reports nothing when the save ends twice', () => {
+      const { state } = synced('a\n');
+      state.beginSave();
+      state.classifyDocumentChange('a formatted\n');
+      state.endSave('a formatted\n');
+      expect(state.endSave('a formatted\n')).toBe('unchanged');
+    });
+
+    it('applies an edit typed during the save over the reformatted document without a conflict', () => {
+      const { state, revision } = synced('a\n');
+      state.beginSave();
+      state.classifyDocumentChange('a formatted\n');
+      state.receiveWebviewContent({ content: 'ab\n', baseRevision: revision, userEdit: true }, 'a formatted\n');
+      expect(state.endSave('a formatted\n')).toBe('unchanged');
+      expect(state.takeApply('a formatted\n')).toEqual({ kind: 'apply', content: 'ab\n' });
+    });
+
+    // 整形後の文書を webview へ送り直さない場合（自動再読込オフ）も、次の編集を競合にしない
+    it('applies the next edit over the reformatted document even when it was not sent back', () => {
+      const { state, revision } = synced('a\n');
+      state.beginSave();
+      state.classifyDocumentChange('a formatted\n');
+      expect(state.endSave('a formatted\n')).toBe('reformatted');
+      state.receiveWebviewContent({ content: 'ab\n', baseRevision: revision, userEdit: true }, 'a formatted\n');
+      expect(state.takeApply('a formatted\n')).toEqual({ kind: 'apply', content: 'ab\n' });
+    });
+
+    it('does not take an undo during a save for formatting', () => {
+      const { state } = synced('a\n');
+      state.beginSave();
+      expect(state.classifyDocumentChange('undone\n', true)).toBe('external');
+      expect(state.endSave('undone\n')).toBe('unchanged');
+    });
+
+    it('treats a change after the save as an external change again', () => {
+      const { state } = synced('a\n');
+      state.beginSave();
+      state.endSave('a\n');
+      expect(state.classifyDocumentChange('external\n')).toBe('external');
+    });
+  });
 });

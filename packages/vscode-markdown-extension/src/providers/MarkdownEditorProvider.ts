@@ -10,6 +10,7 @@ import { buildLinkCandidates } from '../utils/linkCandidates';
 import { parseLinkHref } from '../utils/linkHref';
 import { planLinkOpen } from '../utils/linkOpenTarget';
 import {
+  findOpenFileDocument,
   resolveLinkedMdCandidates,
   tokensMatch,
   type LinkedMdToken,
@@ -25,13 +26,19 @@ import { MarkdownLogger } from '../utils/MarkdownLogger';
 import { CompareTargets } from './compareTarget';
 import { EditorSyncState } from './editorSyncState';
 import { PanelStateRegistry, type PanelSettings } from './panelStateRegistry';
-import { isDiffEditorSide, type TabInfo } from './diffEditorDetection';
-import { writeNewImageFile } from './imageFileWriter';
+import { DiffDetectionSkips, isDiffEditorSide, scrollSyncTargets, type TabInfo } from './diffEditorDetection';
+import { ExternalChangeNotice } from './externalChangeNotice';
+import { overwriteExistingImageFile, writeNewImageFile } from './imageFileWriter';
 import { parseImageDataUrl } from '../utils/imageDataUrl';
 import { handleRenderPlantUmlMessage, notifyIfPlantUmlLocalSuppressed, plantUmlWebviewSettings } from '../plantuml/plantUmlHost';
 
 /** Claude editing=false 観測からロック解除を確定するまでの遅延 (ms)。 */
 const CLAUDE_UNLOCK_DELAY_MS = 3000;
+/**
+ * 保存の完了通知が届かない時に、保存中の扱いを打ち切るまでの時間 (ms)。保存の失敗・取り消しは
+ * 通知されない。打ち切らないと、以後の外部変更を保存時の整形として扱い続ける。
+ */
+const SAVE_END_TIMEOUT_MS = 30_000;
 export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, vscode.Disposable {
   public static readonly viewType = 'anytimeMarkdown';
 
@@ -44,7 +51,10 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
   public onCommentsChanged?: (comments: unknown[]) => void;
   public onStatusChanged?: (status: { line: number; col: number; charCount: number; lineCount: number; lineEnding: string; encoding: string }) => void;
   public compareModeActive = false;
-  public skipDiffDetection = false;
+  /** 差分判定を省く文書（コミットとの比較で開く文書）。 */
+  public readonly diffDetectionSkips = new DiffDetectionSkips();
+  /** 差分の片側と判定したパネルの URI から、ファイルのパスへの対応。 */
+  private readonly diffSidePaths = new Map<string, string>();
   private readonly panelStates = new PanelStateRegistry<vscode.WebviewPanel>();
   private readonly panels = new Map<string, vscode.WebviewPanel>();
   private readonly readyPanels = new Set<string>();
@@ -103,6 +113,10 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
       resolvers.push(resolve);
       this.readyResolvers.set(key, resolvers);
     });
+  }
+
+  public hasPanel(uri: vscode.Uri): boolean {
+    return this.panels.has(uri.toString());
   }
 
   public postMessageToPanel(uri: vscode.Uri, message: unknown): boolean {
@@ -216,9 +230,8 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
       }
     });
 
-    // 後から開くパネルにスキップ指定を奪われないよう、このパネルの ready まで保持する。
-    const skipDiffDetection = this.skipDiffDetection;
-    this.skipDiffDetection = false;
+    // 省略の指定は resolve で取り出し、このパネルの ready まで保持する。
+    const skipDiffDetection = this.diffDetectionSkips.consume(panelKey);
 
     // 自分の変更と外部の変更を、版番号と内容で見分ける（時刻の窓は使わない。editorSyncState.ts 参照）
     const sync = new EditorSyncState();
@@ -301,10 +314,10 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
 
     const docChangeSubscription = vscode.workspace.onDidChangeTextDocument((e) => {
       if (!isThisDocument(e.document) || e.contentChanges.length === 0) { return; }
-      if (sync.classifyDocumentChange(document.getText()) === 'synced') { return; }
       // Undo/Redo はこの文書に対するユーザー操作の結果なので通知なしで反映する
       const isUndoRedo = e.reason === vscode.TextDocumentChangeReason.Undo
         || e.reason === vscode.TextDocumentChangeReason.Redo;
+      if (sync.classifyDocumentChange(document.getText(), isUndoRedo) === 'synced') { return; }
       if (isUndoRedo) {
         updateWebview();
       } else {
@@ -312,9 +325,31 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
       }
     });
 
+    // 保存時の整形（formatOnSave など）は保存の中で文書を変える。保存の始まりと終わりで挟み、
+    // 外部変更と取り違えない。
+    let saveEndTimer: ReturnType<typeof setTimeout> | undefined;
+    const willSaveSubscription = vscode.workspace.onWillSaveTextDocument((e) => {
+      if (!isThisDocument(e.document)) { return; }
+      sync.beginSave();
+      if (saveEndTimer) { clearTimeout(saveEndTimer); }
+      saveEndTimer = setTimeout(() => finishSave(), SAVE_END_TIMEOUT_MS);
+    });
+    /** 保存の終わり（失敗を含む）。完了通知、保存を呼んだ側、打ち切りのタイマーから呼ぶ。 */
+    const finishSave = () => {
+      if (saveEndTimer) {
+        clearTimeout(saveEndTimer);
+        saveEndTimer = undefined;
+      }
+      // 整形後の本文を送り直すのは自動再読込の時だけ。webview には未送信の入力がありうるので、
+      // 再読込を切っているパネルの本文を黙って置き換えない
+      if (sync.endSave(document.getText()) === 'reformatted' && panelState.autoReload) { updateWebview(); }
+    };
+
     // 自分の保存の全文を覚え、遅れて届くウォッチャー通知を外部変更と取り違えないようにする
     const saveSubscription = vscode.workspace.onDidSaveTextDocument((d) => {
-      if (isThisDocument(d)) { sync.markSaved(d.getText()); }
+      if (!isThisDocument(d)) { return; }
+      sync.markSaved(d.getText());
+      finishSave();
     });
 
     // AI 編集台帳（mcp-markdown の agent-edits.jsonl）の照合。開いた時刻より後の
@@ -340,7 +375,7 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
     };
 
     // 外部変更検知（Claude Code、git 操作、他のエディタなど）
-    let notificationVisible = false;
+    const externalNotice = new ExternalChangeNotice();
     const showExternalChangeNotification = (content: string) => {
       if (disposed) { return; }
       // 反映待ちの編集があれば黙って捨てず、どちらを残すかを選ばせる
@@ -358,16 +393,16 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
         sendExternalContent(content);
         return;
       }
-      if (notificationVisible) { return; }
-      notificationVisible = true;
+      // 通知の表示中に届いた変更は、通知を増やさずに内容だけを差し替える
+      if (!externalNotice.offer(content)) { return; }
       const fileName = path.basename(document.uri.fsPath);
       vscode.window.showInformationMessage(
         `${fileName} が外部で変更されました`,
         '再読込'
       ).then((selection) => {
-        notificationVisible = false;
-        if (selection === '再読込' && !disposed) {
-          sendExternalContent(content);
+        const latest = externalNotice.close();
+        if (selection === '再読込' && !disposed && latest !== null) {
+          sendExternalContent(latest);
         }
       });
     };
@@ -375,11 +410,19 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
     const fileWatcher = vscode.workspace.createFileSystemWatcher(
       new vscode.RelativePattern(vscode.Uri.file(path.dirname(document.uri.fsPath)), path.basename(document.uri.fsPath))
     );
+    // 監視とポーリングの両方から呼ばれ、読み込みは完了順が前後しうる。後から始めた確認がある時は、
+    // 先の結果（古い内容）を捨てる
+    let diskCheckGeneration = 0;
     const checkDiskContent = async () => {
       if (disposed) { return; }
+      diskCheckGeneration += 1;
+      const generation = diskCheckGeneration;
       try {
         const bytes = await vscode.workspace.fs.readFile(document.uri);
-        const diskContent = new TextDecoder().decode(bytes);
+        // 文書と同じエンコーディングで復号する。UTF-8 に決め打ちすると、Shift_JIS などの文書で
+        // 自分の保存が外部変更に見え、文字化けした内容を読み込む
+        const diskContent = await vscode.workspace.decode(bytes, { encoding: document.encoding });
+        if (generation !== diskCheckGeneration) { return; }
         if (diskContent === document.getText()) { return; }
         // 自分の保存の通知が、次の編集の反映後に遅れて届いた（文書は先へ進んでいる）
         if (sync.isOwnSave(diskContent)) { return; }
@@ -470,9 +513,9 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
         MarkdownEditorProvider.viewType,
       );
       if (isDiffView) {
-        for (const [, panel] of this.panels) {
-          panel.webview.postMessage({ type: 'setLanding', landing: true });
-        }
+        // 他のパネルへは送らない。通常のタブのエディタまでランディングに置き換わる
+        this.diffSidePaths.set(panelKey, ctx.document.uri.path);
+        ctx.webviewPanel.webview.postMessage({ type: 'setLanding', landing: true });
       }
       const key = ctx.document.uri.toString();
       this.readyPanels.add(key);
@@ -485,15 +528,19 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
 
     const handleScrollChanged = (message: Record<string, unknown>) => {
       const ratio = (message as { type: string; ratio: number }).ratio;
-      for (const [, panel] of this.panels) {
-        if (panel !== ctx.webviewPanel) {
-          panel.webview.postMessage({ type: 'syncScroll', ratio });
-        }
+      for (const uri of scrollSyncTargets(panelKey, this.diffSidePaths)) {
+        this.panels.get(uri)?.webview.postMessage({ type: 'syncScroll', ratio });
       }
     };
 
     const handleCompareModeChanged = (message: Record<string, unknown>) => {
       this.updatePanelState(panelKey, { compareModeActive: !!message.active });
+      if (!message.active) { this.compareTargets.for(panelKey).clearSaveDestination(); }
+    };
+
+    /** 右側がドロップやファイル選択で別の内容に差し替わった。前の保存先はもう右側の出どころではない。 */
+    const handleCompareFileReplaced = () => {
+      this.compareTargets.for(panelKey).clearSaveDestination();
     };
 
     const handleHeadingsChanged = (message: Record<string, unknown>) => {
@@ -509,14 +556,21 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
     };
 
     const handleSaveCompareFile = async (message: Record<string, unknown>) => {
-      const destination = this.compareTargets.for(panelKey).getSaveDestination();
+      const compareTarget = this.compareTargets.for(panelKey);
+      const destination = compareTarget.getSaveDestination();
+      const encoding = compareTarget.getSaveEncoding();
       if (destination === null) {
-        vscode.window.showInformationMessage('コミットとの比較の右側には保存先がないため、保存されません');
+        vscode.window.showInformationMessage('比較の右側には保存先がないため、保存されません');
         return;
       }
       if (typeof message.content === 'string') {
         try {
-          await vscode.workspace.fs.writeFile(destination, new TextEncoder().encode(message.content));
+          // 読み込んだ時のエンコーディングで書く。保存先の設定から推すと、設定と違うエンコーディングの
+          // ファイル（BOM 付き UTF-16 など）が保存で変わる
+          const bytes = encoding === null
+            ? await vscode.workspace.encode(message.content, { uri: destination })
+            : await vscode.workspace.encode(message.content, { encoding });
+          await vscode.workspace.fs.writeFile(destination, bytes);
         } catch (err) {
           vscode.window.showErrorMessage(`Error saving compare file: ${err instanceof Error ? err.message : String(err)}`);
         }
@@ -589,7 +643,11 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
         }
         sync.markApplied(ctx.document.getText());
         if (!this.claudeLock.isLocked(ctx.document.uri.fsPath)) {
-          await ctx.document.save();
+          try {
+            await ctx.document.save();
+          } finally {
+            finishSave();
+          }
         }
       } catch (err) {
         sync.markApplyFailed();
@@ -780,19 +838,19 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
           return;
         }
         const buffer = Buffer.from(parsed.base64, 'base64');
-        const cleanPath = imgPath.split('?')[0];
-        const docDir = path.dirname(ctx.document.uri.fsPath);
-        const absPath = path.resolve(docDir, cleanPath);
-        if (!absPath.startsWith(docDir + path.sep) && absPath !== docDir) {
-          vscode.window.showErrorMessage('Path traversal detected');
-          return;
-        }
-        fs.writeFileSync(absPath, buffer);
+        overwriteExistingImageFile(path.dirname(ctx.document.uri.fsPath), imgPath, buffer);
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         vscode.window.showErrorMessage(`Image overwrite failed: ${msg}`);
       }
     };
+
+    /**
+     * リンクの解決と脱出判定の基準。文書が属するワークスペースフォルダを使う。
+     * 先頭のフォルダに決め打ちすると、マルチルートの 2 番目以降の文書でリンクを解決できない。
+     */
+    const documentWorkspaceRoot = (): string | undefined =>
+      vscode.workspace.getWorkspaceFolder(ctx.document.uri)?.uri.fsPath;
 
     const tryOpenCandidate = async (candidate: string, line: number | null, anchor: string | null): Promise<boolean> => {
       const uri = vscode.Uri.file(candidate);
@@ -824,7 +882,7 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
       if (typeof rawHref !== 'string') return;
       const { path: filePath, line, anchor } = parseLinkHref(rawHref);
       const docDir = path.dirname(ctx.document.uri.fsPath);
-      const workspaceRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+      const workspaceRoot = documentWorkspaceRoot();
       const candidates = buildLinkCandidates(filePath, docDir, workspaceRoot);
       if (!candidates) {
         vscode.window.showWarningMessage(`Invalid file path: ${filePath}`);
@@ -845,6 +903,8 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
         await ctx.document.save();
       } catch (err) {
         vscode.window.showErrorMessage(`Error saving file: ${err instanceof Error ? err.message : String(err)}`);
+      } finally {
+        finishSave();
       }
     };
 
@@ -969,7 +1029,7 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
 
       try {
         const docDir = path.dirname(ctx.document.uri.fsPath);
-        const workspaceRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+        const workspaceRoot = documentWorkspaceRoot();
         const candidates = resolveLinkedMdCandidates(href, docDir, workspaceRoot);
         if (candidates.length === 0) {
           respondError('no-candidates');
@@ -999,17 +1059,8 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
       }
     };
 
-    const replaceOpenTextDocument = async (
-      targetPath: string,
-      content: string,
-    ): Promise<void> => {
-      const target = path.resolve(targetPath);
-      const opened = vscode.workspace.textDocuments.find(doc => path.resolve(doc.uri.fsPath) === target);
-      if (!opened) {
-        await fs.promises.writeFile(targetPath, content, 'utf8');
-        return;
-      }
-
+    /** 開いている文書の全文を置き換える（保存はしない）。 */
+    const applyToOpenDocument = async (opened: vscode.TextDocument, content: string): Promise<void> => {
       const edit = new vscode.WorkspaceEdit();
       const currentText = opened.getText();
       edit.replace(
@@ -1021,7 +1072,28 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
       if (!success) {
         throw new Error('apply-edit-failed');
       }
-      await opened.save();
+    };
+
+    /** 開いている文書を保存する。この文書の保存なら、失敗しても保存中の扱いを終える。 */
+    const saveOpenDocument = async (opened: vscode.TextDocument): Promise<void> => {
+      try {
+        await opened.save();
+      } finally {
+        if (isThisDocument(opened)) { finishSave(); }
+      }
+    };
+
+    const replaceOpenTextDocument = async (
+      targetPath: string,
+      content: string,
+    ): Promise<void> => {
+      const opened = findOpenFileDocument(vscode.workspace.textDocuments, targetPath);
+      if (!opened) {
+        await fs.promises.writeFile(targetPath, content, 'utf8');
+        return;
+      }
+      await applyToOpenDocument(opened, content);
+      await saveOpenDocument(opened);
     };
 
     const handleSaveLinkedMd = async (message: Record<string, unknown>) => {
@@ -1050,7 +1122,7 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
 
       try {
         const docDir = path.dirname(ctx.document.uri.fsPath);
-        const workspaceRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+        const workspaceRoot = documentWorkspaceRoot();
         const candidates = resolveLinkedMdCandidates(href, docDir, workspaceRoot);
         if (candidates.length === 0) {
           respond({ token: null, conflict: false, error: 'no-candidates' });
@@ -1066,11 +1138,7 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
             respond({ token: currentToken, conflict: true });
             return;
           }
-          const target = path.resolve(existing);
-          const opened = vscode.workspace.textDocuments.find(
-            doc => doc.uri.scheme === 'file' && path.resolve(doc.uri.fsPath) === target
-          );
-          if (opened?.isDirty) {
+          if (findOpenFileDocument(vscode.workspace.textDocuments, existing)?.isDirty) {
             respond({ token: currentToken, conflict: true });
             return;
           }
@@ -1182,6 +1250,17 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
         );
       }
     };
+    /**
+     * 関係を足した全文を、開いている文書へ反映する。未保存の内容があった文書は保存しない。
+     * 文書の変更は、開いているパネルが外部変更として受け取る。反映の最中に届いた入力との競合も、
+     * その経路が確認を出す。
+     */
+    const writeRelationToOpenDocument = async (opened: vscode.TextDocument, next: string): Promise<void> => {
+      const wasDirty = opened.isDirty;
+      await applyToOpenDocument(opened, next);
+      if (!wasDirty) { await saveOpenDocument(opened); }
+    };
+
     const connectNoteGraph = async (from: string, to: string, relationType: RelationType): Promise<void> => {
       if (from === to) return;
       // `to` は frontmatter に書き込むため、リポジトリ外/不正パス（YAML 破壊・traversal）を拒否
@@ -1199,9 +1278,27 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
         return;
       }
       try {
-        const content = await fs.promises.readFile(fromPath, 'utf8');
+        // 開いている文書はディスクではなく文書を読み書きする。ディスクへ直接書くと、未保存の内容を
+        // 無視して古い内容へ関係を足し、文書と食い違う
+        const opened = findOpenFileDocument(vscode.workspace.textDocuments, fromPath);
+        const ownDocument = opened !== undefined && isThisDocument(opened);
+        if (ownDocument) {
+          await flushPendingEdit();
+          if (sync.hasPending() || conflictPromptVisible) {
+            ngLog('WARN', `[noteGraph] connect skipped (unresolved edit conflict): ${from}`);
+            void vscode.window.showWarningMessage(`Note Graph: resolve the edit conflict in ${from} first`);
+            return;
+          }
+        }
+        const content = opened ? opened.getText() : await fs.promises.readFile(fromPath, 'utf8');
         const next = addRelatedEntry(content, to, (message) => ngLog('WARN', `[noteGraph] ${message}`), relationType);
-        if (next !== content) await fs.promises.writeFile(fromPath, next, 'utf8');
+        if (next !== content) {
+          if (opened) {
+            await writeRelationToOpenDocument(opened, next);
+          } else {
+            await fs.promises.writeFile(fromPath, next, 'utf8');
+          }
+        }
         await sendNoteGraphDocs();
       } catch (err) {
         ngLog('ERROR', `[noteGraph] connect failed: ${from} -> ${to} ${String(err)}`);
@@ -1215,6 +1312,7 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
         case 'editorError': this.handleEditorError(message); break;
         case 'scrollChanged': handleScrollChanged(message); break;
         case 'compareModeChanged': handleCompareModeChanged(message); break;
+        case 'compareFileReplaced': handleCompareFileReplaced(); break;
         case 'headingsChanged': handleHeadingsChanged(message); break;
         case 'commentsChanged': handleCommentsChanged(message); break;
         case 'statusChanged': handleStatusChanged(message); break;
@@ -1267,6 +1365,7 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
       this.panelStates.remove(key);
       this.compareTargets.remove(key);
       this.panels.delete(key);
+      this.diffSidePaths.delete(key);
       this.readyPanels.delete(key);
       const resolvers = this.readyResolvers.get(key);
       if (resolvers) {
@@ -1281,12 +1380,14 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
       }
       docChangeSubscription.dispose();
       viewStateSubscription.dispose();
+      willSaveSubscription.dispose();
       saveSubscription.dispose();
       configChangeSubscription.dispose();
       trustGrantSubscription.dispose();
       themeChangeSubscription.dispose();
       fileWatcher.dispose();
       clearInterval(pollInterval);
+      if (saveEndTimer) { clearTimeout(saveEndTimer); }
       // 入力直後に閉じても最後の編集を捨てない。文書はパネルを閉じた後も残る
       if (sync.hasPending()) {
         void flushPendingEdit();

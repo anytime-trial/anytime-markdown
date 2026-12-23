@@ -235,11 +235,13 @@ export function activate(context: vscode.ExtensionContext) {
 			if (!fileUri) { return; }
 			const p = MarkdownEditorProvider.getInstance();
 			if (!p) { return; }
-			const content = new TextDecoder().decode(await vscode.workspace.fs.readFile(fileUri));
+			// 文書として開き、VS Code が判定したエンコーディングを保存先と一緒に覚える
+			const compareDoc = await vscode.workspace.openTextDocument(fileUri);
+			const content = compareDoc.getText();
 			// 比較は今表示しているタブで始まる（loadCompareFile はアクティブなパネルへ送る）
 			const activeUri = p.activeDocumentUri;
 			if (!activeUri) { return; }
-			p.compareTargets.for(activeUri.toString()).startWithFile(fileUri);
+			p.compareTargets.for(activeUri.toString()).startWithFile(fileUri, compareDoc.encoding);
 			p.postMessageToActivePanel({
 				type: 'loadCompareFile',
 				content,
@@ -253,11 +255,18 @@ export function activate(context: vscode.ExtensionContext) {
 		async (uri: vscode.Uri, originalContent: string) => {
 			const p = MarkdownEditorProvider.getInstance();
 			if (p) {
-				p.skipDiffDetection = true;
+				// 省略の指定は、新しく開くパネルの resolve が取り出す。既に開いているタブでは resolve が
+				// 走らず指定が残るので、立てない
+				if (!p.hasPanel(uri)) { p.diffDetectionSkips.request(uri.toString()); }
 				// コミットの内容は保存先を持たない。前回のファイル比較の保存先を残すと、右側の保存がそれを上書きする
 				p.compareTargets.for(uri.toString()).startWithContent(originalContent);
 			}
-			await vscode.commands.executeCommand('vscode.openWith', uri, MarkdownEditorProvider.viewType);
+			try {
+				await vscode.commands.executeCommand('vscode.openWith', uri, MarkdownEditorProvider.viewType);
+			} catch (err) {
+				p?.diffDetectionSkips.cancel(uri.toString());
+				throw err;
+			}
 			// 既に開いているタブの場合、初回の setContent で渡されていない → 直接送信
 			if (p?.compareTargets.for(uri.toString()).takePendingContent() != null) {
 				await p.waitForReady(uri);

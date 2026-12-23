@@ -34,6 +34,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Fixed
 
+- While Claude Code ran a Bash command, the file edited just before stayed recorded as being edited, and the Anytime Markdown extension locked it by mistake.
 - Fixed the extension stopping partway through startup when `~/.claude/settings.json` is not writable or does not have the shape of a settings file. Only hook registration is skipped; Agent Mapping, Git Activity, worktree ownership and the Kill Switch keep working. A `settings.json` with an unexpected shape is left untouched.
 - Fixed errors when commands meant for tree rows, such as "Delete AI Note Page", were run from the Command Palette. These commands are no longer listed there.
 - Fixed "Copy AI Note Path" copying the path of `anytime-context.md`, a file that is never created. It now copies the path of the latest note page.

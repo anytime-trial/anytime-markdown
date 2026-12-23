@@ -378,6 +378,25 @@ describe("createInlineMergeView", () => {
       expect(ph.style.zIndex).toBe("2");
     });
 
+    // VS Code 拡張は右側の保存先をホストで持つ。差し替えを知らせないと、保存が前のファイルを上書きする
+    it("ドロップでファイルを読み込むと、差し替えをホストへ知らせる", async () => {
+      ({ handle, rightEditor } = mkView({ editorContent: "本文", compareContent: "比較" }));
+      document.body.appendChild(handle.el);
+      const onReplaced = jest.fn();
+      globalThis.addEventListener("vscode-compare-file-replaced", onReplaced);
+      try {
+        const drop = new Event("drop", { bubbles: true, cancelable: true });
+        const file = { name: "c.md", type: "text/markdown", text: () => Promise.resolve("別のファイル") };
+        Object.defineProperty(drop, "dataTransfer", { value: { files: [file] } });
+        placeholder(handle).dispatchEvent(drop);
+        await Promise.resolve();
+        await Promise.resolve();
+        expect(onReplaced).toHaveBeenCalledTimes(1);
+      } finally {
+        globalThis.removeEventListener("vscode-compare-file-replaced", onReplaced);
+      }
+    });
+
     it("compareContent ロード後はプレースホルダを非表示にする", () => {
       ({ handle, rightEditor } = mkView({ editorContent: "本文", compareContent: "比較" }));
       document.body.appendChild(handle.el);
