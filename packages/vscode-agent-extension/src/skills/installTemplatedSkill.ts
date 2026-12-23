@@ -24,6 +24,11 @@ export interface InstallTemplatedSkillOptions {
   readonly version?: number;
   /** 版数の記録先ファイル名（`<claudeDir>/skills/<markerFile>`）。`version` 指定時のみ使う。 */
   readonly markerFile?: string;
+  /**
+   * 配置済みコピーから取り出したプレースホルダの値が「拡張が以前に書いた値」の形かを判定する。
+   * true を返すと、差がプレースホルダの値だけのコピーを新しい値で書き直す。省略時は書き直さない。
+   */
+  readonly isStaleValues?: (values: Readonly<Record<string, string>>) => boolean;
   readonly logger?: InstallSkillLogger;
 }
 
@@ -46,38 +51,63 @@ function renderTemplate(template: string, placeholders: Readonly<Record<string, 
   return rendered;
 }
 
+/** テンプレートを、固定部分とプレースホルダの並びへ分ける。literals は keys より 1 つ多い。 */
+function splitTemplate(
+  template: string,
+  placeholderKeys: readonly string[],
+): { readonly literals: string[]; readonly keys: string[] } {
+  const literals: string[] = [];
+  const keys: string[] = [];
+  let pos = 0;
+  for (;;) {
+    let nextIndex = -1;
+    let nextKey = '';
+    for (const key of placeholderKeys) {
+      const index = key === '' ? -1 : template.indexOf(key, pos);
+      if (index !== -1 && (nextIndex === -1 || index < nextIndex)) {
+        nextIndex = index;
+        nextKey = key;
+      }
+    }
+    if (nextIndex === -1) break;
+    literals.push(template.slice(pos, nextIndex));
+    keys.push(nextKey);
+    pos = nextIndex + nextKey.length;
+  }
+  literals.push(template.slice(pos));
+  return { literals, keys };
+}
+
 /**
- * current が「テンプレートのプレースホルダへ何らかの 1 行の値を入れただけのもの」か。
+ * current が「テンプレートのプレースホルダへ 1 行の値を入れただけのもの」なら、入っている値を返す。
+ * 固定部分が違う・値が複数行・同じプレースホルダの値が場所によって違うときは null（利用者の編集）。
  *
- * プレースホルダの値はワークスペースの絶対パスで、フォルダを移動・改名・コピーすると古くなる。
- * 展開結果との単純な比較では、それが「ローカル編集あり」に見えて古いパスのまま保持されてしまう。
- * 前回の展開値を marker に残して比べる方法は採らない（marker はフォルダと一緒にコピーされ、
- * 版数だけを持つ共有の形式でもあるため）。
+ * 正規表現は組み立てず、固定部分が順に現れるかを見る（入力長に対して線形）。
  */
-export function differsOnlyInPlaceholderValues(
+export function extractPlaceholderValues(
   template: string,
   placeholderKeys: readonly string[],
   current: string,
-): boolean {
-  if (placeholderKeys.length === 0) return false;
-  // 正規表現を組み立てず、プレースホルダで区切った固定部分が順に現れるかを見る（入力長に対して線形）。
-  let literals = [template];
-  for (const key of placeholderKeys) literals = literals.flatMap((part) => part.split(key));
-  if (literals.length === 1) return false;
+): Record<string, string> | null {
+  const { literals, keys } = splitTemplate(template, placeholderKeys);
+  if (keys.length === 0 || !current.startsWith(literals[0])) return null;
 
-  const first = literals[0];
-  const last = literals[literals.length - 1];
-  if (!current.startsWith(first) || !current.endsWith(last)) return false;
-  if (current.length < first.length + last.length) return false;
-
-  let pos = first.length;
-  for (const literal of literals.slice(1, -1)) {
-    const next = current.indexOf(literal, pos);
-    if (next === -1 || current.slice(pos, next).includes('\n')) return false;
-    pos = next + literal.length;
+  const values: Record<string, string> = {};
+  let pos = literals[0].length;
+  for (const [i, key] of keys.entries()) {
+    const literal = literals[i + 1];
+    const isLast = i === keys.length - 1;
+    // 値の終わりを決められない（プレースホルダが隣り合う）テンプレートは、判定しない。
+    if (!isLast && literal === '') return null;
+    const end = isLast ? current.length - literal.length : current.indexOf(literal, pos);
+    if (end < pos || (isLast && !current.endsWith(literal))) return null;
+    const value = current.slice(pos, end);
+    if (value.includes('\n')) return null;
+    if (Object.hasOwn(values, key) && values[key] !== value) return null;
+    values[key] = value;
+    pos = end + literal.length;
   }
-  const tailStart = current.length - last.length;
-  return tailStart >= pos && !current.slice(pos, tailStart).includes('\n');
+  return values;
 }
 
 /**
@@ -91,6 +121,21 @@ function readIfExists(filePath: string): string | null {
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null;
     throw err;
   }
+}
+
+/**
+ * current が、拡張が以前に別の値で展開したままのもの（利用者の編集なし）か。
+ *
+ * プレースホルダの値はワークスペースの絶対パスで、フォルダを移動・改名・コピーすると古くなる。
+ * 展開結果との単純な比較では、それが「ローカル編集あり」に見えて古いパスのまま保持されてしまう。
+ * 値の形の判定は呼び出し側（isStaleValues）に任せ、指定が無ければ常に編集ありとして保持する。
+ * 利用者が値を別の場所へ書き換えた場合と区別できないためである。前回の展開値を marker に残して
+ * 比べる方法は採らない（marker はフォルダと一緒にコピーされ、版数だけを持つ共有の形式でもあるため）。
+ */
+function isStaleRendering(template: string, opts: InstallTemplatedSkillOptions, current: string): boolean {
+  if (opts.isStaleValues === undefined) return false;
+  const values = extractPlaceholderValues(template, Object.keys(opts.placeholders), current);
+  return values !== null && opts.isStaleValues(values);
 }
 
 export function installTemplatedSkill(opts: InstallTemplatedSkillOptions): InstallTemplatedSkillResult {
@@ -132,7 +177,7 @@ export function installTemplatedSkill(opts: InstallTemplatedSkillOptions): Insta
         logger.info(`[install-skills] ${opts.skillName} SKILL.md up-to-date`);
         return { installed: false, skipped: true, preserved: false, upgraded: false };
       }
-      if (!differsOnlyInPlaceholderValues(template, Object.keys(opts.placeholders), current)) {
+      if (!isStaleRendering(template, opts, current)) {
         logger.info(
           `[install-skills] ${opts.skillName} SKILL.md exists with local edits, preserving (pass force: true to overwrite)`,
         );

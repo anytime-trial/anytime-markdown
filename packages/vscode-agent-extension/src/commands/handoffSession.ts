@@ -23,7 +23,7 @@ import { randomUUID } from 'node:crypto';
 import { agentWorkerJsonPath, readWorkerInfo, workerBaseUrl } from '@anytime-markdown/agent-core/src/status/agentWorkerInfo';
 import type { AgentSource } from '@anytime-markdown/agent-core';
 import type { SessionTreeItem } from '../providers/AgentMappingItem';
-import { buildCodexLaunch, type CodexLaunch } from './codexLaunch';
+import { buildCodexLaunch, type CodexLaunch, resolveWindowsExecutable } from './codexLaunch';
 
 const COMMAND_ID = 'anytime-agent.mapping.handoffSession';
 
@@ -128,6 +128,25 @@ function launchCodexTerminal(cwd: string, launch: CodexLaunch): void {
   term.show();
 }
 
+function isRegularFile(candidate: string): boolean {
+  try {
+    return fs.statSync(candidate).isFile();
+  } catch (err) {
+    // 無い・読めない候補は「そこには無い」として次を探す。それ以外の失敗は握りつぶさない。
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code === 'ENOENT' || code === 'ENOTDIR' || code === 'EACCES' || code === 'EPERM') return false;
+    throw err;
+  }
+}
+
+function resolveWindowsCodexPath(): string | null {
+  return resolveWindowsExecutable('codex', {
+    pathEnv: process.env.PATH ?? process.env.Path,
+    pathExt: process.env.PATHEXT,
+    isFile: isRegularFile,
+  });
+}
+
 type PreparedCodexLaunch =
   | { readonly ok: true; readonly launch: CodexLaunch }
   | { readonly ok: false; readonly message: string };
@@ -137,12 +156,17 @@ async function prepareCodexLaunch(injection: string, handoffPath: string): Promi
   if (!(await isCodexCliAvailable())) {
     return { ok: false, message: 'Codex CLI を起動できません（PATH 上に見つからないか実行できません）。' };
   }
-  const launch = buildCodexLaunch({ platform: process.platform, injection, handoffPath });
+  const launch = buildCodexLaunch({
+    platform: process.platform,
+    injection,
+    handoffPath,
+    windowsCodexPath: process.platform === 'win32' ? resolveWindowsCodexPath() : undefined,
+  });
   if (launch === null) {
     return {
       ok: false,
       message:
-        'handoff doc のパスに使えない文字があるため、codex を自動では起動できません。パスをコピーして手動で引き継いでください。',
+        'codex の場所を PATH から特定できないか、パスに使えない文字があるため、自動では起動できません。パスをコピーして手動で引き継いでください。',
     };
   }
   return { ok: true, launch };

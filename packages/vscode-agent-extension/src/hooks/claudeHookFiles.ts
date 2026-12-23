@@ -105,10 +105,18 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+/** ハンドラはオブジェクトで、command があれば文字列（command 以外の種類のハンドラも残せるよう、type は問わない）。 */
+function isHookHandlerList(value: unknown): boolean {
+  return (
+    Array.isArray(value) &&
+    value.every((handler) => isPlainObject(handler) && (handler.command === undefined || typeof handler.command === 'string'))
+  );
+}
+
 function isHookEntryList(value: unknown): boolean {
   return (
     Array.isArray(value) &&
-    value.every((entry) => isPlainObject(entry) && (entry.hooks === undefined || Array.isArray(entry.hooks)))
+    value.every((entry) => isPlainObject(entry) && (entry.hooks === undefined || isHookHandlerList(entry.hooks)))
   );
 }
 

@@ -36,7 +36,7 @@ import {
   WorktreeOwnershipProvider,
 } from './providers/WorktreeOwnershipProvider';
 import { registerMemoryLayer } from './memory/registerMemoryLayer';
-import { latestNotePagePath } from './notes/notePages';
+import { latestNotePagePath, nextNotePageNumber } from './notes/notePages';
 import { buildNotePageContent } from './notes/noteTemplate';
 import { installClaudeMdGuidance } from './skills/claudeMdGuidance';
 import { aiNoteSkillPath, installWorkspaceSkills } from './skills/installWorkspaceSkills';
@@ -102,9 +102,14 @@ function commandForOwnershipItem(item: WorktreeOwnershipItem | undefined): strin
   return item?.worktreeCommand ?? null;
 }
 
-/** 一覧の再描画が要るかを見分ける指紋（件数と最大 ID）。行の追加と、保持期間切れの削除の両方で変わる。 */
-function gitActivityRowsSignature(rows: readonly GitActivityRow[]): string {
-  return `${rows.length}:${rows.reduce((max, r) => Math.max(max, r.id), 0)}`;
+/**
+ * 一覧の再描画が要るかを見分ける指紋（取得の成否・件数・最大 ID）。行の追加と、保持期間切れの削除の
+ * 両方で変わる。成否を含めるのは、取得失敗と 0 件がどちらも空配列で、含めないとワーカーの復旧を
+ * 見分けられず、一覧に取得失敗の表示が残るためである。
+ */
+function gitActivitySignatureOf(result: { readonly rows: readonly GitActivityRow[]; readonly failed: boolean }): string {
+  const maxId = result.rows.reduce((max, r) => Math.max(max, r.id), 0);
+  return `${result.failed ? 'failed' : 'ok'}:${result.rows.length}:${maxId}`;
 }
 
 async function warnOnDestructiveGitOps(
@@ -186,7 +191,7 @@ function autoRefreshWorktreeOwnership(
   provider: WorktreeOwnershipProvider,
 ): vscode.Disposable[] {
   const timer = setInterval(() => {
-    if (treeView.visible) provider.refresh();
+    if (treeView.visible) provider.refreshIfIdle();
   }, WORKTREE_OWNERSHIP_REFRESH_INTERVAL_MS);
   timer.unref?.();
   return [
@@ -334,12 +339,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       if (!fs.existsSync(noteStorageDir)) {
         fs.mkdirSync(noteStorageDir, { recursive: true });
       }
-      const existing = fs.existsSync(noteStorageDir)
-        ? fs.readdirSync(noteStorageDir)
-            .filter((f) => /^anytime-note-\d+\.md$/.test(f))
-            .map((f) => Number.parseInt(f.replace('anytime-note-', '').replace('.md', ''), 10))
-        : [];
-      const nextNum = existing.length > 0 ? Math.max(...existing) + 1 : 1;
+      const nextNum = nextNotePageNumber(noteStorageDir);
       const fileName = `anytime-note-${nextNum}.md`;
       const filePath = path.join(noteStorageDir, fileName);
 
@@ -471,7 +471,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   });
   context.subscriptions.push(worktreeOwnershipTreeView);
 
-  context.subscriptions.push(...autoRefreshWorktreeOwnership(worktreeOwnershipTreeView, worktreeOwnershipProvider));
+  // リポジトリが無いウィンドウには、更新する対象が無い。
+  if (snapshotRepoRoot !== null) {
+    context.subscriptions.push(...autoRefreshWorktreeOwnership(worktreeOwnershipTreeView, worktreeOwnershipProvider));
+  }
 
   let gitActivitySignature: string | null = null;
   const gitActivityTimer = setInterval(() => {
@@ -483,12 +486,13 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     gitActivityPollInFlight = true;
 
     void agentStatusClient
-      .getGitActivity()
-      .then(async (rows) => {
-        const notified = await warnOnDestructiveGitOps(rows, context, AgentLogger, snapshotRepoRoot);
-        // 通常のコミットなど、警告の対象でない行が増えたときも一覧へ反映する。
-        const signature = gitActivityRowsSignature(rows);
-        const changed = gitActivitySignature !== null && gitActivitySignature !== signature;
+      .getGitActivityResult()
+      .then(async (result) => {
+        const notified = await warnOnDestructiveGitOps(result.rows, context, AgentLogger, snapshotRepoRoot);
+        // 通常のコミットなど、警告の対象でない行が増えたときも一覧へ反映する。最初の取得でも更新する
+        // （一覧の最初の描画はワーカーの起動前に走ることがあり、そのときの取得失敗の表示を消すため）。
+        const signature = gitActivitySignatureOf(result);
+        const changed = gitActivitySignature !== signature;
         gitActivitySignature = signature;
         if (notified || changed) gitActivityProvider.refresh();
       })

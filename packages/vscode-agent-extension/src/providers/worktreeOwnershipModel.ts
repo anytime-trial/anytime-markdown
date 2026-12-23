@@ -12,6 +12,8 @@ export type OwnershipRow =
   | {
       readonly worktreePath: string;
       readonly branch: string | null;
+      /** 作業ツリーの HEAD のコミット ID。孤立クレームでは null。 */
+      readonly head: string | null;
       readonly sessionId: string;
       readonly pid: number;
       readonly editingFile: string | null;
@@ -22,6 +24,8 @@ export type OwnershipRow =
   | {
       readonly worktreePath: string;
       readonly branch: string | null;
+      /** 作業ツリーの HEAD のコミット ID。孤立クレームでは null。 */
+      readonly head: string | null;
       readonly sessionId: null;
       readonly pid: null;
       readonly editingFile: null;
@@ -32,6 +36,8 @@ export type OwnershipRow =
   | {
       readonly worktreePath: string;
       readonly branch: string | null;
+      /** 作業ツリーの HEAD のコミット ID。孤立クレームでは null。 */
+      readonly head: string | null;
       readonly sessionId: string;
       readonly pid: number;
       readonly editingFile: string | null;
@@ -121,6 +127,7 @@ export function buildOwnershipRows(
       rows.push({
         worktreePath: worktree.path,
         branch: worktree.branch,
+        head: worktree.head,
         sessionId: null,
         pid: null,
         editingFile: null,
@@ -136,6 +143,7 @@ export function buildOwnershipRows(
       rows.push({
         worktreePath: worktree.path,
         branch: worktree.branch ?? owner.branch,
+        head: worktree.head,
         sessionId: owner.sessionId,
         pid: owner.pid,
         editingFile: owner.file === '' ? null : owner.file,
@@ -151,6 +159,7 @@ export function buildOwnershipRows(
     rows.push({
       worktreePath: claim.worktree,
       branch: claim.branch === '' ? null : claim.branch,
+      head: null,
       sessionId: claim.sessionId,
       pid: claim.pid,
       editingFile: claim.file === '' ? null : claim.file,
@@ -163,9 +172,8 @@ export function buildOwnershipRows(
   return rows;
 }
 
-
-/** 基点としてコマンドへそのまま書ける ref 名。シェルが解釈する文字と、オプションに見える先頭の `-` を除く。 */
-const SAFE_REF = /^[A-Za-z0-9._/][A-Za-z0-9._/-]*$/;
+/** コミット ID（SHA-1 は 40 桁、SHA-256 は 64 桁）。16 進数だけなので、どのシェルでも解釈されない。 */
+const COMMIT_ID = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
 
 /**
  * 隣に worktree を作るコマンドを組み立てる。**実行はしない**（クリップボードへ渡すだけ）。
@@ -173,12 +181,14 @@ const SAFE_REF = /^[A-Za-z0-9._/][A-Za-z0-9._/-]*$/;
  * git の ref 名は `;` `$()` `|` バッククォートを許し、孤立クレームではクレームの JSON の値がそのまま来る。
  * 貼り付けた先のシェルで解釈されないよう、名前は安全な文字へ置き換える。引用符で囲む方法は採らない
  * （貼り付け先が bash か PowerShell か cmd.exe か分からず、引用の規則が揃わないため）。
+ *
+ * 基点はその行の HEAD のコミット ID にする。省くと貼り付けた先の HEAD から枝分かれし、ブランチ名で
+ * 書くと日本語や `+` を含む名前を書けず、同名のタグがあると曖昧になる。コミット ID が分からない行
+ * （孤立クレーム）では基点を付けない。
  */
-export function worktreeAddCommand(branch: string | null): string {
+export function worktreeAddCommand(branch: string | null, head: string | null): string {
   const sanitized = (branch ?? '').replaceAll(/[^A-Za-z0-9._-]/g, '-').replace(/^[-.]+/, '');
-  if (sanitized === '') return 'git worktree add .worktrees/new-work -b new-work';
-  const name = `${sanitized}-next`;
-  // 基点を省くと、貼り付けた先の HEAD から枝分かれする。その行のブランチを明示する。
-  const base = branch !== null && SAFE_REF.test(branch) ? ` ${branch}` : '';
+  const name = sanitized === '' ? 'new-work' : `${sanitized}-next`;
+  const base = head !== null && COMMIT_ID.test(head) ? ` ${head}` : '';
   return `git worktree add .worktrees/${name} -b ${name}${base}`;
 }
