@@ -35,7 +35,7 @@ describe('normalizeTargetPath', () => {
       ['spec/92.doctrine', 'spec/92.doctrine'],
       ['spec/31.trail/16.doctrine-judgment', 'spec/31.trail/16.doctrine-judgment'],
       // 拡張子なしの実ファイル
-      ['scripts/ticket-hooks/post-commit', 'scripts/ticket-hooks/post-commit'],
+      ['.husky/pre-commit', '.husky/pre-commit'],
     ])('%s を unknown として返す', (raw, expected) => {
       expect(normalizeTargetPath(raw)).toEqual(unknown(expected));
     });
