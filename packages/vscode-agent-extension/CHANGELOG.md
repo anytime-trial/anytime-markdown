@@ -14,6 +14,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Changed
 
+- Bundled skill `anytime-analysis`: the procedure changed.
+  - A request is first sorted into one of four kinds (root-cause analysis, comparison with an external source, comparison of options, request for a decision), and the kind decides the steps and the format. A gap template was added for taking in external sources.
+  - The evidence ledger and the step that looks for evidence against the root cause before proposing fixes now run in ordinary analyses too, not only with `--deep`. The ledger is kept at the end of the proposal.
+  - When there are several candidate causes, hypotheses and evidence are compared in a table (analysis of competing hypotheses).
+  - Proposals now carry `status` (`proposed` / `adopted` / `rejected` / `superseded`) in the frontmatter, and the recommendation states the predicted outcome, the metric, and the conditions for revisiting it.
 - The guidance shown to Claude Code at session start now tells Claude to read the previous record before continuing earlier work: read the last block of the task's `log.md`, check it against `git log` and the actual working location, and report the current state, next action, and open issues in three lines. It does not apply to new tasks or review sessions, and it is not shown right after a conversation is compacted.
 - Aligned the bundled skills with the development guideline.
   - `anytime-dev-cycle`: the reason for an intentional deviation from the design document is now recorded in the task's `log.md`. When you change skills, hooks, or extension settings, `guideline` under docsRoot is checked as well.
