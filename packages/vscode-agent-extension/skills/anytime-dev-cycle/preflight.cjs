@@ -377,6 +377,8 @@ function main(argv) {
         console.log(JSON.stringify(summary, null, 2));
       } else {
         console.log(formatHeadline({ ...summary, cachedAt: summary.checkedAt, others: sessions.others }));
+        // 警告の先頭行は縮退の一覧を持たないため、別の行で出す（ルート宣言に書く材料）。
+        if (sessions.others >= 1) console.log(`  - 縮退: ${summary.degraded.join(', ') || 'なし'}`);
         console.log(`  - ${sessions.id}: ${sessions.detail}`);
         console.log(`  - ${codex.id}: ${codex.detail}`);
       }

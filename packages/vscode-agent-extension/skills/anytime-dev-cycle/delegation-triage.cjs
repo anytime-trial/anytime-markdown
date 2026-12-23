@@ -166,7 +166,13 @@ function checkVerifyCommand(command, workspace) {
   const target = jestMatch?.[1] ?? tscMatch?.[1];
   // フラグ（`--coverage`）やテスト名のパターン（`rotation`）はパスではないため、不在と断定しない。
   const isPath = target !== undefined && !target.startsWith('-') && (/[./]/.test(target) || tscMatch !== null);
-  if (isPath) return verifyResult(fs.existsSync(path.resolve(baseDir, unquote(target))));
+  if (isPath) {
+    const exists = fs.existsSync(path.resolve(baseDir, unquote(target)));
+    // Why not: jest の不在を ng にしない — 位置引数は正規表現で、「.」や「/」を含む有効な
+    // パターン（delegation.test・src/rotation）を実行不能と断定し、段3 へ差し戻してしまう。
+    if (!exists && tscMatch === null) return unchecked;
+    return verifyResult(exists);
+  }
 
   return unchecked;
 }
@@ -213,7 +219,7 @@ function decideDelegation(inputs) {
 const EXCLUSION_DESCRIPTIONS = {
   E1: '高重大度',
   E2: '小規模変更',
-  E3: '検証手段が実行不能',
+  E3: '人手のみ試験',
   E4: '対話的な設計判断あり',
   E5: '対象パス未確定',
   E6: '文書・規範文が成果物',
@@ -229,9 +235,6 @@ function formatLine(result, inputs) {
   }
   if (result.decision === 'replan') {
     return `実行手段: 未定[E3] — 検証手段が実行不能。段3 の分解停止条件へ戻る（${detail}）`;
-  }
-  if (result.verifyStatus === 'manual') {
-    return `実行手段: main[E3] — 人手のみ試験（${detail}）`;
   }
   return `実行手段: main[${result.exclusion}] — ${EXCLUSION_DESCRIPTIONS[result.exclusion]}（${detail}）`;
 }

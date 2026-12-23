@@ -14,6 +14,7 @@ const MAX_TIMEOUT_MINUTES = 90;
 const TIMEOUT_MULTIPLIER = 3;
 const SECONDS_PER_MINUTE = 60;
 const BASELINE_TIMEOUT_MS = 600000;
+const BASELINE_MAX_BUFFER = 256 * 1024 * 1024;
 const BASELINE_TAIL_LINES = 5;
 const TEST_EXTENSIONS = ['ts', 'tsx', 'js', 'jsx', 'cjs', 'mjs'];
 const TEST_SUFFIXES = ['test', 'spec'];
@@ -79,7 +80,11 @@ function checkPaths(paths, workspace) {
   });
 }
 
-/** 正規化済みの範囲が対象と一致するか、対象を配下に含むかを調べる。 */
+/**
+ * 正規化済みの範囲が対象と一致するか、対象を配下に含むかを調べる。
+ * anytime-dev-audit の config-eval-core.cjs にある isInside と同じ判定の写し。
+ * スキルは個別に配られるため import できない。
+ */
 function covers(scope, target) {
   const relative = path.relative(scope, target);
   return relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
@@ -123,7 +128,23 @@ function recommendTimeoutSeconds(wallMinutes) {
   return Math.round(minutes * SECONDS_PER_MINUTE);
 }
 
-/** 基準値の検証を実行し、終了状態と出力末尾を返す。 */
+/** 検証コマンドが残した子孫プロセスを、プロセスグループごと止める。 */
+function killProcessGroup(pid) {
+  if (process.platform === 'win32' || !Number.isInteger(pid) || pid <= 0) return;
+  try {
+    process.kill(-pid, 'SIGKILL');
+  } catch (error) {
+    // ESRCH は「グループが既に無い」という正常な結果なので黙って戻る。
+    if (error.code !== 'ESRCH') {
+      console.error(`[contract-check] 検証コマンドの子プロセスを止められない: pid=${pid}: ${error.message}`);
+    }
+  }
+}
+
+/**
+ * 基準値の検証を実行し、終了状態と出力末尾を返す。
+ * タイムアウト以外の失敗（出力の上限超過・シグナル終了）は failure に内容を入れる。
+ */
 function runBaseline(command, workspace, options = {}) {
   const spawn = options.spawn ?? spawnSync;
   const result = spawn(command, {
@@ -131,11 +152,20 @@ function runBaseline(command, workspace, options = {}) {
     cwd: workspace,
     encoding: 'utf8',
     timeout: options.timeoutMs ?? BASELINE_TIMEOUT_MS,
+    maxBuffer: BASELINE_MAX_BUFFER,
+    // Why not: 既定のままにしない — timeout が止めるのはシェルだけで、npm や jest の
+    // ワーカーが残り、後から走る委譲先の検証と CPU・メモリを奪い合う。
+    detached: process.platform !== 'win32',
   });
-  const timedOut = result.error?.code === 'ETIMEDOUT' || result.signal != null;
+  const timedOut = result.error?.code === 'ETIMEDOUT';
+  if (timedOut) killProcessGroup(result.pid);
   const tail = [result.stdout, result.stderr].join('\n').split(/\r?\n/)
     .filter((line) => line.trim() !== '').slice(-BASELINE_TAIL_LINES);
-  return { exitCode: timedOut ? null : (result.status ?? null), timedOut, tail };
+  const base = { exitCode: timedOut ? null : (result.status ?? null), timedOut, tail };
+  if (timedOut) return base;
+  if (result.error) return { ...base, exitCode: null, failure: `${result.error.code}: ${result.error.message}` };
+  if (result.signal != null) return { ...base, exitCode: null, failure: `シグナル ${result.signal} で終了` };
+  return base;
 }
 
 /** 契約の不備、基準値、推奨タイムアウトを報告する。 */
@@ -158,6 +188,8 @@ function evaluateContract(inputs, deps = {}) {
     baseline = run(verify, workspace);
     if (baseline.timedOut) {
       errors.push('基準値の実行がタイムアウト');
+    } else if (baseline.failure) {
+      errors.push(`基準値を実行できない: ${baseline.failure}`);
     } else if (baseline.exitCode !== 0) {
       warnings.push(`基準値が着手前から失敗（exit=${baseline.exitCode}）。検証コマンドを直すか、基準値を委任プロンプトに書く`);
     }

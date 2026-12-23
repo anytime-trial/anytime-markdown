@@ -154,7 +154,13 @@ describe('checkVerifyCommand', () => {
     for (const args of ['--coverage', '-c jest.config.js', 'rotation']) {
       expect(checkVerifyCommand(`npx jest ${args}`, workspace).status).toBe('unchecked');
     }
-    expect(checkVerifyCommand('npx jest tests/missing.test.cjs', workspace).status).toBe('ng');
+  });
+
+  it('jest の引数が実在しなくても、パターンの可能性があるため ng と断定しない', () => {
+    // jest の位置引数は正規表現で、「.」や「/」を含む有効なパターン（delegation.test・src/rotation）がある。
+    for (const args of ['tests/missing.test.cjs', 'delegation.test --maxWorkers=1', 'src/rotation']) {
+      expect(checkVerifyCommand(`npx jest ${args}`, workspace).status).toBe('unchecked');
+    }
   });
 
   it('連結したコマンドは一部だけを見て ok にせず unchecked にする', () => {

@@ -76,20 +76,42 @@ describe('runBaseline', () => {
     expect(runBaseline('検証', '/repo', { spawn })).toEqual({
       exitCode: 3, timedOut: false, tail: ['2', '3', '4', '5', '6'],
     });
-    expect(spawn).toHaveBeenCalledWith('検証', {
+    expect(spawn).toHaveBeenCalledWith('検証', expect.objectContaining({
       shell: true, cwd: '/repo', encoding: 'utf8', timeout: 600000,
-    });
+    }));
   });
 
-  it.each([
-    [{ error: { code: 'ETIMEDOUT' }, signal: null }],
-    [{ signal: 'SIGTERM' }],
-  ])('タイムアウト時は終了コードを null にする（%j）', (result) => {
-    const spawn = jest.fn(() => ({ ...result, status: 1 }));
+  it('タイムアウト時は終了コードを null にする', () => {
+    const spawn = jest.fn(() => ({ error: { code: 'ETIMEDOUT' }, signal: 'SIGTERM', status: null }));
     expect(runBaseline('検証', '/repo', { spawn, timeoutMs: 123 })).toEqual({
       exitCode: null, timedOut: true, tail: [],
     });
     expect(spawn).toHaveBeenCalledWith('検証', expect.objectContaining({ timeout: 123 }));
+  });
+
+  it('タイムアウト以外の起動失敗とシグナル終了は、タイムアウトと呼ばず内容を返す', () => {
+    const failed = jest.fn(() => ({ error: { code: 'ENOBUFS', message: 'maxBuffer exceeded' }, signal: 'SIGTERM', status: null }));
+    expect(runBaseline('検証', '/repo', { spawn: failed })).toEqual({
+      exitCode: null, timedOut: false, tail: [], failure: 'ENOBUFS: maxBuffer exceeded',
+    });
+    const killed = jest.fn(() => ({ signal: 'SIGKILL', status: null }));
+    expect(runBaseline('検証', '/repo', { spawn: killed })).toEqual({
+      exitCode: null, timedOut: false, tail: [], failure: 'シグナル SIGKILL で終了',
+    });
+  });
+
+  it('1MB を超える出力でも、正常終了を正常終了として返す', () => {
+    const big = `"${process.execPath}" -e "process.stdout.write('x\\n'.repeat(900000))"`;
+    expect(runBaseline(big, process.cwd())).toMatchObject({ exitCode: 0, timedOut: false });
+  });
+
+  const posixIt = process.platform === 'win32' ? it.skip : it;
+  posixIt('タイムアウトしたら、検証コマンドの孫プロセスも残さない', () => {
+    const marker = `contract-check-orphan-${process.pid}`;
+    const command = `"${process.execPath}" -e "setTimeout(()=>{}, 20000)" ${marker}; true`;
+    expect(runBaseline(command, process.cwd(), { timeoutMs: 300 }).timedOut).toBe(true);
+    const survivors = spawnSync('pgrep', ['-f', marker], { encoding: 'utf8' }).stdout.trim();
+    expect(survivors).toBe('');
   });
 });
 
@@ -136,7 +158,7 @@ describe('ワークスペースの検査', () => {
   it('実行不能・対象不在・禁止範囲の重なりをエラーにし、基準値を実行しない', () => {
     const run = jest.fn();
     const result = evaluateContract({
-      paths: ['src', 'src/new.ts', 'missing/new.ts'], forbid: ['src/__tests__'], verify: 'npx jest src/missing.test.cjs',
+      paths: ['src', 'src/new.ts', 'missing/new.ts'], forbid: ['src/__tests__'], verify: 'npx tsc --noEmit -p missing/tsconfig.json',
       wallMinutes: null, runVerify: true, workspace,
     }, { runBaseline: run });
     expect(result).toMatchObject({ ok: false, baseline: null, timeoutSeconds: 5400 });
