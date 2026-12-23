@@ -77,16 +77,72 @@ export function buildCloneArgs(url: string, clonePath: string): string[] {
 	return ['-c', 'protocol.ext.allow=never', 'clone', '--', url, clonePath];
 }
 
-/** URL からクローン先のフォルダ名を決める。保存先の外へ出る名前（`..` など）は使わない */
-export function deriveRepoName(url: string): string {
-	const segments = url.split(/[/\\:]/).filter(seg => seg.length > 0);
-	const name = (segments.at(-1) ?? '').replace(/\.git$/, '');
-	return name === '' || name === '.' || name === '..' ? 'repo' : name;
+const SCHEME_URL = /^[a-z][a-z0-9+.-]{0,30}:\/\//i;
+/** scp 形式（[user@]host:path）。1 文字のホストは Windows のドライブ文字（C:\...）なので除く */
+const SCP_LIKE_URL = /^(?:[^/\\@]+@)?[^/\\:@]{2,}:(.*)$/;
+/** Windows でフォルダ名に使えない文字 */
+const INVALID_NAME_CHARS = /[<>:"|?*\u0000-\u001f]/g;
+
+/** URL のうち、リポジトリのパスに当たる部分を返す。認証情報・ホスト・クエリは含めない */
+function repoPathOf(url: string): string {
+	if (SCHEME_URL.test(url)) {
+		try {
+			return new URL(url).pathname;
+		} catch {
+			// URL として解釈できない入力からは名前を作らない（呼び出し側が既定名にする）
+			return '';
+		}
+	}
+	return SCP_LIKE_URL.exec(url)?.[1] ?? url;
 }
 
-/** メッセージ中の URL に埋め込まれた認証情報（`user:token@`）を伏せる */
-export function redactUrlCredentials(message: string): string {
-	return message.replace(/(\b[a-z][a-z0-9+.-]*:\/\/)[^/@\s'"]+@/gi, '$1***@');
+/**
+ * URL からクローン先のフォルダ名を決める。
+ * 保存先の外へ出る名前（`..`）と、保存先を git リポジトリに見せる名前（`.git`）は使わない。
+ */
+export function deriveRepoName(url: string): string {
+	const segments = repoPathOf(url).split(/[/\\]/).filter(seg => seg.length > 0);
+	const name = (segments.at(-1) ?? '')
+		.replace(/(?:\.git)+$/i, '')
+		.replaceAll(INVALID_NAME_CHARS, '_')
+		// Windows は末尾の空白とドットを無視するので、落としてから判定する
+		.replace(/[. ]+$/, '');
+	return name === '' || name === '.' || name === '..' || name.toLowerCase() === '.git' ? 'repo' : name;
+}
+
+/** 伏せる対象のメッセージの上限。git の stderr はサーバーが送る文字列を含み、巨大になり得る */
+const MAX_ERROR_MESSAGE_CHARS = 4000;
+
+/** メッセージの末尾を、行の区切りで上限まで残す（git の致命的なエラーは末尾に出る） */
+function tailOfMessage(message: string): string {
+	if (message.length <= MAX_ERROR_MESSAGE_CHARS) { return message; }
+	const tail = message.slice(-MAX_ERROR_MESSAGE_CHARS);
+	const firstBreak = tail.indexOf('\n');
+	return firstBreak >= 0 ? tail.slice(firstBreak + 1) : tail;
+}
+
+/** 入力した URL の、認証情報とクエリを除いた表示用の形 */
+function displayUrl(url: string): string {
+	if (!SCHEME_URL.test(url)) { return url; }
+	try {
+		const parsed = new URL(url);
+		const hadCredentials = parsed.username !== '' || parsed.password !== '';
+		return `${parsed.protocol}//${hadCredentials ? '***@' : ''}${parsed.host}${parsed.pathname}`;
+	} catch {
+		return '<url>';
+	}
+}
+
+/**
+ * メッセージ中の URL に埋め込まれた認証情報を伏せる。
+ * 入力した URL が分かっていれば、まずその文字列を表示用の形へ置き換える（エンコードされていない
+ * `@` や `/` を含むパスワードは、正規表現だけでは境界を決められない）。残りは、空白までの最後の `@` までを
+ * 伏せる。伏せ過ぎる側へ倒している。
+ */
+export function redactUrlCredentials(message: string, inputUrl?: string): string {
+	const tail = tailOfMessage(message);
+	const withoutInput = inputUrl ? tail.replaceAll(inputUrl, displayUrl(inputUrl)) : tail;
+	return withoutInput.replace(/([a-z][a-z0-9+.-]{0,30}:\/\/)\S*@/gi, '$1***@');
 }
 
 function cloneErrorMessage(e: unknown): string {
@@ -118,7 +174,7 @@ export async function cloneRepository(host: SpecDocsGitOpsHost): Promise<void> {
 			() => gitExec(buildCloneArgs(url, clonePath)),
 		);
 	} catch (e: unknown) {
-		const message = redactUrlCredentials(cloneErrorMessage(e));
+		const message = redactUrlCredentials(cloneErrorMessage(e), url);
 		GitLogger.warn(`cloneRepository: clone failed (dest=${clonePath}): ${message}`);
 		vscode.window.showErrorMessage(`Clone failed: ${message}`);
 		return;

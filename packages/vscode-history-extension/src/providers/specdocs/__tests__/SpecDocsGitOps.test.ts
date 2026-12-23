@@ -36,11 +36,18 @@ describe('deriveRepoName', () => {
 		['git@github.com:user/repo.git', 'repo'],
 		['git@host:repo.git', 'repo'],
 		['C:\\work\\repo.git', 'repo'],
+		['https://example.com/a/.', 'a'],
+		['https://example.com/user/a.git?token=secret', 'a'],
+		['ssh://git@example.com:2222/user/a.git', 'a'],
 	])('%s から %s を取り出す', (url, expected) => {
 		expect(deriveRepoName(url)).toBe(expected);
 	});
 
-	it.each(['https://example.com/a/..', 'https://example.com/a/.', '', '///', '.git'])(
+	it.each([
+		'https://example.com/a/..', '', '///', '.git',
+		'https://evil.example/.git.git', 'https://evil.example/.GIT', 'https://evil.example/.git. ',
+		'https://user:s3cret@example.com', 'https://user:s3cret@example.com/',
+	])(
 		'保存先の外へ出る名前や空の名前（%s）は repo に置き換える',
 		(url) => {
 			expect(deriveRepoName(url)).toBe('repo');
@@ -53,6 +60,30 @@ describe('redactUrlCredentials', () => {
 		expect(redactUrlCredentials("fatal: unable to access 'https://user:s3cret@example.com/a.git/'"))
 			.toBe("fatal: unable to access 'https://***@example.com/a.git/'");
 		expect(redactUrlCredentials('https://token@example.com/a.git')).toBe('https://***@example.com/a.git');
+	});
+
+	it.each([
+		'https://user:p@ss@example.com/a.git',
+		'https://user:pa/ss@example.com/a.git',
+		"https://user:pa'ss@example.com/a.git",
+	])('エンコードされていない記号を含むパスワード（%s）も、入力した URL が分かれば伏せる', (url) => {
+		const redacted = redactUrlCredentials(`Command failed: git clone -- ${url} /dest/a`, url);
+		expect(redacted).not.toMatch(/p@ss|pa\/ss|pa'ss/);
+	});
+
+	it('入力した URL が分からなくても、空白までの最後の @ までを伏せる', () => {
+		expect(redactUrlCredentials('fatal: https://user:p@ss@example.com/a.git not found'))
+			.toBe('fatal: https://***@example.com/a.git not found');
+	});
+
+	it('巨大な入力でも、末尾だけを残して短時間で終える', () => {
+		const huge = `${'a-'.repeat(2_000_000)}\nfatal: unable to access 'https://user:s3cret@example.com/a.git/'`;
+		const started = Date.now();
+
+		const redacted = redactUrlCredentials(huge);
+
+		expect(Date.now() - started).toBeLessThan(1000);
+		expect(redacted).toBe("fatal: unable to access 'https://***@example.com/a.git/'");
 	});
 
 	it('認証情報の無い文字列は変えない', () => {

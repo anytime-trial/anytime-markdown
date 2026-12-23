@@ -7,8 +7,10 @@ jest.mock('../../utils/GitLogger', () => ({
 jest.mock('../changes/GitOperations', () => ({
 	commit: jest.fn(),
 	push: jest.fn(),
+	sync: jest.fn(),
 }));
 
+import { GitLogger } from '../../utils/GitLogger';
 import { gitExec } from '../../utils/gitExec';
 import { ChangesProvider } from '../ChangesProvider';
 import * as GitOps from '../changes/GitOperations';
@@ -72,6 +74,44 @@ describe('ChangesProvider.setTargetRoots', () => {
 	});
 });
 
+describe('ChangesProvider.dispose', () => {
+	it('破棄の後に終わった setTargetRoots は、watcher を作らない', async () => {
+		jest.clearAllMocks();
+		let release: () => void = () => undefined;
+		mockGitExec.mockImplementation(() => new Promise(resolve => {
+			release = () => resolve({ stdout: '/a\n', stderr: '' });
+		}));
+		const provider = new ChangesProvider();
+		const pending = provider.setTargetRoots(['/a']);
+
+		provider.dispose();
+		release();
+		await pending;
+
+		expect(createFileSystemWatcher).not.toHaveBeenCalled();
+	});
+
+	it('watcher の生成に失敗したら、作りかけを破棄して今の監視を残す', async () => {
+		jest.clearAllMocks();
+		resolveRootsImmediately();
+		const provider = new ChangesProvider();
+		await provider.setTargetRoots(['/a']);
+		const kept = createFileSystemWatcher.mock.results[0].value as { dispose: jest.Mock };
+		const half = { onDidChange: jest.fn(), onDidCreate: jest.fn(), onDidDelete: jest.fn(), dispose: jest.fn() };
+		createFileSystemWatcher
+			.mockImplementationOnce(() => half)
+			.mockImplementationOnce(() => { throw new Error('watch limit'); });
+
+		await provider.setTargetRoots(['/b', '/c']);
+
+		expect(GitLogger.error).toHaveBeenCalledTimes(1);
+
+		expect(half.dispose).toHaveBeenCalledTimes(1);
+		expect(kept.dispose).not.toHaveBeenCalled();
+		expect(provider.primaryGitRoot).toBe('/a');
+	});
+});
+
 describe('ChangesProvider の Commit / Push の対象', () => {
 	beforeEach(() => {
 		jest.clearAllMocks();
@@ -110,6 +150,71 @@ describe('ChangesProvider の Commit / Push の対象', () => {
 
 		expect(GitOps.push).not.toHaveBeenCalled();
 		expect(GitOps.commit).not.toHaveBeenCalled();
+	});
+
+	it('引数なしの Sync も、リポジトリが複数なら対象を選ばせる', async () => {
+		const provider = new ChangesProvider();
+		await provider.setTargetRoots(['/a', '/b']);
+		showQuickPick.mockResolvedValue(undefined);
+
+		await provider.sync();
+
+		expect(showQuickPick).toHaveBeenCalledTimes(1);
+		expect(GitOps.sync).not.toHaveBeenCalled();
+	});
+
+	it('選んでいる間に一覧が 1 件へ減っても、取り消したら実行しない', async () => {
+		const provider = new ChangesProvider();
+		await provider.setTargetRoots(['/a', '/b']);
+		showQuickPick.mockImplementation(async () => {
+			await provider.setTargetRoots(['/a']);
+			return undefined;
+		});
+
+		await provider.push();
+
+		expect(GitOps.push).not.toHaveBeenCalled();
+	});
+
+	it('選んでいる間に外れたリポジトリは、対象にしない', async () => {
+		const provider = new ChangesProvider();
+		await provider.setTargetRoots(['/a', '/b']);
+		showQuickPick.mockImplementation(async (items: Array<{ gitRoot: string }>) => {
+			const picked = items.find(i => i.gitRoot === '/b');
+			await provider.setTargetRoots(['/a']);
+			return picked;
+		});
+
+		await provider.push();
+
+		expect(GitOps.push).not.toHaveBeenCalled();
+	});
+
+	it('ルートの解決中は待ち、外したリポジトリを対象にしない', async () => {
+		const provider = new ChangesProvider();
+		await provider.setTargetRoots(['/a']);
+		let release: () => void = () => undefined;
+		mockGitExec.mockImplementation((_args, options) => new Promise(resolve => {
+			release = () => resolve({ stdout: `${String(options?.cwd)}\n`, stderr: '' });
+		}));
+		const switching = provider.setTargetRoots(['/b']);
+
+		const pushing = provider.push();
+		await Promise.resolve();
+		expect(GitOps.push).not.toHaveBeenCalled();
+		release();
+		await switching;
+		await pushing;
+
+		expect(GitOps.push).toHaveBeenCalledWith(provider, '/b');
+	});
+
+	it('リポジトリが無いときは、対象なしで操作へ渡す（案内は操作が出す）', async () => {
+		const provider = new ChangesProvider();
+
+		await provider.push();
+
+		expect(GitOps.push).toHaveBeenCalledWith(provider, undefined);
 	});
 
 	it('対象が明示されていれば、選ばせない', async () => {
