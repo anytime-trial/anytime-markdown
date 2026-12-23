@@ -3,12 +3,7 @@ import * as path from 'node:path';
 import { SpecDocsProvider, SpecDocsItem, SpecDocsRootItem } from '../providers/SpecDocsProvider';
 import { ChangesProvider } from '../providers/ChangesProvider';
 import { TimelineProvider } from '@anytime-markdown/vscode-common';
-
-/** .md / .markdown ファイルかどうか判定する */
-export function isMarkdownFile(filePath: string): boolean {
-	const lower = filePath.toLowerCase();
-	return lower.endsWith('.md') || lower.endsWith('.markdown');
-}
+import { isMarkdownFile } from '../utils/markdownPath';
 
 export interface SpecDocsCommandsDeps {
 	specDocsProvider: SpecDocsProvider;

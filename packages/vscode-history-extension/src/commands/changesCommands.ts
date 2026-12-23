@@ -1,8 +1,9 @@
 import * as vscode from 'vscode';
 import * as path from 'node:path';
 import { ChangesProvider, ChangesFileItem } from '../providers/ChangesProvider';
+import { resolveGitRootArg } from '../providers/changes/types';
 import { TimelineProvider, TimelineItem } from '@anytime-markdown/vscode-common';
-import { isMarkdownFile } from './specDocsCommands';
+import { isMarkdownFile } from '../utils/markdownPath';
 import { gitExec } from '../utils/gitExec';
 
 /** git の元コンテンツを提供する TextDocumentContentProvider */
@@ -62,14 +63,15 @@ export function registerChangesCommands(
 	const unstageFile = vscode.commands.registerCommand(
 		'anytime-history.unstageFile', (item: ChangesFileItem) => changesProvider?.unstageFile(item)
 	);
+	// インラインボタンはツリー要素を渡すので、gitRoot は resolveGitRootArg で取り出す
 	const stageAll = vscode.commands.registerCommand(
-		'anytime-history.stageAll', (gitRoot?: string) => changesProvider?.stageAll(gitRoot)
+		'anytime-history.stageAll', (arg?: unknown) => changesProvider?.stageAll(resolveGitRootArg(arg))
 	);
 	const unstageAll = vscode.commands.registerCommand(
-		'anytime-history.unstageAll', (gitRoot?: string) => changesProvider?.unstageAll(gitRoot)
+		'anytime-history.unstageAll', (arg?: unknown) => changesProvider?.unstageAll(resolveGitRootArg(arg))
 	);
 	const discardAll = vscode.commands.registerCommand(
-		'anytime-history.discardAll', (gitRoot?: string) => changesProvider?.discardAll(gitRoot)
+		'anytime-history.discardAll', (arg?: unknown) => changesProvider?.discardAll(resolveGitRootArg(arg))
 	);
 	const discardChanges = vscode.commands.registerCommand(
 		'anytime-history.discardChanges', (item: ChangesFileItem) => changesProvider?.discardChanges(item)
@@ -80,7 +82,7 @@ export function registerChangesCommands(
 	let lastChangesClickTime = 0;
 	const changesOpenFile = vscode.commands.registerCommand(
 		'anytime-history.changesOpenFile',
-		async (gitRoot: string, filePath: string, group: 'staged' | 'changes', currentUri: vscode.Uri, isMd: boolean, diffLabel: string) => {
+		async (gitRoot: string, filePath: string, group: 'staged' | 'changes', currentUri: vscode.Uri, isMd: boolean, diffLabel: string, renamedFrom?: string) => {
 			const now = Date.now();
 			const uriStr = currentUri.toString();
 			const _isDoubleClick = lastChangesClickUri === uriStr && (now - lastChangesClickTime) < 500;
@@ -91,7 +93,8 @@ export function registerChangesCommands(
 			let originalContent: string;
 			try {
 				const r = group === 'staged'
-					? await gitExec(['show', `HEAD:${filePath}`], { cwd: gitRoot })
+					// ステージ済みリネームの比較元は、HEAD にある元のパスから読む
+					? await gitExec(['show', `HEAD:${renamedFrom ?? filePath}`], { cwd: gitRoot })
 					: await gitExec(['show', `:${filePath}`], { cwd: gitRoot });
 				originalContent = r.stdout;
 			} catch {

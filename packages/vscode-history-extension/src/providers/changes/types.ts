@@ -1,6 +1,8 @@
 import * as vscode from 'vscode';
 import * as path from 'node:path';
 
+import { isMarkdownFile } from '../../utils/markdownPath';
+
 export const enum GitStatus {
 	INDEX_MODIFIED = 0,
 	INDEX_ADDED = 1,
@@ -16,6 +18,42 @@ export interface ParsedChange {
 	absPath: string;
 	status: number;
 	group: 'staged' | 'changes';
+	/** リネーム・コピーの元のパス。filePath は変更後のパスを指す */
+	origPath?: string;
+	/** 未マージ（コンフリクト中）のとき true */
+	unmerged?: boolean;
+}
+
+/**
+ * ツリーに表示する変更だけを返す。
+ * 表示と一括操作（すべてステージ・解除・破棄）が同じ集合を見るよう、絞り込みはここに集約する。
+ */
+export function filterVisibleChanges(changes: readonly ParsedChange[], mdOnly: boolean): ParsedChange[] {
+	return mdOnly ? changes.filter(c => isMarkdownFile(c.filePath)) : [...changes];
+}
+
+/**
+ * ステージ済みリネームの元のパスを返す。
+ * origPath はコピーでも入るが、コピー元は別の変更として残るので、リネームのときだけ返す。
+ */
+export function renamedFrom(change: ParsedChange): string | undefined {
+	return change.group === 'staged' && change.status === GitStatus.INDEX_RENAMED ? change.origPath : undefined;
+}
+
+/** ステージの解除に渡すパス。リネームは、元のパス（削除側）も解除しないとステージに残る */
+export function unstagePaths(change: { filePath: string; renamedFrom?: string }): string[] {
+	return change.renamedFrom === undefined ? [change.filePath] : [change.filePath, change.renamedFrom];
+}
+
+/**
+ * コマンド引数から gitRoot を取り出す。
+ * view/item/context のインラインボタンはツリー要素を、TreeItem.command の arguments は文字列を渡す。
+ */
+export function resolveGitRootArg(arg: unknown): string | undefined {
+	if (typeof arg === 'string') { return arg || undefined; }
+	if (typeof arg !== 'object' || arg === null || !('gitRoot' in arg)) { return undefined; }
+	const { gitRoot } = arg;
+	return typeof gitRoot === 'string' && gitRoot ? gitRoot : undefined;
 }
 
 export type ChangesTreeItem = ChangesRepoItem | ChangesGroupItem | ChangesFileItem | ChangesSyncItem;
@@ -68,6 +106,9 @@ export class ChangesFileItem extends vscode.TreeItem {
 	public readonly absPath: string;
 	public readonly group: 'staged' | 'changes';
 	public readonly gitRoot: string;
+	public readonly unmerged: boolean;
+	/** ステージ済みリネームの元のパス。リネーム以外では undefined */
+	public readonly renamedFrom: string | undefined;
 
 	constructor(
 		change: ParsedChange,
@@ -80,6 +121,8 @@ export class ChangesFileItem extends vscode.TreeItem {
 		this.absPath = change.absPath;
 		this.group = change.group;
 		this.gitRoot = gitRoot;
+		this.unmerged = change.unmerged === true;
+		this.renamedFrom = renamedFrom(change);
 
 		const dir = path.dirname(change.filePath);
 		const statusLabel = getStatusLabel(change.status, change.group);
@@ -93,12 +136,11 @@ export class ChangesFileItem extends vscode.TreeItem {
 			getStatusColor(change.status, change.group),
 		);
 
-		const lower = fileName.toLowerCase();
-		const isMd = lower.endsWith('.md') || lower.endsWith('.markdown');
+		const isMd = isMarkdownFile(fileName);
 		this.command = {
 			command: 'anytime-history.changesOpenFile',
 			title: 'Open Changes',
-			arguments: [gitRoot, change.filePath, change.group, vscode.Uri.file(change.absPath), isMd, `${fileName} (${statusLabel})`],
+			arguments: [gitRoot, change.filePath, change.group, vscode.Uri.file(change.absPath), isMd, `${fileName} (${statusLabel})`, this.renamedFrom],
 		};
 	}
 }
