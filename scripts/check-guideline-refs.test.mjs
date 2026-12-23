@@ -198,3 +198,14 @@ test('一覧がフォルダの外の冊を指すとき、その冊の見出し�
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('一覧が指すフォルダの外の冊が無ければ、例外にせず切れたリンクとして返す', () => {
+  const dir = fixture({
+    'g-010-overview.ja.md': '# 全体像\n\n[『無い冊』](../tool/none.ja.md)\n\n『無い冊』第1章\n',
+  });
+  try {
+    assert.deepEqual(lintGuidelineDir(dir).errors.map((e) => e.kind), ['broken-link', 'broken-link']);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

@@ -6,6 +6,7 @@
 // (3) 相対リンクの先の .md があるか
 // (4) 文書定義（document-definition/）に、同じ名前のレビュー観点（review-viewpoint/）があるか
 // (5) 1 冊 400 行の上限（警告のみ）
+// 『全体像』の一覧に載る冊は、dir の外にあっても (1)〜(3) を検査する。
 //
 // 使い方: node scripts/check-guideline-refs.mjs [--json] [dir]
 //   dir 省略時は /Shared/anytime-markdown-docs/guideline/agent-dev-process。
