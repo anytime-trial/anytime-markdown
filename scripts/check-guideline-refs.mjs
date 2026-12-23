@@ -9,12 +9,14 @@
 //
 // 使い方: node scripts/check-guideline-refs.mjs [--json] [dir]
 //   dir 省略時は /Shared/anytime-markdown-docs/guideline/agent-dev-process。
-//   ドキュメント正本はリポジトリ外にあり CI ランナーには無い。dir が無ければ検査せず 0 で終わる
-//   （検査できないのであって、誤りではない）。
+//   ドキュメント正本はリポジトリ外にあり CI ランナーには無い。dir を省略して既定の場所が無ければ検査せず 0 で終わる
+//   （検査できないのであって、誤りではない）。明示した dir が無ければ 1 で終わる。
 // 終了コード: 誤りがあるときだけ 1。警告では落とさない。
+// 限界: 冊名と番号が文をまたぐ参照（「『A』に従う。詳細は第3章」）は、自分の冊への参照とみなす。
+//   他の冊を指すときは「『A』第3章」の形で書く。
 
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { dirname, join, relative, resolve } from 'node:path';
+import { dirname, join, posix, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 export const DEFAULT_DIR = '/Shared/anytime-markdown-docs/guideline/agent-dev-process';
@@ -28,13 +30,27 @@ const HEADING_RE = /^#{2,6}\s+(\d+(?:\.\d+)*)[.\s]/;
 const FENCE_RE = /^\s*(```|~~~)/;
 // 冊名（リンク付きも可）か、章・節の番号のどちらかに一致する。
 const TOKEN_RE = /『(?:\[([^\]\n]+)\]\([^)]*\)|([^』\n]+))』(?:\]\([^)]*\))?|(同書?)?第\s*(\d+(?:\.\d+)*)\s*(?:章|節)/g;
-// 冊名と番号、番号と番号の間がこの文字だけなら、同じ冊への参照が続いているとみなす。
-const CHAIN_GAP_RE = /^[\s、・,〜～と の]*$/;
-// 間に挟まってよい補足: 冊のパスを示す括弧つきのリンク、「原則5」「Step 6」のような番号。
-const CHAIN_NOISE_RE = /（\[[^\]]*\]\([^)]*\)）|原則\s*\d+(?:[〜～]\d+)?|Step\s*\d+/g;
+// 冊名と番号、番号と番号の間がこの語だけなら、同じ冊への参照が続いているとみなす。
+const CHAIN_GAP_RE = /^(?:[\s、・,〜～との]|および|及び|または|又は|や|から)*$/;
+// 間に挟まってよい補足: 冊のパスを示す括弧つきのリンク、「原則5」「Step 6」「1.2」のような番号。
+const CHAIN_NOISE_RE = /（\[[^\]]*\]\([^)]*\)）|原則\s*\d+(?:[〜～]\d+)?|Step\s*\d+|\d+(?:\.\d+)*/g;
 const MD_LINK_RE = /\]\(([^)\s#]+\.md)(?:#[^)]*)?\)/g;
+const BOOK_NAME_RE = /『[^』\n]*』/g;
+const INLINE_CODE_RE = /`[^`\n]*`/g;
 
-/** コードブロックの外の行だけを、行番号つきで返す(純粋関数)。 */
+/** 『』の外にあるインラインコードを空白に置き換える(純粋関数)。書式の例を参照として拾わないため。 */
+function maskInlineCode(line) {
+  let out = '';
+  let last = 0;
+  const blank = (s) => s.replace(INLINE_CODE_RE, (c) => ' '.repeat(c.length));
+  for (const m of line.matchAll(BOOK_NAME_RE)) {
+    out += blank(line.slice(last, m.index)) + m[0];
+    last = m.index + m[0].length;
+  }
+  return out + blank(line.slice(last));
+}
+
+/** コードブロックの外の行だけを、インラインコードを除いて、行番号つきで返す(純粋関数)。 */
 function proseLines(text) {
   const out = [];
   let inFence = false;
@@ -43,7 +59,7 @@ function proseLines(text) {
       inFence = !inFence;
       return;
     }
-    if (!inFence) out.push({ line: i + 1, text: line });
+    if (!inFence) out.push({ line: i + 1, text: maskInlineCode(line) });
   });
   return out;
 }
@@ -54,7 +70,7 @@ export function parseBookTable(overviewText) {
   const seen = new Map();
   for (const m of overviewText.matchAll(BOOK_LINK_RE)) {
     const name = m[1] ?? m[3];
-    const file = m[2] ?? m[4];
+    const file = posix.normalize(m[2] ?? m[4]);
     if (!seen.has(name)) seen.set(name, new Set());
     seen.get(name).add(file);
     if (!books.has(name)) books.set(name, file);
@@ -76,43 +92,66 @@ export function extractHeadingNumbers(text) {
 }
 
 /**
+ * 番号 1 件が指す冊を決め、state を進める(state を書き換える)。
+ * 冊名の直後に開いた括弧の中の番号は、括弧が閉じるまでその冊に結び付ける。
+ */
+function bookForNumber(isSame, gap, state) {
+  if (isSame) {
+    state.chain = state.last;
+    return state.chain;
+  }
+  if (state.chain === null) return null;
+  const rest = gap.replace(CHAIN_NOISE_RE, '');
+  if (state.inParen && !rest.includes('）')) return state.chain;
+  if (state.afterBook && rest.trimStart().startsWith('（') && !rest.includes('）')) {
+    state.inParen = true;
+    return state.chain;
+  }
+  state.inParen = false;
+  if (!CHAIN_GAP_RE.test(rest)) state.chain = null;
+  return state.chain;
+}
+
+/**
  * 本文から章・節への参照を拾う(純粋関数)。
  * book が null の参照は、自分の冊を指す。「同第N節」は、同じ段落で直前に出た冊を指す。
  */
 export function extractRefs(text) {
   const refs = [];
-  let lastBook = null; // 「同」が指す先。空行で段落が切れたら忘れる
+  const state = { chain: null, last: null, inParen: false, afterBook: false };
   for (const { line, text: lineText } of proseLines(text)) {
-    if (lineText.trim() === '') lastBook = null;
-    if (HEADING_RE.test(lineText) || lineText.startsWith('#')) continue;
-    let chainBook = null; // 冊名から番号が切れずに続いている間だけ有効
+    if (lineText.trim() === '') state.last = null; // 空行で段落が切れたら「同」の先を忘れる
+    if (lineText.startsWith('#')) continue;
+    state.chain = null;
+    state.inParen = false;
     let prevEnd = 0;
     for (const m of lineText.matchAll(TOKEN_RE)) {
-      const gap = lineText.slice(prevEnd, m.index);
       const book = m[1] ?? m[2];
-      if (book !== undefined) {
-        chainBook = book;
-        lastBook = book;
+      if (book === undefined) {
+        const gap = lineText.slice(prevEnd, m.index);
+        refs.push({ line, book: bookForNumber(Boolean(m[3]), gap, state), num: m[4] });
       } else {
-        if (m[3]) chainBook = lastBook;
-        else if (!CHAIN_GAP_RE.test(gap.replace(CHAIN_NOISE_RE, ''))) chainBook = null;
-        refs.push({ line, book: chainBook, num: m[4] });
+        state.chain = book;
+        state.last = book;
+        state.inParen = false;
       }
+      state.afterBook = book !== undefined;
       prevEnd = m.index + m[0].length;
     }
   }
   return refs;
 }
 
-/** 『文書定義: 仕様書』のような題での参照を、題の前方一致で解決する(純粋関数)。 */
+/**
+ * 『文書定義: 仕様書』のような題での参照を、題の前方一致で解決する(純粋関数)。
+ * 題が呼び名で終わるか、括弧の補足が続くものを優先する（「仕様書」で「仕様書の差分」を拾わない）。
+ * 候補が 1 件に決まらなければ null を返す。
+ */
 export function resolveTitledBook(name, titled) {
   const hits = [...titled].filter(([title]) => title.startsWith(name));
-  if (hits.length === 0) return null;
-  // 題が呼び名で終わるか、括弧の補足が続くものを優先する（「仕様書」で「仕様書の差分」を拾わない）。
   const exact = hits.filter(([title]) => /^$|^[\s（(]/.test(title.slice(name.length)));
   const pool = exact.length > 0 ? exact : hits;
-  pool.sort((a, b) => a[0].length - b[0].length);
-  return pool[0][1];
+  return pool.length === 1 ? pool[0][1] : null;
 }
 
 function listMarkdown(dir, base = dir) {
@@ -133,81 +172,108 @@ function titleOf(text) {
   return i >= 0 ? m[1].slice(i) : m[1];
 }
 
-/** ディレクトリを検査し、誤りと警告を返す。 */
-export function lintGuidelineDir(dir, { maxLines = MAX_LINES } = {}) {
-  const errors = [];
-  const warnings = [];
+/** ディレクトリを読み、検査に使う対応（本文、見出し、冊名、題）をそろえる。 */
+function loadDocs(dir) {
   const files = listMarkdown(dir);
   const texts = new Map(files.map((f) => [f, readFileSync(join(dir, f), 'utf8')]));
   const headings = new Map([...texts].map(([f, t]) => [f, extractHeadingNumbers(t)]));
-
-  const overview = files.find((f) => !f.includes('/') && /-overview\.[a-z]+\.md$/.test(f));
+  const overview = files.find((f) => !f.includes('/') && /-overview\.[a-z]+\.md$/.test(f)) ?? null;
   const { books, conflicts } = overview ? parseBookTable(texts.get(overview)) : { books: new Map(), conflicts: [] };
-  if (!overview) errors.push({ kind: 'no-overview', file: '.', line: 0, detail: '『全体像』の冊（*-overview.*.md）が無い' });
-  for (const c of conflicts) {
-    errors.push({ kind: 'name-conflict', file: overview, line: 0, detail: `『${c.name}』が ${c.files.join(' と ')} を指す` });
-  }
   const titled = new Map();
   for (const [f, t] of texts) {
     const title = f.includes('/') ? titleOf(t) : null;
     if (title) titled.set(title, f);
   }
-
-  for (const [f, text] of texts) {
-    for (const ref of extractRefs(text)) {
-      let target = f;
-      if (ref.book !== null) {
-        target = books.get(ref.book) ?? resolveTitledBook(ref.book, titled);
-        if (!target) {
-          errors.push({ kind: 'unknown-book', file: f, line: ref.line, detail: `『${ref.book}』は冊の一覧に無い` });
-          continue;
-        }
-      }
-      const nums = headings.get(target);
-      if (!nums) {
-        errors.push({ kind: 'broken-link', file: overview, line: 0, detail: `『${ref.book}』の先 ${target} が無い` });
-      } else if (!nums.has(ref.num)) {
-        const where = ref.book === null ? 'この冊' : `『${ref.book}』`;
-        errors.push({ kind: 'missing-section', file: f, line: ref.line, detail: `${where}に第${ref.num}の見出しが無い` });
-      }
-    }
-    for (const { line, text: lineText } of proseLines(text)) {
-      for (const m of lineText.matchAll(MD_LINK_RE)) {
-        if (/^[a-z]+:/.test(m[1])) continue;
-        if (!existsSync(resolve(dir, dirname(f), decodeURI(m[1])))) {
-          errors.push({ kind: 'broken-link', file: f, line, detail: `${m[1]} が無い` });
-        }
-      }
-    }
-    const lineCount = text.split('\n').length;
-    if (!f.includes('/') && lineCount > maxLines) {
-      warnings.push({ kind: 'too-long', file: f, line: 0, detail: `${lineCount} 行（上限 ${maxLines} 行）` });
-    }
-  }
-
-  const viewpoints = new Set(files.filter((f) => f.startsWith(`${VIEWPOINT_DIR}/`)).map((f) => f.slice(VIEWPOINT_DIR.length + 1)));
-  for (const f of files.filter((x) => x.startsWith(`${DEFINITION_DIR}/`))) {
-    if (!viewpoints.has(f.slice(DEFINITION_DIR.length + 1))) {
-      errors.push({ kind: 'unpaired-definition', file: f, line: 0, detail: `${VIEWPOINT_DIR}/ に同じ名前のレビュー観点が無い` });
-    }
-  }
-  return { errors, warnings, fileCount: files.length };
+  return { files, texts, headings, overview, books, conflicts, titled };
 }
 
-function main(argv) {
+function checkSectionRefs(file, text, docs) {
+  const errors = [];
+  for (const ref of extractRefs(text)) {
+    const target = ref.book === null ? file : (docs.books.get(ref.book) ?? resolveTitledBook(ref.book, docs.titled));
+    const where = ref.book === null ? 'この冊' : `『${ref.book}』`;
+    if (!target) {
+      errors.push({ kind: 'unknown-book', file, line: ref.line, detail: `${where}は冊の一覧に無い` });
+    } else if (!docs.headings.has(target)) {
+      errors.push({ kind: 'broken-link', file, line: ref.line, detail: `${where}の先 ${target} が無い` });
+    } else if (!docs.headings.get(target).has(ref.num)) {
+      errors.push({ kind: 'missing-section', file, line: ref.line, detail: `${where}に第${ref.num}の見出しが無い` });
+    }
+  }
+  return errors;
+}
+
+function linkExists(dir, file, href) {
+  try {
+    return existsSync(resolve(dir, dirname(file), decodeURI(href)));
+  } catch {
+    // decodeURI が解釈できないパス（"100%.md" 等）は、切れたリンクとして呼び出し側が報告する。
+    return false;
+  }
+}
+
+function checkLinks(dir, file, text) {
+  const errors = [];
+  for (const { line, text: lineText } of proseLines(text)) {
+    for (const m of lineText.matchAll(MD_LINK_RE)) {
+      if (/^[a-z]+:/.test(m[1])) continue;
+      if (!linkExists(dir, file, m[1])) errors.push({ kind: 'broken-link', file, line, detail: `${m[1]} が無い` });
+    }
+  }
+  return errors;
+}
+
+function checkPairs(files) {
+  const viewpoints = new Set(
+    files.filter((f) => f.startsWith(`${VIEWPOINT_DIR}/`)).map((f) => f.slice(VIEWPOINT_DIR.length + 1)),
+  );
+  return files
+    .filter((f) => f.startsWith(`${DEFINITION_DIR}/`) && !viewpoints.has(f.slice(DEFINITION_DIR.length + 1)))
+    .map((f) => ({ kind: 'unpaired-definition', file: f, line: 0, detail: `${VIEWPOINT_DIR}/ に同じ名前のレビュー観点が無い` }));
+}
+
+function checkLength(file, text, maxLines) {
+  const lineCount = text.split('\n').length;
+  if (file.includes('/') || lineCount <= maxLines) return [];
+  return [{ kind: 'too-long', file, line: 0, detail: `${lineCount} 行（上限 ${maxLines} 行）` }];
+}
+
+/** ディレクトリを検査し、誤りと警告を返す。 */
+export function lintGuidelineDir(dir, { maxLines = MAX_LINES } = {}) {
+  const docs = loadDocs(dir);
+  const errors = [];
+  const warnings = [];
+  if (!docs.overview) {
+    errors.push({ kind: 'no-overview', file: '.', line: 0, detail: '『全体像』の冊（*-overview.*.md）が無い' });
+  }
+  for (const c of docs.conflicts) {
+    errors.push({ kind: 'name-conflict', file: docs.overview, line: 0, detail: `『${c.name}』が ${c.files.join(' と ')} を指す` });
+  }
+  for (const [file, text] of docs.texts) {
+    errors.push(...checkSectionRefs(file, text, docs), ...checkLinks(dir, file, text));
+    warnings.push(...checkLength(file, text, maxLines));
+  }
+  errors.push(...checkPairs(docs.files));
+  return { errors, warnings, fileCount: docs.files.length };
+}
+
+/** CLI の本体。終了コードを返す。 */
+export function main(argv, log = console.log) {
   const json = argv.includes('--json');
-  const dir = argv.find((a) => !a.startsWith('--')) ?? DEFAULT_DIR;
+  const explicitDir = argv.find((a) => !a.startsWith('--'));
+  const dir = explicitDir ?? DEFAULT_DIR;
   if (!existsSync(dir)) {
-    console.log(`[check-guideline-refs] skip: ${dir} が無い（検査できない）`);
-    return 0;
+    // 既定の場所が無いのは CI など検査できない環境。明示した場所が無いのは打ち間違いなので落とす。
+    log(`[check-guideline-refs] ${explicitDir ? 'error' : 'skip'}: ${dir} が無い`);
+    return explicitDir ? 1 : 0;
   }
   const result = lintGuidelineDir(dir);
   if (json) {
-    console.log(JSON.stringify(result, null, 2));
+    log(JSON.stringify(result, null, 2));
   } else {
-    for (const e of result.errors) console.log(`error ${e.kind} ${e.file}:${e.line} ${e.detail}`);
-    for (const w of result.warnings) console.log(`warn  ${w.kind} ${w.file} ${w.detail}`);
-    console.log(`[check-guideline-refs] files: ${result.fileCount}, errors: ${result.errors.length}, warnings: ${result.warnings.length}`);
+    for (const e of result.errors) log(`error ${e.kind} ${e.file}:${e.line} ${e.detail}`);
+    for (const w of result.warnings) log(`warn  ${w.kind} ${w.file} ${w.detail}`);
+    log(`[check-guideline-refs] files: ${result.fileCount}, errors: ${result.errors.length}, warnings: ${result.warnings.length}`);
   }
   return result.errors.length > 0 ? 1 : 0;
 }

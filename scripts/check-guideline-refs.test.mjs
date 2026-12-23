@@ -7,6 +7,7 @@ import {
   extractHeadingNumbers,
   extractRefs,
   lintGuidelineDir,
+  main,
   parseBookTable,
   resolveTitledBook,
 } from './check-guideline-refs.mjs';
@@ -121,6 +122,61 @@ test('400 行を超える冊は警告にとどめる', () => {
     const { errors, warnings } = lintGuidelineDir(dir);
     assert.deepEqual(errors, []);
     assert.deepEqual(warnings.map((w) => w.kind), ['too-long']);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('「および」「や」「から」で続く番号も同じ冊として拾う', () => {
+  const refs = extractRefs('『A』第1章および第3章。『A』第1章や第4章。『A』第1章から第5章');
+  assert.deepEqual(refs.map((r) => r.book), ['A', 'A', 'A', 'A', 'A', 'A']);
+});
+
+test('冊名の直後の括弧の中の番号は、その冊として拾う', () => {
+  const refs = extractRefs('『CI 監査』（仕様とテストの突合、第6章で扱う。第7章も）と、第2章');
+  assert.deepEqual(refs.map((r) => [r.book, r.num]), [['CI 監査', '6'], ['CI 監査', '7'], [null, '2']]);
+});
+
+test('「第」の無い番号を挟んでも、同じ冊として拾う', () => {
+  const refs = extractRefs('『セキュリティ』1.2、第4章');
+  assert.deepEqual(refs, [{ line: 1, book: 'セキュリティ', num: '4' }]);
+});
+
+test('インラインコードの中の番号とリンクは拾わない', () => {
+  const dir = fixture({
+    'g-010-overview.ja.md': '# 全体像\n\n書き方は \`[題](path.md)\` とする。\`第9章\` と書かない。\n',
+  });
+  try {
+    assert.deepEqual(lintGuidelineDir(dir).errors, []);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('『全体像』が無い、呼び名が衝突する、パスを解釈できないリンクを誤りとして返す', () => {
+  const none = fixture({ 'g-110-core.ja.md': '# 基本原則\n' });
+  const conflict = fixture({
+    'g-010-overview.ja.md': '# 全体像\n\n[『基本原則』](a.ja.md) [『基本原則』](./b.ja.md) [x](100%.md)\n',
+    'a.ja.md': '# a\n',
+    'b.ja.md': '# b\n',
+  });
+  try {
+    assert.deepEqual(lintGuidelineDir(none).errors.map((e) => e.kind), ['no-overview']);
+    assert.deepEqual(lintGuidelineDir(conflict).errors.map((e) => e.kind).sort(), ['broken-link', 'name-conflict']);
+  } finally {
+    rmSync(none, { recursive: true, force: true });
+    rmSync(conflict, { recursive: true, force: true });
+  }
+});
+
+test('明示した場所が無ければ 1、誤りが無ければ 0 で終わる', () => {
+  const dir = fixture({ 'g-010-overview.ja.md': '# 全体像\n' });
+  const lines = [];
+  try {
+    assert.equal(main([join(dir, 'missing')], (l) => lines.push(l)), 1);
+    assert.equal(main([dir], (l) => lines.push(l)), 0);
+    assert.equal(main(['--json', dir], (l) => lines.push(l)), 0);
+    assert.equal(JSON.parse(lines.at(-1)).fileCount, 1);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
