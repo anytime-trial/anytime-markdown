@@ -5,7 +5,7 @@ import * as path from 'node:path';
 
 import * as vscode from 'vscode';
 
-import { discardAll, discardChanges, stageAll, unstageAll } from '../GitOperations';
+import { discardAll, discardChanges, stageAll, unstageAll, unstageFile } from '../GitOperations';
 import type { GitOperationsHost } from '../GitOperations';
 import { getChanges } from '../GitStatusParser';
 import { ChangesFileItem } from '../types';
@@ -195,6 +195,20 @@ describe('GitOperations', () => {
 			git(repo, 'mv', 'a.md', 'b.md');
 
 			await unstageAll(makeHost(repo, true), repo);
+
+			expect(showErrorMessage).not.toHaveBeenCalled();
+			expect(git(repo, 'diff', '--cached', '--name-only').trim()).toBe('');
+		});
+	});
+
+	describe('リネームの個別解除', () => {
+		it('unstageFile は、元のパスの削除もステージから外す', async () => {
+			git(repo, 'mv', 'a.md', 'b.md');
+			const { staged } = await getChanges(repo);
+			const item = new ChangesFileItem(staged[0], repo);
+			expect(item.renamedFrom).toBe('a.md');
+
+			await unstageFile(makeHost(repo, false), item);
 
 			expect(showErrorMessage).not.toHaveBeenCalled();
 			expect(git(repo, 'diff', '--cached', '--name-only').trim()).toBe('');

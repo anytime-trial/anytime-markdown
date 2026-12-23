@@ -27,11 +27,14 @@ function isFileExistsError(e: unknown): boolean {
 	return e instanceof Error && 'code' in e && e.code === 'EEXIST';
 }
 
-/** 2 つのパスが同じ実体を指すか。確かめられないときは、確認を出す側（false）へ倒す */
+/**
+ * 2 つのパスが同じディレクトリエントリを指すか。確かめられないときは、確認を出す側（false）へ倒す。
+ * symlink はたどらない。変更先が変更元を指す symlink でも、置き換えるとリンクが失われるため。
+ */
 function isSameFile(a: string, b: string): boolean {
 	try {
-		const sa = fs.statSync(a);
-		const sb = fs.statSync(b);
+		const sa = fs.lstatSync(a);
+		const sb = fs.lstatSync(b);
 		return sa.dev === sb.dev && sa.ino === sb.ino;
 	} catch {
 		return false;

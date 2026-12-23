@@ -33,6 +33,19 @@ export function filterVisibleChanges(changes: readonly ParsedChange[], mdOnly: b
 }
 
 /**
+ * ステージ済みリネームの元のパスを返す。
+ * origPath はコピーでも入るが、コピー元は別の変更として残るので、リネームのときだけ返す。
+ */
+export function renamedFrom(change: ParsedChange): string | undefined {
+	return change.group === 'staged' && change.status === GitStatus.INDEX_RENAMED ? change.origPath : undefined;
+}
+
+/** ステージの解除に渡すパス。リネームは、元のパス（削除側）も解除しないとステージに残る */
+export function unstagePaths(change: { filePath: string; renamedFrom?: string }): string[] {
+	return change.renamedFrom === undefined ? [change.filePath] : [change.filePath, change.renamedFrom];
+}
+
+/**
  * コマンド引数から gitRoot を取り出す。
  * view/item/context のインラインボタンはツリー要素を、TreeItem.command の arguments は文字列を渡す。
  */
@@ -94,6 +107,8 @@ export class ChangesFileItem extends vscode.TreeItem {
 	public readonly group: 'staged' | 'changes';
 	public readonly gitRoot: string;
 	public readonly unmerged: boolean;
+	/** ステージ済みリネームの元のパス。リネーム以外では undefined */
+	public readonly renamedFrom: string | undefined;
 
 	constructor(
 		change: ParsedChange,
@@ -107,6 +122,7 @@ export class ChangesFileItem extends vscode.TreeItem {
 		this.group = change.group;
 		this.gitRoot = gitRoot;
 		this.unmerged = change.unmerged === true;
+		this.renamedFrom = renamedFrom(change);
 
 		const dir = path.dirname(change.filePath);
 		const statusLabel = getStatusLabel(change.status, change.group);
@@ -124,7 +140,7 @@ export class ChangesFileItem extends vscode.TreeItem {
 		this.command = {
 			command: 'anytime-history.changesOpenFile',
 			title: 'Open Changes',
-			arguments: [gitRoot, change.filePath, change.group, vscode.Uri.file(change.absPath), isMd, `${fileName} (${statusLabel})`],
+			arguments: [gitRoot, change.filePath, change.group, vscode.Uri.file(change.absPath), isMd, `${fileName} (${statusLabel})`, this.renamedFrom],
 		};
 	}
 }

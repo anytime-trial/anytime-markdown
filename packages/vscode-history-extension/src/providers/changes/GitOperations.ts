@@ -3,7 +3,7 @@ import * as path from 'node:path';
 import * as fs from 'node:fs';
 
 import type { ChangesFileItem, ParsedChange } from './types';
-import { filterVisibleChanges, GitStatus } from './types';
+import { filterVisibleChanges, GitStatus, renamedFrom, unstagePaths } from './types';
 import { getChanges, getChangesOrThrow, getSyncInfo } from './GitStatusParser';
 import { gitExec } from '../../utils/gitExec';
 import { GitLogger } from '../../utils/GitLogger';
@@ -53,7 +53,7 @@ export async function stageFile(host: GitOperationsHost, item: ChangesFileItem):
 
 export async function unstageFile(host: GitOperationsHost, item: ChangesFileItem): Promise<void> {
 	try {
-		await gitExec(['reset', 'HEAD', '--', item.filePath], { cwd: item.gitRoot });
+		await gitExecOnPaths(['reset', '-q', 'HEAD'], unstagePaths(item), item.gitRoot);
 		host.refresh();
 	} catch (e: unknown) {
 		const msg = e instanceof Error ? e.message : String(e);
@@ -85,8 +85,7 @@ export async function unstageAll(host: GitOperationsHost, gitRoot?: string): Pro
 	try {
 		if (host.mdOnly) {
 			const { staged } = await getVisibleChanges(host, target);
-			// リネームは、元のパス（削除側）も解除しないとステージに残る
-			const paths = staged.flatMap(c => (c.origPath === undefined ? [c.filePath] : [c.filePath, c.origPath]));
+			const paths = staged.flatMap(c => unstagePaths({ filePath: c.filePath, renamedFrom: renamedFrom(c) }));
 			await gitExecOnPaths(['reset', '-q', 'HEAD'], paths, target);
 		} else {
 			await gitExec(['reset', 'HEAD'], { cwd: target });

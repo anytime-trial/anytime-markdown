@@ -109,6 +109,17 @@ describe('SpecDocs のファイル操作は既存ファイルを無確認で上�
 			expect(fs.readFileSync(p('other.md'), 'utf-8')).toBe('other');
 		});
 
+		it('変更先が変更元を指す symlink でも、確認する', async () => {
+			fs.symlinkSync(p('other.md'), p('link.md'));
+			showInputBox.mockResolvedValue('link.md');
+			showWarningMessage.mockResolvedValue(undefined);
+
+			await renameItem(host, fileItem(p('other.md')));
+
+			expect(showWarningMessage).toHaveBeenCalledTimes(1);
+			expect(fs.lstatSync(p('link.md')).isSymbolicLink()).toBe(true);
+		});
+
 		it('大文字小文字だけを変えるリネームは確認しない', async () => {
 			showInputBox.mockResolvedValue('OTHER.md');
 

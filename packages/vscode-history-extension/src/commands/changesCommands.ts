@@ -82,7 +82,7 @@ export function registerChangesCommands(
 	let lastChangesClickTime = 0;
 	const changesOpenFile = vscode.commands.registerCommand(
 		'anytime-history.changesOpenFile',
-		async (gitRoot: string, filePath: string, group: 'staged' | 'changes', currentUri: vscode.Uri, isMd: boolean, diffLabel: string) => {
+		async (gitRoot: string, filePath: string, group: 'staged' | 'changes', currentUri: vscode.Uri, isMd: boolean, diffLabel: string, renamedFrom?: string) => {
 			const now = Date.now();
 			const uriStr = currentUri.toString();
 			const _isDoubleClick = lastChangesClickUri === uriStr && (now - lastChangesClickTime) < 500;
@@ -93,7 +93,8 @@ export function registerChangesCommands(
 			let originalContent: string;
 			try {
 				const r = group === 'staged'
-					? await gitExec(['show', `HEAD:${filePath}`], { cwd: gitRoot })
+					// ステージ済みリネームの比較元は、HEAD にある元のパスから読む
+					? await gitExec(['show', `HEAD:${renamedFrom ?? filePath}`], { cwd: gitRoot })
 					: await gitExec(['show', `:${filePath}`], { cwd: gitRoot });
 				originalContent = r.stdout;
 			} catch {
