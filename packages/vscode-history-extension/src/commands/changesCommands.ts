@@ -3,7 +3,7 @@ import * as path from 'node:path';
 import { ChangesProvider, ChangesFileItem } from '../providers/ChangesProvider';
 import { resolveGitRootArg } from '../providers/changes/types';
 import { TimelineProvider, TimelineItem } from '@anytime-markdown/vscode-common';
-import { isMarkdownFile } from './specDocsCommands';
+import { isMarkdownFile } from '../utils/markdownPath';
 import { gitExec } from '../utils/gitExec';
 
 /** git の元コンテンツを提供する TextDocumentContentProvider */

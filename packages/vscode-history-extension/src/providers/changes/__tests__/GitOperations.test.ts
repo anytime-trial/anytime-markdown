@@ -153,6 +153,113 @@ describe('GitOperations', () => {
 		});
 	});
 
+	describe('空白・日本語を含むファイル名とリネーム（mdOnly）', () => {
+		it('stageAll は空白・日本語を含む Markdown もステージする', async () => {
+			write(repo, 'sp ace.md', 'new\n');
+			write(repo, '仕様書.md', 'new\n');
+			write(repo, 'src/y.ts', 'new\n');
+
+			await stageAll(makeHost(repo, true), repo);
+
+			expect(showErrorMessage).not.toHaveBeenCalled();
+			const staged = git(repo, 'diff', '--cached', '--name-only', '-z').split('\0').filter(Boolean).sort();
+			expect(staged).toEqual(['sp ace.md', '仕様書.md'].sort());
+		});
+
+		it('discardAll は、先頭に空白のある未追跡ファイルと同名の追跡済みファイルを取り違えない', async () => {
+			write(repo, ' a.md', 'untracked\n');
+			showWarningMessage.mockResolvedValue('Discard All');
+
+			await discardAll(makeHost(repo, true), repo);
+
+			expect(fs.existsSync(path.join(repo, ' a.md'))).toBe(false);
+			expect(read(repo, 'a.md')).toBe('base\n');
+		});
+
+		it('リネーム後に編集した Markdown（RM）があっても、stageAll は他の Markdown と一緒にステージする', async () => {
+			git(repo, 'mv', 'a.md', 'b.md');
+			write(repo, 'b.md', 'base\nedited\n');
+			write(repo, 'c.md', 'new\n');
+
+			await stageAll(makeHost(repo, true), repo);
+
+			expect(showErrorMessage).not.toHaveBeenCalled();
+			// 未ステージの変更も未追跡も残らない（リネームとして表示されるかは、git の類似度判定に依る）
+			expect(git(repo, 'diff', '--name-only').trim()).toBe('');
+			expect(git(repo, 'ls-files', '--others', '--exclude-standard').trim()).toBe('');
+			const staged = git(repo, 'diff', '--cached', '--name-only', '--no-renames').trim().split('\n').sort();
+			expect(staged).toEqual(['a.md', 'b.md', 'c.md']);
+		});
+
+		it('unstageAll はリネームのステージを、元のパスも含めて解除する', async () => {
+			git(repo, 'mv', 'a.md', 'b.md');
+
+			await unstageAll(makeHost(repo, true), repo);
+
+			expect(showErrorMessage).not.toHaveBeenCalled();
+			expect(git(repo, 'diff', '--cached', '--name-only').trim()).toBe('');
+		});
+	});
+
+	describe('未マージ（コンフリクト中）のファイル', () => {
+		beforeEach(() => {
+			const base = git(repo, 'rev-parse', '--abbrev-ref', 'HEAD').trim();
+			git(repo, 'checkout', '-q', '-b', 'other');
+			write(repo, 'a.md', 'other\n');
+			git(repo, 'commit', '-q', '-am', 'other');
+			git(repo, 'checkout', '-q', base);
+			write(repo, 'a.md', 'mine\n');
+			git(repo, 'commit', '-q', '-am', 'mine');
+			try { git(repo, 'merge', 'other'); } catch { /* コンフリクトで非ゼロ終了するのが前提 */ }
+			expect(git(repo, 'status', '--porcelain')).toContain('UU a.md');
+		});
+
+		it('単体の破棄は HEAD の内容へ戻す', async () => {
+			showWarningMessage.mockResolvedValue('Discard');
+			const item = await unstagedItem(repo, 'a.md');
+
+			await discardChanges(makeHost(repo, false), item);
+
+			expect(showErrorMessage).not.toHaveBeenCalled();
+			expect(showWarningMessage.mock.calls[0][0]).toContain('merge conflicts');
+			expect(read(repo, 'a.md')).toBe('mine\n');
+		});
+
+		it('mdOnly の discardAll は未マージを飛ばし、他の Markdown は破棄する', async () => {
+			write(repo, 'new.md', 'new\n');
+			showWarningMessage.mockResolvedValue('Discard All');
+
+			await discardAll(makeHost(repo, true), repo);
+
+			expect(showErrorMessage).not.toHaveBeenCalled();
+			expect(fs.existsSync(path.join(repo, 'new.md'))).toBe(false);
+			expect(read(repo, 'a.md')).toContain('<<<<<<<');
+			expect(showWarningMessage.mock.calls.at(-1)?.[0]).toContain('Skipped 1');
+		});
+	});
+
+	describe('discardAll は、対象を確かめられないときに破棄しない', () => {
+		it('変更一覧の取得に失敗したら、確認を出さずに中止する', async () => {
+			write(repo, 'src/x.ts', 'edited\n');
+			fs.rmSync(path.join(repo, '.git'), { recursive: true, force: true });
+
+			await discardAll(makeHost(repo, false), repo);
+
+			expect(showWarningMessage).not.toHaveBeenCalled();
+			expect(showErrorMessage).toHaveBeenCalledTimes(1);
+			expect(read(repo, 'src/x.ts')).toBe('edited\n');
+		});
+
+		it('対象が 0 件なら、確認を出さずに終える', async () => {
+			write(repo, 'src/x.ts', 'edited\n');
+
+			await discardAll(makeHost(repo, true), repo);
+
+			expect(showWarningMessage).not.toHaveBeenCalled();
+			expect(read(repo, 'src/x.ts')).toBe('edited\n');
+		});
+	});
+
 	describe('mdOnly でないときは、リポジトリ全体を対象にする', () => {
 		beforeEach(() => {
 			write(repo, 'a.md', 'edited\n');

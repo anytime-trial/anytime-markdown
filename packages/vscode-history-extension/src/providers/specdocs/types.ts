@@ -4,11 +4,9 @@ import * as fs from 'node:fs';
 
 import { confirmOverwrite } from '../../utils/confirmOverwrite';
 import { showError } from '../../utils/errorHelpers';
+import { isMarkdownFile } from '../../utils/markdownPath';
 
-export function isMarkdownFile(name: string): boolean {
-	const lower = name.toLowerCase();
-	return lower.endsWith('.md') || lower.endsWith('.markdown');
-}
+export { isMarkdownFile };
 
 /** ディレクトリを遡って .git ディレクトリ/ファイルのパスを返す */
 export function findGitDir(startDir: string): string | null {

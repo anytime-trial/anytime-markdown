@@ -1,6 +1,8 @@
 import * as vscode from 'vscode';
 import * as path from 'node:path';
 
+import { isMarkdownFile } from '../../utils/markdownPath';
+
 export const enum GitStatus {
 	INDEX_MODIFIED = 0,
 	INDEX_ADDED = 1,
@@ -16,12 +18,10 @@ export interface ParsedChange {
 	absPath: string;
 	status: number;
 	group: 'staged' | 'changes';
-}
-
-/** パスが Markdown ファイルを指すか（mdOnly フィルタの判定） */
-export function isMarkdownPath(filePath: string): boolean {
-	const lower = filePath.toLowerCase();
-	return lower.endsWith('.md') || lower.endsWith('.markdown');
+	/** リネーム・コピーの元のパス。filePath は変更後のパスを指す */
+	origPath?: string;
+	/** 未マージ（コンフリクト中）のとき true */
+	unmerged?: boolean;
 }
 
 /**
@@ -29,7 +29,7 @@ export function isMarkdownPath(filePath: string): boolean {
  * 表示と一括操作（すべてステージ・解除・破棄）が同じ集合を見るよう、絞り込みはここに集約する。
  */
 export function filterVisibleChanges(changes: readonly ParsedChange[], mdOnly: boolean): ParsedChange[] {
-	return mdOnly ? changes.filter(c => isMarkdownPath(c.filePath)) : [...changes];
+	return mdOnly ? changes.filter(c => isMarkdownFile(c.filePath)) : [...changes];
 }
 
 /**
@@ -93,6 +93,7 @@ export class ChangesFileItem extends vscode.TreeItem {
 	public readonly absPath: string;
 	public readonly group: 'staged' | 'changes';
 	public readonly gitRoot: string;
+	public readonly unmerged: boolean;
 
 	constructor(
 		change: ParsedChange,
@@ -105,6 +106,7 @@ export class ChangesFileItem extends vscode.TreeItem {
 		this.absPath = change.absPath;
 		this.group = change.group;
 		this.gitRoot = gitRoot;
+		this.unmerged = change.unmerged === true;
 
 		const dir = path.dirname(change.filePath);
 		const statusLabel = getStatusLabel(change.status, change.group);
@@ -118,7 +120,7 @@ export class ChangesFileItem extends vscode.TreeItem {
 			getStatusColor(change.status, change.group),
 		);
 
-		const isMd = isMarkdownPath(fileName);
+		const isMd = isMarkdownFile(fileName);
 		this.command = {
 			command: 'anytime-history.changesOpenFile',
 			title: 'Open Changes',

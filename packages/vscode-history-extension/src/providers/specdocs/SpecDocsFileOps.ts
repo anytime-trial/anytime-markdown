@@ -27,6 +27,17 @@ function isFileExistsError(e: unknown): boolean {
 	return e instanceof Error && 'code' in e && e.code === 'EEXIST';
 }
 
+/** 2 つのパスが同じ実体を指すか。確かめられないときは、確認を出す側（false）へ倒す */
+function isSameFile(a: string, b: string): boolean {
+	try {
+		const sa = fs.statSync(a);
+		const sb = fs.statSync(b);
+		return sa.dev === sb.dev && sa.ino === sb.ino;
+	} catch {
+		return false;
+	}
+}
+
 export async function createFile(host: SpecDocsFileOpsHost, item?: SpecDocsNode): Promise<void> {
 	const dir = resolveDestDir(host, item);
 	if (!dir) return;
@@ -70,9 +81,10 @@ export async function renameItem(host: SpecDocsFileOpsHost, item: SpecDocsItem):
 	const name = await vscode.window.showInputBox({ prompt: 'New name', value: oldName });
 	if (!name || name === oldName) return;
 	const newPath = path.join(path.dirname(item.resourceUri.fsPath), name);
-	// 大文字小文字だけの変更は、大文字小文字を区別しないファイルシステムで自分自身が既存と判定されるので除く
-	const isCaseOnlyChange = name.toLowerCase() === oldName.toLowerCase();
-	if (!isCaseOnlyChange && fs.existsSync(newPath) && !(await confirmOverwrite(name))) return;
+	// 大文字小文字を区別しないファイルシステムでは、大文字小文字だけの変更で自分自身が既存と判定される。
+	// 名前の比較では、区別するファイルシステムで共存する別ファイルを見分けられないので、実体で判定する
+	const overwritesAnother = fs.existsSync(newPath) && !isSameFile(item.resourceUri.fsPath, newPath);
+	if (overwritesAnother && !(await confirmOverwrite(name))) return;
 	try {
 		fs.renameSync(item.resourceUri.fsPath, newPath);
 		host.refresh();

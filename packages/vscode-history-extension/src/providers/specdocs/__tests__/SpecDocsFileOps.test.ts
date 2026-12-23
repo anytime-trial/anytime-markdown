@@ -95,6 +95,20 @@ describe('SpecDocs のファイル操作は既存ファイルを無確認で上�
 			expect(fs.readFileSync(p('renamed.md'), 'utf-8')).toBe('other');
 		});
 
+		it('大文字小文字だけが違う別のファイルがあれば、確認する', async () => {
+			fs.writeFileSync(p('OTHER.md'), 'another');
+			// 大文字小文字を区別しないファイルシステムでは 2 つが共存できないので、前提が成り立つときだけ確かめる
+			if (fs.readFileSync(p('other.md'), 'utf-8') !== 'other') return;
+			showInputBox.mockResolvedValue('OTHER.md');
+			showWarningMessage.mockResolvedValue(undefined);
+
+			await renameItem(host, fileItem(p('other.md')));
+
+			expect(showWarningMessage).toHaveBeenCalledTimes(1);
+			expect(fs.readFileSync(p('OTHER.md'), 'utf-8')).toBe('another');
+			expect(fs.readFileSync(p('other.md'), 'utf-8')).toBe('other');
+		});
+
 		it('大文字小文字だけを変えるリネームは確認しない', async () => {
 			showInputBox.mockResolvedValue('OTHER.md');
 

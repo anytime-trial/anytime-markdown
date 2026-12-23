@@ -12,6 +12,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - With "Markdown only" on, Discard All, Stage All and Unstage All also affected files that were not listed. They now affect only the listed files, and the Discard All confirmation shows how many files it affects.
 - In the Repository view, entering the name of an existing file in New File emptied that file. A file is no longer created under an existing name. Rename and drag-and-drop move now ask before overwriting.
 - The Stage All, Unstage All and Discard All buttons in the Changes view always failed with an error.
+- File names with spaces or non-ASCII characters, and renamed files, appeared in the Changes view with a broken path and could not be staged or opened.
+- Discard All could run when the list of changes could not be read. It no longer runs when the list cannot be read or is empty.
+- With "Markdown only" on, Discard All now skips files with merge conflicts and tells you how many it skipped. Discard Changes on a conflicted file states in its confirmation that it restores the last committed version.
 
 ## [0.3.5] - 2026-12-21
 

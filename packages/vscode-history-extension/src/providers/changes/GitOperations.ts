@@ -4,7 +4,7 @@ import * as fs from 'node:fs';
 
 import type { ChangesFileItem, ParsedChange } from './types';
 import { filterVisibleChanges, GitStatus } from './types';
-import { getChanges, getSyncInfo } from './GitStatusParser';
+import { getChanges, getChangesOrThrow, getSyncInfo } from './GitStatusParser';
 import { gitExec } from '../../utils/gitExec';
 import { GitLogger } from '../../utils/GitLogger';
 
@@ -29,12 +29,12 @@ async function gitExecOnPaths(subcommand: readonly string[], paths: readonly str
 	}
 }
 
-/** ツリーに表示中の変更（mdOnly なら Markdown だけ）を返す */
+/** ツリーに表示中の変更（mdOnly なら Markdown だけ）を返す。取得に失敗したら投げる */
 async function getVisibleChanges(
 	host: GitOperationsHost,
 	gitRoot: string,
 ): Promise<{ staged: ParsedChange[]; unstaged: ParsedChange[] }> {
-	const { staged, unstaged } = await getChanges(gitRoot);
+	const { staged, unstaged } = await getChangesOrThrow(gitRoot);
 	return {
 		staged: filterVisibleChanges(staged, host.mdOnly),
 		unstaged: filterVisibleChanges(unstaged, host.mdOnly),
@@ -85,7 +85,9 @@ export async function unstageAll(host: GitOperationsHost, gitRoot?: string): Pro
 	try {
 		if (host.mdOnly) {
 			const { staged } = await getVisibleChanges(host, target);
-			await gitExecOnPaths(['reset', '-q', 'HEAD'], staged.map(c => c.filePath), target);
+			// リネームは、元のパス（削除側）も解除しないとステージに残る
+			const paths = staged.flatMap(c => (c.origPath === undefined ? [c.filePath] : [c.filePath, c.origPath]));
+			await gitExecOnPaths(['reset', '-q', 'HEAD'], paths, target);
 		} else {
 			await gitExec(['reset', 'HEAD'], { cwd: target });
 		}
@@ -105,6 +107,11 @@ export async function discardAll(host: GitOperationsHost, gitRoot?: string): Pro
 	} catch (e: unknown) {
 		const msg = e instanceof Error ? e.message : String(e);
 		vscode.window.showErrorMessage(`Discard all failed: ${msg}`);
+		return;
+	}
+	if (visible.length === 0) {
+		// 0 件で確認を出すと、同意したときに「何も無い」表示のまま全体を破棄し得る
+		vscode.window.showInformationMessage('No changes to discard.');
 		return;
 	}
 	const scope = host.mdOnly ? ' (Markdown files only)' : '';
@@ -129,12 +136,20 @@ export async function discardAll(host: GitOperationsHost, gitRoot?: string): Pro
 
 /** 表示中の未ステージ変更だけを破棄する（追跡済みはインデックスの内容へ戻し、未追跡は削除する） */
 async function discardVisibleChanges(visible: readonly ParsedChange[], gitRoot: string): Promise<void> {
-	const untracked = visible.filter(c => c.status === GitStatus.UNTRACKED);
-	const tracked = visible.filter(c => c.status !== GitStatus.UNTRACKED);
+	// 未マージのパスはインデックスから復元できず、同じ呼び出しの他のパスまで失敗させるので除く
+	const unmerged = visible.filter(c => c.unmerged);
+	const resolvable = visible.filter(c => !c.unmerged);
+	const untracked = resolvable.filter(c => c.status === GitStatus.UNTRACKED);
+	const tracked = resolvable.filter(c => c.status !== GitStatus.UNTRACKED);
 	await gitExecOnPaths(['checkout'], tracked.map(c => c.filePath), gitRoot);
 	for (const change of untracked) {
 		fs.rmSync(change.absPath, { force: true });
 		await closeTab(change.absPath);
+	}
+	if (unmerged.length > 0) {
+		vscode.window.showWarningMessage(
+			`Skipped ${unmerged.length} file(s) with merge conflicts. Resolve or discard them individually.`,
+		);
 	}
 }
 
@@ -217,8 +232,11 @@ export async function sync(host: GitOperationsHost, gitRoot?: string): Promise<v
 }
 
 export async function discardChanges(host: GitOperationsHost, item: ChangesFileItem): Promise<void> {
+	const fileName = path.basename(item.filePath);
 	const answer = await vscode.window.showWarningMessage(
-		`Are you sure you want to discard changes in "${path.basename(item.filePath)}"?`,
+		item.unmerged
+			? `"${fileName}" has merge conflicts. Discard them and restore the last committed version?`
+			: `Are you sure you want to discard changes in "${fileName}"?`,
 		{ modal: true },
 		'Discard',
 	);
@@ -240,7 +258,8 @@ export async function discardChanges(host: GitOperationsHost, item: ChangesFileI
 		} else {
 			// 未ステージ側の破棄はインデックスの内容へ戻す。`checkout HEAD` はインデックスも HEAD へ
 			// 戻すので、同じファイルのステージ済み変更まで消える。タブは残し、エディタの再読込に任せる
-			const source = item.group === 'staged' ? ['HEAD'] : [];
+			// 未マージのパスはインデックスから復元できないので、HEAD の内容へ戻す（確認文言で明示している）
+			const source = item.group === 'staged' || item.unmerged ? ['HEAD'] : [];
 			await gitExecOnPaths(['checkout', ...source], [item.filePath], item.gitRoot);
 		}
 		host.refresh();
