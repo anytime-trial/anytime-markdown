@@ -6,12 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Security
+
+- The Timeline started Git by name only. On Windows, a `git.exe` placed in the opened repository could run instead. It now uses Git resolved to an absolute path, like the other operations.
+- When cloning, the URL you entered could be read as a Git option. The URL and the destination are no longer treated as options, and `ext::` URLs, which can run commands, are refused.
+
 ### Fixed
 
 - Discard Changes on an unstaged file also removed the staged changes of the same file. It now discards only the unstaged part and keeps what you staged.
 - With "Markdown only" on, Discard All, Stage All and Unstage All also affected files that were not listed. They now affect only the listed files, and the Discard All confirmation shows how many files it affects.
 - In the Repository view, entering the name of an existing file in New File emptied that file. A file is no longer created under an existing name. Rename and drag-and-drop move now ask before overwriting.
 - The Stage All, Unstage All and Discard All buttons in the Changes view always failed with an error.
+- With several repositories open, Commit and Push under More Actions could run against a repository other than the one you were working in. With more than one repository, Commit, Push and Sync without an explicit target now ask you to choose one.
+- Right after adding or removing a repository, a removed repository could stay in the Changes view.
+- A failed clone showed no reason. The Git error is now shown.
 - File names with spaces or non-ASCII characters, and renamed files, appeared in the Changes view with a broken path and could not be staged or opened.
 - Discard All could run when the list of changes could not be read. It no longer runs when the list cannot be read or is empty.
 - With "Markdown only" on, Discard All now skips files with merge conflicts and tells you how many it skipped. Discard Changes on a conflicted file states in its confirmation that it restores the last committed version.
