@@ -235,11 +235,13 @@ export function activate(context: vscode.ExtensionContext) {
 			if (!fileUri) { return; }
 			const p = MarkdownEditorProvider.getInstance();
 			if (!p) { return; }
-			const content = await vscode.workspace.decode(await vscode.workspace.fs.readFile(fileUri), { uri: fileUri });
+			// 文書として開き、VS Code が判定したエンコーディングを保存先と一緒に覚える
+			const compareDoc = await vscode.workspace.openTextDocument(fileUri);
+			const content = compareDoc.getText();
 			// 比較は今表示しているタブで始まる（loadCompareFile はアクティブなパネルへ送る）
 			const activeUri = p.activeDocumentUri;
 			if (!activeUri) { return; }
-			p.compareTargets.for(activeUri.toString()).startWithFile(fileUri);
+			p.compareTargets.for(activeUri.toString()).startWithFile(fileUri, compareDoc.encoding);
 			p.postMessageToActivePanel({
 				type: 'loadCompareFile',
 				content,

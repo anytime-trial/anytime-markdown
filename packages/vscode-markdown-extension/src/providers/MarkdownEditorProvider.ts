@@ -34,6 +34,11 @@ import { handleRenderPlantUmlMessage, notifyIfPlantUmlLocalSuppressed, plantUmlW
 
 /** Claude editing=false 観測からロック解除を確定するまでの遅延 (ms)。 */
 const CLAUDE_UNLOCK_DELAY_MS = 3000;
+/**
+ * 保存の完了通知が届かない時に、保存中の扱いを打ち切るまでの時間 (ms)。保存の失敗・取り消しは
+ * 通知されない。打ち切らないと、以後の外部変更を保存時の整形として扱い続ける。
+ */
+const SAVE_END_TIMEOUT_MS = 30_000;
 export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, vscode.Disposable {
   public static readonly viewType = 'anytimeMarkdown';
 
@@ -309,10 +314,10 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
 
     const docChangeSubscription = vscode.workspace.onDidChangeTextDocument((e) => {
       if (!isThisDocument(e.document) || e.contentChanges.length === 0) { return; }
-      if (sync.classifyDocumentChange(document.getText()) === 'synced') { return; }
       // Undo/Redo はこの文書に対するユーザー操作の結果なので通知なしで反映する
       const isUndoRedo = e.reason === vscode.TextDocumentChangeReason.Undo
         || e.reason === vscode.TextDocumentChangeReason.Redo;
+      if (sync.classifyDocumentChange(document.getText(), isUndoRedo) === 'synced') { return; }
       if (isUndoRedo) {
         updateWebview();
       } else {
@@ -321,13 +326,23 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
     });
 
     // 保存時の整形（formatOnSave など）は保存の中で文書を変える。保存の始まりと終わりで挟み、
-    // 外部変更ではなく自分の保存の結果として webview へ送り直す。
+    // 外部変更と取り違えない。
+    let saveEndTimer: ReturnType<typeof setTimeout> | undefined;
     const willSaveSubscription = vscode.workspace.onWillSaveTextDocument((e) => {
-      if (isThisDocument(e.document)) { sync.beginSave(); }
+      if (!isThisDocument(e.document)) { return; }
+      sync.beginSave();
+      if (saveEndTimer) { clearTimeout(saveEndTimer); }
+      saveEndTimer = setTimeout(() => finishSave(), SAVE_END_TIMEOUT_MS);
     });
-    /** 保存の終わり（失敗を含む）。完了通知と、保存を呼んだ側の両方から呼ぶ。 */
+    /** 保存の終わり（失敗を含む）。完了通知、保存を呼んだ側、打ち切りのタイマーから呼ぶ。 */
     const finishSave = () => {
-      if (sync.endSave(document.getText()) === 'reformatted') { updateWebview(); }
+      if (saveEndTimer) {
+        clearTimeout(saveEndTimer);
+        saveEndTimer = undefined;
+      }
+      // 整形後の本文を送り直すのは自動再読込の時だけ。webview には未送信の入力がありうるので、
+      // 再読込を切っているパネルの本文を黙って置き換えない
+      if (sync.endSave(document.getText()) === 'reformatted' && panelState.autoReload) { updateWebview(); }
     };
 
     // 自分の保存の全文を覚え、遅れて届くウォッチャー通知を外部変更と取り違えないようにする
@@ -395,13 +410,19 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
     const fileWatcher = vscode.workspace.createFileSystemWatcher(
       new vscode.RelativePattern(vscode.Uri.file(path.dirname(document.uri.fsPath)), path.basename(document.uri.fsPath))
     );
+    // 監視とポーリングの両方から呼ばれ、読み込みは完了順が前後しうる。後から始めた確認がある時は、
+    // 先の結果（古い内容）を捨てる
+    let diskCheckGeneration = 0;
     const checkDiskContent = async () => {
       if (disposed) { return; }
+      diskCheckGeneration += 1;
+      const generation = diskCheckGeneration;
       try {
         const bytes = await vscode.workspace.fs.readFile(document.uri);
         // 文書と同じエンコーディングで復号する。UTF-8 に決め打ちすると、Shift_JIS などの文書で
         // 自分の保存が外部変更に見え、文字化けした内容を読み込む
         const diskContent = await vscode.workspace.decode(bytes, { encoding: document.encoding });
+        if (generation !== diskCheckGeneration) { return; }
         if (diskContent === document.getText()) { return; }
         // 自分の保存の通知が、次の編集の反映後に遅れて届いた（文書は先へ進んでいる）
         if (sync.isOwnSave(diskContent)) { return; }
@@ -535,15 +556,20 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
     };
 
     const handleSaveCompareFile = async (message: Record<string, unknown>) => {
-      const destination = this.compareTargets.for(panelKey).getSaveDestination();
+      const compareTarget = this.compareTargets.for(panelKey);
+      const destination = compareTarget.getSaveDestination();
+      const encoding = compareTarget.getSaveEncoding();
       if (destination === null) {
         vscode.window.showInformationMessage('比較の右側には保存先がないため、保存されません');
         return;
       }
       if (typeof message.content === 'string') {
         try {
-          // 読み込みと同じく、保存先のファイルのエンコーディングで書く
-          const bytes = await vscode.workspace.encode(message.content, { uri: destination });
+          // 読み込んだ時のエンコーディングで書く。保存先の設定から推すと、設定と違うエンコーディングの
+          // ファイル（BOM 付き UTF-16 など）が保存で変わる
+          const bytes = encoding === null
+            ? await vscode.workspace.encode(message.content, { uri: destination })
+            : await vscode.workspace.encode(message.content, { encoding });
           await vscode.workspace.fs.writeFile(destination, bytes);
         } catch (err) {
           vscode.window.showErrorMessage(`Error saving compare file: ${err instanceof Error ? err.message : String(err)}`);
@@ -1048,6 +1074,15 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
       }
     };
 
+    /** 開いている文書を保存する。この文書の保存なら、失敗しても保存中の扱いを終える。 */
+    const saveOpenDocument = async (opened: vscode.TextDocument): Promise<void> => {
+      try {
+        await opened.save();
+      } finally {
+        if (isThisDocument(opened)) { finishSave(); }
+      }
+    };
+
     const replaceOpenTextDocument = async (
       targetPath: string,
       content: string,
@@ -1058,7 +1093,7 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
         return;
       }
       await applyToOpenDocument(opened, content);
-      await opened.save();
+      await saveOpenDocument(opened);
     };
 
     const handleSaveLinkedMd = async (message: Record<string, unknown>) => {
@@ -1215,26 +1250,15 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
         );
       }
     };
-    /** 関係を足した全文を、開いている文書へ反映する。未保存の内容があった文書は保存しない。 */
-    const writeRelationToOpenDocument = async (
-      opened: vscode.TextDocument,
-      next: string,
-      ownDocument: boolean,
-    ): Promise<void> => {
+    /**
+     * 関係を足した全文を、開いている文書へ反映する。未保存の内容があった文書は保存しない。
+     * 文書の変更は、開いているパネルが外部変更として受け取る。反映の最中に届いた入力との競合も、
+     * その経路が確認を出す。
+     */
+    const writeRelationToOpenDocument = async (opened: vscode.TextDocument, next: string): Promise<void> => {
       const wasDirty = opened.isDirty;
-      if (!ownDocument) {
-        await applyToOpenDocument(opened, next);
-      } else {
-        // この文書への書き換えは自分の操作。外部変更の通知を出さず、webview へ送り直す
-        sync.beginHostEdit(next);
-        try {
-          await applyToOpenDocument(opened, next);
-          updateWebview();
-        } finally {
-          sync.endHostEdit();
-        }
-      }
-      if (!wasDirty) { await opened.save(); }
+      await applyToOpenDocument(opened, next);
+      if (!wasDirty) { await saveOpenDocument(opened); }
     };
 
     const connectNoteGraph = async (from: string, to: string, relationType: RelationType): Promise<void> => {
@@ -1270,7 +1294,7 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
         const next = addRelatedEntry(content, to, (message) => ngLog('WARN', `[noteGraph] ${message}`), relationType);
         if (next !== content) {
           if (opened) {
-            await writeRelationToOpenDocument(opened, next, ownDocument);
+            await writeRelationToOpenDocument(opened, next);
           } else {
             await fs.promises.writeFile(fromPath, next, 'utf8');
           }
@@ -1363,6 +1387,7 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
       themeChangeSubscription.dispose();
       fileWatcher.dispose();
       clearInterval(pollInterval);
+      if (saveEndTimer) { clearTimeout(saveEndTimer); }
       // 入力直後に閉じても最後の編集を捨てない。文書はパネルを閉じた後も残る
       if (sync.hasPending()) {
         void flushPendingEdit();

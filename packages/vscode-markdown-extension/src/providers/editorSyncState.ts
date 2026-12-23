@@ -136,19 +136,6 @@ export class EditorSyncState {
     this.applying = null;
   }
 
-  /**
-   * ホスト自身がこの文書を書き換える（webview の編集の反映ではない）。書き換えの変更通知を
-   * 外部変更と取り違えないように全文を覚える。書き換えの後は {@link endHostEdit} を呼び、
-   * 成功していれば文書を webview へ送り直す。
-   */
-  beginHostEdit(content: string): void {
-    this.applying = content;
-  }
-
-  endHostEdit(): void {
-    this.applying = null;
-  }
-
   /** 自分が保存した全文を記録する。 */
   markSaved(docText: string): void {
     this.recentSaves.push(docText.replaceAll('\r\n', '\n'));
@@ -168,8 +155,14 @@ export class EditorSyncState {
 
   /**
    * 文書の保存が終わった（失敗を含む）。保存中に文書が変わっていれば、その全文を同期点にする。
+   * webview の本文は整形前のままでよい。次の編集は整形後の文書を上書きし、その保存でまた整形される。
    * 保存の完了通知と、保存を呼んだ側の後始末の両方から呼ばれてよい。
-   * @returns reformatted なら、呼び出し側が文書を webview へ送り直す
+   *
+   * 保存中の変更が整形によるものかは見分けられない。保存の最中に別の経路で文書が変わると、
+   * それも同期点に入り、次の編集が上書きする。整形と区別して競合にすると、整形のたびに
+   * 競合の確認が出る。
+   *
+   * @returns reformatted なら、webview の本文が文書より古い。送り直すかは呼び出し側が決める
    */
   endSave(docText: string): SaveOutcome {
     const changed = this.saving && this.changedDuringSave;
@@ -177,15 +170,16 @@ export class EditorSyncState {
     this.changedDuringSave = false;
     if (!changed) { return 'unchanged'; }
     if (this.syncedDocText !== null && sameText(docText, this.syncedDocText)) { return 'unchanged'; }
-    if (this.pending !== null) {
-      // 保存中に次の編集が届いた。webview の方が新しいので送り直さず、次の反映で整形後の文書を上書きする
-      this.syncedDocText = docText;
-      return 'unchanged';
-    }
-    return 'reformatted';
+    this.syncedDocText = docText;
+    // 保存中に次の編集が届いていれば webview の方が新しい。送り直しを求めない
+    return this.pending !== null ? 'unchanged' : 'reformatted';
   }
 
-  classifyDocumentChange(docText: string): DocumentChangeOrigin {
+  /**
+   * @param userInitiated Undo / Redo など、ユーザーがこの文書へ行った操作による変更か。
+   *   保存中でも整形とは見なさない
+   */
+  classifyDocumentChange(docText: string, userInitiated = false): DocumentChangeOrigin {
     if (this.applying !== null && sameText(docText, this.applying)) { return 'synced'; }
     if (this.syncedDocText !== null && sameText(docText, this.syncedDocText)) { return 'synced'; }
     if (this.sentContent !== null && sameText(docText, this.sentContent)) {
@@ -193,7 +187,7 @@ export class EditorSyncState {
       this.syncedDocText = docText;
       return 'synced';
     }
-    if (this.saving) {
+    if (this.saving && !userInitiated) {
       // 保存時の整形による変更。webview へは保存が終わってから送る
       this.changedDuringSave = true;
       return 'synced';

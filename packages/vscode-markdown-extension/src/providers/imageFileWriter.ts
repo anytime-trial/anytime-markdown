@@ -1,6 +1,8 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
+import { isWithinRoot } from '../utils/linkedMdFs';
+
 /**
  * 画像を新しいファイルとして書き、実際に書いたファイル名を返す。同名があれば `-1`・`-2` … を付ける。
  *
@@ -37,10 +39,6 @@ const OVERWRITABLE_IMAGE_EXTENSIONS = new Set([
   '.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.bmp', '.avif',
 ]);
 
-function isInsideDir(target: string, dir: string): boolean {
-  return target.startsWith(dir + path.sep);
-}
-
 function isImagePath(target: string): boolean {
   return OVERWRITABLE_IMAGE_EXTENSIONS.has(path.extname(target).toLowerCase());
 }
@@ -65,7 +63,7 @@ export function resolveImageOverwriteTarget(docDir: string, rawPath: string): st
   if (!relPath || relPath.includes('\0')) { throw new Error('Invalid image path'); }
 
   const absPath = path.resolve(docDir, relPath);
-  if (!isInsideDir(absPath, path.resolve(docDir))) { throw new Error('Path traversal detected'); }
+  if (!isWithinRoot(absPath, docDir)) { throw new Error('Path traversal detected'); }
   if (!isImagePath(absPath)) { throw new Error('Not an image file'); }
 
   let realPath: string;
@@ -79,13 +77,28 @@ export function resolveImageOverwriteTarget(docDir: string, rawPath: string): st
     }
     throw err;
   }
-  if (!isInsideDir(realPath, realDocDir)) { throw new Error('Path traversal detected'); }
+  if (!isWithinRoot(realPath, realDocDir)) { throw new Error('Path traversal detected'); }
   if (!isImagePath(realPath)) { throw new Error('Not an image file'); }
   if (!fs.statSync(realPath).isFile()) { throw new Error('Image not found'); }
   return realPath;
 }
 
-/** 文書フォルダ配下の既存の画像ファイルを上書きする（{@link resolveImageOverwriteTarget} の検査を通す）。 */
+/**
+ * 文書フォルダ配下の既存の画像ファイルを上書きする（{@link resolveImageOverwriteTarget} の検査を通す）。
+ *
+ * 検査の後に対象が消される・symlink に差し替えられる場合に備え、新規作成せず、symlink をたどらずに
+ * 開く。開いたものが通常のファイルであることを確かめてから、その記述子へ書く。
+ * 途中のフォルダの差し替えまでは防がない（文書フォルダへ書ける相手が前提になるため）。
+ */
 export function overwriteExistingImageFile(docDir: string, rawPath: string, data: Uint8Array): void {
-  fs.writeFileSync(resolveImageOverwriteTarget(docDir, rawPath), data);
+  const target = resolveImageOverwriteTarget(docDir, rawPath);
+  // O_NOFOLLOW は Windows に無い（undefined）。その場合は付けない
+  const fd = fs.openSync(target, fs.constants.O_WRONLY | (fs.constants.O_NOFOLLOW ?? 0));
+  try {
+    if (!fs.fstatSync(fd).isFile()) { throw new Error('Image not found'); }
+    fs.ftruncateSync(fd);
+    fs.writeFileSync(fd, data);
+  } finally {
+    fs.closeSync(fd);
+  }
 }

@@ -1,7 +1,7 @@
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { resolveImageOverwriteTarget } from '../imageFileWriter';
+import { overwriteExistingImageFile, resolveImageOverwriteTarget } from '../imageFileWriter';
 
 describe('resolveImageOverwriteTarget', () => {
   let root: string;
@@ -71,5 +71,28 @@ describe('resolveImageOverwriteTarget', () => {
 
   it('rejects a malformed encoding', () => {
     expect(() => resolveImageOverwriteTarget(docDir, 'images/%E0%A4%A.png')).toThrow('Invalid image path');
+  });
+});
+
+describe('overwriteExistingImageFile', () => {
+  let docDir: string;
+
+  beforeEach(() => {
+    docDir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'image-overwrite-write-')));
+    fs.writeFileSync(path.join(docDir, 'a.png'), 'old content that is longer');
+  });
+
+  afterEach(() => {
+    fs.rmSync(docDir, { recursive: true, force: true });
+  });
+
+  it('replaces the whole content of the existing image', () => {
+    overwriteExistingImageFile(docDir, 'a.png', Buffer.from('new'));
+    expect(fs.readFileSync(path.join(docDir, 'a.png'), 'utf8')).toBe('new');
+  });
+
+  it('does not create a file that does not exist', () => {
+    expect(() => overwriteExistingImageFile(docDir, 'b.png', Buffer.from('new'))).toThrow('Image not found');
+    expect(fs.existsSync(path.join(docDir, 'b.png'))).toBe(false);
   });
 });

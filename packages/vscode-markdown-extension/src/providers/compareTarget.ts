@@ -7,21 +7,30 @@
  */
 export class CompareTarget<TUri> {
   private file: TUri | null = null;
+  private fileEncoding: string | null = null;
   private pendingContent: string | null = null;
 
-  startWithFile(uri: TUri): void {
+  /** @param encoding 読み込んだ時のエンコーディング。保存で同じものを使うために覚える */
+  startWithFile(uri: TUri, encoding: string | null = null): void {
     this.file = uri;
+    this.fileEncoding = encoding;
     this.pendingContent = null;
   }
 
   /** 保存先を持たない内容で比較を始める。内容はパネルの準備後に {@link takePendingContent} で渡す。 */
   startWithContent(content: string): void {
     this.file = null;
+    this.fileEncoding = null;
     this.pendingContent = content;
   }
 
   getSaveDestination(): TUri | null {
     return this.file;
+  }
+
+  /** 保存先のファイルを読み込んだ時のエンコーディング。分からなければ null。 */
+  getSaveEncoding(): string | null {
+    return this.fileEncoding;
   }
 
   takePendingContent(): string | null {
@@ -40,10 +49,12 @@ export class CompareTarget<TUri> {
    */
   clearSaveDestination(): void {
     this.file = null;
+    this.fileEncoding = null;
   }
 
   clear(): void {
     this.file = null;
+    this.fileEncoding = null;
     this.pendingContent = null;
   }
 }

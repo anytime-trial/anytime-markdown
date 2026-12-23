@@ -37,6 +37,18 @@ describe('CompareTarget', () => {
     expect(target.getSaveDestination()).toBeNull();
   });
 
+  // 保存先の設定から推すと、BOM 付き UTF-16 などのファイルが保存で UTF-8 に変わる
+  it('remembers the encoding the file was read with, and forgets it with the destination', () => {
+    const target = new CompareTarget<string>();
+    target.startWithFile('file:///b.md', 'utf16le');
+    expect(target.getSaveEncoding()).toBe('utf16le');
+    target.clearSaveDestination();
+    expect(target.getSaveEncoding()).toBeNull();
+    target.startWithFile('file:///b.md', 'shiftjis');
+    target.startWithContent('commit content');
+    expect(target.getSaveEncoding()).toBeNull();
+  });
+
   it('clearSaveDestination keeps the content waiting for the panel', () => {
     const target = new CompareTarget<string>();
     target.startWithContent('commit content');
