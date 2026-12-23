@@ -8,7 +8,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Changed
 
+- Bundled skill `anytime-dev-retro`: improvement proposals are now filed as GitHub issues (label `retro`) instead of tickets. The skill never adds the `agent` label, so a human decides whether to start the work.
 - Bundled skill `anytime-dev-retro`: the delegation rate no longer counts documentation-only skips (exclusion ID `E6`) in its denominator. Their count is reported as `declinedDocOnly`.
+
+### Removed
+
+- Removed the Task Completion Rate (TCR) metric. It was calculated from tickets under `.tickets/`, which are no longer used.
 
 ## [2.2.0] - 2026-12-22
 

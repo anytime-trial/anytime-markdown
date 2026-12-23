@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Removed
 
+- Removed the Task Completion Rate (TCR) card. It was calculated from tickets under `.tickets/`, which are no longer used.
 - Removed the Chat tab.
 - Removed "Export to Agent Note" from the context menu of the C4 diagram.
 
