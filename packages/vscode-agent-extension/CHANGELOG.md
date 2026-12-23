@@ -32,6 +32,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   - `anytime-doc-authoring`: lists may now be nested up to three levels, and the technical article rules no longer recommend restating points with "in other words".
   - `anytime-doc-authoring`, `anytime-dev-cycle`: a test specification is now also written when a release procedure asks for one for a new feature, not only when you ask.
 
+### Fixed
+
+- Fixed the extension stopping partway through startup when `~/.claude/settings.json` is not writable or does not have the shape of a settings file. Only hook registration is skipped; Agent Mapping, Git Activity, worktree ownership and the Kill Switch keep working. A `settings.json` with an unexpected shape is left untouched.
+- Fixed errors when commands meant for tree rows, such as "Delete AI Note Page", were run from the Command Palette. These commands are no longer listed there.
+- Fixed "Copy AI Note Path" copying the path of `anytime-context.md`, a file that is never created. It now copies the path of the latest note page.
+- Fixed work snapshots being taken in the repository that contains the extension host's working directory when no folder is open.
+- Fixed the Codex handoff failing to start its terminal on Windows. On Windows, and when the handoff text is long, the text is no longer passed as an argument; Codex is told to read the handoff doc instead.
+- Fixed a burst of warnings about past destructive git operations when the same folder is opened with another profile or connection (for example WSL and local). With no record of earlier warnings, only operations after startup are reported.
+- Fixed the `anytime-note` skill pointing at the old notes folder after the workspace folder is moved, renamed or copied. If the body has not been edited, it is rewritten with the new path.
+- Fixed the worktree ownership and Git Activity lists staying stale until refreshed by hand. Worktree ownership refreshes every 10 seconds while visible; Git Activity refreshes when new records arrive and after a snapshot is created.
+- Fixed "Copy Command" in worktree ownership embedding the branch name into the command as-is. Branch names with symbols are replaced with safe characters, and the base branch is stated explicitly.
+
 ## [2.2.0] - 2026-12-22
 
 ### Added

@@ -133,6 +133,68 @@ describe('installTemplatedSkill', () => {
     }
   });
 
+  // ワークスペースを移動・改名・コピーすると、埋め込んだ絶対パスだけが古くなる。
+  it('既存 SKILL.md との差がプレースホルダの値だけなら、新しい値で上書きする', () => {
+    const stale = TEMPLATE_BODY.replaceAll('__NOTE_DIR__', '/old/ws/.anytime/notes').replaceAll(
+      '__IMAGES_DIR__',
+      '/old/ws/.anytime/notes/images',
+    );
+    const env = setupEnv({ existingSkill: stale });
+    try {
+      const result = installTemplatedSkill({
+        claudeDir: env.claudeDir,
+        extensionPath: env.extensionPath,
+        skillName: 'anytime-note',
+        placeholders: PLACEHOLDERS,
+      });
+
+      expect(result.installed).toBe(true);
+      expect(result.preserved).toBe(false);
+      const target = path.join(env.claudeDir, 'skills', 'anytime-note', 'SKILL.md');
+      expect(fs.readFileSync(target, 'utf-8')).toBe(RENDERED);
+    } finally {
+      env.cleanup();
+    }
+  });
+
+  it('プレースホルダの値に加えて本文も編集されていれば preserved', () => {
+    const edited = `${TEMPLATE_BODY.replaceAll('__NOTE_DIR__', '/old/notes').replaceAll('__IMAGES_DIR__', '/old/notes/images')}\n自分で足した行\n`;
+    const env = setupEnv({ existingSkill: edited });
+    try {
+      const result = installTemplatedSkill({
+        claudeDir: env.claudeDir,
+        extensionPath: env.extensionPath,
+        skillName: 'anytime-note',
+        placeholders: PLACEHOLDERS,
+      });
+
+      expect(result.preserved).toBe(true);
+      const target = path.join(env.claudeDir, 'skills', 'anytime-note', 'SKILL.md');
+      expect(fs.readFileSync(target, 'utf-8')).toBe(edited);
+    } finally {
+      env.cleanup();
+    }
+  });
+
+  it('プレースホルダの位置に複数行が入っていれば、編集とみなして preserved', () => {
+    const edited = TEMPLATE_BODY.replaceAll('__NOTE_DIR__', '/old/notes`\n勝手な行\n`x').replaceAll(
+      '__IMAGES_DIR__',
+      '/old/notes/images',
+    );
+    const env = setupEnv({ existingSkill: edited });
+    try {
+      const result = installTemplatedSkill({
+        claudeDir: env.claudeDir,
+        extensionPath: env.extensionPath,
+        skillName: 'anytime-note',
+        placeholders: PLACEHOLDERS,
+      });
+      expect(result.preserved).toBe(true);
+    } finally {
+      env.cleanup();
+    }
+  });
+
   it('force: true は差分があっても上書きする', () => {
     const env = setupEnv({ existingSkill: '# locally edited\n' });
     try {

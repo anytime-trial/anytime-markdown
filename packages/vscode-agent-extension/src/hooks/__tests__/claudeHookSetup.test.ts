@@ -619,6 +619,24 @@ describe('setupClaudeHooks', () => {
     expect(result).toBe(false);
   });
 
+  // JSON としては正しいが設定の形でないものを書き換えると、TypeError で拡張の起動が止まるか、
+  // 利用者の内容を失う。読めない設定と同じく、触らずに中止する。
+  test.each([
+    ['最上位が null', 'null'],
+    ['最上位が配列', '[]'],
+    ['最上位が文字列', '"x"'],
+    ['hooks が配列', '{"hooks":[]}'],
+    ['hooks のイベントが配列でない', '{"hooks":{"PreToolUse":{}}}'],
+    ['hooks のエントリがオブジェクトでない', '{"hooks":{"Stop":["x"]}}'],
+    ['エントリの hooks が配列でない', '{"hooks":{"Stop":[{"hooks":"x"}]}}'],
+  ])('settings.json の形が想定外（%s）なら、書き換えずに false を返す', (_label, content) => {
+    const settingsPath = path.join(tmpHome, '.claude', 'settings.json');
+    fs.writeFileSync(settingsPath, content, 'utf-8');
+    const { setupClaudeHooks } = loadModule();
+    expect(setupClaudeHooks(tmpWorkspace)).toBe(false);
+    expect(fs.readFileSync(settingsPath, 'utf-8')).toBe(content);
+  });
+
   test('settings.json が存在しない（ENOENT）場合は空の設定で続行する', () => {
     // ENOENT は「設定ファイル未作成」として許容 → hooks を初期化して true を返す
     const { setupClaudeHooks } = loadModule();

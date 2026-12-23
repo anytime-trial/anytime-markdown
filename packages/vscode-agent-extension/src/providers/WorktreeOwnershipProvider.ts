@@ -14,6 +14,7 @@ import {
   describeIdleSince,
   type OwnershipRow,
   parseWorktreeList,
+  worktreeAddCommand,
 } from './worktreeOwnershipModel';
 
 type WorktreeOwnershipItemInput =
@@ -44,11 +45,6 @@ function isAirspaceClaim(value: unknown): value is AirspaceClaim {
 
 // 文言は兄弟ビュー（GitActivityItem）に合わせて日本語直書きにする。
 // 同じサイドバーに並ぶビューで言語が食い違うと読み手が混乱するため。
-function commandForWorktree(branch: string | null): string {
-  const suffix = branch === null || branch === '' ? 'new-work' : `${branch.replaceAll('/', '-')}-next`;
-  return `git worktree add .worktrees/${suffix} -b ${suffix}`;
-}
-
 function itemLabel(input: WorktreeOwnershipItemInput): string {
   if (input.kind === 'error') return '作業ツリーの占有状況を取得できません';
   if (input.row.orphan) return `孤立クレーム  ${input.row.worktreePath}`;
@@ -101,7 +97,7 @@ export class WorktreeOwnershipItem extends vscode.TreeItem {
 
     this.tooltip = itemTooltip(input.row);
     this.contextValue = 'worktreeOwnershipRow';
-    this.worktreeCommand = commandForWorktree(input.row.branch);
+    this.worktreeCommand = worktreeAddCommand(input.row.branch);
     this.iconPath =
       input.row.state === 'occupied'
         ? new vscode.ThemeIcon('lock', new vscode.ThemeColor('charts.yellow'))

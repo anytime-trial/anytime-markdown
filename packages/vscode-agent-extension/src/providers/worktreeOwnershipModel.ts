@@ -163,3 +163,22 @@ export function buildOwnershipRows(
   return rows;
 }
 
+
+/** 基点としてコマンドへそのまま書ける ref 名。シェルが解釈する文字と、オプションに見える先頭の `-` を除く。 */
+const SAFE_REF = /^[A-Za-z0-9._/][A-Za-z0-9._/-]*$/;
+
+/**
+ * 隣に worktree を作るコマンドを組み立てる。**実行はしない**（クリップボードへ渡すだけ）。
+ *
+ * git の ref 名は `;` `$()` `|` バッククォートを許し、孤立クレームではクレームの JSON の値がそのまま来る。
+ * 貼り付けた先のシェルで解釈されないよう、名前は安全な文字へ置き換える。引用符で囲む方法は採らない
+ * （貼り付け先が bash か PowerShell か cmd.exe か分からず、引用の規則が揃わないため）。
+ */
+export function worktreeAddCommand(branch: string | null): string {
+  const sanitized = (branch ?? '').replaceAll(/[^A-Za-z0-9._-]/g, '-').replace(/^[-.]+/, '');
+  if (sanitized === '') return 'git worktree add .worktrees/new-work -b new-work';
+  const name = `${sanitized}-next`;
+  // 基点を省くと、貼り付けた先の HEAD から枝分かれする。その行のブランチを明示する。
+  const base = branch !== null && SAFE_REF.test(branch) ? ` ${branch}` : '';
+  return `git worktree add .worktrees/${name} -b ${name}${base}`;
+}

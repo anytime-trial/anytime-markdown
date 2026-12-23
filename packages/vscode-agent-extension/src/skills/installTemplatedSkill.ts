@@ -46,6 +46,53 @@ function renderTemplate(template: string, placeholders: Readonly<Record<string, 
   return rendered;
 }
 
+/**
+ * current が「テンプレートのプレースホルダへ何らかの 1 行の値を入れただけのもの」か。
+ *
+ * プレースホルダの値はワークスペースの絶対パスで、フォルダを移動・改名・コピーすると古くなる。
+ * 展開結果との単純な比較では、それが「ローカル編集あり」に見えて古いパスのまま保持されてしまう。
+ * 前回の展開値を marker に残して比べる方法は採らない（marker はフォルダと一緒にコピーされ、
+ * 版数だけを持つ共有の形式でもあるため）。
+ */
+export function differsOnlyInPlaceholderValues(
+  template: string,
+  placeholderKeys: readonly string[],
+  current: string,
+): boolean {
+  if (placeholderKeys.length === 0) return false;
+  // 正規表現を組み立てず、プレースホルダで区切った固定部分が順に現れるかを見る（入力長に対して線形）。
+  let literals = [template];
+  for (const key of placeholderKeys) literals = literals.flatMap((part) => part.split(key));
+  if (literals.length === 1) return false;
+
+  const first = literals[0];
+  const last = literals[literals.length - 1];
+  if (!current.startsWith(first) || !current.endsWith(last)) return false;
+  if (current.length < first.length + last.length) return false;
+
+  let pos = first.length;
+  for (const literal of literals.slice(1, -1)) {
+    const next = current.indexOf(literal, pos);
+    if (next === -1 || current.slice(pos, next).includes('\n')) return false;
+    pos = next + literal.length;
+  }
+  const tailStart = current.length - last.length;
+  return tailStart >= pos && !current.slice(pos, tailStart).includes('\n');
+}
+
+/**
+ * ファイルの内容を返す。無ければ null。existsSync → readFileSync の TOCTOU を避けるため readFileSync を
+ * 直接呼び ENOENT で不在を判定する（CodeQL `js/file-system-race`）。
+ */
+function readIfExists(filePath: string): string | null {
+  try {
+    return fs.readFileSync(filePath, 'utf-8');
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    throw err;
+  }
+}
+
 export function installTemplatedSkill(opts: InstallTemplatedSkillOptions): InstallTemplatedSkillResult {
   const logger = opts.logger ?? NOOP_LOGGER;
   const force = opts.force === true;
@@ -78,26 +125,20 @@ export function installTemplatedSkill(opts: InstallTemplatedSkillOptions): Insta
     upgraded = recorded === undefined || recorded < opts.version;
   }
 
-  // existsSync → readFileSync の TOCTOU を避けるため readFileSync を直接呼び ENOENT で
-  // 不在を判定する。CodeQL `js/file-system-race` の対象 (`installTemplatedSkill.ts`) を解消する。
   if (!force && !upgraded) {
-    let current: string | null = null;
-    try {
-      current = fs.readFileSync(targetPath, 'utf-8');
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
-        throw err;
-      }
-    }
+    const current = readIfExists(targetPath);
     if (current !== null) {
       if (current === rendered) {
         logger.info(`[install-skills] ${opts.skillName} SKILL.md up-to-date`);
         return { installed: false, skipped: true, preserved: false, upgraded: false };
       }
-      logger.info(
-        `[install-skills] ${opts.skillName} SKILL.md exists with local edits, preserving (pass force: true to overwrite)`,
-      );
-      return { installed: false, skipped: false, preserved: true, upgraded: false };
+      if (!differsOnlyInPlaceholderValues(template, Object.keys(opts.placeholders), current)) {
+        logger.info(
+          `[install-skills] ${opts.skillName} SKILL.md exists with local edits, preserving (pass force: true to overwrite)`,
+        );
+        return { installed: false, skipped: false, preserved: true, upgraded: false };
+      }
+      logger.info(`[install-skills] ${opts.skillName} SKILL.md has stale placeholder values, re-rendering`);
     }
   }
 
