@@ -1,6 +1,6 @@
 # CLAUDE.md（anytime-markdown プロジェクト固有）
 
-更新日: 2026-12-23
+更新日: 2026-12-21
 
 > 汎用の作業スタイル・Git・サブエージェント・応答ルールは `~/.claude/CLAUDE.md`（global）、ツール中立規約（リポジトリ構成・出力先・モノレポ・Git 基本）は `AGENTS.md`（重複時はそちらが優先）。本ファイルは Claude 固有の補足のみ。根拠・経緯・実測値は `.claude/docs/claude-md-rationale.md`（常時ロードしない）に置き、本文へ戻さない。
 
@@ -9,6 +9,13 @@
 - docsRoot: /Shared/anytime-markdown-docs
 - spec / proposal / plan / review / report は docsRoot 配下へ出力する（コード repo 内に置かない）。例外はマニュアル（type: manual）で、本リポジトリの `docs/manual/` が正本。
 - スキル・ドキュメント内の `<docsRoot>` は本節の値に読み替える。スキル本文へ絶対パスを直接書かない。`anytime-dev-cycle` の preflight.cjs は本節の `- docsRoot:` 行を自動解決する。
+
+## チケット保存先（ticketsRoot）
+
+- ticketsRoot: /Shared/anytime-ticket（独立 git リポジトリ・ブランチ `main`）。正本は `<ticketsRoot>/.tickets/*.md`、アーカイブは `.tickets/archive/`。
+- 本リポジトリに `.tickets/` を作らない。
+- ID はリポジトリ全体で通番。起票前に既存の最大 ID を確認する（`tickets-core` の `nextTicketId` に既存 ID 配列を渡す）。ticketsRoot は複数ワークスペース共有で、frontmatter `workspace`（対象プロジェクトのフォルダ名。例: `anytime-markdown`）で区別する。
+- 起票後は `npx tsx` で `tickets-core` の `parseTicketMarkdown` + `validateTicketFrontmatter` に全件通し、ID 重複と `dependencies` の実在を確認する。
 
 ## Claude 固有のドキュメント参照
 
