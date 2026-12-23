@@ -4,9 +4,10 @@
 // 使い方（ワークスペースルートで実行）:
 //   node delegation-triage.cjs --paths <p1,p2,...> --files <n> --lines <n>
 //     [--severity low|medium|high] [--verify "<cmd>"] [--interactive-design "<理由>"]
+//     [--manual-verify "<理由>"] [--doc-only "<理由>"]
 //     [--workspace <dir>] [--json]
 //
-// 終了コード: 0 = 判定成功（main / codex 共通）/ 2 = 引数不備
+// 終了コード: 0 = 判定成功（main / codex / replan 共通）/ 2 = 引数不備
 
 const fs = require('node:fs');
 const path = require('node:path');
@@ -16,6 +17,7 @@ const NPM_LIFECYCLE_SHORTHANDS = new Set(['test', 'start', 'stop', 'restart']);
 const USAGE =
   '使い方: node delegation-triage.cjs --paths <p1,p2,...> --files <n> --lines <n> ' +
   '[--severity low|medium|high] [--verify "<cmd>"] [--interactive-design "<理由>"] ' +
+  '[--manual-verify "<理由>"] [--doc-only "<理由>"] ' +
   '[--workspace <dir>] [--json]';
 
 class ArgumentError extends Error {}
@@ -29,6 +31,8 @@ function parseArgs(argv) {
     '--lines',
     '--severity',
     '--verify',
+    '--manual-verify',
+    '--doc-only',
     '--interactive-design',
     '--workspace',
   ]);
@@ -67,6 +71,8 @@ function parseArgs(argv) {
     lines: parseCount('--lines'),
     severity,
     verify: values['--verify'] ?? null,
+    manualVerify: values['--manual-verify'] ?? null,
+    docOnly: values['--doc-only'] ?? null,
     interactiveDesign: values['--interactive-design'] ?? null,
     workspace: path.resolve(values['--workspace'] ?? process.cwd()),
     json: values.json === true,
@@ -165,19 +171,31 @@ function checkVerifyCommand(command, workspace) {
   return unchecked;
 }
 
-/** E1 → E5 → E3 → E4 → E2 の順で委譲可否を判定する。 */
+/** E1 → E5 → E6 → 検証 → E4 → E2 の順で委譲可否を判定する。 */
 function decideDelegation(inputs) {
   let exclusion = null;
-  let verify = { available: true, checked: false, status: 'unchecked' };
+  let verify = { checked: false, status: 'unchecked' };
 
   if (inputs.severity === 'high') {
     exclusion = 'E1';
   } else if (inputs.paths.length === 0) {
     exclusion = 'E5';
+  } else if (typeof inputs.docOnly === 'string' && inputs.docOnly.trim() !== '') {
+    exclusion = 'E6';
+  } else if (typeof inputs.manualVerify === 'string' && inputs.manualVerify.trim() !== '') {
+    exclusion = 'E3';
+    verify = { checked: false, status: 'manual' };
   } else {
+    if (typeof inputs.verify !== 'string' || inputs.verify.trim() === '') {
+      throw new ArgumentError(
+        '--verify は必須です。自動検証が無いタスクは --manual-verify "<理由>"、文書だけのタスクは --doc-only "<理由>" を指定してください',
+      );
+    }
     verify = checkVerifyCommand(inputs.verify, inputs.workspace);
-    if (!verify.available) exclusion = 'E3';
-    else if (typeof inputs.interactiveDesign === 'string' && inputs.interactiveDesign.trim() !== '') {
+    if (!verify.available) {
+      return { decision: 'replan', exclusion: 'E3', verifyChecked: verify.checked, verifyStatus: 'ng' };
+    }
+    if (typeof inputs.interactiveDesign === 'string' && inputs.interactiveDesign.trim() !== '') {
       exclusion = 'E4';
     } else if (inputs.files <= 1 && inputs.lines < 20) {
       exclusion = 'E2';
@@ -198,6 +216,7 @@ const EXCLUSION_DESCRIPTIONS = {
   E3: '検証手段が実行不能',
   E4: '対話的な設計判断あり',
   E5: '対象パス未確定',
+  E6: '文書・規範文が成果物',
 };
 
 /** ルート宣言へ貼れる日本語 1 行を組み立てる。 */
@@ -207,6 +226,12 @@ function formatLine(result, inputs) {
     const caution =
       result.verifyStatus === 'unchecked' ? '※検証コマンドは未検査。委譲前に実行できることを確かめる' : '';
     return `実行手段: codex — 除外なし（${detail}）${caution}`;
+  }
+  if (result.decision === 'replan') {
+    return `実行手段: 未定[E3] — 検証手段が実行不能。段3 の分解停止条件へ戻る（${detail}）`;
+  }
+  if (result.verifyStatus === 'manual') {
+    return `実行手段: main[E3] — 人手のみ試験（${detail}）`;
   }
   return `実行手段: main[${result.exclusion}] — ${EXCLUSION_DESCRIPTIONS[result.exclusion]}（${detail}）`;
 }
@@ -219,6 +244,8 @@ function evaluate(inputs) {
     lines: inputs.lines,
     severity: inputs.severity,
     verify: inputs.verify,
+    manualVerify: inputs.manualVerify ?? null,
+    docOnly: inputs.docOnly ?? null,
     interactiveDesign: inputs.interactiveDesign,
   };
   return {

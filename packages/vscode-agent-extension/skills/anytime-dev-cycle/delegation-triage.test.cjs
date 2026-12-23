@@ -46,6 +46,8 @@ describe('parseArgs', () => {
       lines: 120,
       severity: 'low',
       verify: null,
+      manualVerify: null,
+      docOnly: null,
       interactiveDesign: null,
       json: false,
     });
@@ -202,7 +204,8 @@ describe('decideDelegation', () => {
   it.each([
     ['E1', { severity: 'high', paths: [], verify: null, files: 0, lines: 0 }],
     ['E5', { paths: [], verify: null, files: 0, lines: 0 }],
-    ['E3', { verify: null }],
+    ['E3', { verify: null, manualVerify: '目視で確認する' }],
+    ['E6', { verify: null, docOnly: '規約の改訂' }],
     ['E4', { interactiveDesign: '対話で API を決める' }],
     ['E2', { files: 1, lines: 19 }],
   ])('%s の除外分岐で main を選ぶ', (exclusion, overrides) => {
@@ -229,6 +232,30 @@ describe('decideDelegation', () => {
 
   it('空文字の interactive-design は E4 にしない', () => {
     expect(decideDelegation(inputs({ interactiveDesign: '   ' })).decision).toBe('codex');
+  });
+
+  it.each([null, '  '])('検証も理由も無ければ引数エラーにする（%s）', (verify) => {
+    expect(() => decideDelegation(inputs({ verify, manualVerify: ' ', docOnly: ' ' }))).toThrow(ArgumentError);
+  });
+
+  it('文書のみを人手試験より優先し、検証を調べない', () => {
+    expect(decideDelegation(inputs({ docOnly: '規約の改訂', manualVerify: '目視' }))).toEqual({
+      decision: 'main', exclusion: 'E6', verifyChecked: false, verifyStatus: 'unchecked',
+    });
+  });
+
+  it('人手試験を検証コマンドより優先する', () => {
+    const base = inputs({ manualVerify: '目視', verify: 'npx tsc -p missing.json' });
+    const result = decideDelegation(base);
+    expect(result).toEqual({ decision: 'main', exclusion: 'E3', verifyChecked: false, verifyStatus: 'manual' });
+    expect(formatLine(result, base)).toBe('実行手段: main[E3] — 人手のみ試験（files=3 lines=120 severity=low verify=manual）');
+  });
+
+  it('実行不能な検証では E4 と E2 より先に再計画を選ぶ', () => {
+    const base = inputs({ verify: 'npx tsc -p missing.json', interactiveDesign: '対話', files: 1, lines: 1 });
+    const result = decideDelegation(base);
+    expect(result).toEqual({ decision: 'replan', exclusion: 'E3', verifyChecked: true, verifyStatus: 'ng' });
+    expect(formatLine(result, base)).toBe('実行手段: 未定[E3] — 検証手段が実行不能。段3 の分解停止条件へ戻る（files=1 lines=1 severity=low verify=ng）');
   });
 });
 
@@ -278,6 +305,8 @@ describe('CLI', () => {
         lines: 120,
         severity: 'low',
         verify: 'custom verify',
+        manualVerify: null,
+        docOnly: null,
         interactiveDesign: null,
       },
       line: '実行手段: codex — 除外なし（files=3 lines=120 severity=low verify=unchecked）※検証コマンドは未検査。委譲前に実行できることを確かめる',
@@ -292,5 +321,25 @@ describe('CLI', () => {
     expect(result.stdout).toBe('');
     expect(result.stderr).toContain('--lines は必須です');
     expect(result.stderr).toContain('使い方:');
+  });
+
+  it('評価時の検証未指定も終了コード 2 にする', () => {
+    const result = spawnSync(process.execPath, [script, '--paths', 'a.ts', '--files', '1', '--lines', '1'], {
+      encoding: 'utf8',
+    });
+    expect(result.status).toBe(2);
+    expect(result.stdout).toBe('');
+    expect(result.stderr).toContain('--verify は必須です。自動検証が無いタスクは --manual-verify "<理由>"、文書だけのタスクは --doc-only "<理由>" を指定してください');
+  });
+
+  it('理由を JSON に保持する', () => {
+    const result = spawnSync(process.execPath, [
+      script, '--paths', 'a.md', '--files', '1', '--lines', '1',
+      '--manual-verify', '目視', '--doc-only', '規約', '--json',
+    ], { encoding: 'utf8' });
+    expect(result.status).toBe(0);
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      decision: 'main', exclusion: 'E6', inputs: { manualVerify: '目視', docOnly: '規約' },
+    });
   });
 });
