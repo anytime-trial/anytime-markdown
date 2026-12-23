@@ -17,18 +17,6 @@ import {
 } from '@anytime-markdown/cms-core';
 
 import {
-  TICKET_ASSIGNEES,
-  TICKET_PRIORITIES,
-  TICKET_STATUSES,
-  createTicketProvider,
-  type CreateTicketInput,
-  type TicketProviderConfig,
-  type TicketAssignee,
-  type TicketPriority,
-  type TicketStatus,
-} from '@anytime-markdown/tickets-core';
-
-import {
   fetchRankingFromOpenAlex,
   formatRankingToTsv,
   parseWrittenList,
@@ -42,9 +30,6 @@ interface PapersConfig {
   patentsPrefix: string;
   mailto: string;
 }
-
-/** チケット正本ストア（TicketProvider）への登録設定。設定が揃った場合のみ create_ticket を登録する */
-export type TicketsConfig = TicketProviderConfig;
 
 type ToolArgs = Record<string, unknown>;
 type ToolResult = { content: Array<{ type: 'text'; text: string }> };
@@ -92,23 +77,10 @@ const markPaperWrittenParams: Record<string, z.ZodType> = {
   arxivId: z.string().describe('arXiv ID of the paper to mark as written'),
 };
 
-const createTicketParams: Record<string, z.ZodType> = {
-  title: z.string().min(1).describe('Ticket title'),
-  description: z.string().optional().describe('Body of the "概要 (Description)" section'),
-  status: z.enum(TICKET_STATUSES).optional().describe('Ticket status (default: backlog)'),
-  priority: z.enum(TICKET_PRIORITIES).optional().describe('Ticket priority (default: medium)'),
-  assignee: z.enum(TICKET_ASSIGNEES).optional().describe('Assignee: agent (AI) or user (human)'),
-  workspace: z.string().optional().describe('Target project identifier, usually its folder name (e.g. "my-app")'),
-  dependencies: z.array(z.string()).optional().describe('Preceding ticket IDs (e.g. ["T-12"])'),
-  estimate: z.number().optional().describe('Estimated effort in minutes'),
-  creator: z.string().optional().describe('Creator name (default: mcp-cms-remote)'),
-};
-
 export function createRemoteMcpServer(
   client: S3Client,
   config: CmsConfig,
   rankingsConfig?: PapersConfig,
-  ticketsConfig?: TicketsConfig,
   googleDriveConfig?: { serviceAccountKeyJson: string },
 ): McpServer {
   const server = new McpServer({
@@ -239,36 +211,6 @@ export function createRemoteMcpServer(
       {}, async () => {
         const entries = await listPatentFiles(client, rankingsConfig);
         return { content: [{ type: 'text', text: JSON.stringify(entries, null, 2) }] };
-      });
-  }
-
-  if (ticketsConfig) {
-    registerTool(server, 'create_ticket',
-      'Register a new ticket into the ticket management system (default provider: .tickets/ in the GitHub ticket repository). ID is auto-numbered.',
-      createTicketParams, async (args) => {
-        const input: CreateTicketInput = {
-          title: args.title as string,
-          status: (args.status as TicketStatus | undefined) ?? 'backlog',
-          priority: (args.priority as TicketPriority | undefined) ?? 'medium',
-          creator: (args.creator as string | undefined) ?? 'mcp-cms-remote',
-          now: new Date().toISOString(),
-        };
-        if (args.description !== undefined) input.description = args.description as string;
-        if (args.assignee !== undefined) input.assignee = args.assignee as TicketAssignee;
-        if (args.workspace !== undefined) input.workspace = args.workspace as string;
-        if (args.dependencies !== undefined) input.dependencies = args.dependencies as string[];
-        if (args.estimate !== undefined) input.estimate = args.estimate as number;
-        const created = await createTicketProvider(ticketsConfig).create(input);
-        return {
-          content: [{
-            type: 'text',
-            text: JSON.stringify({
-              id: created.frontmatter.id,
-              path: created.path,
-              status: created.frontmatter.status,
-            }),
-          }],
-        };
       });
   }
 

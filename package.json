@@ -62,7 +62,6 @@
     "packages/code-analysis-python",
     "packages/trail-activity",
     "packages/trail-db",
-    "packages/tickets-core",
     "packages/trail-viewer",
     "packages/graph-viewer",
     "packages/cooccurrence-viewer",
