@@ -38,7 +38,7 @@ issue を close するのは人である。tick も子セッションも close �
 
 このほか、次の 2 つを解決しておく。
 
-- **委譲マーカーの置き場所** `<delegations>`: `$(git rev-parse --path-format=absolute --git-common-dir)/anytime/issue-delegations`。`.git/` 配下なのでコミットされず、全 worktree で共有される。
+- **委譲マーカーの置き場所** `<delegations>`: 環境変数 `ANYTIME_ISSUE_DELEGATIONS_DIR` があればその値、無ければ `$(git rev-parse --path-format=absolute --git-common-dir)/anytime/issue-delegations`。既定は `.git/` 配下なのでコミットされず、全 worktree で共有される。環境変数は、受け入れカナリアがマーカーを sandbox へ隔離するために使う。
 - **成果物ドキュメントの保存先** `<docsRoot>`: コードワークスペースの `CLAUDE.md`「ドキュメント保存先（docsRoot）」節の値（手順 6 の `--add-dir <docsRoot>` と §1.1 の成果物リンク契約で使う。節が無いプロジェクトでは docsRoot 関連の契約と `--add-dir` を省略する）。
 
 **同じリポジトリのループは 1 か所で回す**。着手の排他は `<delegations>` のマーカーが担い、別のマシン・別のクローンのループとは排他しない。

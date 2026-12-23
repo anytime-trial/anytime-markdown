@@ -16,7 +16,7 @@ description: 手動起動専用（`/anytime-loop-stop`。モデルは自動起�
 1. **停止対象の列挙**: `CronList` で `prompt` に `/anytime-loop-start` を含む recurring ジョブを全て拾う。
    - **複数見つかったら全て削除する**（`/loop` 併用等でループが多重化した状態。1 本だけ消すと tick が走り続け「止めたのに動く」に見える）。
    - 0 件なら「ループ未確保（停止対象なし）」と報告する。手順 2 の在庫確認は 0 件でも実施する（cron が消えても子セッションは生き残るため）。
-2. **実行中の委譲の在庫確認**: 委譲マーカー `$(git rev-parse --path-format=absolute --git-common-dir)/anytime/issue-delegations/*.json` を確認し、`pid` が生存中（判定式は `anytime-loop-start` §1 手順 1: `kill -0` かつ `/proc/<pid>/stat` の state が `Z` でない）のマーカーを列挙する。
+2. **実行中の委譲の在庫確認**: 委譲マーカー（`anytime-loop-start` §0 の `<delegations>`。既定は `$(git rev-parse --path-format=absolute --git-common-dir)/anytime/issue-delegations`）の `*.json` を確認し、`pid` が生存中（判定式は `anytime-loop-start` §1 手順 1: `kill -0` かつ `/proc/<pid>/stat` の state が `Z` でない）のマーカーを列挙する。
 3. **cron の削除**: 手順 1 の各 job を `CronDelete` する。
 4. **報告**（1〜3 行）: 削除した job id（または「停止対象なし」）/ 実行中の子セッション（issue 番号・pid）の有無 / 再開方法（`/anytime-loop-start` を 1 回起動すれば自己確保で再開する）。
 
