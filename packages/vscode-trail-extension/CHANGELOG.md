@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Changed
+
+- Bundled skill `anytime-dev-retro`: the delegation rate no longer counts documentation-only skips (exclusion ID `E6`) in its denominator. Their count is reported as `declinedDocOnly`.
+
 ## [2.2.0] - 2026-12-22
 
 ### Changed

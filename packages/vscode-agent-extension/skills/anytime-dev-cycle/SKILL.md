@@ -5,7 +5,7 @@ description: "コードの開発・変更で「実装して」「直して」「
 
 # anytime-dev-cycle — 開発基本スキル
 
-更新日: 2026-12-22
+更新日: 2026-12-23
 
 本体は入口判定・工程ルート・ゲートだけを持つ。詳細手順は各スキルまたは `references/` に置き、ここへ複製しない。
 
@@ -50,7 +50,8 @@ description: "コードの開発・変更で「実装して」「直して」「
 node "${CLAUDE_SKILL_DIR}/preflight.cjs" --if-needed
 ```
 
-- 初回とスキル更新後は環境前提を検査し、結果をマーカー `<workspace>/.anytime/dev-cycle-preflight.json` へ保存する。それ以外は、並行セッションの有無だけを調べて終わる。
+- 初回・スキル更新後・前回の検査から 7 日後は環境前提を検査し、結果をマーカー `<workspace>/.anytime/dev-cycle-preflight.json` へ保存する。それ以外は、並行セッションと codex CLI の有無だけを調べて終わる。
+- **先頭行が「警告」なら、同じ worktree に他の生存セッションがある。** 相手の終了を待つか、`git worktree add` で分離してから着手する。
 - **`--check` 指定時**: `--if-needed` を付けずに実行して結果を報告し、サイクル・単発モードは開始しない。
 - **必須 NG**（git/develop・docs リポ・スキル完全性 → exit 1）: サイクルを開始せず、観測事実を報告して中断する。
 - **任意 NG**（codex CLI・agent-core・並行セッションの台帳）: その実行手段を選ばないことをルート宣言に書いて続行する。
@@ -102,13 +103,13 @@ node "${CLAUDE_SKILL_DIR}/preflight.cjs" --if-needed
 ### 2.1. ゲート判定
 
 - ゲートは成果物ファイルの存在 + その場のユーザー承認（`ok` / `承認` / `進めて`）で判定する。`APPROVED=true` のような状態フラグを発明しない。
-- 承認は AskUserQuestion で取り、「修正する（前段へ戻る）」「中断する」を含める。**判断材料（根拠・却下した代替案とその理由・pre-mortem）を添え**、「承認してください」だけの要求をしない。
+- 承認は AskUserQuestion で取り、「修正する（前段へ戻る）」「中断する」を含める。**判断材料（根拠・却下した代替案とその理由・pre-mortem）を添え**、「承認してください」だけの要求をしない。プロジェクトの CLAUDE.md に承認の代行や事前評価の規約があれば、AskUserQuestion の前にそれに従う。
 - 低重大度・高可逆性の変更で承認を求めない。摩擦を上げるのは高重大度・不可逆な変更に限る。
 - 結果の確認はリリース前の受け入れ試験（人手のみ試験）が担う。その最初の段は自動テストの**内容確認**（何を確かめているか）で、入力のテスト仕様書は `anytime-doc-authoring` §7 で作る。作成は、リリース手順がリリースに含む新機能のぶんを求める時と、ユーザーの指示がある時に行う。ほかの場面では提案にとどめる。
 
 ### 2.2. プラン三択と再開性
 
-段3 の前に `<docsRoot>/plan/` から対象範囲が重なる未完了プランを探す。あれば新規作成より「継続・差分更新」を優先する。中断・セッション跨ぎ再開時は proposal / plan / component spec / review の存在を検査し、最初の未達ゲートから再開する。完了済み工程はやり直さない。
+段3 の前に `<docsRoot>/plan/` から対象範囲が重なる未完了プランを探す（プリフライトが挙げるのは、直近 30 日に更新されたものだけである）。あれば新規作成より「継続・差分更新」を優先する。中断・セッション跨ぎ再開時は proposal / plan / component spec / review の存在を検査し、最初の未達ゲートから再開する。完了済み工程はやり直さない。
 
 ### 2.3. 各段の要点
 
@@ -141,16 +142,21 @@ node "${CLAUDE_SKILL_DIR}/preflight.cjs" --if-needed
 ```bash
 node "${CLAUDE_SKILL_DIR}/delegation-triage.cjs" --paths packages/<pkg>/src/foo.ts \
   --files 3 --lines 120 --severity low --verify "npm test -w anytime-agent"   # → 実行手段: codex — 除外なし
+node "${CLAUDE_SKILL_DIR}/delegation-contract-check.cjs" --paths packages/<pkg>/src/foo.ts \
+  --verify "npm test -w anytime-agent" --wall 8 --run-verify                    # → [contract-check] OK と timeout の秒数
 ```
 
 | ID | 除外条件（該当時のみメイン直執行） | 判定入力 |
 | --- | --- | --- |
 | E1 | 高重大度（冒頭の定義。永続データ・セキュリティ・公開経路・破壊的操作） | `--severity high` |
 | E2 | 変更 1 ファイル以下かつ 20 行未満（委譲契約を組む方が高くつく） | `--files` / `--lines` |
-| E3 | 検証手段が実行不能（テスト・型・ビルドが実在しない） | `--verify` の実在検査 |
+| E3 | 自動の検証手段が無く、人手のみ試験へ回すと決めた | `--manual-verify "<理由>"` |
 | E4 | 対話的な設計判断が実装と不可分（規範・設計の決定そのものが成果物） | `--interactive-design "<理由>"` |
 | E5 | 委譲契約 6 点を組めない（対象パスが未確定） | `--paths` 未指定 |
+| E6 | 文書・規範文が成果物（コード実装ではない。委譲率の分母から外す） | `--doc-only "<理由>"` |
 
+- **`--verify` は必須**で、省くと引数エラーになる。指定したコマンドが実在しなければ判定は `未定[E3]` になり、委譲もメイン直執行もせず段3 の分解停止条件へ戻る。
+- **Codex を起動する前に `delegation-contract-check.cjs` を通す。** NG（対象パスが無い・禁止範囲と重なる・検証コマンドが実行不能）は直してから委譲する。警告（隣接テストの許可漏れ・着手前からの失敗）は契約の対象と前提へ反映する。出力の `timeout` を起動形に使う（`references/codex-cli.md`）。
 - **記録は必須**: 委譲したタスクには `references/delegation.md` §2.2 の見積り・結果・実測行を、見送ったタスクには見送り行（`- 委譲見送り: [E2] <理由>`）をプランファイル（なければ当日の作業記録）へ残す。
 - プリフライトの `codex-cli` が NG の環境では、「codex 不在につきメイン直執行」とルート宣言に書く。
 - サブエージェント回転は Codex 委譲の代替ではなく、多段・長い段階リストで**メイン文脈を守る運用機構**として併用する（`references/agent-rotation.md`）。
