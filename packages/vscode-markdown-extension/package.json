@@ -378,6 +378,7 @@
     "@anytime-markdown/markdown-editor": "*",
     "@anytime-markdown/markdown-rich-editor": "*",
     "@anytime-markdown/mcp-markdown": "*",
+    "@anytime-markdown/process-core": "*",
     "@anytime-markdown/vscode-common": "*",
     "@emotion/react": "11.14.0",
     "@emotion/styled": "11.14.0",
