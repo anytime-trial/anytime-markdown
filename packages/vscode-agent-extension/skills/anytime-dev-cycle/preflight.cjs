@@ -3,8 +3,8 @@
 //
 // 実行環境の前提（git/develop・docs リポ・スキル完全性・委譲先 CLI 等）と事前調査
 // （未完了プラン・git 概況）を検査し、結果を <workspace>/.anytime/dev-cycle-preflight.json
-// へ保存する。マーカーが無い・スキルの内容（skillHash）が変わった場合が「初回」で、
-// --if-needed を付けると、初回でなければ環境検査を省いて並行セッションだけを報告する。
+// へ保存する。--if-needed を付けると、有効なマーカーがある間は並行セッションと
+// codex CLI を再検査し、その他の環境検査は保存済みの結果を使う。
 //
 // 使い方（ワークスペースルートで実行）:
 //   node .claude/skills/anytime-dev-cycle/preflight.cjs [--if-needed] [--json] [--workspace <dir>] [--docs-root <dir>]
@@ -20,6 +20,9 @@ const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 
 const MARKER_RELPATH = path.join('.anytime', 'dev-cycle-preflight.json');
+const DAY_MS = 24 * 60 * 60 * 1000;
+const MARKER_TTL_MS = 7 * DAY_MS;
+const PLAN_RECENT_DAYS = 30;
 const REFERENCE_FILES = [
   'agent-rotation.md',
   'delegation.md',
@@ -28,7 +31,7 @@ const REFERENCE_FILES = [
   'model-effort.md',
   'review-log.md',
 ];
-const DELEGATION_SCRIPTS = ['delegation-triage.cjs'];
+const DELEGATION_SCRIPTS = ['delegation-triage.cjs', 'delegation-contract-check.cjs'];
 
 /** CLAUDE.md 本文から「- docsRoot: <path>」定義を取り出す（無ければ null）。 */
 function parseDocsRoot(markdown) {
@@ -69,11 +72,15 @@ function computeSkillHash(skillDir) {
 }
 
 /** マーカーと現行スキルの内容ハッシュからプリフライト再実行の要否を判定する。 */
-function needsPreflight(marker, currentSkillHash) {
+function needsPreflight(marker, currentSkillHash, now = Date.now()) {
   if (marker === null || marker === undefined) return { required: true, reason: 'first-run' };
   if (typeof marker.skillHash !== 'string' || !Array.isArray(marker.degraded)) return { required: true, reason: 'invalid-marker' };
   if (marker.skillHash !== currentSkillHash) return { required: true, reason: 'skill-updated' };
   if (marker.ok !== true) return { required: true, reason: 'last-failed' };
+  const checkedAt = Date.parse(marker.checkedAt);
+  if (Number.isNaN(checkedAt) || now - checkedAt > MARKER_TTL_MS) {
+    return { required: true, reason: 'expired' };
+  }
   return { required: false, reason: 'cached' };
 }
 
@@ -84,6 +91,12 @@ function classifyOutcome(checks) {
     .map((c) => c.id);
   const degraded = checks.filter((c) => c.kind === 'optional' && !c.passed).map((c) => c.id);
   return { ok: requiredFailures.length === 0, requiredFailures, degraded };
+}
+
+/** 指定した日数以内に更新された項目を返す。 */
+function filterRecentEntries(entries, now, days) {
+  const cutoff = now - days * DAY_MS;
+  return entries.filter(({ mtime }) => mtime >= cutoff);
 }
 
 /** 未チェックのタスク行（`- [ ]` / `N. [ ]`）を含むプランを列挙する（フェンス内は無視）。 */
@@ -175,7 +188,18 @@ function checkSessions(workspaceRoot) {
     const names = sessions.map((c) => `${c.sessionId}（${c.branch}）`).join(', ');
     detail = `同じ worktree に他の生存セッション ${sessions.length} 件: ${names}。git worktree add で分離する`;
   }
-  return { id: 'session-claims', kind: 'optional', passed: sessions !== null, detail };
+  return { id: 'session-claims', kind: 'optional', passed: sessions !== null, detail, others: sessions?.length ?? null };
+}
+
+/** PATH 上の codex CLI を検査する。 */
+function checkCodexCli() {
+  const codexPath = tryExec(process.platform === 'win32' ? 'where' : 'which', ['codex']);
+  return {
+    id: 'codex-cli',
+    kind: 'optional',
+    passed: codexPath !== null,
+    detail: codexPath ?? 'PATH に codex なし（Codex 委譲は不可・Claude 実施へ縮退）',
+  };
 }
 
 /** 副作用のある収集系。checks（必須/任意）と info（事前調査）を返す。 */
@@ -224,13 +248,7 @@ function collectChecks({ workspaceRoot, docsRoot, skillDir }) {
         : `欠落: ${missing.join(', ')}`,
   });
 
-  const codexPath = tryExec(process.platform === 'win32' ? 'where' : 'which', ['codex']);
-  checks.push({
-    id: 'codex-cli',
-    kind: 'optional',
-    passed: codexPath !== null,
-    detail: codexPath ?? 'PATH に codex なし（Codex 委譲は不可・Claude 実施へ縮退）',
-  });
+  checks.push(checkCodexCli());
 
   const agentCore = fs.existsSync(path.join(workspaceRoot, 'packages', 'agent-core', 'package.json'));
   checks.push({
@@ -258,7 +276,8 @@ function collectChecks({ workspaceRoot, docsRoot, skillDir }) {
         mtime: fs.statSync(path.join(planDir, f)).mtimeMs,
       }));
     const byRecency = new Map(entries.map((e) => [e.file, e.mtime]));
-    const all = findIncompletePlans(entries).sort(
+    const recent = filterRecentEntries(entries, Date.now(), PLAN_RECENT_DAYS);
+    const all = findIncompletePlans(recent).sort(
       (a, b) => (byRecency.get(b) ?? 0) - (byRecency.get(a) ?? 0),
     );
     incompletePlanTotal = all.length;
@@ -274,6 +293,7 @@ function collectChecks({ workspaceRoot, docsRoot, skillDir }) {
       : null,
     incompletePlans,
     incompletePlanTotal,
+    incompletePlanWindowDays: PLAN_RECENT_DAYS,
   };
 
   return { checks, info };
@@ -299,7 +319,9 @@ function runPreflight({ workspaceRoot, docsRoot }) {
   };
   const markerPath = path.join(workspaceRoot, MARKER_RELPATH);
   fs.mkdirSync(path.dirname(markerPath), { recursive: true });
-  fs.writeFileSync(markerPath, `${JSON.stringify(marker, null, 2)}\n`);
+  const temporaryPath = `${markerPath}.${process.pid}.tmp`;
+  fs.writeFileSync(temporaryPath, `${JSON.stringify(marker, null, 2)}\n`);
+  fs.renameSync(temporaryPath, markerPath);
   return { marker, markerPath };
 }
 
@@ -315,11 +337,24 @@ function readMarker(workspaceRoot) {
   }
 }
 
-/** 検査済みの場合の報告内容。並行セッションの検知可否だけは今回の結果で置き換える。 */
-function summarizeCached(marker, sessions) {
-  const degraded = marker.degraded.filter((id) => id !== sessions.id);
-  if (!sessions.passed) degraded.push(sessions.id);
-  return { cached: true, checkedAt: marker.checkedAt, ok: true, degraded, sessions };
+/** 検査済みの場合は並行セッションと codex CLI の縮退を今回の検査結果で更新する。 */
+function summarizeCached(marker, sessions, codex) {
+  const current = codex ? [sessions, codex] : [sessions];
+  const degraded = marker.degraded.filter((id) => !current.some((check) => check.id === id));
+  degraded.push(...current.filter((check) => !check.passed).map((check) => check.id));
+  return { cached: true, checkedAt: marker.checkedAt, ok: true, degraded, sessions, ...(codex ? { codex } : {}) };
+}
+
+/** 必須チェックと並行セッションを優先して先頭行を組み立てる。 */
+function formatHeadline({ ok, cachedAt, degraded = [], others }) {
+  if (!ok) return '[dev-cycle preflight] NG（必須チェック失敗）';
+  if (others >= 1) {
+    return `[dev-cycle preflight] 警告: 同じ worktree に他の生存セッション ${others} 件。git worktree add で分離する`;
+  }
+  if (cachedAt) {
+    return `[dev-cycle preflight] OK（${cachedAt} に検査済み。縮退: ${degraded.join(', ') || 'なし'}）`;
+  }
+  return '[dev-cycle preflight] OK';
 }
 
 function main(argv) {
@@ -335,14 +370,17 @@ function main(argv) {
   if (args.includes('--if-needed')) {
     const cached = readMarker(workspaceRoot);
     if (!needsPreflight(cached, computeSkillHash(__dirname)).required) {
-      // 並行セッションは刻々と変わるため、キャッシュせず毎回調べる。
       const sessions = checkSessions(workspaceRoot);
-      const summary = summarizeCached(cached, sessions);
+      const codex = checkCodexCli();
+      const summary = summarizeCached(cached, sessions, codex);
       if (asJson) {
         console.log(JSON.stringify(summary, null, 2));
       } else {
-        console.log(`[dev-cycle preflight] OK（${summary.checkedAt} に検査済み。縮退: ${summary.degraded.join(', ') || 'なし'}）`);
+        console.log(formatHeadline({ ...summary, cachedAt: summary.checkedAt, others: sessions.others }));
+        // 警告の先頭行は縮退の一覧を持たないため、別の行で出す（ルート宣言に書く材料）。
+        if (sessions.others >= 1) console.log(`  - 縮退: ${summary.degraded.join(', ') || 'なし'}`);
         console.log(`  - ${sessions.id}: ${sessions.detail}`);
+        console.log(`  - ${codex.id}: ${codex.detail}`);
       }
       return 0;
     }
@@ -352,14 +390,15 @@ function main(argv) {
   if (asJson) {
     console.log(JSON.stringify(marker, null, 2));
   } else {
-    console.log(`[dev-cycle preflight] ${marker.ok ? 'OK' : 'NG（必須チェック失敗）'}`);
+    const sessions = marker.checks.find((check) => check.id === 'session-claims');
+    console.log(formatHeadline({ ok: marker.ok, others: sessions.others }));
     for (const c of marker.checks) {
       const mark = c.passed ? 'ok' : c.kind === 'required' ? 'NG(必須)' : '縮退(任意)';
       console.log(`  - ${c.id}: ${mark} — ${c.detail}`);
     }
     const planHead = marker.info.incompletePlans.slice(0, 5);
     console.log(
-      `  - 事前調査: branch=${marker.info.branch ?? '-'} / 未コミット ${marker.info.dirtyFiles ?? '-'} 件 / 未完了プラン ${marker.info.incompletePlanTotal} 件${
+      `  - 事前調査: branch=${marker.info.branch ?? '-'} / 未コミット ${marker.info.dirtyFiles ?? '-'} 件 / 未完了プラン ${marker.info.incompletePlanTotal} 件（直近 ${marker.info.incompletePlanWindowDays} 日に更新）${
         planHead.length > 0
           ? `（新しい順: ${planHead.join(', ')}${marker.info.incompletePlanTotal > planHead.length ? ' ほか' : ''}）`
           : ''
@@ -383,9 +422,12 @@ module.exports = {
   isClaimLive,
   listOtherLiveSessions,
   summarizeCached,
+  formatHeadline,
   classifyOutcome,
+  filterRecentEntries,
   findIncompletePlans,
   collectChecks,
   runPreflight,
   MARKER_RELPATH,
+  MARKER_TTL_MS,
 };

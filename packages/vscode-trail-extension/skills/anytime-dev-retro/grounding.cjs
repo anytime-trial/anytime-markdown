@@ -845,7 +845,9 @@ const snapshot = { generatedAt: new Date().toISOString(), dbDir: DB_DIR, errors:
       };
       // delegationRatePct: 委譲した / (委譲した + 見送った)。判断が 1 件も記録されて
       // いない場合は 0% でなく null(測定不能)。0% は「全部見送った」を意味してしまう。
-      const decisions = recorded + declined;
+      // 文書作業(E6)はコード実装の委譲判断ではないため、分母から外す。
+      const declinedDocOnly = declinedByExclusion.E6 ?? 0;
+      const decisions = recorded + (declined - declinedDocOnly);
       const effectiveness = {
         byModelEffort: [...effortGroups.values()].map((g) => ({
           ...g,
@@ -863,7 +865,7 @@ const snapshot = { generatedAt: new Date().toISOString(), dbDir: DB_DIR, errors:
         }),
       };
       snapshot.delegation = {
-        docsRoot, recorded, declined, declinedByExclusion,
+        docsRoot, recorded, declined, declinedByExclusion, declinedDocOnly,
         delegationRatePct: decisions > 0 ? pct(recorded, decisions) : null,
         byVersion, byModel, estimates, effectiveness,
       };
@@ -875,7 +877,7 @@ const snapshot = { generatedAt: new Date().toISOString(), dbDir: DB_DIR, errors:
         snapshot.errors.push(`delegation: plan ディレクトリ不在 (探索: ${planCandidates.join(', ')}) — 測定不能`);
       }
       snapshot.delegation = {
-        docsRoot, recorded: null, declined: null, declinedByExclusion: null,
+        docsRoot, recorded: null, declined: null, declinedByExclusion: null, declinedDocOnly: null,
         delegationRatePct: null, byVersion: null, byModel: null, estimates: null, effectiveness: null,
       };
     }

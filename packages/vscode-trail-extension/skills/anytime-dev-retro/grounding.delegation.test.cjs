@@ -111,9 +111,26 @@ describe('grounding.cjs delegation 集計', () => {
     const delegation = snapshot.delegation;
     expect(delegation.docsRoot).toBeNull();
     expect(delegation.recorded).toBeNull();
+    expect(delegation.declinedDocOnly).toBeNull();
     expect(delegation.byVersion).toBeNull();
     expect(delegation.byModel).toBeNull();
     expect(snapshot.errors.some((e) => typeof e === 'string' && e.includes('delegation'))).toBe(true);
+  });
+
+  it('E6 は見送り件数に含め、委譲率の分母から除く', () => {
+    const lines = ['- 委譲結果: 雛形v3 [codex] 採用', '- 委譲見送り: [E2] 小規模変更'];
+    const before = runGrounding((ws) => writeDocs(ws, lines));
+    const after = runGrounding((ws) => writeDocs(ws, [...lines, '- 委譲見送り: [E6] 文書更新']));
+    expect(before.delegationRatePct).toBe(50);
+    expect(after).toMatchObject({
+      declined: 2, declinedDocOnly: 1, declinedByExclusion: { E2: 1, E6: 1 },
+      delegationRatePct: before.delegationRatePct,
+    });
+  });
+
+  it('E6 だけなら委譲率は測定不能になる', () => {
+    const delegation = runGrounding((ws) => writeDocs(ws, ['- 委譲見送り: [E6] 文書更新']));
+    expect(delegation).toMatchObject({ declined: 1, declinedDocOnly: 1, delegationRatePct: null });
   });
 
   test('lep.json が無くても docs/plans の委譲結果を集計する', () => {

@@ -5,6 +5,10 @@ const {
   listOtherLiveSessions,
   isClaimLive,
   summarizeCached,
+  formatHeadline,
+  filterRecentEntries,
+  runPreflight,
+  MARKER_TTL_MS,
   classifyOutcome,
   findIncompletePlans,
   parseDocsRoot,
@@ -51,14 +55,15 @@ describe('extractSkillUpdated', () => {
 });
 
 describe('needsPreflight', () => {
-  const cachedMarker = { skillHash: 'aaa', ok: true, degraded: [] };
+  const now = Date.parse('2026-12-23T00:00:00Z');
+  const cachedMarker = { skillHash: 'aaa', ok: true, degraded: [], checkedAt: new Date(now).toISOString() };
 
   it('マーカーが無ければ初回として実行必須', () => {
     expect(needsPreflight(null, 'aaa')).toEqual({ required: true, reason: 'first-run' });
   });
 
   it('skillHash が一致し、前回が ok なら再実行不要', () => {
-    expect(needsPreflight(cachedMarker, 'aaa')).toEqual({ required: false, reason: 'cached' });
+    expect(needsPreflight(cachedMarker, 'aaa', now)).toEqual({ required: false, reason: 'cached' });
   });
 
   // リグレッション: 更新日で比べると、同じ日に 2 回更新したスキルを「実行済み」と誤判定した。
@@ -77,6 +82,20 @@ describe('needsPreflight', () => {
 
   it('前回が必須 NG なら実行必須', () => {
     expect(needsPreflight({ ...cachedMarker, ok: false }, 'aaa')).toEqual({ required: true, reason: 'last-failed' });
+  });
+
+  it('7 日ちょうどは有効で、1 ミリ秒超過すると期限切れになる', () => {
+    expect(MARKER_TTL_MS).toBe(7 * 24 * 60 * 60 * 1000);
+    expect(needsPreflight(cachedMarker, 'aaa', now + MARKER_TTL_MS).reason).toBe('cached');
+    expect(needsPreflight(cachedMarker, 'aaa', now + MARKER_TTL_MS + 1)).toEqual({
+      required: true, reason: 'expired',
+    });
+  });
+
+  it.each([undefined, '不明'])('日時を読めないマーカーは期限切れにする（%s）', (checkedAt) => {
+    expect(needsPreflight({ ...cachedMarker, checkedAt }, 'aaa', now)).toEqual({
+      required: true, reason: 'expired',
+    });
   });
 });
 
@@ -193,6 +212,42 @@ describe('summarizeCached', () => {
       summarizeCached({ ...marker, degraded: [] }, { id: 'session-claims', passed: false }).degraded,
     ).toEqual(['session-claims']);
   });
+
+  it('codex-cli の縮退を現在の検査結果に置き換える', () => {
+    const marker = { checkedAt: 't', degraded: ['codex-cli', 'agent-core'] };
+    const sessions = { id: 'session-claims', passed: false, others: null };
+    const codex = { id: 'codex-cli', passed: true };
+    expect(summarizeCached(marker, sessions, codex)).toEqual({
+      cached: true, checkedAt: 't', ok: true, degraded: ['agent-core', 'session-claims'], sessions, codex,
+    });
+    expect(summarizeCached({ ...marker, degraded: [] }, sessions, { ...codex, passed: false }).degraded)
+      .toEqual(expect.arrayContaining(['session-claims', 'codex-cli']));
+  });
+});
+
+describe('formatHeadline', () => {
+  it.each([
+    [{ ok: false, others: 2 }, '[dev-cycle preflight] NG（必須チェック失敗）'],
+    [{ ok: true, others: 2, cachedAt: 't' }, '[dev-cycle preflight] 警告: 同じ worktree に他の生存セッション 2 件。git worktree add で分離する'],
+    [{ ok: true, cachedAt: 't', degraded: ['codex-cli', 'agent-core'] }, '[dev-cycle preflight] OK（t に検査済み。縮退: codex-cli, agent-core）'],
+    [{ ok: true, cachedAt: 't', degraded: [] }, '[dev-cycle preflight] OK（t に検査済み。縮退: なし）'],
+    [{ ok: true, others: null }, '[dev-cycle preflight] OK'],
+  ])('必須の成否・並行セッション・キャッシュを順に反映する（%j）', (input, expected) => {
+    expect(formatHeadline(input)).toBe(expected);
+  });
+});
+
+describe('filterRecentEntries', () => {
+  it('日数の境界を含み、それより古い項目を除く', () => {
+    const dayMs = 24 * 60 * 60 * 1000;
+    const now = Date.parse('2026-12-23T00:00:00Z');
+    const entries = [
+      { file: '古い.md', content: '', mtime: now - 30 * dayMs - 1 },
+      { file: '境界.md', content: '', mtime: now - 30 * dayMs },
+      { file: '新しい.md', content: '', mtime: now },
+    ];
+    expect(filterRecentEntries(entries, now, 30)).toEqual(entries.slice(1));
+  });
 });
 
 describe('classifyOutcome', () => {
@@ -267,6 +322,7 @@ describe('collectChecks: skill-integrity（統合・tmp dir）', () => {
       fs.writeFileSync(path.join(skillDir, 'references', f), '# stub\n');
     }
     fs.writeFileSync(path.join(skillDir, 'delegation-triage.cjs'), '// stub\n');
+    fs.writeFileSync(path.join(skillDir, 'delegation-contract-check.cjs'), '// stub\n');
     return { root, docsRoot, skillDir };
   }
 
@@ -286,5 +342,72 @@ describe('collectChecks: skill-integrity（統合・tmp dir）', () => {
     expect(integrity.passed).toBe(false);
     expect(integrity.detail).toContain('delegation-triage.cjs');
     fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  it('契約チェッカーの欠落を報告し、未完了プランは直近 30 日に絞る', () => {
+    const { root, docsRoot, skillDir } = makeFixture();
+    try {
+      fs.rmSync(path.join(skillDir, 'delegation-contract-check.cjs'));
+      const oldPlan = path.join(docsRoot, 'plan', '古い.md');
+      fs.writeFileSync(oldPlan, '- [ ] 未了\n');
+      const oldTime = new Date(Date.now() - 31 * 24 * 60 * 60 * 1000);
+      fs.utimesSync(oldPlan, oldTime, oldTime);
+      fs.writeFileSync(path.join(docsRoot, 'plan', '最近.md'), '- [ ] 未了\n');
+      const { checks, info } = collectChecks({ workspaceRoot: root, docsRoot, skillDir });
+      expect(checks.find((c) => c.id === 'skill-integrity')).toMatchObject({
+        passed: false, detail: expect.stringContaining('delegation-contract-check.cjs'),
+      });
+      expect(info).toMatchObject({
+        incompletePlanWindowDays: 30, incompletePlanTotal: 1, incompletePlans: ['最近.md'],
+      });
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('プリフライトのマーカー（統合・tmp dir）', () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const { spawnSync } = require('node:child_process');
+  let workspace;
+
+  beforeEach(() => {
+    workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'preflight-marker-'));
+  });
+
+  afterEach(() => fs.rmSync(workspace, { recursive: true, force: true }));
+
+  it('同じディレクトリの一時ファイルを rename して結果を保存する', () => {
+    const rename = jest.spyOn(fs, 'renameSync');
+    try {
+      const { marker, markerPath } = runPreflight({ workspaceRoot: workspace, docsRoot: null });
+      const temporaryPath = `${markerPath}.${process.pid}.tmp`;
+      expect(rename).toHaveBeenCalledWith(temporaryPath, markerPath);
+      expect(JSON.parse(fs.readFileSync(markerPath, 'utf8'))).toEqual(marker);
+      expect(fs.existsSync(temporaryPath)).toBe(false);
+    } finally {
+      rename.mockRestore();
+    }
+  });
+
+  it('キャッシュ利用時も codex CLI を再検査し、JSON とテキストに出す', () => {
+    const { marker, markerPath } = runPreflight({ workspaceRoot: workspace, docsRoot: null });
+    const actual = marker.checks.find((check) => check.id === 'codex-cli');
+    fs.writeFileSync(markerPath, JSON.stringify({
+      ...marker,
+      ok: true,
+      degraded: actual.passed ? ['codex-cli'] : [],
+    }));
+    const args = [path.join(__dirname, 'preflight.cjs'), '--if-needed', '--workspace', workspace];
+    const json = spawnSync(process.execPath, [...args, '--json'], { encoding: 'utf8' });
+    const plain = spawnSync(process.execPath, args, { encoding: 'utf8' });
+    expect(json.status).toBe(0);
+    expect(plain.status).toBe(0);
+    const summary = JSON.parse(json.stdout);
+    expect(summary).toMatchObject({ cached: true, codex: actual, sessions: { others: null } });
+    expect(summary.degraded.includes('codex-cli')).toBe(!actual.passed);
+    expect(plain.stdout).toContain(`  - codex-cli: ${actual.detail}\n`);
   });
 });

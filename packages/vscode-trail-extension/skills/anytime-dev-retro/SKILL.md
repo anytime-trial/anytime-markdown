@@ -65,7 +65,7 @@ node .claude/skills/anytime-dev-retro/grounding.token-budget.cjs > <docsRoot>/re
 | スキル健全性 `skillHealth.brokenRefs` / `staleOver90` / `unused30d` | source+trail | 上昇 |
 | MCP 利用消失 `mcpHealth.silent30d`（編集はあるのに 30 日呼出ゼロ）/ `vanished30d`（前 30 日には呼出があった） | source+trail | 新規出現（`null` は `.mcp.json` 不在＝測定不能。`disabled` に入るサーバーは意図的な無効化で対象外） |
 | スキル発火変化 `skillHealth.usageWindows`（2 窓比較）× `skillHealth.manifestVersions` | source+trail | 版数バンプ（改訂）後に n30 が prev30 比で半減・ゼロ化 |
-| 委譲率（量） `delegation.delegationRatePct`（委譲 ÷（委譲＋見送り）・`declinedByExclusion` に除外 ID 別内訳） | docs(plan) | 低下（安いモデルへ流す仕事の総量が減っている。記録 0 件は `null`＝測定不能） |
+| 委譲率（量） `delegation.delegationRatePct`（委譲 ÷（委譲＋見送り）・`declinedByExclusion` に除外 ID 別内訳。文書作業の見送り E6 は `declinedDocOnly` に数え、分母から外す） | docs(plan) | 低下（安いモデルへ流す仕事の総量が減っている。記録 0 件は `null`＝測定不能） |
 | 委任成績 `delegation.byVersion`（雛形版数別の 採用/差し戻し/abstain） | docs(plan) | 差し戻し率の上昇 |
 | 委任成績(モデル別) `delegation.byModel`（実行系/モデル別の 採用/差し戻し/abstain） | docs(plan) | 特定モデルの差し戻し率の上昇 |
 | 見積り予実 `delegation.estimates.referenceClass`（カテゴリ×モデル別の 実測中央値・誤差比中央値） | docs(plan) | n≥5 の組で誤差比中央値が 2.0 超 or 0.5 未満（系統的な過小/過大見積り） |
