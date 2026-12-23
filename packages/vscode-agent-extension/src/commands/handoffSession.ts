@@ -9,6 +9,7 @@
 //   再解釈され任意コマンド実行につながる（SEC-03）。そのため `sendText` は使わず、
 //   `TerminalOptions.shellPath/shellArgs` で codex プロセスを直接起動する。shellArgs は argv
 //   として渡り、シェルを経由しないため本文がどのような文字列でも再解釈されない。
+//   Windows と長文では本文を渡さず handoff doc を読ませる（組み立ては codexLaunch.ts）。
 //
 // 注意: webpack バンドルは worktree symlink では検証できないため、本コマンドの挙動
 // （worker 往復・ターミナル起動・注入 hook 連携）は実機 smoke で確認すること。
@@ -22,6 +23,7 @@ import { randomUUID } from 'node:crypto';
 import { agentWorkerJsonPath, readWorkerInfo, workerBaseUrl } from '@anytime-markdown/agent-core/src/status/agentWorkerInfo';
 import type { AgentSource } from '@anytime-markdown/agent-core';
 import type { SessionTreeItem } from '../providers/AgentMappingItem';
+import { buildCodexLaunch, type CodexLaunch, resolveWindowsExecutable } from './codexLaunch';
 
 const COMMAND_ID = 'anytime-agent.mapping.handoffSession';
 
@@ -114,16 +116,60 @@ function launchClaudeTerminal(root: string, handoffPath: string): void {
 
 /**
  * codex を新規セッション（新しい session ID）で起動する。`codex fork`/`codex resume` は使わず
- * `codex [PROMPT]` 形式で起動する。shellArgs に injection をそのまま渡す（シェル非経由）。
+ * `codex [PROMPT]` 形式で起動する。起動の形は buildCodexLaunch が OS ごとに決める。
  */
-function launchCodexTerminal(cwd: string, injection: string): void {
+function launchCodexTerminal(cwd: string, launch: CodexLaunch): void {
   const term = vscode.window.createTerminal({
     name: 'codex (handoff)',
     cwd,
-    shellPath: 'codex',
-    shellArgs: [injection],
+    shellPath: launch.shellPath,
+    shellArgs: typeof launch.shellArgs === 'string' ? launch.shellArgs : [...launch.shellArgs],
   });
   term.show();
+}
+
+function isRegularFile(candidate: string): boolean {
+  try {
+    return fs.statSync(candidate).isFile();
+  } catch (err) {
+    // 無い・読めない候補は「そこには無い」として次を探す。それ以外の失敗は握りつぶさない。
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code === 'ENOENT' || code === 'ENOTDIR' || code === 'EACCES' || code === 'EPERM') return false;
+    throw err;
+  }
+}
+
+function resolveWindowsCodexPath(): string | null {
+  return resolveWindowsExecutable('codex', {
+    pathEnv: process.env.PATH ?? process.env.Path,
+    pathExt: process.env.PATHEXT,
+    isFile: isRegularFile,
+  });
+}
+
+type PreparedCodexLaunch =
+  | { readonly ok: true; readonly launch: CodexLaunch }
+  | { readonly ok: false; readonly message: string };
+
+/** codex を起動できるかを確かめ、ターミナルの設定を組み立てる。起動できない理由は message で返す。 */
+async function prepareCodexLaunch(injection: string, handoffPath: string): Promise<PreparedCodexLaunch> {
+  if (!(await isCodexCliAvailable())) {
+    return { ok: false, message: 'Codex CLI を起動できません（PATH 上に見つからないか実行できません）。' };
+  }
+  const launch = buildCodexLaunch({
+    platform: process.platform,
+    injection,
+    handoffPath,
+    windowsCodexPath: process.platform === 'win32' ? resolveWindowsCodexPath() : undefined,
+  });
+  if (launch === null) {
+    return {
+      ok: false,
+      message:
+        'codex の場所を PATH から特定できないか、パスに使えない文字があるため、自動では起動できません。パスをコピーして手動で引き継いでください。',
+    };
+  }
+  return { ok: true, launch };
 }
 
 async function handoffSession(item?: SessionTreeItem): Promise<void> {
@@ -187,14 +233,17 @@ async function handoffSession(item?: SessionTreeItem): Promise<void> {
     );
   };
 
-  if (target.kind === 'codex' && !(await isCodexCliAvailable())) {
-    // 起動不能でも handoff doc は保存済みなので、パスコピーによる手動引継ぎ導線は残す（FR-07）。
-    const choice = await vscode.window.showErrorMessage(
-      'Codex CLI を起動できません（PATH 上に見つからないか実行できません）。',
-      copy,
-    );
-    if (choice === copy) await copyHandoffPath();
-    return;
+  let launch = (): void => launchClaudeTerminal(root, handoffPath);
+  if (target.kind === 'codex') {
+    const prepared = await prepareCodexLaunch(injection, handoffPath);
+    if (!prepared.ok) {
+      // 起動不能でも handoff doc は保存済みなので、パスコピーによる手動引継ぎ導線は残す（FR-07）。
+      const choice = await vscode.window.showErrorMessage(prepared.message, copy);
+      if (choice === copy) await copyHandoffPath();
+      return;
+    }
+    const codexCwd = target.cwd;
+    launch = () => launchCodexTerminal(codexCwd, prepared.launch);
   }
 
   // 新セッション起動 or クリップボード fallback
@@ -205,11 +254,7 @@ async function handoffSession(item?: SessionTreeItem): Promise<void> {
     copy,
   );
   if (choice === openLabel) {
-    if (target.kind === 'codex') {
-      launchCodexTerminal(target.cwd, injection);
-    } else {
-      launchClaudeTerminal(root, handoffPath);
-    }
+    launch();
   } else if (choice === copy) {
     await copyHandoffPath();
   }

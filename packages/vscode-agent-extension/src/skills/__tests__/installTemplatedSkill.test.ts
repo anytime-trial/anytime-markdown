@@ -2,7 +2,8 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
-import { installTemplatedSkill } from '../installTemplatedSkill';
+import { extractPlaceholderValues, installTemplatedSkill } from '../installTemplatedSkill';
+import { isRenderedNotePaths } from '../installWorkspaceSkills';
 
 interface TestEnv {
   readonly extensionPath: string;
@@ -128,6 +129,110 @@ describe('installTemplatedSkill', () => {
       expect(result.preserved).toBe(true);
       const target = path.join(env.claudeDir, 'skills', 'anytime-note', 'SKILL.md');
       expect(fs.readFileSync(target, 'utf-8')).toBe(localContent);
+    } finally {
+      env.cleanup();
+    }
+  });
+
+  // ワークスペースを移動・改名・コピーすると、埋め込んだ絶対パスだけが古くなる。
+  it('既存 SKILL.md との差がプレースホルダの値だけなら、新しい値で上書きする', () => {
+    const stale = TEMPLATE_BODY.replaceAll('__NOTE_DIR__', '/old/ws/.anytime/notes').replaceAll(
+      '__IMAGES_DIR__',
+      '/old/ws/.anytime/notes/images',
+    );
+    const env = setupEnv({ existingSkill: stale });
+    try {
+      const result = installTemplatedSkill({
+        claudeDir: env.claudeDir,
+        extensionPath: env.extensionPath,
+        skillName: 'anytime-note',
+        placeholders: PLACEHOLDERS,
+        isStaleValues: isRenderedNotePaths,
+      });
+
+      expect(result.installed).toBe(true);
+      expect(result.preserved).toBe(false);
+      const target = path.join(env.claudeDir, 'skills', 'anytime-note', 'SKILL.md');
+      expect(fs.readFileSync(target, 'utf-8')).toBe(RENDERED);
+    } finally {
+      env.cleanup();
+    }
+  });
+
+  it('プレースホルダの値に加えて本文も編集されていれば preserved', () => {
+    const edited = `${TEMPLATE_BODY.replaceAll('__NOTE_DIR__', '/old/notes').replaceAll('__IMAGES_DIR__', '/old/notes/images')}\n自分で足した行\n`;
+    const env = setupEnv({ existingSkill: edited });
+    try {
+      const result = installTemplatedSkill({
+        claudeDir: env.claudeDir,
+        extensionPath: env.extensionPath,
+        skillName: 'anytime-note',
+        placeholders: PLACEHOLDERS,
+        isStaleValues: isRenderedNotePaths,
+      });
+
+      expect(result.preserved).toBe(true);
+      const target = path.join(env.claudeDir, 'skills', 'anytime-note', 'SKILL.md');
+      expect(fs.readFileSync(target, 'utf-8')).toBe(edited);
+    } finally {
+      env.cleanup();
+    }
+  });
+
+  it('プレースホルダの位置に複数行が入っていれば、編集とみなして preserved', () => {
+    const edited = TEMPLATE_BODY.replaceAll('__NOTE_DIR__', '/old/notes`\n勝手な行\n`x').replaceAll(
+      '__IMAGES_DIR__',
+      '/old/notes/images',
+    );
+    const env = setupEnv({ existingSkill: edited });
+    try {
+      const result = installTemplatedSkill({
+        claudeDir: env.claudeDir,
+        extensionPath: env.extensionPath,
+        skillName: 'anytime-note',
+        placeholders: PLACEHOLDERS,
+        isStaleValues: isRenderedNotePaths,
+      });
+      expect(result.preserved).toBe(true);
+    } finally {
+      env.cleanup();
+    }
+  });
+
+  it('値の形を判定する関数が無ければ、プレースホルダの値だけの差でも preserved', () => {
+    const stale = TEMPLATE_BODY.replaceAll('__NOTE_DIR__', '/old/ws/.anytime/notes').replaceAll(
+      '__IMAGES_DIR__',
+      '/old/ws/.anytime/notes/images',
+    );
+    const env = setupEnv({ existingSkill: stale });
+    try {
+      const result = installTemplatedSkill({
+        claudeDir: env.claudeDir,
+        extensionPath: env.extensionPath,
+        skillName: 'anytime-note',
+        placeholders: PLACEHOLDERS,
+      });
+      expect(result.preserved).toBe(true);
+    } finally {
+      env.cleanup();
+    }
+  });
+
+  it('利用者がノートフォルダを別の場所へ書き換えていれば preserved', () => {
+    const edited = TEMPLATE_BODY.replaceAll('__NOTE_DIR__', '/home/me/shared-notes').replaceAll(
+      '__IMAGES_DIR__',
+      '/home/me/shared-notes/images',
+    );
+    const env = setupEnv({ existingSkill: edited });
+    try {
+      const result = installTemplatedSkill({
+        claudeDir: env.claudeDir,
+        extensionPath: env.extensionPath,
+        skillName: 'anytime-note',
+        placeholders: PLACEHOLDERS,
+        isStaleValues: isRenderedNotePaths,
+      });
+      expect(result.preserved).toBe(true);
     } finally {
       env.cleanup();
     }
@@ -327,5 +432,52 @@ describe('installTemplatedSkill の版数ゲート', () => {
     } finally {
       env.cleanup();
     }
+  });
+});
+
+describe('extractPlaceholderValues', () => {
+  const TEMPLATE = 'a: `__NOTE_DIR__`\nb: `__IMAGES_DIR__`\nc: `__NOTE_DIR__`\n';
+  const KEYS = ['__NOTE_DIR__', '__IMAGES_DIR__'];
+  const render = (note: string, images: string, note2 = note): string =>
+    `a: \`${note}\`\nb: \`${images}\`\nc: \`${note2}\`\n`;
+
+  it('プレースホルダの位置に入っている値を取り出す', () => {
+    expect(extractPlaceholderValues(TEMPLATE, KEYS, render('/ws/.anytime/notes', '/ws/.anytime/notes/images'))).toEqual({
+      __NOTE_DIR__: '/ws/.anytime/notes',
+      __IMAGES_DIR__: '/ws/.anytime/notes/images',
+    });
+  });
+
+  it('同じプレースホルダの 1 か所だけが違えば null（利用者の編集）', () => {
+    expect(extractPlaceholderValues(TEMPLATE, KEYS, render('/a/.anytime/notes', '/a/.anytime/notes/images', '/b'))).toBeNull();
+  });
+
+  it('固定部分が違う・値が複数行・プレースホルダが無いテンプレートは null', () => {
+    expect(extractPlaceholderValues(TEMPLATE, KEYS, `x${render('/n', '/n/images')}`)).toBeNull();
+    expect(extractPlaceholderValues(TEMPLATE, KEYS, `${render('/n', '/n/images')}追記\n`)).toBeNull();
+    expect(extractPlaceholderValues(TEMPLATE, KEYS, render('/n\nx', '/n/images'))).toBeNull();
+    expect(extractPlaceholderValues('固定だけ', KEYS, '固定だけ')).toBeNull();
+    expect(extractPlaceholderValues('__NOTE_DIR____IMAGES_DIR__', KEYS, '/a/b')).toBeNull();
+  });
+});
+
+describe('isRenderedNotePaths', () => {
+  it('拡張が展開した形（<ws>/.anytime/notes とその images）だけを認める', () => {
+    expect(isRenderedNotePaths({ __NOTE_DIR__: '/ws/.anytime/notes', __IMAGES_DIR__: '/ws/.anytime/notes/images' })).toBe(true);
+    expect(
+      isRenderedNotePaths({
+        __NOTE_DIR__: String.raw`C:\ws\.anytime\notes`,
+        __IMAGES_DIR__: String.raw`C:\ws\.anytime\notes\images`,
+      }),
+    ).toBe(true);
+  });
+
+  it('別のフォルダ・相対パス・同じ行への追記・食い違う画像フォルダは認めない', () => {
+    const images = (note: string): string => `${note}/images`;
+    for (const note of ['/home/me/shared-notes', '.anytime/notes', '/ws/.anytime/notes` と `/other/.anytime/notes']) {
+      expect(isRenderedNotePaths({ __NOTE_DIR__: note, __IMAGES_DIR__: images(note) })).toBe(false);
+    }
+    expect(isRenderedNotePaths({ __NOTE_DIR__: '/ws/.anytime/notes', __IMAGES_DIR__: '/other/images' })).toBe(false);
+    expect(isRenderedNotePaths({ __NOTE_DIR__: '/ws/.anytime/notes' })).toBe(false);
   });
 });
