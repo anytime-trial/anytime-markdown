@@ -1,8 +1,12 @@
 import * as vscode from 'vscode';
+import { TimelineProvider } from '@anytime-markdown/vscode-common';
 
 import { ChangesGroupItem } from '../../providers/changes/types';
 import { GitOriginalContentProvider, registerChangesCommands } from '../changesCommands';
 import type { ChangesCommandsDeps } from '../changesCommands';
+import { gitExec } from '../../utils/gitExec';
+
+jest.mock('../../utils/gitExec');
 
 type Handler = (...args: unknown[]) => unknown;
 
@@ -22,7 +26,7 @@ describe('registerChangesCommands（グループのインラインボタン）',
 		const context = { subscriptions: [] } as unknown as vscode.ExtensionContext;
 		registerChangesCommands(context, {
 			changesProvider: provider as unknown as ChangesCommandsDeps['changesProvider'],
-			timelineProvider: undefined,
+			timelineProvider: new TimelineProvider('test.compare', jest.fn()),
 			gitContentProvider: new GitOriginalContentProvider(),
 		});
 	});
@@ -42,4 +46,57 @@ describe('registerChangesCommands（グループのインラインボタン）',
 
 		expect(provider.stageAll).toHaveBeenCalledWith(undefined);
 	});
+});
+
+describe('registerChangesCommands（ファイルの操作）', () => {
+	const provider = { stageFile: jest.fn(), unstageFile: jest.fn(), discardChanges: jest.fn() };
+	let gitContentProvider: GitOriginalContentProvider;
+	let timelineProvider: TimelineProvider;
+
+	beforeEach(() => {
+		jest.clearAllMocks();
+		gitContentProvider = new GitOriginalContentProvider();
+		timelineProvider = new TimelineProvider('test.compare', jest.fn());
+		registerChangesCommands({ subscriptions: [] } as unknown as vscode.ExtensionContext, {
+			changesProvider: provider as unknown as ChangesCommandsDeps['changesProvider'],
+			timelineProvider,
+			gitContentProvider,
+		});
+	});
+
+	it.each(['stageFile', 'unstageFile', 'discardChanges'] as const)(
+		'%s ignores an absent argument or a group item', (command) => {
+			const handler = registeredHandler(`anytime-history.${command}`);
+			expect(() => handler()).not.toThrow();
+			handler(new ChangesGroupItem('changes', 1, '/repo'));
+			expect(provider[command]).not.toHaveBeenCalled();
+		},
+	);
+
+	it.each(['changesOpenFile', 'compareWithCommit'])('%s ignores missing arguments', async (command) => {
+		await expect(registeredHandler(`anytime-history.${command}`)()).resolves.toBeUndefined();
+		expect(vscode.commands.executeCommand).not.toHaveBeenCalled();
+		expect(vscode.window.showWarningMessage).not.toHaveBeenCalled();
+	});
+
+	it.each([['changes', ':docs/a.md'], ['staged', 'HEAD:docs/a.md']])(
+		'opens a deleted %s Markdown file against an empty virtual document', async (group, gitObject) => {
+			jest.mocked(gitExec).mockResolvedValue({ stdout: '# Original', stderr: '' });
+			jest.mocked(vscode.commands.getCommands).mockResolvedValueOnce(['anytime-markdown.openCompareMode']);
+
+			await registeredHandler('anytime-history.changesOpenFile')(
+				'/repo', 'docs/a.md', group, vscode.Uri.file('/repo/docs/a.md'), true, 'a.md (D)', undefined, true,
+			);
+
+			expect(gitExec).toHaveBeenCalledWith(['show', gitObject], { cwd: '/repo' });
+			expect(vscode.commands.executeCommand).toHaveBeenCalledTimes(1);
+			const [command, left, right, title] = jest.mocked(vscode.commands.executeCommand).mock.calls[0];
+			expect(command).toBe('vscode.diff');
+			expect(title).toBe('a.md (D)');
+			expect(right.scheme).toBe('anytime-history-original');
+			expect(right.toString()).not.toBe(left.toString());
+			expect(gitContentProvider.provideTextDocumentContent(left)).toBe('# Original');
+			expect(gitContentProvider.provideTextDocumentContent(right)).toBe('');
+		},
+	);
 });

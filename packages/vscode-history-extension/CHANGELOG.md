@@ -13,6 +13,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Fixed
 
+- The Timeline follows a different active file after showing history from an external repository.
+- Cut and Copy in the Repository view use the selected item when invoked by keyboard.
+- Tree commands handle missing arguments safely, and tree-only actions are hidden from the Command Palette.
+- Changes, Graph, and Timeline are available when VS Code starts without a workspace folder.
+- The branch picker identifies branches used by other worktrees and switches to remote-only branches with tracking configured.
+- Changes opens diffs for deleted files against an empty document, including Markdown files.
+
 - Discard Changes on an unstaged file also removed the staged changes of the same file. It now discards only the unstaged part and keeps what you staged.
 - With "Markdown only" on, Discard All, Stage All and Unstage All also affected files that were not listed. They now affect only the listed files, and the Discard All confirmation shows how many files it affects.
 - In the Repository view, entering the name of an existing file in New File emptied that file. A file is no longer created under an existing name. Rename and drag-and-drop move now ask before overwriting.

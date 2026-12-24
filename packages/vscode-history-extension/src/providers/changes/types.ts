@@ -137,10 +137,16 @@ export class ChangesFileItem extends vscode.TreeItem {
 		);
 
 		const isMd = isMarkdownFile(fileName);
+		const deleted = change.group === 'staged'
+			? change.status === GitStatus.INDEX_DELETED
+			: change.status === GitStatus.DELETED;
 		this.command = {
 			command: 'anytime-history.changesOpenFile',
 			title: 'Open Changes',
-			arguments: [gitRoot, change.filePath, change.group, vscode.Uri.file(change.absPath), isMd, `${fileName} (${statusLabel})`, this.renamedFrom],
+			arguments: [
+				gitRoot, change.filePath, change.group, this.resourceUri, isMd,
+				`${fileName} (${statusLabel})`, this.renamedFrom, deleted,
+			],
 		};
 	}
 }

@@ -130,7 +130,7 @@ describe('cloneRepository', () => {
 		jest.clearAllMocks();
 		withProgress.mockImplementation((_options: unknown, task: () => Promise<unknown>) => task());
 		showOpenDialog.mockResolvedValue([{ fsPath: '/dest' }]);
-		host = { roots: [], getRepoInfo: jest.fn(), addRoot: jest.fn(), fireTreeDataChange: jest.fn() };
+		host = { roots: [], addRoot: jest.fn(), fireTreeDataChange: jest.fn() };
 	});
 
 	it('成功したら、クローン先をルートに加える', async () => {

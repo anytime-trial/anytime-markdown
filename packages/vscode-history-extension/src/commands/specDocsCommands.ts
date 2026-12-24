@@ -7,16 +7,21 @@ import { isMarkdownFile } from '../utils/markdownPath';
 
 export interface SpecDocsCommandsDeps {
 	specDocsProvider: SpecDocsProvider;
-	changesProvider: ChangesProvider | undefined;
-	timelineProvider: TimelineProvider | undefined;
+	changesProvider: ChangesProvider;
+	timelineProvider: TimelineProvider;
 	setActiveRoot: (rootPath: string | null) => void;
+	getSelectedNode: () => SpecDocsRootItem | SpecDocsItem | undefined;
 }
 
 export function registerSpecDocsCommands(
 	context: vscode.ExtensionContext,
 	deps: SpecDocsCommandsDeps,
 ): void {
-	const { specDocsProvider, changesProvider, timelineProvider, setActiveRoot } = deps;
+	const { specDocsProvider, changesProvider, timelineProvider, setActiveRoot, getSelectedNode } = deps;
+	const getFileItem = (arg: unknown): SpecDocsItem | undefined => {
+		const item = arg instanceof SpecDocsItem ? arg : getSelectedNode();
+		return item instanceof SpecDocsItem ? item : undefined;
+	};
 
 	// ダブルクリック検出用
 	let lastSpecClickUri: string | null = null;
@@ -25,6 +30,7 @@ export function registerSpecDocsCommands(
 	const specDocsOpenFile = vscode.commands.registerCommand(
 		'anytime-history.specDocsOpenFile',
 		async (uri: vscode.Uri) => {
+			if (!uri) return;
 			const now = Date.now();
 			const isDoubleClick = lastSpecClickUri === uri.toString() && (now - lastSpecClickTime) < 500;
 			lastSpecClickUri = uri.toString();
@@ -48,9 +54,9 @@ export function registerSpecDocsCommands(
 			}
 
 			// git history を更新
-			const fileGitRoot = changesProvider?.findGitRootForPath(uri.fsPath);
+			const fileGitRoot = changesProvider.findGitRootForPath(uri.fsPath);
 			if (fileGitRoot) {
-				timelineProvider?.refreshWithGitRoot(uri.fsPath, fileGitRoot);
+				timelineProvider.refreshWithGitRoot(uri.fsPath, fileGitRoot);
 			}
 		}
 	);
@@ -75,51 +81,72 @@ export function registerSpecDocsCommands(
 	const toggleMdOnly = vscode.commands.registerCommand(
 		'anytime-history.toggleMdOnly', () => {
 			specDocsProvider.toggleMdOnly();
-			changesProvider?.refresh();
+			changesProvider.refresh();
 		}
 	);
 
 	// ファイル/フォルダ操作
 	const specDocsCreateFile = vscode.commands.registerCommand(
-		'anytime-history.specDocsCreateFile', (item?: SpecDocsRootItem | SpecDocsItem) => specDocsProvider.createFile(item)
+		'anytime-history.specDocsCreateFile', (item?: SpecDocsRootItem | SpecDocsItem) =>
+			specDocsProvider.createFile(item ?? getSelectedNode())
 	);
 	const specDocsCreateFolder = vscode.commands.registerCommand(
-		'anytime-history.specDocsCreateFolder', (item?: SpecDocsRootItem | SpecDocsItem) => specDocsProvider.createFolder(item)
+		'anytime-history.specDocsCreateFolder', (item?: SpecDocsRootItem | SpecDocsItem) =>
+			specDocsProvider.createFolder(item ?? getSelectedNode())
 	);
 	const specDocsDelete = vscode.commands.registerCommand(
-		'anytime-history.specDocsDelete', (item: SpecDocsItem) => specDocsProvider.deleteItem(item)
+		'anytime-history.specDocsDelete', (arg?: unknown) => {
+			const item = getFileItem(arg);
+			if (item) return specDocsProvider.deleteItem(item);
+		}
 	);
 	const specDocsRename = vscode.commands.registerCommand(
-		'anytime-history.specDocsRename', (item: SpecDocsItem) => specDocsProvider.renameItem(item)
+		'anytime-history.specDocsRename', (arg?: unknown) => {
+			const item = getFileItem(arg);
+			if (item) return specDocsProvider.renameItem(item);
+		}
 	);
 	const specDocsRemoveRoot = vscode.commands.registerCommand(
-		'anytime-history.specDocsRemoveRoot', (item: SpecDocsRootItem) => specDocsProvider.removeRoot(item.rootPath)
+		'anytime-history.specDocsRemoveRoot', (arg?: unknown) => {
+			const item = arg instanceof SpecDocsRootItem ? arg : getSelectedNode();
+			if (item instanceof SpecDocsRootItem) specDocsProvider.removeRoot(item.rootPath);
+		}
 	);
 	const specDocsCopyPath = vscode.commands.registerCommand(
-		'anytime-history.specDocsCopyPath', (item: SpecDocsItem) => {
-			if (item?.resourceUri) {
+		'anytime-history.specDocsCopyPath', (arg?: unknown) => {
+			const item = getFileItem(arg);
+			if (item) {
 				vscode.env.clipboard.writeText(item.resourceUri.fsPath);
 			}
 		}
 	);
 	const specDocsCopyFileName = vscode.commands.registerCommand(
-		'anytime-history.specDocsCopyFileName', (item: SpecDocsItem) => {
-			if (item?.resourceUri) {
+		'anytime-history.specDocsCopyFileName', (arg?: unknown) => {
+			const item = getFileItem(arg);
+			if (item) {
 				vscode.env.clipboard.writeText(path.basename(item.resourceUri.fsPath));
 			}
 		}
 	);
 	const specDocsImportFiles = vscode.commands.registerCommand(
-		'anytime-history.specDocsImportFiles', (item?: SpecDocsRootItem | SpecDocsItem) => specDocsProvider.importFiles(item)
+		'anytime-history.specDocsImportFiles', (item?: SpecDocsRootItem | SpecDocsItem) =>
+			specDocsProvider.importFiles(item ?? getSelectedNode())
 	);
 	const specDocsCut = vscode.commands.registerCommand(
-		'anytime-history.specDocsCut', (item: SpecDocsItem) => specDocsProvider.cut(item)
+		'anytime-history.specDocsCut', (arg?: unknown) => {
+			const item = getFileItem(arg);
+			if (item) return specDocsProvider.cut(item);
+		}
 	);
 	const specDocsCopy = vscode.commands.registerCommand(
-		'anytime-history.specDocsCopy', (item: SpecDocsItem) => specDocsProvider.copy(item)
+		'anytime-history.specDocsCopy', (arg?: unknown) => {
+			const item = getFileItem(arg);
+			if (item) return specDocsProvider.copy(item);
+		}
 	);
 	const specDocsPaste = vscode.commands.registerCommand(
-		'anytime-history.specDocsPaste', (item?: SpecDocsRootItem | SpecDocsItem) => specDocsProvider.paste(item)
+		'anytime-history.specDocsPaste', (item?: SpecDocsRootItem | SpecDocsItem) =>
+			specDocsProvider.paste(item ?? getSelectedNode())
 	);
 
 	context.subscriptions.push(

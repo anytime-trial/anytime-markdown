@@ -3,10 +3,10 @@ import * as path from 'node:path';
 import * as fs from 'node:fs';
 import { GitLogger } from '../../utils/GitLogger';
 import { gitExec, GitExecError } from '../../utils/gitExec';
+import { parseBranchRefs, type BranchChoice } from './branchList';
 
 export interface SpecDocsGitOpsHost {
 	readonly roots: string[];
-	getRepoInfo(rootPath?: string): { repoName: string; branchName: string } | null;
 	addRoot(dirPath: string): void;
 	fireTreeDataChange(): void;
 }
@@ -31,35 +31,36 @@ export async function switchBranch(host: SpecDocsGitOpsHost, rootPath?: string):
 	}
 
 	// ローカル＋リモートブランチ一覧を取得
-	let branches: string[];
+	let branches: BranchChoice[];
 	try {
-		const r = await gitExec(['branch', '-a', '--no-color'], { cwd: gitRoot });
-		branches = r.stdout.split('\n')
-			.map(b => b.replace(/^\*?\s+/, '').trim())
-			.filter(b => b && !b.includes('HEAD'))
-			.map(b => b.replace(/^remotes\/origin\//, ''))
-			.filter((b, i, arr) => arr.indexOf(b) === i); // 重複排除
+		const [refs, remotes] = await Promise.all([
+			gitExec(['for-each-ref', '--format=%(refname)%00%(HEAD)%00%(worktreepath)%00%(symref)', 'refs/heads', 'refs/remotes'], { cwd: gitRoot }),
+			gitExec(['remote'], { cwd: gitRoot }),
+		]);
+		branches = parseBranchRefs(refs.stdout, remotes.stdout.split(/\r?\n/).filter(Boolean));
 	} catch {
 		vscode.window.showErrorMessage('Failed to list branches.');
 		return;
 	}
 
-	// 現在のブランチ
-	const info = host.getRepoInfo(rootPath);
-	const currentBranch = info?.branchName ?? '';
-
-	const items = branches.map(b => ({
-		label: b,
-		description: b === currentBranch ? '(current)' : '',
+	const items = branches.map(branch => ({
+		branch,
+		label: branch.label,
+		description: branch.kind === 'current' ? '(current)'
+			: branch.kind === 'otherWorktree' ? branch.worktreePath : '',
 	}));
 
 	const selected = await vscode.window.showQuickPick(items, {
 		placeHolder: 'Select branch to checkout',
 	});
-	if (!selected || selected.label === currentBranch) { return; }
+	if (!selected || selected.branch.kind === 'current') return;
+	if (selected.branch.kind === 'otherWorktree') {
+		vscode.window.showWarningMessage(`Branch ${selected.label} is already checked out at ${selected.branch.worktreePath}.`);
+		return;
+	}
 
 	try {
-		await gitExec(['checkout', selected.label], { cwd: gitRoot });
+		await gitExec(selected.branch.checkoutArgs, { cwd: gitRoot });
 		host.fireTreeDataChange();
 		vscode.window.showInformationMessage(`Switched to branch: ${selected.label}`);
 	} catch (e: unknown) {

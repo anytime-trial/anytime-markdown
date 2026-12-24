@@ -43,8 +43,8 @@ async function openWithVsCodeDiff(
 }
 
 export interface ChangesCommandsDeps {
-	changesProvider: ChangesProvider | undefined;
-	timelineProvider: TimelineProvider | undefined;
+	changesProvider: ChangesProvider;
+	timelineProvider: TimelineProvider;
 	gitContentProvider: GitOriginalContentProvider;
 }
 
@@ -55,26 +55,32 @@ export function registerChangesCommands(
 	const { changesProvider, timelineProvider, gitContentProvider } = deps;
 
 	const changesRefresh = vscode.commands.registerCommand(
-		'anytime-history.changesRefresh', () => changesProvider?.refresh()
+		'anytime-history.changesRefresh', () => changesProvider.refresh()
 	);
 	const stageFile = vscode.commands.registerCommand(
-		'anytime-history.stageFile', (item: ChangesFileItem) => changesProvider?.stageFile(item)
+		'anytime-history.stageFile', (item?: unknown) => {
+			if (item instanceof ChangesFileItem) return changesProvider.stageFile(item);
+		}
 	);
 	const unstageFile = vscode.commands.registerCommand(
-		'anytime-history.unstageFile', (item: ChangesFileItem) => changesProvider?.unstageFile(item)
+		'anytime-history.unstageFile', (item?: unknown) => {
+			if (item instanceof ChangesFileItem) return changesProvider.unstageFile(item);
+		}
 	);
 	// インラインボタンはツリー要素を渡すので、gitRoot は resolveGitRootArg で取り出す
 	const stageAll = vscode.commands.registerCommand(
-		'anytime-history.stageAll', (arg?: unknown) => changesProvider?.stageAll(resolveGitRootArg(arg))
+		'anytime-history.stageAll', (arg?: unknown) => changesProvider.stageAll(resolveGitRootArg(arg))
 	);
 	const unstageAll = vscode.commands.registerCommand(
-		'anytime-history.unstageAll', (arg?: unknown) => changesProvider?.unstageAll(resolveGitRootArg(arg))
+		'anytime-history.unstageAll', (arg?: unknown) => changesProvider.unstageAll(resolveGitRootArg(arg))
 	);
 	const discardAll = vscode.commands.registerCommand(
-		'anytime-history.discardAll', (arg?: unknown) => changesProvider?.discardAll(resolveGitRootArg(arg))
+		'anytime-history.discardAll', (arg?: unknown) => changesProvider.discardAll(resolveGitRootArg(arg))
 	);
 	const discardChanges = vscode.commands.registerCommand(
-		'anytime-history.discardChanges', (item: ChangesFileItem) => changesProvider?.discardChanges(item)
+		'anytime-history.discardChanges', (item?: unknown) => {
+			if (item instanceof ChangesFileItem) return changesProvider.discardChanges(item);
+		}
 	);
 
 	// 変更: シングルクリックでプレビュー、ダブルクリックで固定タブ
@@ -82,7 +88,11 @@ export function registerChangesCommands(
 	let lastChangesClickTime = 0;
 	const changesOpenFile = vscode.commands.registerCommand(
 		'anytime-history.changesOpenFile',
-		async (gitRoot: string, filePath: string, group: 'staged' | 'changes', currentUri: vscode.Uri, isMd: boolean, diffLabel: string, renamedFrom?: string) => {
+		async (
+			gitRoot: string, filePath: string, group: 'staged' | 'changes', currentUri: vscode.Uri,
+			isMd: boolean, diffLabel: string, renamedFrom?: string, deleted = false,
+		) => {
+			if (!gitRoot || !filePath || !group || !currentUri || isMd === undefined || diffLabel === undefined) return;
 			const now = Date.now();
 			const uriStr = currentUri.toString();
 			const _isDoubleClick = lastChangesClickUri === uriStr && (now - lastChangesClickTime) < 500;
@@ -101,7 +111,10 @@ export function registerChangesCommands(
 				originalContent = '';
 			}
 
-			if (isMd && isMarkdownFile(currentUri.fsPath)) {
+			if (deleted) {
+				const emptyUri = vscode.Uri.parse(`anytime-history-original:${encodeURIComponent(filePath)}?side=deleted`);
+				await openWithVsCodeDiff(gitContentProvider, filePath, emptyUri, originalContent, diffLabel);
+			} else if (isMd && isMarkdownFile(currentUri.fsPath)) {
 				const opened = await openWithMarkdownCompare(currentUri, originalContent);
 				if (!opened) {
 					await openWithVsCodeDiff(gitContentProvider, filePath, currentUri, originalContent, diffLabel);
@@ -111,27 +124,26 @@ export function registerChangesCommands(
 			}
 
 			// git history を更新
-			if (gitRoot) {
-				timelineProvider?.refreshWithGitRoot(currentUri.fsPath, gitRoot);
-			}
+			timelineProvider.refreshWithGitRoot(currentUri.fsPath, gitRoot);
 		}
 	);
 
 	const commitChanges = vscode.commands.registerCommand(
-		'anytime-history.commitChanges', () => changesProvider?.commit()
+		'anytime-history.commitChanges', () => changesProvider.commit()
 	);
 	const syncChanges = vscode.commands.registerCommand(
-		'anytime-history.syncChanges', (gitRoot?: string) => changesProvider?.sync(gitRoot)
+		'anytime-history.syncChanges', (gitRoot?: string) => changesProvider.sync(gitRoot)
 	);
 	const pushChanges = vscode.commands.registerCommand(
-		'anytime-history.pushChanges', () => changesProvider?.push()
+		'anytime-history.pushChanges', () => changesProvider.push()
 	);
 
 	// Timeline: コミットとの比較
 	const compareWithCommit = vscode.commands.registerCommand(
 		'anytime-history.compareWithCommit',
-		async (item: TimelineItem) => {
-			const content = await timelineProvider?.getCommitContent(item);
+		async (item?: TimelineItem) => {
+			if (!(item instanceof TimelineItem)) return;
+			const content = await timelineProvider.getCommitContent(item);
 			if (content == null) {
 				vscode.window.showWarningMessage('Could not load file content for this commit.');
 				return;
