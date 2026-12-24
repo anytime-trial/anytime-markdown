@@ -137,10 +137,17 @@ export class ChangesFileItem extends vscode.TreeItem {
 		);
 
 		const isMd = isMarkdownFile(fileName);
+		// 未マージ（UD・DU）は片側の削除を表すだけで、作業ツリーには競合中の内容が残る
+		const deleted = !this.unmerged && (change.group === 'staged'
+			? change.status === GitStatus.INDEX_DELETED
+			: change.status === GitStatus.DELETED);
 		this.command = {
 			command: 'anytime-history.changesOpenFile',
 			title: 'Open Changes',
-			arguments: [gitRoot, change.filePath, change.group, vscode.Uri.file(change.absPath), isMd, `${fileName} (${statusLabel})`, this.renamedFrom],
+			arguments: [
+				gitRoot, change.filePath, change.group, this.resourceUri, isMd,
+				`${fileName} (${statusLabel})`, this.renamedFrom, deleted,
+			],
 		};
 	}
 }

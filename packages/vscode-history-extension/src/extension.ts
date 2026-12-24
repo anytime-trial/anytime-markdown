@@ -1,12 +1,13 @@
 import * as vscode from 'vscode';
-import { TimelineProvider, TimelineItem } from '@anytime-markdown/vscode-common';
-import { GraphProvider, GraphItem } from './providers/GraphProvider';
+import { TimelineProvider } from '@anytime-markdown/vscode-common';
+import { GraphProvider } from './providers/GraphProvider';
 import { ChangesProvider } from './providers/ChangesProvider';
 import { SpecDocsProvider, SpecDocsDragAndDrop } from './providers/SpecDocsProvider';
 import { registerSpecDocsCommands } from './commands/specDocsCommands';
 import { registerChangesCommands, GitOriginalContentProvider } from './commands/changesCommands';
 import { GitLogger } from './utils/GitLogger';
 import { gitExec } from './utils/gitExec';
+import { shouldFollowActiveEditor } from './utils/timelineFollow';
 
 export async function activate(context: vscode.ExtensionContext) {
 	// Git 元コンテンツプロバイダー（diff 表示用）
@@ -15,56 +16,47 @@ export async function activate(context: vscode.ExtensionContext) {
 		vscode.workspace.registerTextDocumentContentProvider('anytime-history-original', gitContentProvider),
 	);
 
-	// Git 関連パネル（ワークスペースが開かれている場合のみ初期化）
-	const hasWorkspace = vscode.workspace.workspaceFolders && vscode.workspace.workspaceFolders.length > 0;
+	const changesProvider = new ChangesProvider();
+	const changesTreeView = vscode.window.createTreeView('anytimeHistory.changes', {
+		treeDataProvider: changesProvider,
+	});
 
-	let changesProvider: ChangesProvider | undefined;
-	let changesTreeView: vscode.TreeView<vscode.TreeItem> | undefined;
-	let timelineProvider: TimelineProvider | undefined;
-	let timelineTreeView: vscode.TreeView<TimelineItem> | undefined;
-	let graphProvider: GraphProvider | undefined;
-	let graphTreeView: vscode.TreeView<GraphItem> | undefined;
+	// 変更ファイル数をサイドバーバッジに表示
+	const updateChangesBadge = async () => {
+		const count = await changesProvider.getChangesCount();
+		changesTreeView.badge = count > 0
+			? { value: count, tooltip: `${count} changes` }
+			: undefined;
+	};
+	changesProvider.onDidChangeTreeData(() => { void updateChangesBadge(); });
+	setTimeout(() => {
+		void updateChangesBadge();
+	}, 2000);
 
-	if (hasWorkspace) {
-		changesProvider = new ChangesProvider();
-		changesTreeView = vscode.window.createTreeView('anytimeHistory.changes', {
-			treeDataProvider: changesProvider,
-		});
+	const timelineProvider = new TimelineProvider(
+		'anytime-history.compareWithCommit',
+		async (args, cwd) => (await gitExec(args, { cwd })).stdout,
+		(msg, err) => GitLogger.error(msg, err),
+	);
+	const timelineTreeView = vscode.window.createTreeView('anytimeHistory.timeline', {
+		treeDataProvider: timelineProvider,
+	});
 
-		// 変更ファイル数をサイドバーバッジに表示
-		const cp = changesProvider;
-		const ctv = changesTreeView;
-		const updateChangesBadge = async () => {
-			const count = await cp.getChangesCount();
-			ctv.badge = count > 0
-				? { value: count, tooltip: `${count} changes` }
-				: undefined;
-		};
-		cp.onDidChangeTreeData(() => { void updateChangesBadge(); });
-		setTimeout(() => {
-			void updateChangesBadge();
-		}, 2000);
-
-		timelineProvider = new TimelineProvider(
-			'anytime-history.compareWithCommit',
-			async (args, cwd) => (await gitExec(args, { cwd })).stdout,
-			(msg, err) => GitLogger.error(msg, err),
-		);
-		timelineTreeView = vscode.window.createTreeView('anytimeHistory.timeline', {
-			treeDataProvider: timelineProvider,
-		});
-
-		graphProvider = new GraphProvider(context);
-		graphTreeView = vscode.window.createTreeView('anytimeHistory.graph', {
-			treeDataProvider: graphProvider,
-		});
-	}
+	const graphProvider = new GraphProvider(context);
+	const graphTreeView = vscode.window.createTreeView('anytimeHistory.graph', {
+		treeDataProvider: graphProvider,
+	});
 
 	// アクティブテキストエディタ変更時にタイムラインを更新
 	context.subscriptions.push(
 		vscode.window.onDidChangeActiveTextEditor((editor) => {
-			if (!timelineProvider || timelineProvider.isExternalMode) return;
-			timelineProvider.refresh(editor?.document.uri ?? null);
+			const uri = editor?.document.uri ?? null;
+			if (shouldFollowActiveEditor({
+				isExternalMode: timelineProvider.isExternalMode,
+				currentFsPath: timelineProvider.currentFileUri?.fsPath ?? null,
+			}, uri)) {
+				timelineProvider.refresh(uri);
+			}
 		}),
 	);
 
@@ -81,8 +73,8 @@ export async function activate(context: vscode.ExtensionContext) {
 
 	const setActiveRoot = (rootPath: string | null) => {
 		activeRoot = rootPath;
-		changesProvider?.setPrimaryRoot(rootPath);
-		void graphProvider?.setTargetRoot(rootPath);
+		changesProvider.setPrimaryRoot(rootPath);
+		void graphProvider.setTargetRoot(rootPath);
 	};
 
 	let previousRoots: string[] = [];
@@ -91,7 +83,7 @@ export async function activate(context: vscode.ExtensionContext) {
 		// ルート一覧が変わった場合のみ changesProvider を更新
 		if (JSON.stringify(roots) !== JSON.stringify(previousRoots)) {
 			previousRoots = roots;
-			void changesProvider?.setTargetRoots(roots);
+			void changesProvider.setTargetRoots(roots);
 		}
 		if (roots.length === 0) {
 			setActiveRoot(null);
@@ -103,14 +95,11 @@ export async function activate(context: vscode.ExtensionContext) {
 	});
 
 	// 初回: git 初期化を待ってからターゲットを設定
-	if (changesProvider) {
-		const cp = changesProvider;
-		setTimeout(() => {
-			void cp.setTargetRoots(specDocsProvider.roots);
-			previousRoots = specDocsProvider.roots;
-			setActiveRoot(activeRoot);
-		}, 2000);
-	}
+	setTimeout(() => {
+		void changesProvider.setTargetRoots(specDocsProvider.roots);
+		previousRoots = specDocsProvider.roots;
+		setActiveRoot(activeRoot);
+	}, 2000);
 
 	// --- コマンド登録 ---
 	registerSpecDocsCommands(context, {
@@ -118,12 +107,13 @@ export async function activate(context: vscode.ExtensionContext) {
 		changesProvider,
 		timelineProvider,
 		setActiveRoot,
+		getSelectedNode: () => specDocsTreeView.selection[0],
 	});
 
-	changesProvider?.setMdOnlyGetter(() => specDocsProvider.mdOnly);
+	changesProvider.setMdOnlyGetter(() => specDocsProvider.mdOnly);
 
 	const graphRefresh = vscode.commands.registerCommand(
-		'anytime-history.graphRefresh', () => graphProvider?.refresh()
+		'anytime-history.graphRefresh', () => graphProvider.refresh()
 	);
 
 	registerChangesCommands(context, {
@@ -133,7 +123,7 @@ export async function activate(context: vscode.ExtensionContext) {
 	});
 
 	// Git リポジトリが開かれている場合、自動的にフォルダを開く
-	if (hasWorkspace) {
+	if (vscode.workspace.workspaceFolders?.length) {
 		const autoOpenGitRoots = async () => {
 			try {
 				const folders = vscode.workspace.workspaceFolders;
@@ -155,12 +145,13 @@ export async function activate(context: vscode.ExtensionContext) {
 
 	// ファイル保存時にリフレッシュ
 	context.subscriptions.push(
-		vscode.workspace.onDidSaveTextDocument(() => changesProvider?.refresh()),
+		vscode.workspace.onDidSaveTextDocument(() => changesProvider.refresh()),
 		specDocsTreeView,
 		{ dispose: () => specDocsProvider.dispose() },
-		...(changesProvider && changesTreeView ? [changesTreeView, { dispose: () => changesProvider.dispose() }] : []),
-		...(timelineTreeView ? [timelineTreeView] : []),
-		...(graphTreeView ? [graphTreeView] : []), graphRefresh,
+		changesTreeView,
+		{ dispose: () => changesProvider.dispose() },
+		timelineTreeView,
+		graphTreeView, graphRefresh,
 	);
 }
 

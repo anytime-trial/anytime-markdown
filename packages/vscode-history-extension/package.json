@@ -235,6 +235,22 @@
       }
     ],
     "menus": {
+      "commandPalette": [
+        { "command": "anytime-history.specDocsDelete", "when": "false" },
+        { "command": "anytime-history.specDocsRename", "when": "false" },
+        { "command": "anytime-history.specDocsRemoveRoot", "when": "false" },
+        { "command": "anytime-history.specDocsCopyPath", "when": "false" },
+        { "command": "anytime-history.specDocsCopyFileName", "when": "false" },
+        { "command": "anytime-history.specDocsCut", "when": "false" },
+        { "command": "anytime-history.specDocsCopy", "when": "false" },
+        { "command": "anytime-history.specDocsPaste", "when": "false" },
+        { "command": "anytime-history.stageFile", "when": "false" },
+        { "command": "anytime-history.unstageFile", "when": "false" },
+        { "command": "anytime-history.discardChanges", "when": "false" },
+        { "command": "anytime-history.specDocsOpenFile", "when": "false" },
+        { "command": "anytime-history.changesOpenFile", "when": "false" },
+        { "command": "anytime-history.compareWithCommit", "when": "false" }
+      ],
       "anytimeHistory.changesMore": [
         {
           "command": "anytime-history.commitChanges",

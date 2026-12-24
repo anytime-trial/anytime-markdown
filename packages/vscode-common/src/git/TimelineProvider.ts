@@ -85,6 +85,8 @@ export class TimelineProvider implements vscode.TreeDataProvider<TimelineItem> {
 	/** 外部リポジトリ（マークダウン管理）の履歴表示中かどうか */
 	get isExternalMode(): boolean { return this.gitRoot !== null; }
 
+	get currentFileUri(): vscode.Uri | null { return this.fileUri; }
+
 	refresh(uri: vscode.Uri | null): void {
 		this.fileUri = uri;
 		this.gitRoot = null;

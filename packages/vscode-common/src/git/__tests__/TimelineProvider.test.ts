@@ -32,6 +32,21 @@ function makeProvider(runGit: jest.MockedFunction<GitRunner>): TimelineProvider 
 }
 
 describe('TimelineProvider は、注入された GitRunner だけで git を実行する', () => {
+	it('currentFileUri は現在表示しているファイルを返す', () => {
+		const provider = makeProvider(jest.fn());
+		expect(provider.currentFileUri).toBeNull();
+
+		provider.refreshWithGitRoot('/repo/docs/a.md', '/repo');
+		expect(provider.currentFileUri).toEqual({ fsPath: '/repo/docs/a.md' });
+
+		const editorUri = { fsPath: '/other/b.md' } as never;
+		provider.refresh(editorUri);
+		expect(provider.currentFileUri).toBe(editorUri);
+
+		provider.refresh(null);
+		expect(provider.currentFileUri).toBeNull();
+	});
+
 	it('外部リポジトリの履歴は、gitRoot を cwd にして runGit で読む', async () => {
 		const runGit = jest.fn<ReturnType<GitRunner>, Parameters<GitRunner>>().mockResolvedValue(LOG_OUTPUT);
 		const provider = makeProvider(runGit);

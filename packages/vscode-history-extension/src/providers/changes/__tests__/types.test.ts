@@ -222,4 +222,22 @@ describe('ChangesFileItem', () => {
     const args = (item.command as any)?.arguments;
     expect(args?.[4]).toBe(true); // isMd
   });
+
+  it.each([
+    ['changes', GitStatus.DELETED, true],
+    ['staged', GitStatus.INDEX_DELETED, true],
+    ['changes', GitStatus.MODIFIED, false],
+    ['staged', GitStatus.INDEX_MODIFIED, false],
+  ] as const)('sets deleted for the open command for %s status %i', (group, status, deleted) => {
+    const item = new ChangesFileItem(makeChange('README.md', status, group), '/repo');
+    expect(item.command?.arguments?.[7]).toBe(deleted);
+  });
+
+  it.each([
+    ['changes', GitStatus.DELETED],
+    ['staged', GitStatus.INDEX_DELETED],
+  ] as const)('does not set deleted for an unmerged %s file, whose content is still in the working tree', (group, status) => {
+    const item = new ChangesFileItem({ ...makeChange('README.md', status, group), unmerged: true }, '/repo');
+    expect(item.command?.arguments?.[7]).toBe(false);
+  });
 });
