@@ -35,6 +35,12 @@ export class ChangesProvider implements vscode.TreeDataProvider<ChangesTreeItem>
 	private targetRootsGeneration = 0;
 	/** 進行中の setTargetRoots。Commit / Push / Sync は、これが済んでから対象を決める */
 	private targetRootsSettled: Promise<void> = Promise.resolve();
+	/**
+	 * 表示用の変更一覧。リポジトリごとに、次の refresh まで共有する。
+	 * VS Code はリポジトリノードと各グループの子を別々に取りに来て、バッジも件数を数えるので、
+	 * 共有しないと 1 回の更新で status が何度も走る。一括操作（GitOperations）は共有せず、常に最新を読む。
+	 */
+	private readonly changesByRoot = new Map<string, ReturnType<typeof getChanges>>();
 
 	get targetGitRoot(): string | null { return this._primaryGitRoot; }
 	get primaryGitRoot(): string | null { return this._primaryGitRoot; }
@@ -167,14 +173,24 @@ export class ChangesProvider implements vscode.TreeDataProvider<ChangesTreeItem>
 	}
 
 	refresh(): void {
+		this.changesByRoot.clear();
 		this._onDidChangeTreeData.fire();
+	}
+
+	private getSharedChanges(gitRoot: string): ReturnType<typeof getChanges> {
+		let changes = this.changesByRoot.get(gitRoot);
+		if (!changes) {
+			changes = getChanges(gitRoot);
+			this.changesByRoot.set(gitRoot, changes);
+		}
+		return changes;
 	}
 
 	/** 変更ファイルの総数を返す（全リポジトリ合計） */
 	async getChangesCount(): Promise<number> {
 		let count = 0;
 		for (const entry of this.gitRootEntries) {
-			const { staged, unstaged } = await getChanges(entry.gitRoot);
+			const { staged, unstaged } = await this.getSharedChanges(entry.gitRoot);
 			count += staged.length + unstaged.length;
 		}
 		return count;
@@ -202,7 +218,7 @@ export class ChangesProvider implements vscode.TreeDataProvider<ChangesTreeItem>
 		}
 
 		if (element instanceof ChangesGroupItem) {
-			const { staged, unstaged } = await getChanges(element.gitRoot);
+			const { staged, unstaged } = await this.getSharedChanges(element.gitRoot);
 			const changes = filterVisibleChanges(element.group === 'staged' ? staged : unstaged, this.mdOnly);
 			return changes.map(c => new ChangesFileItem(c, element.gitRoot));
 		}
@@ -211,7 +227,7 @@ export class ChangesProvider implements vscode.TreeDataProvider<ChangesTreeItem>
 	}
 
 	private async getGroupItems(gitRoot: string): Promise<ChangesTreeItem[]> {
-		const { staged, unstaged } = await getChanges(gitRoot);
+		const { staged, unstaged } = await this.getSharedChanges(gitRoot);
 		const filteredStaged = filterVisibleChanges(staged, this.mdOnly);
 		const filteredUnstaged = filterVisibleChanges(unstaged, this.mdOnly);
 		const items: ChangesTreeItem[] = [];
@@ -261,6 +277,7 @@ export class ChangesProvider implements vscode.TreeDataProvider<ChangesTreeItem>
 		this.targetRootsGeneration++;
 		for (const w of this.watchers) { w.dispose(); }
 		this.watchers = [];
+		this.changesByRoot.clear();
 		if (this.refreshTimer) { clearTimeout(this.refreshTimer); }
 	}
 }
