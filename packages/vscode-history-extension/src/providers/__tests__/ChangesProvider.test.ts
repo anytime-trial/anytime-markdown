@@ -248,3 +248,109 @@ describe('ChangesProvider の Commit / Push の対象', () => {
 		expect(GitOps.push).toHaveBeenCalledWith(provider, '/a');
 	});
 });
+
+describe('ChangesProvider の status の共有', () => {
+	beforeEach(() => {
+		jest.clearAllMocks();
+	});
+
+	/** rev-parse は cwd を返し、status は変更 2 件（ステージ済み 1・未ステージ 1）を返す */
+	function respondWithChanges(): void {
+		mockGitExec.mockImplementation(async (args, options) => {
+			if (args[0] === 'status') { return { stdout: 'M  a.md\0 M b.md\0', stderr: '' }; }
+			if (args[1] === '--show-toplevel') { return { stdout: `${String(options?.cwd)}\n`, stderr: '' }; }
+			return { stdout: 'main\n', stderr: '' };
+		});
+	}
+
+	function statusCalls(): number {
+		return mockGitExec.mock.calls.filter(([args]) => args[0] === 'status').length;
+	}
+
+	async function readWholeTree(provider: ChangesProvider): Promise<number> {
+		let files = 0;
+		for (const repo of await provider.getChildren()) {
+			for (const group of await provider.getChildren(repo)) {
+				files += (await provider.getChildren(group)).length;
+			}
+		}
+		return files;
+	}
+
+	it('1 回の更新では、ツリーとバッジの件数が status を 1 回だけ実行する', async () => {
+		respondWithChanges();
+		const provider = new ChangesProvider();
+		await provider.setTargetRoots(['/a']);
+
+		expect(await readWholeTree(provider)).toBe(2);
+		expect(await provider.getChangesCount()).toBe(2);
+
+		expect(statusCalls()).toBe(1);
+	});
+
+	it('refresh の後は status を取り直す', async () => {
+		respondWithChanges();
+		const provider = new ChangesProvider();
+		await provider.setTargetRoots(['/a']);
+		await readWholeTree(provider);
+
+		provider.refresh();
+		await readWholeTree(provider);
+
+		expect(statusCalls()).toBe(2);
+	});
+
+	it('status の失敗は覚えず、次に読むときに取り直す', async () => {
+		respondWithChanges();
+		const provider = new ChangesProvider();
+		await provider.setTargetRoots(['/a']);
+		const succeed = mockGitExec.getMockImplementation();
+		mockGitExec.mockImplementation(async (args, options) => {
+			if (args[0] === 'status') { throw new Error('index.lock exists'); }
+			return succeed!(args, options);
+		});
+		expect(await provider.getChangesCount()).toBe(0);
+
+		mockGitExec.mockImplementation(succeed!);
+
+		expect(await provider.getChangesCount()).toBe(2);
+	});
+
+	it('操作が refresh せずに終わったら（途中で失敗したときなど）、次に読むときに取り直す', async () => {
+		respondWithChanges();
+		const provider = new ChangesProvider();
+		await provider.setTargetRoots(['/a']);
+		await readWholeTree(provider);
+		(GitOps.sync as jest.Mock).mockResolvedValue(undefined);
+
+		await provider.sync('/a');
+		await readWholeTree(provider);
+
+		expect(statusCalls()).toBe(2);
+	});
+
+	it('操作が自分で refresh したら、その後に読んだ一覧を捨てない', async () => {
+		respondWithChanges();
+		const provider = new ChangesProvider();
+		await provider.setTargetRoots(['/a']);
+		(GitOps.sync as jest.Mock).mockImplementation(async (host: ChangesProvider) => {
+			host.refresh();
+			await readWholeTree(provider);
+		});
+
+		await provider.sync('/a');
+		await readWholeTree(provider);
+
+		expect(statusCalls()).toBe(1);
+	});
+
+	it('リポジトリごとに別々に status を実行する', async () => {
+		respondWithChanges();
+		const provider = new ChangesProvider();
+		await provider.setTargetRoots(['/a', '/b']);
+
+		await readWholeTree(provider);
+
+		expect(statusCalls()).toBe(2);
+	});
+});

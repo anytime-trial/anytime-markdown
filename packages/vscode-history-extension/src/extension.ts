@@ -131,7 +131,7 @@ export async function activate(context: vscode.ExtensionContext) {
 				for (const folder of folders) {
 					try {
 						await gitExec(['rev-parse', '--git-dir'], { cwd: folder.uri.fsPath });
-						specDocsProvider.addRoot(folder.uri.fsPath);
+						specDocsProvider.addWorkspaceRoot(folder.uri.fsPath);
 					} catch {
 						// git リポジトリでないフォルダはスキップ — 正常系
 					}
