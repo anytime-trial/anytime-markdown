@@ -19,7 +19,10 @@ import { TrailLogger } from '../utils/TrailLogger';
 
 const execFileAsync = promisify(execFile);
 
-const SWITCH_LABEL = 'Create and Switch';
+const CREATE_LABEL = 'Create and Switch';
+const SWITCH_LABEL = 'Switch';
+/** 復旧ブランチ名の接尾辞を探す上限。超えるのは同じセーフポイントから 50 回やり直した場合だけ。 */
+const MAX_RECOVERY_BRANCH_SUFFIX = 50;
 
 interface EmergencyCommandDeps {
   getWorkspacePath: () => string | undefined;
@@ -41,6 +44,40 @@ interface SafePointDto {
 async function git(args: string[], cwd: string): Promise<string> {
   const { stdout } = await execFileAsync(resolveGitExecutable(), args, { cwd });
   return stdout.trim();
+}
+
+interface RecoveryBranch {
+  readonly name: string;
+  /** false なら、セーフポイントを指す同名のブランチが既にあり、作らずに切り替える。 */
+  readonly create: boolean;
+}
+
+async function branchTip(name: string, cwd: string): Promise<string | null> {
+  try {
+    return await git(['rev-parse', '--verify', '--quiet', `refs/heads/${name}`], cwd);
+  } catch {
+    // --quiet の rev-parse は、ブランチが無いとき何も出さずに非 0 で終わる。無いことが期待どおりの経路。
+    return null;
+  }
+}
+
+/**
+ * 切り替え先の復旧ブランチを決める。`git switch -c` は既存の名前を拒否するため、同じセーフポイントへの
+ * 2 回目以降は名前を決め直す。
+ *
+ * - 同名のブランチが無い: その名前で作る。
+ * - 同名のブランチがセーフポイントを指している: 作らずにそこへ切り替える。
+ * - 同名のブランチが先へ進んでいる: 動かさず、接尾辞を付けた別名で作る（非破壊の原則）。
+ */
+async function resolveRecoveryBranch(commitHash: string, cwd: string): Promise<RecoveryBranch> {
+  const base = `recover-${commitHash.slice(0, 8)}`;
+  for (let n = 1; n <= MAX_RECOVERY_BRANCH_SUFFIX; n++) {
+    const name = n === 1 ? base : `${base}-${n}`;
+    const tip = await branchTip(name, cwd);
+    if (tip === null) return { name, create: true };
+    if (tip === commitHash) return { name, create: false };
+  }
+  throw new Error(`too many recovery branches for ${base}`);
 }
 
 async function postJson(serverUrl: string | undefined, path: string, body: unknown): Promise<boolean> {
@@ -198,9 +235,22 @@ async function rollbackToSafePointCommand(deps: EmergencyCommandDeps): Promise<v
   }
 
   const shortSha = picked.point.commitHash.slice(0, 8);
-  const recoverBranch = `recover-${shortSha}`;
+  let recovery: RecoveryBranch;
+  try {
+    recovery = await resolveRecoveryBranch(picked.point.commitHash, wsRoot);
+  } catch (err) {
+    TrailLogger.error('rollbackToSafePoint: could not choose a recovery branch name', err);
+    void vscode.window.showErrorMessage(
+      `Too many recovery branches exist for ${shortSha}. Delete the ones you no longer need (recover-${shortSha}-*).`,
+    );
+    return;
+  }
+  const recoverBranch = recovery.name;
+  const confirmLabel = recovery.create ? CREATE_LABEL : SWITCH_LABEL;
   const confirm = await vscode.window.showWarningMessage(
-    `Create recovery branch ${recoverBranch} and switch to it?`,
+    recovery.create
+      ? `Create recovery branch ${recoverBranch} and switch to it?`
+      : `Recovery branch ${recoverBranch} already exists at this safe point. Switch to it?`,
     {
       modal: true,
       detail:
@@ -208,9 +258,9 @@ async function rollbackToSafePointCommand(deps: EmergencyCommandDeps): Promise<v
         'Uncommitted changes are kept; if they conflict, Git refuses to switch and nothing changes. ' +
         'Existing branches and commits are not modified.',
     },
-    SWITCH_LABEL,
+    confirmLabel,
   );
-  if (confirm !== SWITCH_LABEL) {
+  if (confirm !== confirmLabel) {
     notifyCancelled('Rollback');
     return;
   }
@@ -225,16 +275,19 @@ async function rollbackToSafePointCommand(deps: EmergencyCommandDeps): Promise<v
     return;
   }
   try {
-    await git(['switch', '-c', recoverBranch, picked.point.commitHash], wsRoot);
+    await git(
+      recovery.create ? ['switch', '-c', recoverBranch, picked.point.commitHash] : ['switch', recoverBranch],
+      wsRoot,
+    );
   } catch (err) {
     TrailLogger.error('rollbackToSafePoint: git switch failed', err);
     const message = err instanceof Error ? err.message : String(err);
     void vscode.window.showErrorMessage(
-      `Failed to create recovery branch: ${message}`,
+      `Failed to switch to recovery branch ${recoverBranch}: ${message}`,
     );
     return;
   }
-  TrailLogger.info(`[emergency] rollback: created ${recoverBranch} from ${picked.point.commitHash}`);
+  TrailLogger.info(`[emergency] rollback: ${recovery.create ? 'created' : 'reused'} ${recoverBranch} from ${picked.point.commitHash}`);
   await recordEmergencyEvent(deps.getServerUrl(), 'rollback_executed', {
     commitHash: picked.point.commitHash,
     recoverBranch,

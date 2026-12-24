@@ -186,7 +186,13 @@
           "group": "navigation@1"
         }
       ],
-      "view/item/context": []
+      "view/item/context": [],
+      "commandPalette": [
+        {
+          "command": "anytime-trail.runWithTrace",
+          "when": "false"
+        }
+      ]
     },
     "configuration": {
       "title": "Anytime Trail",
