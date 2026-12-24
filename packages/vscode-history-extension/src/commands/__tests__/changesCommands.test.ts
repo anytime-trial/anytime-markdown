@@ -7,9 +7,9 @@ import { TimelineProvider } from '@anytime-markdown/vscode-common';
 import { ChangesGroupItem } from '../../providers/changes/types';
 import { GitOriginalContentProvider, registerChangesCommands } from '../changesCommands';
 import type { ChangesCommandsDeps } from '../changesCommands';
-import { gitExec } from '../../utils/gitExec';
+import { gitExec, GitExecError } from '../../utils/gitExec';
 
-jest.mock('../../utils/gitExec');
+jest.mock('../../utils/gitExec', () => ({ ...jest.requireActual('../../utils/gitExec'), gitExec: jest.fn() }));
 
 type Handler = (...args: unknown[]) => unknown;
 
@@ -103,17 +103,93 @@ describe('registerChangesCommands（ファイルの操作）', () => {
 		},
 	);
 
-	it('opens a staged file that no longer exists in the working tree against an empty virtual document', async () => {
-		jest.mocked(gitExec).mockResolvedValue({ stdout: '# Original', stderr: '' });
-		jest.mocked(vscode.commands.getCommands).mockResolvedValueOnce(['anytime-markdown.openCompareMode']);
+	describe('ステージ済みの差分の右側', () => {
+		let dir: string;
+		let file: string;
 
-		await registeredHandler('anytime-history.changesOpenFile')(
-			'/repo', 'docs/a.md', 'staged', vscode.Uri.file('/repo/docs/a.md'), true, 'a.md (M)', undefined, false,
-		);
+		/** HEAD・インデックスの内容と、作業ツリーがインデックスと一致するかを決めた git を用意する */
+		function mockGit(worktreeMatchesIndex: boolean): void {
+			jest.mocked(gitExec).mockImplementation(async (args) => {
+				if (args[0] === 'show') return { stdout: args[1] === 'HEAD:a.md' ? '# Head' : '# Index', stderr: '' };
+				if (args[1] === 'diff' && !worktreeMatchesIndex) throw new GitExecError('differs', 1, '', '', dir);
+				return { stdout: '', stderr: '' };
+			});
+		}
 
-		const [command, , right] = jest.mocked(vscode.commands.executeCommand).mock.calls[0];
-		expect(command).toBe('vscode.diff');
-		expect(right.scheme).toBe('anytime-history-original');
+		beforeEach(() => {
+			dir = fs.mkdtempSync(path.join(os.tmpdir(), 'history-open-'));
+			file = path.join(dir, 'a.md');
+			jest.mocked(vscode.commands.getCommands).mockResolvedValueOnce(['anytime-markdown.openCompareMode']);
+		});
+
+		afterEach(() => {
+			jest.restoreAllMocks();
+			fs.rmSync(dir, { recursive: true, force: true });
+		});
+
+		async function openStaged(): Promise<unknown[]> {
+			await registeredHandler('anytime-history.changesOpenFile')(
+				dir, 'a.md', 'staged', vscode.Uri.file(file), true, 'a.md (M)', undefined, false,
+			);
+			return jest.mocked(vscode.commands.executeCommand).mock.calls[0];
+		}
+
+		it('ステージ後に編集したファイルは、作業ツリーではなくインデックスの内容を右側に出す', async () => {
+			fs.writeFileSync(file, '# Edited after staging');
+			mockGit(false);
+
+			const [command, left, right] = await openStaged() as [string, vscode.Uri, vscode.Uri];
+
+			expect(command).toBe('vscode.diff');
+			expect(gitExec).toHaveBeenCalledWith(['--literal-pathspecs', 'diff', '--quiet', '--', 'a.md'], { cwd: dir });
+			expect(gitContentProvider.provideTextDocumentContent(left)).toBe('# Head');
+			expect(right.scheme).toBe('anytime-history-original');
+			expect(gitContentProvider.provideTextDocumentContent(right)).toBe('# Index');
+		});
+
+		it('ステージ後に作業ツリーから消したファイルも、インデックスの内容を右側に出す', async () => {
+			mockGit(false);
+
+			const [command, , right] = await openStaged() as [string, vscode.Uri, vscode.Uri];
+
+			expect(command).toBe('vscode.diff');
+			expect(gitContentProvider.provideTextDocumentContent(right)).toBe('# Index');
+		});
+
+		it('ディスク上はインデックスと同じでも、エディタに未保存の編集があればインデックスの内容を右側に出す', async () => {
+			fs.writeFileSync(file, '# Index');
+			mockGit(true);
+			jest.replaceProperty(vscode.workspace, 'textDocuments', [
+				{ isDirty: true, uri: vscode.Uri.file(file) } as vscode.TextDocument,
+			]);
+
+			const [command, , right] = await openStaged() as [string, vscode.Uri, vscode.Uri];
+
+			expect(command).toBe('vscode.diff');
+			expect(gitContentProvider.provideTextDocumentContent(right)).toBe('# Index');
+		});
+
+		it('未マージのファイルはインデックスに確定した内容が無いので、作業ツリーのファイルを開く', async () => {
+			fs.writeFileSync(file, '<<<<<<< ours');
+			jest.mocked(gitExec).mockImplementation(async (args) => {
+				if (args[1] === 'HEAD:a.md') return { stdout: '# Head', stderr: '' };
+				// 未マージのパスでは、diff --quiet は 1 を返し、show :<path> は stage 0 が無く失敗する
+				throw new GitExecError('unmerged', args[0] === 'show' ? 128 : 1, '', '', dir);
+			});
+
+			const call = await openStaged();
+
+			expect(call).toEqual(['anytime-markdown.openCompareMode', expect.objectContaining({ fsPath: file }), '# Head']);
+		});
+
+		it('作業ツリーがインデックスと同じなら、従来どおり Markdown の比較モードで開く', async () => {
+			fs.writeFileSync(file, '# Index');
+			mockGit(true);
+
+			const call = await openStaged();
+
+			expect(call).toEqual(['anytime-markdown.openCompareMode', expect.objectContaining({ fsPath: file }), '# Head']);
+		});
 	});
 
 	it('opens an existing Markdown file in compare mode', async () => {

@@ -5,7 +5,7 @@ import * as path from 'node:path';
 
 import * as vscode from 'vscode';
 
-import { discardAll, discardChanges, stageAll, unstageAll, unstageFile } from '../GitOperations';
+import { discardAll, discardChanges, stageAll, sync, unstageAll, unstageFile } from '../GitOperations';
 import type { GitOperationsHost } from '../GitOperations';
 import { getChanges } from '../GitStatusParser';
 import { ChangesFileItem } from '../types';
@@ -296,6 +296,79 @@ describe('GitOperations', () => {
 
 			const staged = git(repo, 'diff', '--cached', '--name-only').trim().split('\n').sort();
 			expect(staged).toEqual(['a.md', 'src/x.ts', 'src/y.ts']);
+		});
+	});
+
+	describe('sync', () => {
+		let remote: string;
+		let other: string;
+
+		beforeEach(() => {
+			(vscode.window.showInformationMessage as unknown as jest.Mock).mockClear();
+			remote = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'history-remote-')));
+			other = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'history-other-')));
+			git(remote, 'init', '-q', '--bare');
+			git(repo, 'remote', 'add', 'origin', remote);
+			git(repo, 'push', '-q', '-u', 'origin', 'HEAD');
+			// 別のクローンが、リモートへ新しいコミットを積む
+			git(other, 'clone', '-q', remote, '.');
+			git(other, 'config', 'user.email', 'other@example.com');
+			git(other, 'config', 'user.name', 'other');
+			git(other, 'config', 'commit.gpgsign', 'false');
+			write(other, 'remote.md', 'from remote\n');
+			git(other, 'add', '-A');
+			git(other, 'commit', '-q', '-m', 'remote commit');
+			git(other, 'push', '-q');
+		});
+
+		afterEach(() => {
+			fs.rmSync(remote, { recursive: true, force: true });
+			fs.rmSync(other, { recursive: true, force: true });
+		});
+
+		it('fetch してから判定するので、取得していなかったリモートのコミットを取り込む', async () => {
+			const host = makeHost(repo, false);
+
+			await sync(host, repo);
+
+			expect(showErrorMessage).not.toHaveBeenCalled();
+			expect(git(repo, 'rev-parse', 'HEAD')).toBe(git(other, 'rev-parse', 'HEAD'));
+			expect(read(repo, 'remote.md')).toBe('from remote\n');
+		});
+
+		it('ローカルだけにコミットがあれば push する', async () => {
+			git(repo, 'pull', '-q');
+			write(repo, 'local.md', 'local\n');
+			git(repo, 'add', '-A');
+			git(repo, 'commit', '-q', '-m', 'local commit');
+
+			await sync(makeHost(repo, false), repo);
+
+			expect(git(remote, 'rev-parse', 'HEAD')).toBe(git(repo, 'rev-parse', 'HEAD'));
+		});
+
+		it('fetch の prune で upstream が消えたら、完了と表示せずに警告する', async () => {
+			git(repo, 'pull', '-q');
+			git(repo, 'config', 'fetch.prune', 'true');
+			write(repo, 'local.md', 'local\n');
+			git(repo, 'add', '-A');
+			git(repo, 'commit', '-q', '-m', 'local commit');
+			// リモートでブランチが削除された（PR のマージ後など）
+			git(remote, 'update-ref', '-d', `refs/heads/${git(repo, 'branch', '--show-current').trim()}`);
+
+			await sync(makeHost(repo, false), repo);
+
+			expect(vscode.window.showInformationMessage).not.toHaveBeenCalledWith('Sync completed.');
+			expect(showWarningMessage).toHaveBeenCalledWith(expect.stringContaining('upstream'));
+		});
+
+		it('upstream が無いブランチでは、完了と表示せずに警告する', async () => {
+			git(repo, 'checkout', '-q', '-b', 'no-upstream');
+
+			await sync(makeHost(repo, false), repo);
+
+			expect(vscode.window.showInformationMessage).not.toHaveBeenCalledWith('Sync completed.');
+			expect(showWarningMessage).toHaveBeenCalledWith(expect.stringContaining('upstream'));
 		});
 	});
 });

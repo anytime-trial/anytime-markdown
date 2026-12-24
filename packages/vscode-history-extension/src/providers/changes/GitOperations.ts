@@ -211,10 +211,31 @@ export async function push(host: GitOperationsHost, gitRoot?: string): Promise<v
 	}
 }
 
+async function hasUpstream(gitRoot: string): Promise<boolean> {
+	try {
+		await gitExec(['rev-parse', '--abbrev-ref', '@{u}'], { cwd: gitRoot });
+		return true;
+	} catch {
+		return false;
+	}
+}
+
 export async function sync(host: GitOperationsHost, gitRoot?: string): Promise<void> {
 	const target = gitRoot ?? host.primaryGitRoot;
 	if (!target) { return; }
 	try {
+		// upstream が無いと ahead / behind を数えられず、何もしないまま完了と表示することになる
+		if (!(await hasUpstream(target))) {
+			vscode.window.showWarningMessage('Sync skipped: the current branch has no upstream branch.');
+			return;
+		}
+		// 手元の追跡ブランチは最後に取得した時点のままなので、取得してから差を数える
+		await gitExec(['fetch'], { cwd: target });
+		// fetch.prune が有効だと、リモートで削除されたブランチの追跡ブランチは今の fetch で消える
+		if (!(await hasUpstream(target))) {
+			vscode.window.showWarningMessage('Sync skipped: the upstream branch no longer exists on the remote.');
+			return;
+		}
 		const { ahead, behind } = await getSyncInfo(target);
 		if (behind > 0) {
 			await gitExec(['pull'], { cwd: target });

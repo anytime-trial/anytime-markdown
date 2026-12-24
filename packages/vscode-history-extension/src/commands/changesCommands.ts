@@ -5,7 +5,8 @@ import { ChangesProvider, ChangesFileItem } from '../providers/ChangesProvider';
 import { resolveGitRootArg } from '../providers/changes/types';
 import { TimelineProvider, TimelineItem } from '@anytime-markdown/vscode-common';
 import { isMarkdownFile } from '../utils/markdownPath';
-import { gitExec } from '../utils/gitExec';
+import { gitExec, GitExecError } from '../utils/gitExec';
+import { GitLogger } from '../utils/GitLogger';
 
 /** git の元コンテンツを提供する TextDocumentContentProvider */
 export class GitOriginalContentProvider implements vscode.TextDocumentContentProvider {
@@ -28,6 +29,33 @@ async function openWithMarkdownCompare(uri: vscode.Uri, originalContent: string)
 		return true;
 	}
 	return false;
+}
+
+/** 作業ツリーのファイルがインデックスと同じ内容か。判定できないときは同じとして扱い、作業ツリーを表示する */
+async function worktreeMatchesIndex(gitRoot: string, filePath: string): Promise<boolean> {
+	try {
+		// ファイル名の `:` や `[` を pathspec の記法として解釈させない
+		await gitExec(['--literal-pathspecs', 'diff', '--quiet', '--', filePath], { cwd: gitRoot });
+		return true;
+	} catch (err) {
+		if (err instanceof GitExecError && err.exitCode === 1) return false;
+		GitLogger.warn(`Failed to compare the working tree with the index: ${filePath}`);
+		return true;
+	}
+}
+
+/** インデックスにある内容を返す。未マージのファイルはインデックスに確定した内容（stage 0）が無いので null を返す */
+async function readIndexContent(gitRoot: string, filePath: string): Promise<string | null> {
+	try {
+		return (await gitExec(['show', `:${filePath}`], { cwd: gitRoot })).stdout;
+	} catch {
+		return null;
+	}
+}
+
+/** エディタに未保存の編集があるか。保存前の編集はディスクに無いので、git の比較では見つからない */
+function hasUnsavedEdits(uri: vscode.Uri): boolean {
+	return vscode.workspace.textDocuments.some(doc => doc.isDirty && doc.uri.fsPath === uri.fsPath);
 }
 
 /** vscode.diff を使用して差分を表示する */
@@ -112,10 +140,21 @@ export function registerChangesCommands(
 				originalContent = '';
 			}
 
-			// ステージ後に作業ツリーから消したファイル（AD・MD）は、削除の状態でなくても右側に渡す実体が無い
-			if (deleted || !fs.existsSync(currentUri.fsPath)) {
-				const emptyUri = vscode.Uri.parse(`anytime-history-original:${encodeURIComponent(filePath)}?side=deleted`);
-				await openWithVsCodeDiff(gitContentProvider, filePath, emptyUri, originalContent, diffLabel);
+			const virtualUri = (side: string) =>
+				vscode.Uri.parse(`anytime-history-original:${encodeURIComponent(filePath)}?side=${side}&ts=${Date.now()}`);
+			const existsInWorktree = fs.existsSync(currentUri.fsPath);
+			// ステージ済みの差分は HEAD とインデックスの差である。ステージ後に編集・削除した作業ツリーを
+			// 右側に出すと、ステージしていない変更が混ざるので、そのときはインデックスの内容を出す
+			const worktreeIsStaged = group !== 'staged' || deleted || (
+				existsInWorktree && !hasUnsavedEdits(currentUri) && await worktreeMatchesIndex(gitRoot, filePath)
+			);
+			const indexContent = worktreeIsStaged ? null : await readIndexContent(gitRoot, filePath);
+			if (deleted || (!existsInWorktree && indexContent === null)) {
+				await openWithVsCodeDiff(gitContentProvider, filePath, virtualUri('deleted'), originalContent, diffLabel);
+			} else if (indexContent !== null) {
+				const indexUri = virtualUri('index');
+				gitContentProvider.setContent(indexUri.toString(), indexContent);
+				await openWithVsCodeDiff(gitContentProvider, filePath, indexUri, originalContent, diffLabel);
 			} else if (isMd && isMarkdownFile(currentUri.fsPath)) {
 				const opened = await openWithMarkdownCompare(currentUri, originalContent);
 				if (!opened) {
