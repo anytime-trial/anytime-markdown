@@ -118,6 +118,26 @@ describe('SpecDocsProvider のツリー', () => {
 		expect(readsOf(deepA)).toBe(2);
 	});
 
+	it('ファイル監視がフォルダの増減を知らせたら、判定を捨てて読み直す', async () => {
+		const root = createTree();
+		const provider = new SpecDocsProvider(contextWith({ 'anytimeHistory.specDocsRoots': [root] }));
+		const createWatcher = (vscode.workspace as unknown as { createFileSystemWatcher: jest.Mock }).createFileSystemWatcher;
+		const onDidCreate: jest.Mock = createWatcher.mock.results[0].value.onDidCreate;
+		const notifyCreated: () => void = onDidCreate.mock.calls[0][0];
+		expect(labels(await provider.getChildren(new SpecDocsRootItem(root, 'repo')))).not.toContain('code');
+
+		jest.useFakeTimers();
+		try {
+			write('repo/code/src/added.md');
+			notifyCreated();
+			jest.advanceTimersByTime(300);
+		} finally {
+			jest.useRealTimers();
+		}
+
+		expect(labels(await provider.getChildren(new SpecDocsRootItem(root, 'repo')))).toContain('code');
+	});
+
 	it('読めないフォルダは、例外にせず空として扱い、記録を残す', async () => {
 		write('repo/file.md');
 		const notDir = path.join(tmp, 'repo', 'file.md');

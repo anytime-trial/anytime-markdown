@@ -7,7 +7,7 @@ import {
 	ChangesRepoItem, ChangesGroupItem, ChangesFileItem, ChangesSyncItem, filterVisibleChanges,
 } from './changes/types';
 import type { ChangesTreeItem } from './changes/types';
-import { getChanges, getSyncInfo, getRepoInfo } from './changes/GitStatusParser';
+import { getChangesOrThrow, getSyncInfo, getRepoInfo } from './changes/GitStatusParser';
 import * as GitOps from './changes/GitOperations';
 import type { GitOperationsHost } from './changes/GitOperations';
 
@@ -40,7 +40,9 @@ export class ChangesProvider implements vscode.TreeDataProvider<ChangesTreeItem>
 	 * VS Code はリポジトリノードと各グループの子を別々に取りに来て、バッジも件数を数えるので、
 	 * 共有しないと 1 回の更新で status が何度も走る。一括操作（GitOperations）は共有せず、常に最新を読む。
 	 */
-	private readonly changesByRoot = new Map<string, ReturnType<typeof getChanges>>();
+	private readonly changesByRoot = new Map<string, ReturnType<typeof getChangesOrThrow>>();
+	/** refresh の回数。操作が自分で refresh したかを、操作の前後で比べて知る */
+	private refreshCount = 0;
 
 	get targetGitRoot(): string | null { return this._primaryGitRoot; }
 	get primaryGitRoot(): string | null { return this._primaryGitRoot; }
@@ -173,17 +175,36 @@ export class ChangesProvider implements vscode.TreeDataProvider<ChangesTreeItem>
 	}
 
 	refresh(): void {
+		this.refreshCount++;
 		this.changesByRoot.clear();
 		this._onDidChangeTreeData.fire();
 	}
 
-	private getSharedChanges(gitRoot: string): ReturnType<typeof getChanges> {
-		let changes = this.changesByRoot.get(gitRoot);
-		if (!changes) {
-			changes = getChanges(gitRoot);
-			this.changesByRoot.set(gitRoot, changes);
-		}
+	private getSharedChanges(gitRoot: string): ReturnType<typeof getChangesOrThrow> {
+		const shared = this.changesByRoot.get(gitRoot);
+		if (shared) { return shared; }
+		const changes = getChangesOrThrow(gitRoot).catch((err: unknown) => {
+			// 失敗は覚えない。覚えると、一時的な失敗（ロック中など）の空の一覧を次の refresh まで出し続ける
+			if (this.changesByRoot.get(gitRoot) === changes) { this.changesByRoot.delete(gitRoot); }
+			GitLogger.warn(`getChanges: git status failed in ${gitRoot}: ${err instanceof Error ? err.message : String(err)}`);
+			return { staged: [], unstaged: [] };
+		});
+		this.changesByRoot.set(gitRoot, changes);
 		return changes;
+	}
+
+	/**
+	 * git の操作を実行する。操作が refresh しなかったとき（途中で失敗したときなど）は、共有中の変更一覧を捨てる。
+	 * 途中まで進んだ操作は状態を変えているので、残すと古い一覧を出し続ける。
+	 * 常に refresh はしない: 成功時は操作が自分で refresh しており、重ねると status が 2 回走る。
+	 */
+	private async runGitOperation(operation: () => Promise<void>): Promise<void> {
+		const before = this.refreshCount;
+		try {
+			await operation();
+		} finally {
+			if (this.refreshCount === before) { this.changesByRoot.clear(); }
+		}
 	}
 
 	/** 変更ファイルの総数を返す（全リポジトリ合計） */
@@ -249,11 +270,11 @@ export class ChangesProvider implements vscode.TreeDataProvider<ChangesTreeItem>
 
 	// --- Git Operations (delegated) ---
 
-	async stageFile(item: ChangesFileItem): Promise<void> { return GitOps.stageFile(this, item); }
-	async unstageFile(item: ChangesFileItem): Promise<void> { return GitOps.unstageFile(this, item); }
-	async stageAll(gitRoot?: string): Promise<void> { return GitOps.stageAll(this, gitRoot); }
-	async unstageAll(gitRoot?: string): Promise<void> { return GitOps.unstageAll(this, gitRoot); }
-	async discardAll(gitRoot?: string): Promise<void> { return GitOps.discardAll(this, gitRoot); }
+	async stageFile(item: ChangesFileItem): Promise<void> { return this.runGitOperation(() => GitOps.stageFile(this, item)); }
+	async unstageFile(item: ChangesFileItem): Promise<void> { return this.runGitOperation(() => GitOps.unstageFile(this, item)); }
+	async stageAll(gitRoot?: string): Promise<void> { return this.runGitOperation(() => GitOps.stageAll(this, gitRoot)); }
+	async unstageAll(gitRoot?: string): Promise<void> { return this.runGitOperation(() => GitOps.unstageAll(this, gitRoot)); }
+	async discardAll(gitRoot?: string): Promise<void> { return this.runGitOperation(() => GitOps.discardAll(this, gitRoot)); }
 	async commit(gitRoot?: string): Promise<void> { return this.runOnOperationRoot('commit', gitRoot, GitOps.commit); }
 	async push(gitRoot?: string): Promise<void> { return this.runOnOperationRoot('push', gitRoot, GitOps.push); }
 
@@ -262,15 +283,15 @@ export class ChangesProvider implements vscode.TreeDataProvider<ChangesTreeItem>
 		gitRoot: string | undefined,
 		operation: (host: GitOperationsHost, gitRoot?: string) => Promise<void>,
 	): Promise<void> {
-		if (gitRoot) { return operation(this, gitRoot); }
+		if (gitRoot) { return this.runGitOperation(() => operation(this, gitRoot)); }
 		const choice = await this.pickOperationRoot(action);
 		// 取り消したときは、primary へ落とさずに何もしない
 		if (choice.kind === 'cancelled') { return; }
 		// リポジトリが無いときの案内は、各操作に任せる
-		return operation(this, choice.kind === 'target' ? choice.gitRoot : undefined);
+		return this.runGitOperation(() => operation(this, choice.kind === 'target' ? choice.gitRoot : undefined));
 	}
 	async sync(gitRoot?: string): Promise<void> { return this.runOnOperationRoot('sync', gitRoot, GitOps.sync); }
-	async discardChanges(item: ChangesFileItem): Promise<void> { return GitOps.discardChanges(this, item); }
+	async discardChanges(item: ChangesFileItem): Promise<void> { return this.runGitOperation(() => GitOps.discardChanges(this, item)); }
 
 	dispose(): void {
 		// 進行中の setTargetRoots を無効にする。破棄の後に watcher を作らせない

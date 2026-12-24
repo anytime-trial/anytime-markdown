@@ -300,6 +300,50 @@ describe('ChangesProvider の status の共有', () => {
 		expect(statusCalls()).toBe(2);
 	});
 
+	it('status の失敗は覚えず、次に読むときに取り直す', async () => {
+		respondWithChanges();
+		const provider = new ChangesProvider();
+		await provider.setTargetRoots(['/a']);
+		const succeed = mockGitExec.getMockImplementation();
+		mockGitExec.mockImplementation(async (args, options) => {
+			if (args[0] === 'status') { throw new Error('index.lock exists'); }
+			return succeed!(args, options);
+		});
+		expect(await provider.getChangesCount()).toBe(0);
+
+		mockGitExec.mockImplementation(succeed!);
+
+		expect(await provider.getChangesCount()).toBe(2);
+	});
+
+	it('操作が refresh せずに終わったら（途中で失敗したときなど）、次に読むときに取り直す', async () => {
+		respondWithChanges();
+		const provider = new ChangesProvider();
+		await provider.setTargetRoots(['/a']);
+		await readWholeTree(provider);
+		(GitOps.sync as jest.Mock).mockResolvedValue(undefined);
+
+		await provider.sync('/a');
+		await readWholeTree(provider);
+
+		expect(statusCalls()).toBe(2);
+	});
+
+	it('操作が自分で refresh したら、その後に読んだ一覧を捨てない', async () => {
+		respondWithChanges();
+		const provider = new ChangesProvider();
+		await provider.setTargetRoots(['/a']);
+		(GitOps.sync as jest.Mock).mockImplementation(async (host: ChangesProvider) => {
+			host.refresh();
+			await readWholeTree(provider);
+		});
+
+		await provider.sync('/a');
+		await readWholeTree(provider);
+
+		expect(statusCalls()).toBe(1);
+	});
+
 	it('リポジトリごとに別々に status を実行する', async () => {
 		respondWithChanges();
 		const provider = new ChangesProvider();
