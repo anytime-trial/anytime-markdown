@@ -232,4 +232,12 @@ describe('ChangesFileItem', () => {
     const item = new ChangesFileItem(makeChange('README.md', status, group), '/repo');
     expect(item.command?.arguments?.[7]).toBe(deleted);
   });
+
+  it.each([
+    ['changes', GitStatus.DELETED],
+    ['staged', GitStatus.INDEX_DELETED],
+  ] as const)('does not set deleted for an unmerged %s file, whose content is still in the working tree', (group, status) => {
+    const item = new ChangesFileItem({ ...makeChange('README.md', status, group), unmerged: true }, '/repo');
+    expect(item.command?.arguments?.[7]).toBe(false);
+  });
 });

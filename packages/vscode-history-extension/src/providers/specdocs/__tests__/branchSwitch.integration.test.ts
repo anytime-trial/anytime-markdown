@@ -35,7 +35,7 @@ afterAll(() => {
 });
 
 it('lists real branch refs and does not check out a branch held by another worktree', async () => {
-	const host = { roots: [repo], getRepoInfo: jest.fn(), addRoot: jest.fn(), fireTreeDataChange: jest.fn() };
+	const host = { roots: [repo], addRoot: jest.fn(), fireTreeDataChange: jest.fn() };
 	const showQuickPick = vscode.window.showQuickPick as jest.Mock;
 	showQuickPick.mockImplementationOnce(async (items: vscode.QuickPickItem[]) =>
 		items.find(item => item.label === 'occupied'));
@@ -49,7 +49,6 @@ it('lists real branch refs and does not check out a branch held by another workt
 		['occupied', otherWorktree],
 		['upstream/x', ''],
 	]);
-	expect(host.getRepoInfo).not.toHaveBeenCalled();
 	expect(vscode.window.showWarningMessage).toHaveBeenCalledWith(expect.stringContaining(otherWorktree));
 	expect(host.fireTreeDataChange).not.toHaveBeenCalled();
 	expect(git('branch', '--show-current')).toBe('main');
@@ -71,4 +70,18 @@ it('checks out a local branch with a same-named path and creates a tracking bran
 	git(...remote.checkoutArgs);
 	expect(git('branch', '--show-current')).toBe('x');
 	expect(git('rev-parse', '--abbrev-ref', '@{upstream}')).toBe('upstream/x');
+});
+
+it('switches to the remote-only branch picked in the list and refreshes the tree', async () => {
+	git('switch', 'main');
+	git('update-ref', 'refs/remotes/upstream/y', 'HEAD');
+	const host = { roots: [repo], addRoot: jest.fn(), fireTreeDataChange: jest.fn() };
+	(vscode.window.showQuickPick as jest.Mock).mockImplementationOnce(async (items: vscode.QuickPickItem[]) =>
+		items.find(item => item.label === 'upstream/y'));
+
+	await switchBranch(host);
+
+	expect(git('branch', '--show-current')).toBe('y');
+	expect(git('rev-parse', '--abbrev-ref', '@{upstream}')).toBe('upstream/y');
+	expect(host.fireTreeDataChange).toHaveBeenCalledTimes(1);
 });

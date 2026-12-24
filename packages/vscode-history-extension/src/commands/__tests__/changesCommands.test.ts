@@ -1,3 +1,6 @@
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { TimelineProvider } from '@anytime-markdown/vscode-common';
 
@@ -99,4 +102,37 @@ describe('registerChangesCommands（ファイルの操作）', () => {
 			expect(gitContentProvider.provideTextDocumentContent(right)).toBe('');
 		},
 	);
+
+	it('opens a staged file that no longer exists in the working tree against an empty virtual document', async () => {
+		jest.mocked(gitExec).mockResolvedValue({ stdout: '# Original', stderr: '' });
+		jest.mocked(vscode.commands.getCommands).mockResolvedValueOnce(['anytime-markdown.openCompareMode']);
+
+		await registeredHandler('anytime-history.changesOpenFile')(
+			'/repo', 'docs/a.md', 'staged', vscode.Uri.file('/repo/docs/a.md'), true, 'a.md (M)', undefined, false,
+		);
+
+		const [command, , right] = jest.mocked(vscode.commands.executeCommand).mock.calls[0];
+		expect(command).toBe('vscode.diff');
+		expect(right.scheme).toBe('anytime-history-original');
+	});
+
+	it('opens an existing Markdown file in compare mode', async () => {
+		const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'history-open-'));
+		try {
+			const file = path.join(dir, 'a.md');
+			fs.writeFileSync(file, '# Current');
+			jest.mocked(gitExec).mockResolvedValue({ stdout: '# Original', stderr: '' });
+			jest.mocked(vscode.commands.getCommands).mockResolvedValueOnce(['anytime-markdown.openCompareMode']);
+
+			await registeredHandler('anytime-history.changesOpenFile')(
+				dir, 'a.md', 'changes', vscode.Uri.file(file), true, 'a.md (M)', undefined, false,
+			);
+
+			expect(vscode.commands.executeCommand).toHaveBeenCalledWith(
+				'anytime-markdown.openCompareMode', expect.objectContaining({ fsPath: file }), '# Original',
+			);
+		} finally {
+			fs.rmSync(dir, { recursive: true, force: true });
+		}
+	});
 });

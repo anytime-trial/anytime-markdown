@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { ChangesProvider, ChangesFileItem } from '../providers/ChangesProvider';
 import { resolveGitRootArg } from '../providers/changes/types';
@@ -111,7 +112,8 @@ export function registerChangesCommands(
 				originalContent = '';
 			}
 
-			if (deleted) {
+			// ステージ後に作業ツリーから消したファイル（AD・MD）は、削除の状態でなくても右側に渡す実体が無い
+			if (deleted || !fs.existsSync(currentUri.fsPath)) {
 				const emptyUri = vscode.Uri.parse(`anytime-history-original:${encodeURIComponent(filePath)}?side=deleted`);
 				await openWithVsCodeDiff(gitContentProvider, filePath, emptyUri, originalContent, diffLabel);
 			} else if (isMd && isMarkdownFile(currentUri.fsPath)) {
