@@ -57,6 +57,7 @@ export const workspace = {
     update: jest.fn(),
   })),
   workspaceFolders: undefined,
+  textDocuments: [] as unknown[],
   onDidSaveTextDocument: jest.fn(),
   registerTextDocumentContentProvider: jest.fn(),
   onDidChangeConfiguration: jest.fn(),

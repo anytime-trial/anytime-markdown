@@ -347,6 +347,21 @@ describe('GitOperations', () => {
 			expect(git(remote, 'rev-parse', 'HEAD')).toBe(git(repo, 'rev-parse', 'HEAD'));
 		});
 
+		it('fetch の prune で upstream が消えたら、完了と表示せずに警告する', async () => {
+			git(repo, 'pull', '-q');
+			git(repo, 'config', 'fetch.prune', 'true');
+			write(repo, 'local.md', 'local\n');
+			git(repo, 'add', '-A');
+			git(repo, 'commit', '-q', '-m', 'local commit');
+			// リモートでブランチが削除された（PR のマージ後など）
+			git(remote, 'update-ref', '-d', `refs/heads/${git(repo, 'branch', '--show-current').trim()}`);
+
+			await sync(makeHost(repo, false), repo);
+
+			expect(vscode.window.showInformationMessage).not.toHaveBeenCalledWith('Sync completed.');
+			expect(showWarningMessage).toHaveBeenCalledWith(expect.stringContaining('upstream'));
+		});
+
 		it('upstream が無いブランチでは、完了と表示せずに警告する', async () => {
 			git(repo, 'checkout', '-q', '-b', 'no-upstream');
 

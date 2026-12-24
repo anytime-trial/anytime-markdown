@@ -111,7 +111,7 @@ describe('registerChangesCommands（ファイルの操作）', () => {
 		function mockGit(worktreeMatchesIndex: boolean): void {
 			jest.mocked(gitExec).mockImplementation(async (args) => {
 				if (args[0] === 'show') return { stdout: args[1] === 'HEAD:a.md' ? '# Head' : '# Index', stderr: '' };
-				if (args[0] === 'diff' && !worktreeMatchesIndex) throw new GitExecError('differs', 1, '', '', dir);
+				if (args[1] === 'diff' && !worktreeMatchesIndex) throw new GitExecError('differs', 1, '', '', dir);
 				return { stdout: '', stderr: '' };
 			});
 		}
@@ -123,6 +123,7 @@ describe('registerChangesCommands（ファイルの操作）', () => {
 		});
 
 		afterEach(() => {
+			jest.restoreAllMocks();
 			fs.rmSync(dir, { recursive: true, force: true });
 		});
 
@@ -140,7 +141,7 @@ describe('registerChangesCommands（ファイルの操作）', () => {
 			const [command, left, right] = await openStaged() as [string, vscode.Uri, vscode.Uri];
 
 			expect(command).toBe('vscode.diff');
-			expect(gitExec).toHaveBeenCalledWith(['diff', '--quiet', '--', 'a.md'], { cwd: dir });
+			expect(gitExec).toHaveBeenCalledWith(['--literal-pathspecs', 'diff', '--quiet', '--', 'a.md'], { cwd: dir });
 			expect(gitContentProvider.provideTextDocumentContent(left)).toBe('# Head');
 			expect(right.scheme).toBe('anytime-history-original');
 			expect(gitContentProvider.provideTextDocumentContent(right)).toBe('# Index');
@@ -153,6 +154,32 @@ describe('registerChangesCommands（ファイルの操作）', () => {
 
 			expect(command).toBe('vscode.diff');
 			expect(gitContentProvider.provideTextDocumentContent(right)).toBe('# Index');
+		});
+
+		it('ディスク上はインデックスと同じでも、エディタに未保存の編集があればインデックスの内容を右側に出す', async () => {
+			fs.writeFileSync(file, '# Index');
+			mockGit(true);
+			jest.replaceProperty(vscode.workspace, 'textDocuments', [
+				{ isDirty: true, uri: vscode.Uri.file(file) } as vscode.TextDocument,
+			]);
+
+			const [command, , right] = await openStaged() as [string, vscode.Uri, vscode.Uri];
+
+			expect(command).toBe('vscode.diff');
+			expect(gitContentProvider.provideTextDocumentContent(right)).toBe('# Index');
+		});
+
+		it('未マージのファイルはインデックスに確定した内容が無いので、作業ツリーのファイルを開く', async () => {
+			fs.writeFileSync(file, '<<<<<<< ours');
+			jest.mocked(gitExec).mockImplementation(async (args) => {
+				if (args[1] === 'HEAD:a.md') return { stdout: '# Head', stderr: '' };
+				// 未マージのパスでは、diff --quiet は 1 を返し、show :<path> は stage 0 が無く失敗する
+				throw new GitExecError('unmerged', args[0] === 'show' ? 128 : 1, '', '', dir);
+			});
+
+			const call = await openStaged();
+
+			expect(call).toEqual(['anytime-markdown.openCompareMode', expect.objectContaining({ fsPath: file }), '# Head']);
 		});
 
 		it('作業ツリーがインデックスと同じなら、従来どおり Markdown の比較モードで開く', async () => {
