@@ -19,6 +19,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - Changes, Graph, and Timeline are available when VS Code starts without a workspace folder.
 - The branch picker identifies branches used by other worktrees and switches to remote-only branches with tracking configured.
 - Changes opens diffs for deleted files against an empty document, including Markdown files.
+- Diffs of staged files no longer include edits made after staging. For a file edited or removed after staging, the right side shows the staged content.
+- Sync could report completion without pulling new remote commits. It now fetches before deciding whether to pull and push, and warns instead of running on a branch without an upstream.
+- The branch name was shown as `HEAD` when a worktree or submodule was added as a root.
 
 - Discard Changes on an unstaged file also removed the staged changes of the same file. It now discards only the unstaged part and keeps what you staged.
 - With "Markdown only" on, Discard All, Stage All and Unstage All also affected files that were not listed. They now affect only the listed files, and the Discard All confirmation shows how many files it affects.

@@ -215,6 +215,15 @@ export async function sync(host: GitOperationsHost, gitRoot?: string): Promise<v
 	const target = gitRoot ?? host.primaryGitRoot;
 	if (!target) { return; }
 	try {
+		try {
+			await gitExec(['rev-parse', '--abbrev-ref', '@{u}'], { cwd: target });
+		} catch {
+			// upstream が無いと ahead / behind を数えられず、何もしないまま完了と表示することになる
+			vscode.window.showWarningMessage('Sync skipped: the current branch has no upstream branch.');
+			return;
+		}
+		// 手元の追跡ブランチは最後に取得した時点のままなので、取得してから差を数える
+		await gitExec(['fetch'], { cwd: target });
 		const { ahead, behind } = await getSyncInfo(target);
 		if (behind > 0) {
 			await gitExec(['pull'], { cwd: target });

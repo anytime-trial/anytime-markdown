@@ -19,11 +19,22 @@ export function findGitDir(startDir: string): string | null {
 	return null;
 }
 
+/**
+ * .git の実体のディレクトリを返す。worktree とサブモジュールでは .git がファイルで、
+ * `gitdir: <パス>` の 1 行が実体を指す。相対パスは .git のある場所から解決する。
+ */
+function resolveGitDir(gitPath: string): string | null {
+	if (fs.statSync(gitPath).isDirectory()) return gitPath;
+	const match = /^gitdir: (.+)$/m.exec(fs.readFileSync(gitPath, 'utf-8'));
+	return match ? path.resolve(path.dirname(gitPath), match[1].trim()) : null;
+}
+
 /** .git パスからブランチ名を読み取る */
 export function readGitBranch(gitPath: string): string {
 	try {
-		if (!fs.statSync(gitPath).isDirectory()) return 'HEAD';
-		const headPath = path.join(gitPath, 'HEAD');
+		const gitDir = resolveGitDir(gitPath);
+		if (!gitDir) return 'HEAD';
+		const headPath = path.join(gitDir, 'HEAD');
 		const head = fs.readFileSync(headPath, 'utf-8').trim();
 		const match = head.match(/^ref: refs\/heads\/(.+)$/);
 		return match ? match[1] : head.substring(0, 7);
