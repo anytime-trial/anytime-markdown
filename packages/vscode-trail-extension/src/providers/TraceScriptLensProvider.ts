@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 
-const TRACE_SCRIPT_RE = /^(test|e2e|coverage)([:.-].+)?$/;
+import { isTraceableScriptName } from '../commands/traceInvocation';
 
 export class TraceScriptLensProvider implements vscode.CodeLensProvider {
 	provideCodeLenses(document: vscode.TextDocument): vscode.CodeLens[] {
@@ -25,7 +25,7 @@ export class TraceScriptLensProvider implements vscode.CodeLensProvider {
 		const lines = text.split('\n');
 
 		for (const scriptName of Object.keys(scripts as Record<string, string>)) {
-			if (!TRACE_SCRIPT_RE.test(scriptName)) { continue; }
+			if (!isTraceableScriptName(scriptName)) { continue; }
 
 			const lineIndex = lines.findIndex(line => {
 				const trimmed = line.trim();

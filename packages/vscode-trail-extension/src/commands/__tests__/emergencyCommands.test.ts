@@ -178,6 +178,92 @@ describe('emergencyCommands', () => {
       expect(fs.readFileSync(path.join(repoRoot, 'wip.txt'), 'utf8')).toBe('wip');
     });
 
+    it('同じセーフポイントへの 2 回目は、既にある復旧ブランチへ切り替える', async () => {
+      // 提示されたボタンをそのまま押す（2 回目は「作る」ではなく「切り替える」になる）
+      mockedWindow.showWarningMessage.mockImplementation(async (_m: string, _o: unknown, label: string) => label);
+      await commands.get('anytime-trail.rollbackToSafePoint')?.();
+      const recoverBranch = git('rev-parse', '--abbrev-ref', 'HEAD');
+      git('switch', '-q', '-');
+      mockedWindow.showErrorMessage.mockClear();
+
+      await commands.get('anytime-trail.rollbackToSafePoint')?.();
+
+      expect(mockedWindow.showErrorMessage).not.toHaveBeenCalled();
+      expect(mockedWindow.showWarningMessage.mock.calls[1][0]).toMatch(/already exists/);
+      expect(mockedWindow.showWarningMessage.mock.calls[1][2]).toBe('Switch');
+      expect(git('rev-parse', '--abbrev-ref', 'HEAD')).toBe(recoverBranch);
+      expect(fs.readFileSync(path.join(repoRoot, 'f.txt'), 'utf8')).toBe('old');
+    });
+
+    it('復旧ブランチが先へ進んでいれば、別名のブランチをセーフポイントから作る', async () => {
+      mockedWindow.showWarningMessage.mockResolvedValue('Create and Switch');
+      await commands.get('anytime-trail.rollbackToSafePoint')?.();
+      const firstBranch = git('rev-parse', '--abbrev-ref', 'HEAD');
+      const safeCommit = git('rev-parse', 'HEAD');
+      fs.writeFileSync(path.join(repoRoot, 'f.txt'), 'moved');
+      git('commit', '-q', '-a', '-m', 'work on recovery branch');
+      git('switch', '-q', '-');
+      mockedWindow.showWarningMessage.mockClear();
+
+      await commands.get('anytime-trail.rollbackToSafePoint')?.();
+
+      const secondBranch = git('rev-parse', '--abbrev-ref', 'HEAD');
+      expect(secondBranch).toBe(`${firstBranch}-2`);
+      expect(git('rev-parse', 'HEAD')).toBe(safeCommit);
+      // 確認文は、実際に切り替わるブランチ名を示す
+      expect(mockedWindow.showWarningMessage.mock.calls[0][0]).toContain(secondBranch);
+      // 先へ進んだブランチは動かさない
+      expect(git('rev-parse', firstBranch)).not.toBe(safeCommit);
+    });
+
+    it('復旧ブランチが別の worktree で使われていれば、別名のブランチを作る', async () => {
+      mockedWindow.showWarningMessage.mockImplementation(async (_m: string, _o: unknown, label: string) => label);
+      await commands.get('anytime-trail.rollbackToSafePoint')?.();
+      const firstBranch = git('rev-parse', '--abbrev-ref', 'HEAD');
+      const safeCommit = git('rev-parse', 'HEAD');
+      const otherWorktree = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'emergency-wt-')));
+      try {
+        git('worktree', 'add', '-q', '--detach', path.join(otherWorktree, 'wt'), 'HEAD~0');
+        const wt = path.join(otherWorktree, 'wt');
+        const wtGit = (...args: string[]) => execFileSync('git', args, { cwd: wt, encoding: 'utf8' }).trim();
+        mockedWindow.showErrorMessage.mockClear();
+
+        await collectCommands(wt).get('anytime-trail.rollbackToSafePoint')?.();
+
+        expect(mockedWindow.showErrorMessage).not.toHaveBeenCalled();
+        expect(wtGit('rev-parse', '--abbrev-ref', 'HEAD')).toBe(`${firstBranch}-2`);
+        expect(wtGit('rev-parse', 'HEAD')).toBe(safeCommit);
+      } finally {
+        fs.rmSync(otherWorktree, { recursive: true, force: true });
+      }
+    });
+
+    it('確認中に復旧ブランチが動いたら、切り替えずに知らせる', async () => {
+      mockedWindow.showWarningMessage.mockImplementation(async (_m: string, _o: unknown, label: string) => label);
+      await commands.get('anytime-trail.rollbackToSafePoint')?.();
+      const recoverBranch = git('rev-parse', '--abbrev-ref', 'HEAD');
+      git('switch', '-q', '-');
+      const movedTo = git('rev-parse', 'HEAD');
+      const before = git('rev-parse', '--abbrev-ref', 'HEAD');
+      // 確認ダイアログを出している間に、別のセッションがブランチを進めた状況
+      mockedWindow.showWarningMessage.mockImplementation(async (_m: string, _o: unknown, label: string) => {
+        git('branch', '-f', recoverBranch, movedTo);
+        return label;
+      });
+      const fetchCalls: string[] = [];
+      const listFetch = globalThis.fetch;
+      globalThis.fetch = ((url: string, init?: RequestInit) => {
+        if (init?.method === 'POST') fetchCalls.push(url);
+        return listFetch(url, init);
+      }) as typeof fetch;
+
+      await commands.get('anytime-trail.rollbackToSafePoint')?.();
+
+      expect(git('rev-parse', '--abbrev-ref', 'HEAD')).toBe(before);
+      expect(mockedWindow.showErrorMessage).toHaveBeenCalledWith(expect.stringMatching(/moved/i));
+      expect(fetchCalls).toHaveLength(0);
+    });
+
     // 理由の正本はタスクの log.md の `緊急操作`（spec 31.trail/24 FR-JL-11）。コマンドは理由を聞かず、
     // セーフポイントのラベルを理由へ流用もしない（流用すると log.md の理由が「記入済み」に隠れる）
     it('理由を尋ねず、理由を空にしてイベントだけを記録する', async () => {
