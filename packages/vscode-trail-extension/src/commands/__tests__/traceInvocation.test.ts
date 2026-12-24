@@ -46,7 +46,7 @@ describe('buildTraceInvocation', () => {
       invocation: {
         cwd: wsRoot,
         command: 'npx',
-        args: ['jest', 'packages/b/src/x.test.ts', '--maxWorkers=1'],
+        args: ['jest', '--runTestsByPath', 'packages/b/src/x.test.ts', '--maxWorkers=1'],
         env: {
           TRACE_OUTPUT_DIR: traceDir,
           NODE_OPTIONS: '--require @anytime-markdown/trace-agent-node',
@@ -92,15 +92,49 @@ describe('buildTraceInvocation', () => {
     expect(result).toEqual({ kind: 'error', reason: 'invalid-script' });
   });
 
-  it('パスに含まれる記号は、引数 1 つのまま渡す', () => {
-    const filePath = path.join(wsRoot, 'a $(id) "b"', 'x.test.ts');
+  // jest は位置引数を正規表現として読む。--runTestsByPath でパスとして渡す
+  it('正規表現の記号や空白を含むパスは、そのままのパスで渡す', () => {
+    const filePath = path.join(wsRoot, 'app [id] (group)', 'x.test.ts');
 
     const result = buildTraceInvocation({ wsRoot, traceDir, filePath, target: 3 });
 
     expect(result).toMatchObject({
       kind: 'ok',
-      invocation: { args: ['jest', 'a $(id) "b"/x.test.ts', '--maxWorkers=1'] },
+      invocation: { args: ['jest', '--runTestsByPath', 'app [id] (group)/x.test.ts', '--maxWorkers=1'] },
     });
+  });
+
+  // タスクの「強い引用」は値を引用符で挟むだけで、値の中の引用符は逃がさない。
+  // ${...} は VS Code がタスク変数として展開する
+  it.each(["a'$(id)'.test.ts", 'a"b.test.ts', '${env:HOME}.test.ts', 'a\nb.test.ts'])(
+    '引用を破るか展開される文字を含むテストファイル %j は実行しない',
+    (name) => {
+      const result = buildTraceInvocation({ wsRoot, traceDir, filePath: path.join(wsRoot, name), target: 3 });
+
+      expect(result).toEqual({ kind: 'error', reason: 'unsafe-path' });
+    },
+  );
+
+  it('作業ディレクトリになる package.json の場所にそれらの文字があっても実行しない', () => {
+    const result = buildTraceInvocation({
+      wsRoot,
+      traceDir,
+      filePath: path.join(wsRoot, "it's", 'package.json'),
+      target: 'test',
+    });
+
+    expect(result).toEqual({ kind: 'error', reason: 'unsafe-path' });
+  });
+
+  it('trace の出力先にそれらの文字があっても実行しない', () => {
+    const result = buildTraceInvocation({
+      wsRoot,
+      traceDir: path.join(wsRoot, '${x}', 'trace'),
+      filePath: path.join(wsRoot, 'package.json'),
+      target: 'test',
+    });
+
+    expect(result).toEqual({ kind: 'error', reason: 'unsafe-path' });
   });
 
   // コマンドパレットやキーバインドからは引数が渡らない

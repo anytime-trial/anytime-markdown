@@ -61,6 +61,22 @@ async function branchTip(name: string, cwd: string): Promise<string | null> {
   }
 }
 
+/** 現在の worktree 以外でチェックアウトされているブランチ名。git はそれらへの switch を拒否する。 */
+async function branchesCheckedOutElsewhere(cwd: string): Promise<Set<string>> {
+  const here = await git(['rev-parse', '--show-toplevel'], cwd);
+  const listing = await git(['worktree', 'list', '--porcelain'], cwd);
+  const busy = new Set<string>();
+  let worktreePath = '';
+  for (const line of listing.split('\n')) {
+    if (line.startsWith('worktree ')) {
+      worktreePath = line.slice('worktree '.length);
+    } else if (line.startsWith('branch refs/heads/') && worktreePath !== here) {
+      busy.add(line.slice('branch refs/heads/'.length));
+    }
+  }
+  return busy;
+}
+
 /**
  * 切り替え先の復旧ブランチを決める。`git switch -c` は既存の名前を拒否するため、同じセーフポイントへの
  * 2 回目以降は名前を決め直す。
@@ -68,14 +84,16 @@ async function branchTip(name: string, cwd: string): Promise<string | null> {
  * - 同名のブランチが無い: その名前で作る。
  * - 同名のブランチがセーフポイントを指している: 作らずにそこへ切り替える。
  * - 同名のブランチが先へ進んでいる: 動かさず、接尾辞を付けた別名で作る（非破壊の原則）。
+ * - 同名のブランチを別の worktree が使っている: git が切り替えを拒否するため、別名で作る。
  */
 async function resolveRecoveryBranch(commitHash: string, cwd: string): Promise<RecoveryBranch> {
   const base = `recover-${commitHash.slice(0, 8)}`;
+  const busy = await branchesCheckedOutElsewhere(cwd);
   for (let n = 1; n <= MAX_RECOVERY_BRANCH_SUFFIX; n++) {
     const name = n === 1 ? base : `${base}-${n}`;
     const tip = await branchTip(name, cwd);
     if (tip === null) return { name, create: true };
-    if (tip === commitHash) return { name, create: false };
+    if (tip === commitHash && !busy.has(name)) return { name, create: false };
   }
   throw new Error(`too many recovery branches for ${base}`);
 }
@@ -240,8 +258,9 @@ async function rollbackToSafePointCommand(deps: EmergencyCommandDeps): Promise<v
     recovery = await resolveRecoveryBranch(picked.point.commitHash, wsRoot);
   } catch (err) {
     TrailLogger.error('rollbackToSafePoint: could not choose a recovery branch name', err);
+    const message = err instanceof Error ? err.message : String(err);
     void vscode.window.showErrorMessage(
-      `Too many recovery branches exist for ${shortSha}. Delete the ones you no longer need (recover-${shortSha}-*).`,
+      `Could not choose a recovery branch for ${shortSha}: ${message}. Nothing was changed.`,
     );
     return;
   }
@@ -271,6 +290,15 @@ async function rollbackToSafePointCommand(deps: EmergencyCommandDeps): Promise<v
   } catch {
     void vscode.window.showErrorMessage(
       `Commit ${shortSha} no longer exists in this repository.`,
+    );
+    return;
+  }
+  // 確認を待つ間に、別のセッションが既存の復旧ブランチを進めていないかを確かめ直す。
+  // 進んでいると、切り替え先がセーフポイントでなくなる。
+  if (!recovery.create && (await branchTip(recoverBranch, wsRoot)) !== picked.point.commitHash) {
+    TrailLogger.warn(`[emergency] rollback aborted: ${recoverBranch} moved during confirmation`);
+    void vscode.window.showErrorMessage(
+      `Recovery branch ${recoverBranch} moved while waiting for confirmation. Nothing was changed; run the command again.`,
     );
     return;
   }

@@ -12,7 +12,18 @@ export function isTraceableScriptName(name: string): boolean {
 	return TRACE_SCRIPT_RE.test(name);
 }
 
-/** シェルを介さずに渡せる形の実行内容。引数は 1 要素が 1 引数で、引用は呼び出し側の実行機構が担う。 */
+/**
+ * タスクへ渡すパスに含められない文字。
+ *
+ * - `'` と `"`: タスクの「強い引用」は値を引用符で挟むだけで、値の中の引用符を逃がさない。
+ *   含まれていると引用が閉じ、残りがシェルに解釈される。
+ * - `${`: VS Code が引数・作業ディレクトリ・環境変数をタスク変数として展開する。
+ * - 制御文字: 改行でコマンド行が分かれる。
+ */
+// eslint-disable-next-line no-control-regex
+const UNSAFE_PATH_RE = /['"\u0000-\u001f]|\$\{/;
+
+/** 実行内容。引数は 1 要素が 1 引数で、引用は呼び出し側（タスク）が担う。 */
 export interface TraceInvocation {
 	readonly cwd: string;
 	readonly command: string;
@@ -22,7 +33,7 @@ export interface TraceInvocation {
 
 export type TraceInvocationResult =
 	| { readonly kind: 'ok'; readonly invocation: TraceInvocation }
-	| { readonly kind: 'error'; readonly reason: 'missing-file' | 'invalid-script' };
+	| { readonly kind: 'error'; readonly reason: 'missing-file' | 'invalid-script' | 'unsafe-path' };
 
 export interface TraceInvocationInput {
 	readonly wsRoot: string;
@@ -40,22 +51,30 @@ export function buildTraceInvocation(input: TraceInvocationInput): TraceInvocati
 	if (typeof filePath !== 'string' || filePath === '') {
 		return { kind: 'error', reason: 'missing-file' };
 	}
+	if (UNSAFE_PATH_RE.test(traceDir)) {
+		return { kind: 'error', reason: 'unsafe-path' };
+	}
 	const env = { TRACE_OUTPUT_DIR: traceDir, NODE_OPTIONS: TRACE_NODE_OPTIONS };
 
 	if (typeof target === 'string') {
 		if (!isTraceableScriptName(target)) {
 			return { kind: 'error', reason: 'invalid-script' };
 		}
-		return {
-			kind: 'ok',
-			invocation: { cwd: path.dirname(filePath), command: 'npm', args: ['run', target], env },
-		};
+		const cwd = path.dirname(filePath);
+		if (UNSAFE_PATH_RE.test(cwd)) {
+			return { kind: 'error', reason: 'unsafe-path' };
+		}
+		return { kind: 'ok', invocation: { cwd, command: 'npm', args: ['run', target], env } };
 	}
 
-	// jest はパスを正規表現として読むため、Windows の `\` を `/` へそろえる。
 	const relPath = path.relative(wsRoot, filePath).split(path.sep).join('/');
+	if (UNSAFE_PATH_RE.test(relPath) || UNSAFE_PATH_RE.test(wsRoot)) {
+		return { kind: 'error', reason: 'unsafe-path' };
+	}
+	// jest は位置引数を正規表現として読む。`[id]` などを含むパスでも対象のファイルだけを
+	// 実行するよう、--runTestsByPath でパスとして渡す。
 	return {
 		kind: 'ok',
-		invocation: { cwd: wsRoot, command: 'npx', args: ['jest', relPath, '--maxWorkers=1'], env },
+		invocation: { cwd: wsRoot, command: 'npx', args: ['jest', '--runTestsByPath', relPath, '--maxWorkers=1'], env },
 	};
 }

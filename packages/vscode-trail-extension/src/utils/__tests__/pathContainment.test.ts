@@ -4,6 +4,8 @@
  * daemon の WebSocket が受けたパスは、拡張の外から来る入力である。検証なしで連結すると
  * `../` で配下の外のファイルを開ける。
  */
+import * as fs from 'node:fs';
+import * as os from 'node:os';
 import * as path from 'node:path';
 
 import { resolveInside, resolveInsideAny } from '../pathContainment';
@@ -45,6 +47,52 @@ describe('resolveInside', () => {
 
   it.each([undefined, null, 1, ''])('文字列でない・空の %p は拒否する', (target) => {
     expect(resolveInside(base, target)).toBeNull();
+  });
+});
+
+describe('シンボリックリンク', () => {
+  let tmp: string;
+  let root: string;
+  let outside: string;
+
+  beforeEach(() => {
+    tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'path-containment-')));
+    root = path.join(tmp, 'root');
+    outside = path.join(tmp, 'outside');
+    fs.mkdirSync(path.join(root, 'src'), { recursive: true });
+    fs.mkdirSync(outside);
+    fs.writeFileSync(path.join(root, 'src', 'a.ts'), '');
+    fs.writeFileSync(path.join(outside, 'secret.txt'), '');
+  });
+
+  afterEach(() => {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  });
+
+  it('配下のリンクが外を指していれば、リンク経由のパスを拒否する', () => {
+    fs.symlinkSync(outside, path.join(root, 'link'));
+
+    expect(resolveInside(root, 'link/secret.txt')).toBeNull();
+    expect(resolveInsideAny([root], path.join(root, 'link', 'secret.txt'))).toBeNull();
+  });
+
+  it('配下のリンクが配下を指していれば通す', () => {
+    fs.symlinkSync(path.join(root, 'src'), path.join(root, 'alias'));
+
+    expect(resolveInside(root, 'alias/a.ts')).toBe(path.join(root, 'alias', 'a.ts'));
+  });
+
+  // trace はソースを実体パスで記録する。フォルダをリンク経由で開いていても配下として扱う
+  it('ルートがリンクで、対象が実体パスで届いても通す', () => {
+    const linkedRoot = path.join(tmp, 'linked-root');
+    fs.symlinkSync(root, linkedRoot);
+    const realFile = path.join(root, 'src', 'a.ts');
+
+    expect(resolveInsideAny([linkedRoot], realFile)).toBe(realFile);
+  });
+
+  it('存在しないパスは、字句上の判定で配下なら通す（開く側が「見つからない」を扱う）', () => {
+    expect(resolveInside(root, 'src/missing.ts')).toBe(path.join(root, 'src', 'missing.ts'));
   });
 });
 

@@ -312,6 +312,8 @@ export async function activate(context: vscode.ExtensionContext) {
 	if (!wsRootForDb) {
 		// DB・daemon・trace の置き場はワークスペースの下。カレントディレクトリで代用しない
 		// （無関係な場所に DB を作るか、保護領域の検査で activate が途中で失敗する）。
+		// MCP の提供は DB も daemon も作らず、別ウィンドウの daemon へ接続できるので、フォルダ無しでも続ける。
+		registerMcpTrailProvider(context);
 		registerKillExtensionHostCommand(context);
 		await registerNoWorkspaceFallback(context);
 		return;
@@ -1041,11 +1043,7 @@ export async function activate(context: vscode.ExtensionContext) {
 	// AGENT マッピングパネルは vscode-agent-extension に移動済み (Phase 6/7)
 
 	// MCP server registration: VS Code Copilot/Chat 向けに mcp-trail を提供
-	const mcpTrailProvider = new McpTrailServerProvider(extensionDistPath);
-	context.subscriptions.push(
-		mcpTrailProvider,
-		vscode.lm.registerMcpServerDefinitionProvider('anytime-trail.mcp', mcpTrailProvider),
-	);
+	registerMcpTrailProvider(context);
 
 	// Claude Code (CLI) 向け登録ヘルパー
 	registerMcpRegistrationCommand(context, extensionDistPath);
@@ -1078,6 +1076,15 @@ export async function activate(context: vscode.ExtensionContext) {
 	registerKillExtensionHostCommand(context);
 }
 
+/** VS Code Copilot/Chat 向けの mcp-trail。ワークスペースが無くても定義を返すので、常に登録する。 */
+function registerMcpTrailProvider(context: vscode.ExtensionContext): void {
+	const mcpTrailProvider = new McpTrailServerProvider(extensionDistPath);
+	context.subscriptions.push(
+		mcpTrailProvider,
+		vscode.lm.registerMcpServerDefinitionProvider('anytime-trail.mcp', mcpTrailProvider),
+	);
+}
+
 /** ワークスペースの有無に関係なく使える最終手段なので、フォルダ無しの起動でも登録する。 */
 function registerKillExtensionHostCommand(context: vscode.ExtensionContext): void {
 	context.subscriptions.push(
@@ -1100,6 +1107,11 @@ function registerKillExtensionHostCommand(context: vscode.ExtensionContext): voi
  * VS Code が deactivate に与える猶予の中で、続く SIGTERM → SIGKILL まで届かせるために短く切る。
  */
 const RUNNER_DISPOSE_TIMEOUT_MS = 500;
+/**
+ * deactivate で SIGTERM の後に SIGKILL へ進むまでの猶予。既定（3 秒）より短くし、runner の待ちと
+ * SIGKILL 後の回収待ちを合わせても 2.5 秒ほどで終わるようにする。
+ */
+const DEACTIVATE_TERM_GRACE_MS = 1500;
 
 export async function deactivate(): Promise<void> {
 	// TrailDataServer は daemon child process が hosting するため、
@@ -1119,7 +1131,7 @@ export async function deactivate(): Promise<void> {
 	}
 	try {
 		// SIGTERM → (未終了なら) SIGKILL のエスカレーションを待ち、child の孤児化を防ぐ。
-		await trailDaemonHost?.dispose();
+		await trailDaemonHost?.dispose(DEACTIVATE_TERM_GRACE_MS);
 	} catch (err) {
 		TrailLogger.error('Failed to dispose trail-daemon host', err);
 	}

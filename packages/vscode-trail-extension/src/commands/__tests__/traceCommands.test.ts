@@ -87,7 +87,7 @@ describe('anytime-trail.runWithTrace', () => {
 
     const second = mockedTasks.executeTask.mock.calls[1][0] as CapturedTask;
     expect(second.execution.options.cwd).toBe(wsRoot);
-    expect(second.execution.args.map((a) => a.value)).toEqual(['jest', 'packages/b/src/x.test.ts', '--maxWorkers=1']);
+    expect(second.execution.args.map((a) => a.value)).toEqual(['jest', '--runTestsByPath', 'packages/b/src/x.test.ts', '--maxWorkers=1']);
   });
 
   it('2 つ目のフォルダのファイルは、そのフォルダを基点にし、trace は先頭フォルダへ出す', async () => {
@@ -96,7 +96,7 @@ describe('anytime-trail.runWithTrace', () => {
     const task = mockedTasks.executeTask.mock.calls[0][0] as CapturedTask;
     expect(task.scope.uri.fsPath).toBe(otherRoot);
     expect(task.execution.options.cwd).toBe(otherRoot);
-    expect(task.execution.args[1].value).toBe('src/y.test.ts');
+    expect(task.execution.args[2].value).toBe('src/y.test.ts');
     expect(task.execution.options.env.TRACE_OUTPUT_DIR).toBe(path.join(wsRoot, '.anytime', 'trail', 'trace'));
   });
 
@@ -109,6 +109,13 @@ describe('anytime-trail.runWithTrace', () => {
 
   it('シェルに解釈される文字を含むスクリプト名は実行しない', async () => {
     await run(path.join(wsRoot, 'package.json'), 'test:x; curl evil|sh');
+
+    expect(mockedTasks.executeTask).not.toHaveBeenCalled();
+    expect(mockedWindow.showWarningMessage).toHaveBeenCalled();
+  });
+
+  it('引用を破る文字を含むパスは実行せず、理由を案内する', async () => {
+    await run(path.join(wsRoot, "a'$(id)'.test.ts"), 2);
 
     expect(mockedTasks.executeTask).not.toHaveBeenCalled();
     expect(mockedWindow.showWarningMessage).toHaveBeenCalled();
