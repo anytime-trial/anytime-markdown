@@ -207,6 +207,7 @@ Use this to let the AI consume the backlog automatically. The loop works on the 
 (Notes)
 
 - Anyone can write issues and comments on a public repository. The loop only picks up issues created by people associated with the repository (OWNER / MEMBER / COLLABORATOR), and never treats comments from others as answers or approvals
+- The AI only edits code files. The changes stay uncommitted in the working tree. Read the changed files and the verification commands listed in the completion report, then run the tests and commit yourself. Deliverable documents (under docsRoot) are the exception: the AI commits and pushes them
 - Run the loop for a repository in one place only. Loops on different machines do not exclude each other
 
 ### 6. Retrospective (weekly + incidents)

@@ -15,7 +15,7 @@
 
 ### 変更
 
-- **破壊的変更:** 同梱スキル `anytime-loop-start` / `anytime-loop-stop` の起点を、`.tickets/` の Markdown チケットから GitHub issue へ変えました。リポジトリの関係者が作成し、ラベル `agent` が付いた open の issue を拾います。進み具合はラベル `in-progress` / `needs-human` で表し、報告は issue のコメントに書きます。close は人が行います。認証済みの `gh` CLI が必要です。既存のチケットは移行しません。
+- **破壊的変更:** 同梱スキル `anytime-loop-start` / `anytime-loop-stop` の起点を、`.tickets/` の Markdown チケットから GitHub issue へ変えました。リポジトリの関係者が作成し、ラベル `agent` が付いた open の issue を拾います。進み具合はラベル `in-progress` / `needs-human` で表し、報告は issue のコメントに書きます。close は人が行います。認証済みの `gh` CLI が必要です。既存のチケットは移行しません。子セッションが行うのはコードのファイルの編集までで、ブランチの作成・コミット・テストの実行はしません。未コミットの変更を人が確かめてコミットします。
 - 同梱スキル `anytime-dev-cycle` の実行手段の判定（`delegation-triage.cjs`）を変えました。`--verify` は必須です。検証コマンドが実在しないときは、メイン直執行にせず実装計画へ戻します。自動検証が無いタスクは `--manual-verify`、文書だけのタスクは `--doc-only`（除外 ID `E6`）を指定します。
 - `anytime-dev-cycle` の事前チェックは、`codex` の有無を毎回調べ、検査結果を 7 日で失効させます。未完了プランは直近 30 日に更新したものだけを挙げ、同じ worktree に他のセッションがあるときは先頭行を警告にします。
 - `anytime-dev-cycle` の中断規則と信頼境界の文を直しました。テストを先に失敗させる段階と着手前からの失敗は「失敗の反復」に数えず、ファイルの読み取りは許可と明記しました。
