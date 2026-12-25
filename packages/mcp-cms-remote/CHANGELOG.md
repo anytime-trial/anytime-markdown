@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-26
+
 ### Removed
 
 - **Breaking:** removed the `create_ticket` tool and the `TICKETS_*` settings. Each deploy removes the leftover `TICKETS_*` secrets from the Worker.

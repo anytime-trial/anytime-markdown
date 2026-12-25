@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-12-26
+
+### Removed
+
+- Removed the task completion rate (TCR) computation (`computeTaskCompletionRate`) and its thresholds, because the `.tickets/` tickets it was based on are no longer used.
+
 ## [2.2.0] - 2026-12-22
 
 ### Removed

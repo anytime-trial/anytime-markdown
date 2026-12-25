@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-12-26
+
 ### Added
 
 - Bundled skill `anytime-dev-cycle`: added a contract check to run before delegating to Codex (`delegation-contract-check.cjs`). It checks that target paths exist, that they do not overlap the forbidden scope, that adjacent tests are not left out of the allowed paths, and how the verify command behaves before work starts. It also prints a recommended `timeout` (3× the estimate, 20–90 minutes).

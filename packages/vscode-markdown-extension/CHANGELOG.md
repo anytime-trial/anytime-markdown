@@ -7,9 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.30.1] - 2026-12-26
+
 ### Security
 
 - The Timeline started Git by name only. On Windows, a `git.exe` placed in the opened folder could run instead. It now uses Git resolved to an absolute path.
+- Screen mocks (`screenmock`) no longer let elements other than plain links (image maps and SVG links) navigate the frame to external pages.
 
 ### Fixed
 
