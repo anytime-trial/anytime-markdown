@@ -7,6 +7,20 @@
 
 ## [Unreleased]
 
+## [1.30.1] - 2026-12-26
+
+### セキュリティ
+
+- 画面モック（screenmock）の枠の中で、`a` 以外の要素（`area`、SVG の `xlink:href`）の外部リンクも取り除くようにしました。
+
+### 変更
+
+- 埋め込みカードの読み込み先を `embedFrameOrigins` の一覧に限りました。一覧は `@anytime-markdown/markdown-editor/embed-frame-origins` から読めます。
+
+### 修正
+
+- 比較モードで右側のファイルを差し替えたときに、`vscode-compare-file-replaced` イベントでホストへ知らせるようにしました。
+
 ## [1.30.0] - 2026-12-22
 
 ### 変更

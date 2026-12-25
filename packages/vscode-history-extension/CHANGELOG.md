@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.3.6] - 2026-12-26
+
 ### Security
 
 - The Timeline started Git by name only. On Windows, a `git.exe` placed in the opened repository could run instead. It now uses Git resolved to an absolute path, like the other operations.
@@ -25,7 +27,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - Commits and rebases run in a terminal could fail with an `index.lock` error while changes were being watched. Refreshing the Changes view no longer takes Git locks, and each refresh runs `git status` once per repository.
 - VS Code could freeze in large repositories while "Markdown only" was on. Folders are now scanned in the background and the results are reused until the next refresh. An unreadable folder no longer empties the tree. Folders that contain only hidden files are not shown.
 - Starting the extension created `.anytime/anytime-history.json` in the workspace. The file is now created only when you add or remove a folder or toggle "Markdown only".
-
 - Discard Changes on an unstaged file also removed the staged changes of the same file. It now discards only the unstaged part and keeps what you staged.
 - With "Markdown only" on, Discard All, Stage All and Unstage All also affected files that were not listed. They now affect only the listed files, and the Discard All confirmation shows how many files it affects.
 - In the Repository view, entering the name of an existing file in New File emptied that file. A file is no longer created under an existing name. Rename and drag-and-drop move now ask before overwriting.
