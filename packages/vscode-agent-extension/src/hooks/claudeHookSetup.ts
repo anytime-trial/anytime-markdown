@@ -448,6 +448,9 @@ function airspaceVerdict(mode, input, cwd) {
 // フックは拡張のバンドルを読めないため複製する。lep.json の docsRoot は読まない（daemon の設定で、
 // フックからは場所が分からない）。
 const JUDGMENT_LOG_DIR_ENV = 'MEMORY_CORE_JUDGMENT_LOG_DIR';
+// 書式は拡張が配るスキルの参照ファイルに置く。利用者の文書（docsRoot）の構成に依存させない
+// （文書の移動で案内が切れ、文書を持たないワークスペースでは最初から指す先が無いため）。
+const JUDGMENT_LOG_FORMAT_DOC = '.claude/skills/anytime-dev-cycle/references/judgment-log.md';
 const DOCS_ROOT_LINE = /^- docsRoot:[ \\t]*(\\S.*)$/m;
 // Stop で見る log.md の更新時刻の窓。tasks は docsRoot 全体で数十件なので、全件を読むより
 // 「このセッション中に書いたはずのもの」へ絞る方が安い。2 日を超える長いセッションは誤警告になり得る。
@@ -483,10 +486,10 @@ function mainWorktreeRoot(dir) {
   }
 }
 
-/** { tasksDir, docsRoot } を返す。docsRoot は CLAUDE.md から読めたときだけ。git 外なら null。 */
+/** { tasksDir } を返す。git 外なら null。 */
 function resolveJudgmentLogTasksDir(cwd) {
   const fromEnv = process.env[JUDGMENT_LOG_DIR_ENV];
-  if (fromEnv) return { tasksDir: fromEnv, docsRoot: null };
+  if (fromEnv) return { tasksDir: fromEnv };
   const foundRoot = findGitRoot(cwd);
   if (foundRoot === null) return null;
   const gitRoot = mainWorktreeRoot(foundRoot);
@@ -501,7 +504,18 @@ function resolveJudgmentLogTasksDir(cwd) {
       warn('read ' + claudeMd + ' failed: ' + err.message);
     }
   }
-  return { tasksDir: path.join(docsRoot ?? path.join(gitRoot, 'docs'), 'records', 'tasks'), docsRoot };
+  return { tasksDir: path.join(docsRoot ?? path.join(gitRoot, 'docs'), 'records', 'tasks') };
+}
+
+/**
+ * 書式の参照ファイルの場所。配置済みなら絶対パス、無ければリポジトリルートからの相対表記を返す。
+ * スキルは gitignore の対象で worktree には複製されないため、本体の作業ツリーで探す。
+ */
+function judgmentLogFormatDoc(cwd) {
+  const found = findGitRoot(cwd);
+  if (found === null) return JUDGMENT_LOG_FORMAT_DOC;
+  const placed = path.join(mainWorktreeRoot(found), JUDGMENT_LOG_FORMAT_DOC);
+  return fs.existsSync(placed) ? placed : JUDGMENT_LOG_FORMAT_DOC;
 }
 
 function judgmentLogPrompt(sessionId, cwd, source) {
@@ -514,9 +528,6 @@ function judgmentLogPrompt(sessionId, cwd, source) {
   // 場所が実在するときだけ具体的なパスを出す。<gitRoot>/docs への縮退先を断定的に示すと、
   // docsRoot 未設定の環境で存在しない場所へ書かせることになる。
   const tasksDir = resolved !== null && fs.existsSync(resolved.tasksDir) ? resolved.tasksDir : '<docsRoot>/records/tasks';
-  const formatDoc = resolved !== null && resolved.docsRoot !== null
-    ? path.join(resolved.docsRoot, 'guideline', 'agent-dev-process', 'document-definition', 'judgment-log.ja.md')
-    : '<docsRoot>/guideline/agent-dev-process/document-definition/judgment-log.ja.md';
   // 会話の圧縮直後は作業の途中なので出さない（3 行の報告や利用者への質問で作業が止まるため）。
   const resumeSteps = source === 'compact' ? [] : [
     '続きの作業なら、始める前に前回の記録を読んでください（新しいタスクと、レビューなどの検証役のセッションでは読みません）:',
@@ -538,7 +549,7 @@ function judgmentLogPrompt(sessionId, cwd, source) {
     '- 目的: <指示の 1 行要約>   ← 新しいタスクのときだけ（タスクの最初のブロックに 1 回）',
     '',
     '- 続きの作業なら、既存タスクの log.md に同じ見出しとセッション ID のブロックを足します。',
-    '- 承認・決定・却下・訂正・drift 解決・レビュー対処・緊急操作・振り返り訂正・残り・完了の書式: ' + formatDoc + ' §4',
+    '- 承認・決定・却下・訂正・drift 解決・レビュー対処・緊急操作・振り返り訂正・残り・完了の書式: ' + judgmentLogFormatDoc(cwd),
     '- What 承認の前に mcp-trail の evaluate_doctrine_gate で代行の可否を評価し、結果を log.md に「承認」として書きます（このツールは記録しません）。',
   ].join('\\n');
 }

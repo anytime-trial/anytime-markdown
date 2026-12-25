@@ -169,10 +169,13 @@ test('『全体像』が無い、呼び名が衝突する、パスを解釈で�
   }
 });
 
-test('明示した場所が無ければ 1、誤りが無ければ 0 で終わる', () => {
+test('場所の指定が無い、または指定した場所が無ければ 1、誤りが無ければ 0 で終わる', () => {
   const dir = fixture({ 'g-010-overview.ja.md': '# 全体像\n' });
   const lines = [];
   try {
+    // 既定の場所を持たない。指定が無いのに検査済みとして通さない。
+    assert.equal(main([], (l) => lines.push(l)), 1);
+    assert.equal(main(['--json'], (l) => lines.push(l)), 1);
     assert.equal(main([join(dir, 'missing')], (l) => lines.push(l)), 1);
     assert.equal(main([dir], (l) => lines.push(l)), 0);
     assert.equal(main(['--json', dir], (l) => lines.push(l)), 0);
