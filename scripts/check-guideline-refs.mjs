@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// check-guideline-refs.mjs — ガイドライン（guideline/agent-dev-process）の参照と構成の lint。
+// check-guideline-refs.mjs — ガイドラインのフォルダの参照と構成の lint。
 // 冊を足す・統合するたびに、冊名と章番号で書いた参照が黙って古くなるのを検出する。
 // (1) 『冊名』第N章 / 第N.M節 の冊名が『全体像』の冊の一覧にあり、番号がその冊の見出しにあるか
 // (2) 冊名の無い 第N章 / 第N.M節 が、自分の冊の見出しにあるか
@@ -8,8 +8,9 @@
 // (5) 1 冊 400 行の上限（警告のみ）
 // 『全体像』の一覧に載る冊は、dir の外にあっても (1)〜(3) を検査する。
 //
-// 使い方: node scripts/check-guideline-refs.mjs [--json] [dir]
-//   dir 省略時は /Shared/anytime-markdown-docs/guideline/agent-dev-process。
+// 使い方: node scripts/check-guideline-refs.mjs [--json] <dir>
+//   dir は『全体像』の冊（*-overview.*.md）を直下に持つフォルダ。場所はスクリプトに持たせず、
+//   呼び出し側（package.json の guideline:check）が渡す。
 //   ドキュメント正本はリポジトリ外にあり CI ランナーには無い。dir を省略して既定の場所が無ければ検査せず 0 で終わる
 //   （検査できないのであって、誤りではない）。明示した dir が無ければ 1 で終わる。
 // 終了コード: 誤りがあるときだけ 1。警告では落とさない。
@@ -20,7 +21,6 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, posix, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-export const DEFAULT_DIR = '/Shared/anytime-markdown-docs/guideline/agent-dev-process';
 export const MAX_LINES = 400;
 const DEFINITION_DIR = 'document-definition';
 const VIEWPOINT_DIR = 'review-viewpoint';
@@ -265,12 +265,15 @@ export function lintGuidelineDir(dir, { maxLines = MAX_LINES } = {}) {
 /** CLI の本体。終了コードを返す。 */
 export function main(argv, log = console.log) {
   const json = argv.includes('--json');
-  const explicitDir = argv.find((a) => !a.startsWith('--'));
-  const dir = explicitDir ?? DEFAULT_DIR;
+  const dir = argv.find((a) => !a.startsWith('--'));
+  if (dir === undefined) {
+    log('[check-guideline-refs] error: 検査するフォルダを指定する（使い方: check-guideline-refs.mjs [--json] <dir>）');
+    return 1;
+  }
   if (!existsSync(dir)) {
-    // 既定の場所が無いのは CI など検査できない環境。明示した場所が無いのは打ち間違いなので落とす。
-    log(`[check-guideline-refs] ${explicitDir ? 'error' : 'skip'}: ${dir} が無い`);
-    return explicitDir ? 1 : 0;
+    // 無い場所を検査済みとして通さない。
+    log(`[check-guideline-refs] error: ${dir} が無い`);
+    return 1;
   }
   const result = lintGuidelineDir(dir);
   if (json) {
