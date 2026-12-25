@@ -15,10 +15,13 @@ export {
   evaluateSessionStartGate,
   findClaudePid,
   listLiveClaims,
+  readActiveEmergency,
   readEmergencyState,
+  sessionEmergencyLedgerPath,
   readProcessStartTime,
   writeClaim,
   writeEmergencyState,
+  writeLoopKill,
 } from '@anytime-markdown/agent-core';
 
 /**

@@ -7,6 +7,7 @@
 import * as vscode from 'vscode';
 import {
   clearEmergencyState,
+  listSessionEmergencies,
   readEmergencyState,
   resolveAirspaceDir,
   writeEmergencyState,
@@ -84,13 +85,17 @@ export async function releaseKillSwitch(deps: KillSwitchDeps): Promise<void> {
   const dir = requireAirspaceDir(deps);
   if (dir === null) return;
 
-  const state = readEmergencyState(dir);
-  if (state === null || !state.active) {
+  // 全セッションの停止（手動）と、セッションに限った停止（ループ検知）の両方を解除する。
+  const global = readEmergencyState(dir);
+  const sessions = listSessionEmergencies(dir);
+  const state = global?.active ? global : sessions[0];
+  if (state === undefined) {
     void vscode.window.showInformationMessage('Kill Switch is not active.');
     return;
   }
+  const scope = global?.active ? '' : `${sessions.length} session(s) stopped by loop detection, `;
   const confirm = await vscode.window.showWarningMessage(
-    `Release Kill Switch? (activated: ${state.triggeredAt}${state.reason ? `, reason: ${state.reason}` : ''})`,
+    `Release Kill Switch? (${scope}activated: ${state.triggeredAt}${state.reason ? `, reason: ${state.reason}` : ''})`,
     { modal: true },
     RELEASE_LABEL,
   );
