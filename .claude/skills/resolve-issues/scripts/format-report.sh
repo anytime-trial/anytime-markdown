@@ -1,15 +1,17 @@
 #!/bin/bash
-# Issue 解決レポート生成
-# Usage: bash format-report.sh <resolved.json> <unresolved.json> <skipped.json> [pr-url]
-# Output: Markdown to stdout
+# Issue 解決の結果を、タスクの log.md へ追記するブロックとして生成する
+# Usage: bash format-report.sh <resolved.json> <unresolved.json> <skipped.json> <session-id> [pr-url]
+# Output: log.md のブロック（Markdown）を stdout へ出す。呼び出し側が log.md の末尾へ追記する
 
 set -euo pipefail
 
-RESOLVED="${1:?Usage: format-report.sh <resolved.json> <unresolved.json> <skipped.json> [pr-url]}"
+RESOLVED="${1:?Usage: format-report.sh <resolved.json> <unresolved.json> <skipped.json> <session-id> [pr-url]}"
 UNRESOLVED="${2:?}"
 SKIPPED="${3:?}"
-PR_URL="${4:-}"
-DATE=$(date +%Y-%m-%d)
+# セッション ID の行が無いブロックは log.md の取り込みで読まれないため、省略を許さない。
+SESSION_ID="${4:?session-id is required}"
+PR_URL="${5:-}"
+STAMP=$(date -u "+%Y-%m-%d %H:%M")
 
 resolved_count=$(jq 'length' "$RESOLVED")
 unresolved_count=$(jq 'length' "$UNRESOLVED")
@@ -27,30 +29,23 @@ breakdown=$(jq -r -s '
   | join(", ")
 ' "$RESOLVED" "$UNRESOLVED" "$SKIPPED")
 
-# frontmatter は web-app packages/web-app/src/types/report.ts の reportFrontmatterSchema と
-# 同期を保つ（title/date は必須。欠けると /report 一覧から silent に除外される）
+# ブロックの見出しは「## 日時（UTC） 判断ログ」に固定し、本文の見出しは ### 以下にする。
+# ## を本文に使うと、log.md の取り込みが別のブロックの始まりとして読む。
 cat <<HEADER
----
-title: "Issue 解決レポート — $DATE"
-date: "$DATE"
-author: "Claude Code"
-category: "resolve-issues"
-excerpt: "課題 ${total} 件の解決レポート（解決 ${resolved_count} / 未解決 ${unresolved_count} / スキップ ${skipped_count}）。"
-lang: ja
----
+## $STAMP 判断ログ
 
-# Issue 解決レポート — $DATE
+セッション ID: $SESSION_ID
 
+- 事実: 課題 ${total} 件を処理した（解決 ${resolved_count}、未解決 ${unresolved_count}、スキップ ${skipped_count}）
 
-## サマリー
+### サマリー
 
 - 対象: ${total} 件（${breakdown:-内訳なし}）
 - 解決: ${resolved_count} 件
 - 未解決: ${unresolved_count} 件
 - スキップ: ${skipped_count} 件
 
-
-## 解決済み
+### 解決済み
 
 | ソース | ID / ルール | 重要度 | ファイル | 対応内容 | コミット |
 | --- | --- | --- | --- | --- | --- |
@@ -60,8 +55,7 @@ jq -r '.[] | "| \(.source) | \(.rule) | \(.severity) | \(.file) | \(.title) | \(
 
 cat <<MIDDLE
 
-
-## 未解決
+### 未解決
 
 | ソース | ID / ルール | 重要度 | ファイル | 未解決理由 |
 | --- | --- | --- | --- | --- |
@@ -71,8 +65,7 @@ jq -r '.[] | "| \(.source) | \(.rule) | \(.severity) | \(.file) | \(.reason // "
 
 cat <<SKIP
 
-
-## スキップ
+### スキップ
 
 | ソース | ID / ルール | 理由 |
 | --- | --- | --- |
@@ -83,8 +76,7 @@ jq -r '.[] | "| \(.source) | \(.rule) | \(.reason // "-") |"' "$SKIPPED"
 if [[ -n "$PR_URL" ]]; then
   cat <<PR
 
-
-## PR
+### PR
 
 - URL: $PR_URL
 PR
@@ -92,10 +84,9 @@ fi
 
 cat <<HANDOVER
 
+### 次回への引き継ぎ
 
-## 次回への引き継ぎ
-
-### 未解決 issue（継続対応）
+#### 未解決 issue（継続対応）
 
 | ソース | ID / ルール | ファイル | 状況 | 備考 |
 | --- | --- | --- | --- | --- |
@@ -105,7 +96,7 @@ jq -r '.[] | "| \(.source) | \(.rule) | \(.file) | \(.reason // "-") | |"' "$UNR
 
 cat <<TAIL
 
-### 保留事項
+#### 保留事項
 
-### 新たに発見した課題
+#### 新たに発見した課題
 TAIL
