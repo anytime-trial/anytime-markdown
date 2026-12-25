@@ -345,6 +345,19 @@ function toPreToolUse(verdict) {
   return null;
 }
 
+// Kill Switch の判定。発動中でこのセッションを止めるなら deny の判定、それ以外は null。
+// 全セッションの停止と、このセッションに限った停止（ループ検知）の両方を見る。
+// 旧バンドル（readActiveEmergency 未搭載）は全セッションの停止だけを見る。関数が無ければ skip（fail-open）。
+function emergencyVerdict(api, dir, sessionId) {
+  if (typeof api.readEmergencyState !== 'function' || typeof api.evaluateEmergencyGate !== 'function') return null;
+  const state =
+    typeof api.readActiveEmergency === 'function'
+      ? api.readActiveEmergency(dir, sessionId || undefined)
+      : api.readEmergencyState(dir);
+  const verdict = api.evaluateEmergencyGate(state, dir, sessionId || undefined);
+  return verdict.kind === 'deny' ? verdict : null;
+}
+
 // クレームを更新し、衝突判定を返す。判定不能なら null（fail-open）。
 function airspaceVerdict(mode, input, cwd) {
   const loaded = loadAirspace(cwd);
@@ -356,13 +369,9 @@ function airspaceVerdict(mode, input, cwd) {
   // 環境変数 1 つで無効化されては Kill Switch の意味がないため、解除経路は
   // VS Code コマンドまたは台帳削除のみに限定する（cross-review 指摘の是正）。
   // 旧バンドル（関数未搭載）は skip（fail-open・後方互換）。
-  if (
-    (mode === 'edit-start' || mode === 'bash-start') &&
-    typeof api.readEmergencyState === 'function' &&
-    typeof api.evaluateEmergencyGate === 'function'
-  ) {
-    const emergency = api.evaluateEmergencyGate(api.readEmergencyState(dir), dir, input.session_id);
-    if (emergency.kind === 'deny') return toPreToolUse(emergency);
+  if (mode === 'edit-start' || mode === 'bash-start') {
+    const emergency = emergencyVerdict(api, dir, input.session_id);
+    if (emergency !== null) return toPreToolUse(emergency);
   }
 
   // airspace（並行セッション衝突）ゲートのみの無効化スイッチ。Kill Switch には効かない。
@@ -615,7 +624,6 @@ function loopCheck(input, cwd) {
     typeof api.readLoopState !== 'function' ||
     typeof api.evaluateLoop !== 'function' ||
     typeof api.writeLoopState !== 'function' ||
-    typeof api.readEmergencyState !== 'function' ||
     typeof api.writeEmergencyState !== 'function'
   ) {
     return 0;
@@ -632,18 +640,21 @@ function loopCheck(input, cwd) {
   if (verdict.kind === 'kill') {
     const reason = \`ループ検知: \${toolName} が同一引数で \${verdict.count} 回連続実行されました\`;
     const triggeredAt = new Date().toISOString();
-    // 止める範囲（このセッションだけか、全セッションか）は airspace.cjs の loopKillState が決める。
+    // 止めるのはこのセッションだけ（airspace.cjs の writeLoopKill が、セッションごとの台帳へ書く）。
     // 旧バンドル（関数未搭載）は従来どおり全セッションを止める。
-    const state =
-      typeof api.loopKillState === 'function'
-        ? api.loopKillState(api.readEmergencyState(dir), { sessionId: input.session_id || '', reason, triggeredAt })
-        : { active: true, reason, triggeredBy: 'loop-detector', triggeredAt };
-    if (state !== null) api.writeEmergencyState(dir, state);
-    const scope = state !== null && state.sessionId ? 'このセッションの' : '';
+    let state = { active: true, reason, triggeredBy: 'loop-detector', triggeredAt };
+    if (typeof api.writeLoopKill === 'function') {
+      state = api.writeLoopKill(dir, { sessionId: input.session_id || '', reason, triggeredAt });
+    } else {
+      api.writeEmergencyState(dir, state);
+    }
+    const scoped = !!state.sessionId && typeof api.sessionEmergencyLedgerPath === 'function';
+    const scope = scoped ? 'このセッションの' : '';
+    const ledger = scoped ? api.sessionEmergencyLedgerPath(dir, state.sessionId) : path.join(dir, 'emergency.json');
     process.stderr.write(
       \`[Mayday] \${reason}。Kill Switch を自動発動しました。以後、\${scope}ツール実行は遮断されます。\` +
         \`解除は VS Code コマンド「Anytime Agent: Kill Switch 解除」または台帳 \` +
-        \`\${path.join(dir, 'emergency.json')} の削除です。\\n\`,
+        \`\${ledger} の削除です。\\n\`,
     );
     return 2;
   }
@@ -769,17 +780,9 @@ async function main() {
   if (mode === 'gate') {
     try {
       const loaded = loadAirspace(cwd);
-      if (
-        loaded !== null &&
-        typeof loaded.api.readEmergencyState === 'function' &&
-        typeof loaded.api.evaluateEmergencyGate === 'function'
-      ) {
-        const emergency = loaded.api.evaluateEmergencyGate(
-          loaded.api.readEmergencyState(loaded.dir),
-          loaded.dir,
-          input && input.session_id,
-        );
-        if (emergency.kind === 'deny') {
+      if (loaded !== null) {
+        const emergency = emergencyVerdict(loaded.api, loaded.dir, input && input.session_id);
+        if (emergency !== null) {
           process.stdout.write(JSON.stringify(toPreToolUse(emergency)));
           process.exit(0);
         }
@@ -973,6 +976,7 @@ const HOOK_SCRIPTS = ['commit-tracker.sh', 'handoff-inject.sh'] as const;
  * 登録を外せば台帳 emergency.json が残っていても止まらない）。
  * `~/.claude` が無い・settings.json が壊れている場合は何も変えず false を返す。
  * 登録を外せないままスクリプトだけ消すと、全ツール呼び出しでフックが起動に失敗するため。
+ * 同じ理由で、残ったフック（利用者が後ろへ処理をつなげたコマンド等）がまだ参照しているスクリプトは消さない。
  */
 export function removeClaudeHooks(): boolean {
   if (!fs.existsSync(CLAUDE_DIR)) return false;
@@ -988,9 +992,15 @@ export function removeClaudeHooks(): boolean {
   }
   writeClaudeSettings(settings);
 
-  for (const script of ['agent-status-report.mjs', ...HOOK_SCRIPTS, 'lib/agent-home.sh']) {
-    removeObsoleteScript(script);
+  const remaining = Object.values(hooks).flatMap((entries) =>
+    (entries ?? []).flatMap((entry) => (entry.hooks ?? []).map((handler) => handler.command ?? '')),
+  );
+  const inUse = (script: string): boolean => remaining.some((command) => command.includes(script));
+  for (const script of ['agent-status-report.mjs', ...HOOK_SCRIPTS]) {
+    if (!inUse(script)) removeObsoleteScript(script);
   }
+  // lib/agent-home.sh は commit-tracker.sh と handoff-inject.sh が source する
+  if (!HOOK_SCRIPTS.some(inUse)) removeObsoleteScript('lib/agent-home.sh');
   return true;
 }
 

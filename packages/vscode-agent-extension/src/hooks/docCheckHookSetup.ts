@@ -1,6 +1,8 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
+import { type HookEntry, removeHookHandlers } from './claudeHookFiles';
+
 export const DOC_CHECK_MARKER = 'anytime-doc-authoring/scripts/doc-check.cjs';
 /** ワークスペース内のスクリプトの位置（スキル配置先からの相対）。 */
 export const DOC_CHECK_SCRIPT_REL_PATH = '.claude/skills/anytime-doc-authoring/scripts/doc-check.cjs';
@@ -15,35 +17,30 @@ function isObject(value: unknown): value is Settings {
 }
 
 /**
- * 拡張が登録した形（`node <パス>/anytime-doc-authoring/scripts/doc-check.cjs` だけのコマンド）か。
+ * 拡張が登録したハンドラか。登録したコマンドと全文が一致するものだけを自分のものとする。
  * Why not: マーカーを含むかどうかでは判定しない。`doc-check.cjs && own.sh` のように利用者が処理を
- * つなげたコマンドまで拡張のものとして消してしまう（claudeHookFiles.ts の isManagedCommand と同じ理由）。
+ * つなげたコマンドや、別の場所に置いた同名のスクリプトまで拡張のものとして消してしまう。
+ * 登録したコマンドは、markdown 拡張にあった頃から DOC_CHECK_COMMAND の 1 形だけである。
  */
-const OWN_COMMAND = new RegExp(
-  String.raw`^node[ \t]+["']?[^"'\s;&|<>]*${DOC_CHECK_MARKER.replace(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`)}["']?$`,
-);
+function isOwnHandler(hook: { command?: unknown }): boolean {
+  return hook.command === DOC_CHECK_COMMAND;
+}
 
-function isOwnHandler(hook: unknown): boolean {
-  return isObject(hook) && typeof hook.command === 'string' && OWN_COMMAND.test(hook.command);
+/** removeHookHandlers へ渡せる形（hooks がオブジェクトの配列）か。形の違うエントリは触らずに残す。 */
+function isHookEntry(entry: unknown): entry is HookEntry {
+  return isObject(entry) && Array.isArray(entry.hooks) && entry.hooks.every(isObject);
 }
 
 function ownHandlerCount(stop: readonly unknown[]): number {
   return stop.reduce<number>(
-    (count, entry) => count + (isObject(entry) && Array.isArray(entry.hooks) ? entry.hooks.filter(isOwnHandler).length : 0),
+    (count, entry) => count + (isHookEntry(entry) ? entry.hooks.filter(isOwnHandler).length : 0),
     0,
   );
 }
 
-/**
- * 拡張のハンドラだけを外す。ハンドラが残らないエントリは消す。
- * エントリごと消さないのは、利用者が同じエントリへ自分のフックを足していることがあるため。
- */
+/** 拡張のハンドラだけを外す。同じエントリにある利用者のハンドラは残す（規則は removeHookHandlers が持つ）。 */
 function removeOwnHandlers(stop: readonly unknown[]): unknown[] {
-  return stop.flatMap((entry) => {
-    if (!isObject(entry) || !Array.isArray(entry.hooks) || !entry.hooks.some(isOwnHandler)) { return [entry]; }
-    const rest = entry.hooks.filter((hook: unknown) => !isOwnHandler(hook));
-    return rest.length > 0 ? [{ ...entry, hooks: rest }] : [];
-  });
+  return stop.flatMap((entry) => (isHookEntry(entry) ? removeHookHandlers([entry], isOwnHandler) : [entry]));
 }
 
 function desiredEntry(): Settings {

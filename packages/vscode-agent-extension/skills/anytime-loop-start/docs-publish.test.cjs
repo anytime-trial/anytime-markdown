@@ -5,7 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 
 const SCRIPT = path.join(__dirname, 'docs-publish.cjs');
-const { toBlobUrl, validateRelPath } = require('./docs-publish.cjs');
+const { toBlobUrl, undoOwnCommit, validateRelPath } = require('./docs-publish.cjs');
 
 function git(cwd, ...args) {
   return execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8' }).trim();
@@ -127,17 +127,58 @@ describe('docs-publish.cjs', () => {
     expect(git(origin, 'rev-parse', 'main')).toBe(remoteHead);
   });
 
-  test('push に失敗したら自分のコミットを取り消し、次の公開を塞がない', () => {
-    const { base, origin, root, message } = setup();
-    // 別のセッションが先に push した状態を作る
+  /** 別のセッションが先に push した状態を作る。 */
+  function pushFromElsewhere(base, origin, name, content) {
     const other = path.join(base, 'other');
-    execFileSync('git', ['clone', '-q', origin, other]);
-    git(other, 'config', 'user.email', 'test@example.com');
-    git(other, 'config', 'user.name', 'test');
-    fs.writeFileSync(path.join(other, 'theirs.md'), '# theirs\n');
-    git(other, 'add', 'theirs.md');
-    git(other, 'commit', '-q', '-m', 'theirs');
+    if (!fs.existsSync(other)) {
+      execFileSync('git', ['clone', '-q', origin, other]);
+      git(other, 'config', 'user.email', 'test@example.com');
+      git(other, 'config', 'user.name', 'test');
+    }
+    fs.writeFileSync(path.join(other, name), content);
+    git(other, 'add', name);
+    git(other, 'commit', '-q', '-m', `theirs: ${name}`);
     git(other, 'push', '-q', 'origin', 'HEAD');
+  }
+  const shortStatus = (root) =>
+    execFileSync('git', ['-C', root, 'status', '--short'], { encoding: 'utf8' }).split('\n').filter(Boolean).sort();
+
+  test('origin が先行していれば取り込んでから公開する（別のセッションの push で塞がらない）', () => {
+    const { base, origin, root, message } = setup();
+    pushFromElsewhere(base, origin, 'theirs.md', '# theirs\n');
+    fs.writeFileSync(path.join(root, 'a.md'), '# a\n');
+    fs.writeFileSync(path.join(root, 'README.md'), '# docs\n\n追記\n'); // 取り込みと重ならない未コミットの変更
+
+    const res = run(root, message, 'a.md');
+
+    expect(res.status).toBe(0);
+    expect(git(origin, 'rev-parse', 'main')).toBe(git(root, 'rev-parse', 'HEAD'));
+    expect(git(origin, 'ls-tree', '--name-only', 'main').split('\n').sort()).toEqual(['README.md', 'a.md', 'theirs.md']);
+    expect(shortStatus(root)).toEqual([' M README.md']);
+  });
+
+  test('origin の先行分が作業ツリーの変更と重なれば、何も変えずに止める', () => {
+    const { base, origin, root, message } = setup();
+    pushFromElsewhere(base, origin, 'README.md', '# docs\n\ntheirs\n');
+    const head = git(root, 'rev-parse', 'HEAD');
+    fs.writeFileSync(path.join(root, 'README.md'), '# docs\n\nmine\n');
+    fs.writeFileSync(path.join(root, 'a.md'), '# a\n');
+
+    const res = run(root, message, 'a.md');
+
+    expect(res.status).toBe(1);
+    expect(res.stderr).toContain('人が docsRoot で pull する必要がある');
+    expect(git(root, 'rev-parse', 'HEAD')).toBe(head);
+    expect(fs.readFileSync(path.join(root, 'README.md'), 'utf8')).toBe('# docs\n\nmine\n');
+    expect(shortStatus(root)).toEqual([' M README.md', '?? a.md']);
+  });
+
+  test('push に失敗したら自分のコミットを取り消し、次の公開を塞がない', () => {
+    const { origin, root, message } = setup();
+    // origin が push を拒否する状態を作る
+    const hook = path.join(origin, 'hooks', 'pre-receive');
+    fs.mkdirSync(path.dirname(hook), { recursive: true });
+    fs.writeFileSync(hook, '#!/bin/sh\nexit 1\n', { mode: 0o755 });
     const head = git(root, 'rev-parse', 'HEAD');
     fs.writeFileSync(path.join(root, 'a.md'), '# a\n');
     fs.writeFileSync(path.join(root, 'README.md'), '# docs\n\n追記\n');
@@ -151,10 +192,32 @@ describe('docs-publish.cjs', () => {
     expect(res.stderr).toContain('コミットを取り消した');
     expect(git(root, 'rev-parse', 'HEAD')).toBe(head);
     expect(fs.readFileSync(path.join(root, 'a.md'), 'utf8')).toBe('# a\n');
-    const status = execFileSync('git', ['-C', root, 'status', '--short'], { encoding: 'utf8' });
-    expect(status.split('\n').filter(Boolean).sort()).toEqual([' M README.md', '?? a.md', 'A  other.md']);
-    // 次の実行は「未 push のコミット」で止まらず、push まで進む
-    expect(run(root, message, 'a.md').stderr).not.toContain('未 push');
+    expect(shortStatus(root)).toEqual([' M README.md', '?? a.md', 'A  other.md']);
+
+    // 拒否が解ければ、次の実行で公開できる
+    fs.rmSync(hook);
+    expect(run(root, message, 'a.md', 'README.md').status).toBe(0);
+    expect(git(origin, 'rev-parse', 'main')).toBe(git(root, 'rev-parse', 'HEAD'));
+    expect(shortStatus(root)).toEqual(['A  other.md']);
+  });
+
+  test('取り消しは、別のセッションが後から足したコミットを巻き込まない', () => {
+    const { root } = setup();
+    const before = git(root, 'rev-parse', 'HEAD');
+    fs.writeFileSync(path.join(root, 'a.md'), '# a\n');
+    git(root, 'add', 'a.md');
+    git(root, 'commit', '-q', '-m', 'mine');
+    const mine = git(root, 'rev-parse', 'HEAD');
+    fs.writeFileSync(path.join(root, 'b.md'), '# b\n');
+    git(root, 'add', 'b.md');
+    git(root, 'commit', '-q', '-m', 'theirs');
+    const theirs = git(root, 'rev-parse', 'HEAD');
+
+    expect(undoOwnCommit(root, 'main', { before, mine }, ['a.md'])).toContain('取り消しにも失敗した');
+    expect(git(root, 'rev-parse', 'HEAD')).toBe(theirs);
+    // 渡されたコミットが「実行前の HEAD の直後」でなければ、ブランチに触れない
+    expect(undoOwnCommit(root, 'main', { before, mine: theirs }, ['b.md'])).toContain('取り消していない');
+    expect(git(root, 'rev-parse', 'HEAD')).toBe(theirs);
   });
 
   test('1 つでも不正なパスがあれば、何もコミットしない', () => {

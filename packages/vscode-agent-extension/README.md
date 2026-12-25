@@ -46,7 +46,7 @@ On activation, the extension registers Claude Code hooks in `~/.claude/settings.
 
 > Detecting collisions between concurrent sessions (the worktree-separation advice, the warning on writes to the same file, and the Worktree ownership view) identifies the session process through `/proc`. It works on Linux and WSL. On macOS and Windows the other hooks run, but collisions are not detected.
 
-Uninstalling the extension removes the hook registrations (`~/.claude/settings.json`) and the scripts (`~/.claude/scripts/`) the next time VS Code starts. Your own hooks added to the same entries are kept. Disabling the extension does not remove them.
+Uninstalling the extension removes the hook registrations (`~/.claude/settings.json`) and the scripts (`~/.claude/scripts/`) the next time VS Code starts. Your own hooks added to the same entries are kept, and so are the scripts your hooks still call. Disabling the extension does not remove them.
 
 If no sessions appear:
 
@@ -121,7 +121,7 @@ Stops tool execution (Edit / Write / Bash and others) for every Claude Code sess
 
 - Engage it with `Anytime Agent: Kill Switch (Block Claude Tool Execution)` from the Command Palette, and release it with `Anytime Agent: Release Kill Switch`
 - The `PreToolUse` hook that this extension registers does the blocking. It also engages the Kill Switch automatically when it detects a loop of repeated tool calls
-- When loop detection engages it, only the looping session stops. Other sessions in the same workspace keep running. If a second session loops while another is already stopped, every session stops. Release it the same way as a manual engagement
+- When loop detection engages it, only the looping session stops. Other sessions in the same workspace keep running. Release it the same way as a manual engagement; the release command also clears the stops made by loop detection
 
 ## 6. AI Note
 

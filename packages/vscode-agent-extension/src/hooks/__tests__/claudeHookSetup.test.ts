@@ -469,10 +469,11 @@ describe('setupClaudeHooks', () => {
     expect(report).toContain('readEmergencyState');
     expect(report).toContain('evaluateEmergencyGate');
     // 旧バンドル（関数未搭載）で落ちない後方互換ガード
-    expect(report).toContain("typeof api.readEmergencyState === 'function'");
+    expect(report).toContain("typeof api.readEmergencyState !== 'function'");
     // Kill Switch は ANYTIME_AIRSPACE=off（airspace 脱出口）より前に評価する。
     // 順序が逆だと環境変数 1 つで緊急停止が無効化される（cross-review 指摘の回帰固定）。
-    const emergencyIdx = report.indexOf('evaluateEmergencyGate');
+    // 判定は emergencyVerdict へまとめたので、airspaceVerdict の中での呼び出し位置を見る。
+    const emergencyIdx = report.indexOf('emergencyVerdict(api, dir, input.session_id)');
     const escapeIdx = report.indexOf("process.env.ANYTIME_AIRSPACE === 'off'");
     expect(escapeIdx).toBeGreaterThan(-1);
     expect(emergencyIdx).toBeGreaterThan(-1);
@@ -814,6 +815,7 @@ module.exports = {
       fs.mkdirSync(dir, { recursive: true });
       const status = path.resolve(__dirname, '../../../../agent-core/src/status');
       for (const name of ['loopDetector', 'emergency']) {
+        // emergency.ts は airspace.ts の型だけを使う（transpileModule が import を落とす）
         const { outputText } = ts.transpileModule(fs.readFileSync(path.join(status, `${name}.ts`), 'utf-8'), {
           compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
         });
@@ -836,12 +838,15 @@ module.exports = {
       expect(results[4].stderr).toContain('[Mayday]');
       expect(results[9].status).toBe(2);
       expect(results[9].stderr).toContain('Kill Switch を自動発動しました');
-      expect(JSON.parse(fs.readFileSync(path.join(dir, 'emergency.json'), 'utf-8'))).toMatchObject({
+      const ledger = path.join(dir, 'emergency-sessions', 's1.json');
+      expect(JSON.parse(fs.readFileSync(ledger, 'utf-8'))).toMatchObject({
         active: true,
         triggeredBy: 'loop-detector',
-        sessionId: 's1',
       });
+      // 全セッションの台帳は書かない
+      expect(fs.existsSync(path.join(dir, 'emergency.json'))).toBe(false);
       expect(results[9].stderr).toContain('このセッション');
+      expect(results[9].stderr).toContain(ledger);
 
       // 止まるのはループしたセッションだけ。同じリポジトリの別のセッションは巻き込まない。
       const gate = (sessionId: string): string =>
@@ -1319,6 +1324,25 @@ describe('removeClaudeHooks', () => {
     for (const name of ['agent-status-report.mjs', 'commit-tracker.sh', 'handoff-inject.sh', 'lib/agent-home.sh']) {
       expect(fs.existsSync(scriptPath(name))).toBe(false);
     }
+  });
+
+  test('利用者が後ろへ処理をつなげたフックが残るなら、そのスクリプトと読み込み先は消さない', () => {
+    const { setupClaudeHooks, removeClaudeHooks } = load();
+    setupClaudeHooks();
+    const chained = { type: 'command', command: `bash ${path.join('~', '.claude', 'scripts', 'commit-tracker.sh')} && own.sh` };
+    const registered = JSON.parse(fs.readFileSync(settingsPath(), 'utf-8'));
+    registered.hooks.PostToolUse.push({ matcher: 'Bash', hooks: [chained] });
+    fs.writeFileSync(settingsPath(), JSON.stringify(registered));
+
+    expect(removeClaudeHooks()).toBe(true);
+
+    expect(JSON.parse(fs.readFileSync(settingsPath(), 'utf-8')).hooks).toEqual({
+      PostToolUse: [{ matcher: 'Bash', hooks: [chained] }],
+    });
+    expect(fs.existsSync(scriptPath('commit-tracker.sh'))).toBe(true);
+    expect(fs.existsSync(scriptPath('lib/agent-home.sh'))).toBe(true);
+    expect(fs.existsSync(scriptPath('agent-status-report.mjs'))).toBe(false);
+    expect(fs.existsSync(scriptPath('handoff-inject.sh'))).toBe(false);
   });
 
   test('settings.json が壊れていれば何も変えない（登録だけ残ってスクリプトが無い状態を作らない）', () => {

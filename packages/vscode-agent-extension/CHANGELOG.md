@@ -35,10 +35,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Fixed
 
-- Fixed the Kill Switch engaged by loop detection stopping the other Claude Code sessions in the same workspace. Only the looping session stops. If another session is already stopped, every session stops. A manual engagement still stops every session.
-- Fixed the Claude Code hook registrations (`~/.claude/settings.json`) and scripts (`~/.claude/scripts/`) remaining after the extension was uninstalled. They are removed the next time VS Code starts. Your own hooks added to the same entries are kept.
-- Fixed registering and removing the document check hook deleting your own Stop hooks in the same entry, and commands with further steps chained after it.
-- Fixed publishing in the bundled skill `anytime-loop-start` (`docs-publish.cjs`): after one failed push, every later publish stopped with "unpushed commits exist". A failed push now undoes its own commit and leaves the files in the working tree.
+- Fixed the Kill Switch engaged by loop detection stopping the other Claude Code sessions in the same workspace. Only the looping session stops. A manual engagement still stops every session. The release command clears both kinds of stop.
+- Fixed the Claude Code hook registrations (`~/.claude/settings.json`) and scripts (`~/.claude/scripts/`) remaining after the extension was uninstalled. They are removed the next time VS Code starts. Your own hooks added to the same entries, and the scripts those hooks still call, are kept.
+- Fixed registering and removing the document check hook deleting your own Stop hooks in the same entry, commands with further steps chained after it, and hooks that call a script of the same name placed elsewhere.
+- Fixed publishing in the bundled skill `anytime-loop-start` (`docs-publish.cjs`): after one failed push, every later publish stopped with "unpushed commits exist". A failed push now undoes its own commit and leaves the files in the working tree. To cope with another session or person having pushed first, it brings in the commits origin is ahead by before committing (fast-forward only; when they overlap changes in the working tree it stops without changing anything).
 - Fixed warnings such as "claude process not found" printed on every hook run on macOS. Collision detection between concurrent sessions works on Linux and WSL (now stated in the README).
 - Fixed commit tracking stopping when the workspace path contains a single quote. Part of the path can no longer be interpreted as script.
 - While Claude Code ran a Bash command, the file edited just before stayed recorded as being edited, and the Anytime Markdown extension locked it by mistake.

@@ -7,7 +7,8 @@ import {
 } from '../docCheckHookSetup';
 
 const desired = { hooks: [{ type: 'command', command: DOC_CHECK_COMMAND, timeout: 10 }] };
-const old = { hooks: [{ type: 'command', command: `node ${DOC_CHECK_MARKER}`, timeout: 30 }] };
+// 同じコマンドで timeout だけが違う、以前の登録
+const old = { hooks: [{ type: 'command', command: DOC_CHECK_COMMAND, timeout: 30 }] };
 const other = { hooks: [{ type: 'command', command: 'echo other' }] };
 
 describe('hook settings transforms', () => {
@@ -49,6 +50,12 @@ describe('利用者のフックを残す', () => {
     const result = upsertDocCheckHook({ hooks: { Stop: [shared, chained] } });
     expect(result.settings).toEqual({ hooks: { Stop: [{ matcher: '', hooks: [mine] }, chained, desired] } });
     expect(upsertDocCheckHook(result.settings).changed).toBe(false);
+  });
+
+  it('別の場所に置いた同名のスクリプトを呼ぶフックは、利用者のものとして残す', () => {
+    const elsewhere = { hooks: [{ type: 'command', command: `node /opt/custom/${DOC_CHECK_MARKER}` }] };
+    expect(upsertDocCheckHook({ hooks: { Stop: [elsewhere] } }).settings).toEqual({ hooks: { Stop: [elsewhere, desired] } });
+    expect(removeDocCheckHook({ hooks: { Stop: [elsewhere] } }).changed).toBe(false);
   });
 
   it('削除でも、利用者のハンドラとつなげたコマンドを残す', () => {
