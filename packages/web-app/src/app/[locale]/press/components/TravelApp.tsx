@@ -3,11 +3,11 @@
 import { useTranslations } from 'next-intl';
 
 import styles from '../press.module.css';
-import { TRAFFIC_LIGHT_COLORS } from './constants';
+import { PressFigure } from './PressFigure';
 
 /** 紹介対象アプリ。ランディングからの導線はトップ 1 本に絞る */
 const TRAVEL_APP_URL = 'https://travel.anytime-trial.com/';
-/** 見出し脇と枠の URL 表示。翻訳へ直書きするとドメイン変更時に取りこぼす */
+/** 見出し脇と写真説明の出典の URL 表示。翻訳へ直書きするとドメイン変更時に取りこぼす */
 const TRAVEL_APP_HOST = new URL(TRAVEL_APP_URL).host;
 
 const FEATURE_KEYS = ['feature1', 'feature2', 'feature3'] as const;
@@ -32,18 +32,7 @@ export function TravelApp() {
 
             <div className={styles.travelBody}>
                 <div className={styles.travelPreviewStack}>
-                    <div className={styles.travelPreview}>
-                        <div className={styles.trailFrameBar}>
-                            {TRAFFIC_LIGHT_COLORS.map((color) => (
-                                <span
-                                    key={color}
-                                    className={styles.trailFrameDot}
-                                    style={{ background: color }}
-                                    aria-hidden="true"
-                                />
-                            ))}
-                            <span className={styles.trailFrameTitle}>{TRAVEL_APP_HOST}</span>
-                        </div>
+                    <PressFigure caption={t('previewCaption', { host: TRAVEL_APP_HOST })}>
                         {/* inert: プレビュー内の地図へフォーカス・ホイールが吸われないようにする */}
                         <div className={styles.travelPreviewBody} inert>
                             {/* sandbox: 地図（スクリプトと自オリジンのストレージ）だけを許可し、
@@ -61,8 +50,7 @@ export function TravelApp() {
                                 referrerPolicy="no-referrer"
                             />
                         </div>
-                    </div>
-                    <p className={styles.travelPreviewNote}>{t('previewNote')}</p>
+                    </PressFigure>
                 </div>
 
                 <div className={styles.travelMain}>
