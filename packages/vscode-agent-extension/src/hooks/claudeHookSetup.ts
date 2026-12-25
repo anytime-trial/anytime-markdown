@@ -507,6 +507,17 @@ function resolveJudgmentLogTasksDir(cwd) {
   return { tasksDir: path.join(docsRoot ?? path.join(gitRoot, 'docs'), 'records', 'tasks') };
 }
 
+/**
+ * 書式の参照ファイルの場所。配置済みなら絶対パス、無ければリポジトリルートからの相対表記を返す。
+ * スキルは gitignore の対象で worktree には複製されないため、本体の作業ツリーで探す。
+ */
+function judgmentLogFormatDoc(cwd) {
+  const found = findGitRoot(cwd);
+  if (found === null) return JUDGMENT_LOG_FORMAT_DOC;
+  const placed = path.join(mainWorktreeRoot(found), JUDGMENT_LOG_FORMAT_DOC);
+  return fs.existsSync(placed) ? placed : JUDGMENT_LOG_FORMAT_DOC;
+}
+
 function judgmentLogPrompt(sessionId, cwd, source) {
   let resolved = null;
   try {
@@ -538,7 +549,7 @@ function judgmentLogPrompt(sessionId, cwd, source) {
     '- 目的: <指示の 1 行要約>   ← 新しいタスクのときだけ（タスクの最初のブロックに 1 回）',
     '',
     '- 続きの作業なら、既存タスクの log.md に同じ見出しとセッション ID のブロックを足します。',
-    '- 承認・決定・却下・訂正・drift 解決・レビュー対処・緊急操作・振り返り訂正・残り・完了の書式: ' + JUDGMENT_LOG_FORMAT_DOC,
+    '- 承認・決定・却下・訂正・drift 解決・レビュー対処・緊急操作・振り返り訂正・残り・完了の書式: ' + judgmentLogFormatDoc(cwd),
     '- What 承認の前に mcp-trail の evaluate_doctrine_gate で代行の可否を評価し、結果を log.md に「承認」として書きます（このツールは記録しません）。',
   ].join('\\n');
 }

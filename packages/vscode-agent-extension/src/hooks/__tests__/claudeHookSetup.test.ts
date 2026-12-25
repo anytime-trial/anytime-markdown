@@ -1112,6 +1112,43 @@ module.exports = {
       expect(context).not.toContain('record_instruction');
     });
 
+    describe('書式の参照ファイルの案内', () => {
+      const FORMAT_REL = path.join('.claude', 'skills', 'anytime-dev-cycle', 'references', 'judgment-log.md');
+      const contextOf = (cwd: string): string =>
+        (JSON.parse(runMode('session-start', { session_id: SID, cwd }).stdout) as {
+          hookSpecificOutput: { additionalContext: string };
+        }).hookSpecificOutput.additionalContext;
+      const placeFormatDoc = (): string => {
+        const placed = path.join(tmpWorkspace, FORMAT_REL);
+        fs.mkdirSync(path.dirname(placed), { recursive: true });
+        fs.writeFileSync(placed, '# log.md の書式\n');
+        return placed;
+      };
+
+      test('案内するファイルを、拡張が同梱している', () => {
+        const bundled = path.join(__dirname, '..', '..', '..', 'skills', 'anytime-dev-cycle', 'references', 'judgment-log.md');
+        expect(fs.existsSync(bundled)).toBe(true);
+      });
+
+      test('配置済みなら絶対パスで、未配置なら相対表記で案内する', () => {
+        expect(contextOf(tmpWorkspace)).toContain('の書式: ' + FORMAT_REL);
+        const placed = placeFormatDoc();
+        expect(contextOf(tmpWorkspace)).toContain('の書式: ' + placed);
+      });
+
+      test('worktree から起動しても、本体の作業ツリーにあるファイルを案内する', () => {
+        const placed = placeFormatDoc();
+        const git = (...args: string[]): void => {
+          execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { cwd: tmpWorkspace });
+        };
+        git('commit', '-q', '--allow-empty', '-m', 'init');
+        const worktree = path.join(tmpWorkspace, 'wt');
+        git('worktree', 'add', '-q', '-b', 'wt', worktree);
+        expect(fs.existsSync(path.join(worktree, FORMAT_REL))).toBe(false);
+        expect(contextOf(worktree)).toContain('の書式: ' + placed);
+      });
+    });
+
     test('SessionStart は続きの作業で、書く前に前回の記録を読む手順を案内する', () => {
       const { stdout } = runMode('session-start', { session_id: SID });
       const context = (JSON.parse(stdout) as { hookSpecificOutput: { additionalContext: string } })
