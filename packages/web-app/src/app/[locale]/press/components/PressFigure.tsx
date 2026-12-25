@@ -30,7 +30,8 @@ export function PressFigure({ caption, children, className, halftone = false }: 
     <figure className={figureClass}>
       <div className={frameClass}>{children}</div>
       <figcaption className={styles.plateCaption}>
-        <span className={styles.plateNo} />
+        {/* 末尾の空白は読み上げ用。無いと図番号と説明が 1 語につながる（見た目の間隔は margin が持つ） */}
+        <span className={styles.plateNo} />{' '}
         {caption}
       </figcaption>
     </figure>

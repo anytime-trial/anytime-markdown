@@ -1136,6 +1136,12 @@
     gap: 12px;
 }
 
+/* 直前の写真説明が下罫を持つ。帰還の説明の上罫を残すと罫が 2 本並ぶ */
+.toolchain .processReturn {
+    padding-top: 0;
+    border-top: 0;
+}
+
 .toolchainScene {
     display: block;
     width: 100%;
