@@ -14,11 +14,12 @@
 
 ### 削除
 
-- 品質指標の API（`/api/trail/quality-metrics`）から、タスク完了率（`taskCompletionRate`）を削除しました。
+- Trail ビューアのカードと品質指標の API（`/api/trail/quality-metrics`）から、タスク完了率（`taskCompletionRate`）を削除しました。
+- アーキテクチャのページの図から、廃止した `tickets-core` と `.tickets/*.md` を削除しました。
 
 ### セキュリティ
 
-- 画面モック（screenmock）の枠の中から、外部のページへ移動できないようにしました。
+- 画面モック（screenmock）の枠の中で、通常のリンク以外の要素（イメージマップ、SVG のリンク）からも外部のページへ移動できないようにしました。
 
 ## [0.59.0] - 2026-12-22
 

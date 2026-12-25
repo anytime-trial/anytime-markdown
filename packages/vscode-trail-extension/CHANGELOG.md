@@ -11,7 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 ### Security
 
 - Files opened from the trace and C4 viewers are now limited to the workspace folders and the design document folder (`docsPath`). Links inside them that point elsewhere are not opened either.
-- "Run with Trace" could let the shell interpret special characters in file names. It now runs as a VS Code task instead of sending a command string, and refuses paths that contain quotes, control characters, or `${`.
+- "Run with Trace" could let the shell interpret special characters in file names or `package.json` script names. It now runs as a VS Code task instead of sending a command string, and refuses paths that contain quotes, control characters, or `${`. "Run with Trace" is no longer shown for scripts whose names contain characters other than letters, digits, `_`, `:`, `.` and `-`.
 
 ### Changed
 
@@ -21,7 +21,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Fixed
 
-- "Run with Trace" did not work in PowerShell or Command Prompt, and could run a different test for paths containing characters such as `[id]`. Output now appears in the task panel instead of the "Anytime Trace" terminal. The command is run from a line in a test file, so it is hidden from the Command Palette.
+- "Run with Trace" did not work in PowerShell or Command Prompt, and could run a different test for paths containing characters such as `[id]`. Output now appears in the task panel instead of the "Anytime Trace" terminal. The command is run from a line in a test file or a `package.json` script, so it is hidden from the Command Palette.
+- With several folders open, "Run with Trace" always ran in the first folder. It now runs in the folder that contains the target file.
 - Rolling back to the same safe point a second time failed. If the recovery branch has moved on or is in use by another worktree, a branch with a different name is created.
 - In a window with no folder open, the extension created a database in an unrelated location or failed partway through activation. It now asks you to open a folder.
 - An unresponsive trail-daemon process could remain after VS Code was closed.

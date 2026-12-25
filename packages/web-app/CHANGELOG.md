@@ -14,11 +14,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Removed
 
-- Removed the task completion rate (`taskCompletionRate`) from the quality metrics API (`/api/trail/quality-metrics`).
+- Removed the task completion rate (`taskCompletionRate`) from the Trail viewer cards and the quality metrics API (`/api/trail/quality-metrics`).
+- Removed the discontinued `tickets-core` and `.tickets/*.md` from the diagram on the architecture page.
 
 ### Security
 
-- Screen mocks (`screenmock`) can no longer navigate their frame to external pages.
+- Screen mocks (`screenmock`) no longer let elements other than plain links (image maps and SVG links) navigate the frame to external pages.
 
 ## [0.59.0] - 2026-12-22
 
