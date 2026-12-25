@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Math was drawn in a fallback font, and embedded cards (YouTube, Spotify, Figma, draw.io) and the GIF recording preview were not shown. The editor's content security policy blocked the math fonts, the embedded frames and `blob:` images. Frames are allowed only for those four embed sources.
 - Markdown files in an encoding other than UTF-8 (such as Shift_JIS): the editor's own save was taken for an external change and garbled content was loaded.
 - Compare mode: saving the right side could overwrite a file compared earlier. The save destination is now forgotten when the comparison ends and when the right side is replaced by a dropped or picked file. The compared file is read and written in its own encoding.
 - With auto reload off, "Reload" dropped changes that arrived while the notification was visible.

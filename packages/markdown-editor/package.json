@@ -14,6 +14,7 @@
     "./view-element": "./src/view-element.ts",
     "./settings": "./src/editorSettings.ts",
     "./embed-providers": "./src/embedProviders.ts",
+    "./embed-frame-origins": "./src/embedFrameOrigins.ts",
     "./host/mount": "./src/host/vanillaMarkdownEditor.ts",
     "./host/file-ops": "./src/host/fileOpsController.ts",
     "./host/live-update-diff": "./src/host/liveUpdateDiff.ts",

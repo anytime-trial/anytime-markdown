@@ -12,6 +12,12 @@ import { createSkeleton } from "@anytime-markdown/ui-core/Skeleton";
 import { createIconButton } from "@anytime-markdown/ui-core/IconButton";
 import { createTooltip } from "@anytime-markdown/ui-core/Tooltip";
 import type { EmbedProviders } from "../../types/embedProvider";
+import {
+  DRAWIO_EMBED_ORIGIN,
+  FIGMA_EMBED_ORIGIN,
+  SPOTIFY_EMBED_ORIGIN,
+  YOUTUBE_EMBED_ORIGIN,
+} from "../../embedFrameOrigins";
 import { getDivider, getBgPaper, getTextPrimary, getTextSecondary, getWarningMain } from "../../constants/colors";
 import { DEFAULT_EMBED_BASELINE, type EmbedBaseline } from "../../utils/embedInfoString";
 import { markEmbedSeen } from "../../utils/embedSeenStore";
@@ -201,7 +207,7 @@ export function createYouTubeView(
   el.style.backgroundColor = "var(--am-color-bg-paper)";
 
   const iframe = makeIframe(
-    `https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}`,
+    `${YOUTUBE_EMBED_ORIGIN}/embed/${encodeURIComponent(videoId)}`,
     {
       title: `YouTube: ${videoId}`,
       allow: "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture",
@@ -240,7 +246,7 @@ export function createSpotifyView(
   }
 
   const height = iframeHeightForSpotify(spotifyType);
-  const embedSrc = `https://open.spotify.com/embed/${encodeURIComponent(spotifyType)}/${encodeURIComponent(spotifyId)}`;
+  const embedSrc = `${SPOTIFY_EMBED_ORIGIN}/embed/${encodeURIComponent(spotifyType)}/${encodeURIComponent(spotifyId)}`;
 
   const el = document.createElement("div");
   el.style.width = widthOverride ?? "100%";
@@ -281,7 +287,7 @@ export function createFigmaView(
     return { el, destroy() { /* nothing */ } };
   }
 
-  const embedSrc = `https://www.figma.com/embed?embed_host=anytime-markdown&url=${encodeURIComponent(canonical)}`;
+  const embedSrc = `${FIGMA_EMBED_ORIGIN}/embed?embed_host=anytime-markdown&url=${encodeURIComponent(canonical)}`;
 
   const el = document.createElement("div");
   el.style.position = "relative";
@@ -324,7 +330,7 @@ export function createDrawioView(
     return { el, destroy() { /* nothing */ } };
   }
 
-  const embedSrc = `https://viewer.diagrams.net/?embed=1&ui=min&lightbox=0#U${encodeURIComponent(url)}`;
+  const embedSrc = `${DRAWIO_EMBED_ORIGIN}/?embed=1&ui=min&lightbox=0#U${encodeURIComponent(url)}`;
 
   const el = document.createElement("div");
   el.style.position = "relative";

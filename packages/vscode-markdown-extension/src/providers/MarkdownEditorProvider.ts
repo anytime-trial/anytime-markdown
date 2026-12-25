@@ -28,6 +28,7 @@ import { EditorSyncState } from './editorSyncState';
 import { PanelStateRegistry, type PanelSettings } from './panelStateRegistry';
 import { DiffDetectionSkips, isDiffEditorSide, scrollSyncTargets, type TabInfo } from './diffEditorDetection';
 import { ExternalChangeNotice } from './externalChangeNotice';
+import { buildWebviewCsp } from './webviewCsp';
 import { overwriteExistingImageFile, writeNewImageFile } from './imageFileWriter';
 import { parseImageDataUrl } from '../utils/imageDataUrl';
 import { handleRenderPlantUmlMessage, notifyIfPlantUmlLocalSuppressed, plantUmlWebviewSettings } from '../plantuml/plantUmlHost';
@@ -1420,7 +1421,7 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri ${webview.cspSource}; style-src ${webview.cspSource} 'unsafe-inline'; script-src 'nonce-${nonce}'; img-src ${webview.cspSource} https: data:; worker-src blob:;">
+    <meta http-equiv="Content-Security-Policy" content="${buildWebviewCsp({ cspSource: webview.cspSource, nonce })}">
     <title>Markdown Editor</title>
     <style>
       html, body, #root { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; font-size: 16px; }
