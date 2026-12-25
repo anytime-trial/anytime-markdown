@@ -9,7 +9,9 @@ import { fileURLToPath } from 'node:url';
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SCRIPT = path.join(REPO_ROOT, '.claude/skills/resolve-issues/scripts/format-report.sh');
 
-function runReport(resolved, unresolved = [], skipped = [], prUrl) {
+const SESSION_ID = "01234567-89ab-cdef-0123-456789abcdef";
+
+function runReport(resolved, unresolved = [], skipped = [], prUrl, sessionId = SESSION_ID) {
   const dir = mkdtempSync(path.join(tmpdir(), 'format-report-'));
   try {
     const files = [
@@ -21,7 +23,9 @@ function runReport(resolved, unresolved = [], skipped = [], prUrl) {
       writeFileSync(p, JSON.stringify(data));
       return p;
     });
-    return spawnSync('bash', [SCRIPT, ...files, ...(prUrl ? [prUrl] : [])], { encoding: 'utf8' });
+    return spawnSync('bash', [SCRIPT, ...files, ...(sessionId ? [sessionId] : []), ...(prUrl ? [prUrl] : [])], {
+      encoding: 'utf8',
+    });
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -84,10 +88,33 @@ test('resolved / unresolved / skipped を横断して数える', () => {
   assert.equal(counts['sonarcloud'], 1);
 });
 
-test('0 件でも frontmatter と見出しは壊れない', () => {
+test('0 件でも log.md のブロックとして読める形で出る', () => {
   const res = runReport([]);
   assert.equal(res.status, 0, `exit ${res.status}\nstderr: ${res.stderr}`);
-  assert.match(res.stdout, /^---\n/);
-  assert.match(res.stdout, /title: "Issue 解決レポート/);
+  // log.md の取り込みは「## 日時 判断ログ」の見出しと、その次のセッション ID の行でブロックを認識する。
+  assert.match(res.stdout, /^## \d{4}-\d{2}-\d{2} \d{2}:\d{2} 判断ログ\n\nセッション ID: 01234567-89ab-cdef-0123-456789abcdef\n/);
   assert.match(res.stdout, /- 対象: 0 件/);
+});
+
+test('frontmatter と # / ## の見出しを本文に出さない（log.md のブロックを壊さない）', () => {
+  const res = runReport([item('sonarcloud')], [item('sonarcloud')], [item('sonarcloud')], 'https://example.com/pr/1');
+  assert.equal(res.status, 0, `exit ${res.status}\nstderr: ${res.stderr}`);
+  assert.doesNotMatch(res.stdout, /^---$/m);
+  const headings = res.stdout.split('\n').filter((l) => /^#{1,2} /.test(l));
+  assert.equal(headings.length, 1, `ブロックの見出し以外に # / ## がある: ${headings.join(' | ')}`);
+  assert.match(res.stdout, /- URL: https:\/\/example\.com\/pr\/1/);
+});
+
+test('セッション ID が無ければ失敗する（ID の無いブロックは取り込まれない）', () => {
+  const res = runReport([], [], [], undefined, null);
+  assert.notEqual(res.status, 0);
+});
+
+test('セッション ID が UUID の形でなければ失敗する（PR の URL やプレースホルダを取り違えて渡した場合）', () => {
+  // log.md の取り込みは UUID でない行のブロックを読まない。追記のみの log.md に壊れたブロックを残さない。
+  for (const bad of ['https://example.com/pr/1', '<セッション ID>', 'sid']) {
+    const res = runReport([], [], [], undefined, bad);
+    assert.notEqual(res.status, 0, `"${bad}" を受け入れた`);
+    assert.equal(res.stdout, '', `"${bad}" で本文を出力した`);
+  }
 });
