@@ -127,6 +127,36 @@ describe('docs-publish.cjs', () => {
     expect(git(origin, 'rev-parse', 'main')).toBe(remoteHead);
   });
 
+  test('push に失敗したら自分のコミットを取り消し、次の公開を塞がない', () => {
+    const { base, origin, root, message } = setup();
+    // 別のセッションが先に push した状態を作る
+    const other = path.join(base, 'other');
+    execFileSync('git', ['clone', '-q', origin, other]);
+    git(other, 'config', 'user.email', 'test@example.com');
+    git(other, 'config', 'user.name', 'test');
+    fs.writeFileSync(path.join(other, 'theirs.md'), '# theirs\n');
+    git(other, 'add', 'theirs.md');
+    git(other, 'commit', '-q', '-m', 'theirs');
+    git(other, 'push', '-q', 'origin', 'HEAD');
+    const head = git(root, 'rev-parse', 'HEAD');
+    fs.writeFileSync(path.join(root, 'a.md'), '# a\n');
+    fs.writeFileSync(path.join(root, 'README.md'), '# docs\n\n追記\n');
+    fs.writeFileSync(path.join(root, 'other.md'), '# other\n');
+    git(root, 'add', 'other.md'); // 他人がステージした変更は、取り消しの後もステージされたまま
+
+    const res = run(root, message, 'a.md', 'README.md');
+
+    expect(res.status).toBe(1);
+    expect(res.stderr).toContain('push に失敗した');
+    expect(res.stderr).toContain('コミットを取り消した');
+    expect(git(root, 'rev-parse', 'HEAD')).toBe(head);
+    expect(fs.readFileSync(path.join(root, 'a.md'), 'utf8')).toBe('# a\n');
+    const status = execFileSync('git', ['-C', root, 'status', '--short'], { encoding: 'utf8' });
+    expect(status.split('\n').filter(Boolean).sort()).toEqual([' M README.md', '?? a.md', 'A  other.md']);
+    // 次の実行は「未 push のコミット」で止まらず、push まで進む
+    expect(run(root, message, 'a.md').stderr).not.toContain('未 push');
+  });
+
   test('1 つでも不正なパスがあれば、何もコミットしない', () => {
     const { root, message } = setup();
     fs.writeFileSync(path.join(root, 'a.md'), '# a\n');

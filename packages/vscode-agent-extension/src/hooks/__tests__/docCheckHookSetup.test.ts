@@ -40,6 +40,25 @@ describe('hook settings transforms', () => {
   });
 });
 
+describe('利用者のフックを残す', () => {
+  const mine = { type: 'command', command: 'my-notify.sh' };
+  const chained = { hooks: [{ type: 'command', command: `${DOC_CHECK_COMMAND} && own.sh` }] };
+  const shared = { matcher: '', hooks: [desired.hooks[0], mine] };
+
+  it('登録では、同じエントリにある利用者のハンドラと、後ろへ処理をつなげたコマンドを残す', () => {
+    const result = upsertDocCheckHook({ hooks: { Stop: [shared, chained] } });
+    expect(result.settings).toEqual({ hooks: { Stop: [{ matcher: '', hooks: [mine] }, chained, desired] } });
+    expect(upsertDocCheckHook(result.settings).changed).toBe(false);
+  });
+
+  it('削除でも、利用者のハンドラとつなげたコマンドを残す', () => {
+    expect(removeDocCheckHook({ hooks: { Stop: [shared, chained] } })).toEqual({
+      changed: true, settings: { hooks: { Stop: [{ matcher: '', hooks: [mine] }, chained] } },
+    });
+    expect(removeDocCheckHook({ hooks: { Stop: [chained] } }).changed).toBe(false);
+  });
+});
+
 describe('reconcileDocCheckHook', () => {
   const dirs: string[] = [];
   const workspace = (withScript = true) => {

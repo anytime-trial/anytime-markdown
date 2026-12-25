@@ -43,9 +43,10 @@ if [ -z "\$AGENT_HOME" ]; then AGENT_HOME="$(resolve_agent_home "\$CWD" || true)
 WORKER_JSON="\${AGENT_HOME}/agent-worker.json"
 [ -f "\$WORKER_JSON" ] || exit 0
 # 接続先は記録の url でなく loopback と記録ポートから作る（トークンを他のホストへ送らない）
-URL=$(node -e "try{const p=JSON.parse(require('fs').readFileSync('\${WORKER_JSON}','utf8')).port;if(Number.isInteger(p)&&p>=1&&p<=65535)process.stdout.write('http://127.0.0.1:'+p)}catch{}")
+# パスは argv で渡す。スクリプトの文字列へ埋めると、単一引用符を含むパスが JavaScript として解釈される
+URL=$(node -e "try{const p=JSON.parse(require('fs').readFileSync(process.argv[1],'utf8')).port;if(Number.isInteger(p)&&p>=1&&p<=65535)process.stdout.write('http://127.0.0.1:'+p)}catch{}" "\$WORKER_JSON")
 [ -z "\$URL" ] && exit 0
-TOKEN=$(node -e "try{process.stdout.write(JSON.parse(require('fs').readFileSync('\${WORKER_JSON}','utf8')).token||'')}catch{}")
+TOKEN=$(node -e "try{process.stdout.write(JSON.parse(require('fs').readFileSync(process.argv[1],'utf8')).token||'')}catch{}" "\$WORKER_JSON")
 
 CURRENT=$(cd "\$CWD" && git rev-parse HEAD 2>/dev/null || true)
 [ -z "\$CURRENT" ] && exit 0
@@ -199,6 +200,9 @@ import os from 'node:os';
 const PLAN_FILE = /[\\\\/]plans?[\\\\/](?:.*[\\\\/])?[^\\\\/]+\\.md$/i;
 const CHANGE_TARGET_HEADING = '## 変更対象ファイル';
 const WORKER_TIMEOUT_MS = 1500;
+
+// セッションのプロセスの特定と生存判定は /proc に依る（Linux・WSL）。
+const HAS_PROCFS = fs.existsSync('/proc/self/stat');
 
 function warn(message) {
   process.stderr.write(\`[airspace] \${message}\\n\`);
@@ -357,17 +361,19 @@ function airspaceVerdict(mode, input, cwd) {
     typeof api.readEmergencyState === 'function' &&
     typeof api.evaluateEmergencyGate === 'function'
   ) {
-    const emergency = api.evaluateEmergencyGate(api.readEmergencyState(dir), dir);
+    const emergency = api.evaluateEmergencyGate(api.readEmergencyState(dir), dir, input.session_id);
     if (emergency.kind === 'deny') return toPreToolUse(emergency);
   }
 
   // airspace（並行セッション衝突）ゲートのみの無効化スイッチ。Kill Switch には効かない。
   if (process.env.ANYTIME_AIRSPACE === 'off') return null;
 
+  // /proc の無い OS（Windows・macOS）ではセッションのプロセスを特定できず、衝突ゲートは働かない。
+  // 探しに行くと毎回失敗し、常に出る警告が本物の失敗を埋もれさせるため、探さずに黙って抜ける。
+  if (!HAS_PROCFS) return null;
   const claudePid = api.findClaudePid(process.pid);
   if (claudePid === null) {
-    // Windows には /proc が無く毎回ここへ来る。常に出る警告は本物の失敗を埋もれさせるため黙る。
-    if (process.platform !== 'win32') warn('claude process not found in /proc ancestry; gate disabled');
+    warn('claude process not found in /proc ancestry; gate disabled');
     return null;
   }
   const starttime = api.readProcessStartTime(claudePid);
@@ -609,6 +615,7 @@ function loopCheck(input, cwd) {
     typeof api.readLoopState !== 'function' ||
     typeof api.evaluateLoop !== 'function' ||
     typeof api.writeLoopState !== 'function' ||
+    typeof api.readEmergencyState !== 'function' ||
     typeof api.writeEmergencyState !== 'function'
   ) {
     return 0;
@@ -624,14 +631,17 @@ function loopCheck(input, cwd) {
 
   if (verdict.kind === 'kill') {
     const reason = \`ループ検知: \${toolName} が同一引数で \${verdict.count} 回連続実行されました\`;
-    api.writeEmergencyState(dir, {
-      active: true,
-      reason,
-      triggeredBy: 'loop-detector',
-      triggeredAt: new Date().toISOString(),
-    });
+    const triggeredAt = new Date().toISOString();
+    // 止める範囲（このセッションだけか、全セッションか）は airspace.cjs の loopKillState が決める。
+    // 旧バンドル（関数未搭載）は従来どおり全セッションを止める。
+    const state =
+      typeof api.loopKillState === 'function'
+        ? api.loopKillState(api.readEmergencyState(dir), { sessionId: input.session_id || '', reason, triggeredAt })
+        : { active: true, reason, triggeredBy: 'loop-detector', triggeredAt };
+    if (state !== null) api.writeEmergencyState(dir, state);
+    const scope = state !== null && state.sessionId ? 'このセッションの' : '';
     process.stderr.write(
-      \`[Mayday] \${reason}。Kill Switch を自動発動しました。以後のツール実行は遮断されます。\` +
+      \`[Mayday] \${reason}。Kill Switch を自動発動しました。以後、\${scope}ツール実行は遮断されます。\` +
         \`解除は VS Code コマンド「Anytime Agent: Kill Switch 解除」または台帳 \` +
         \`\${path.join(dir, 'emergency.json')} の削除です。\\n\`,
     );
@@ -654,7 +664,7 @@ function loopCheck(input, cwd) {
 // airspace.cjs の findClaudePid と同じ判定（comm が 'claude' で始まる。WSL 相互運用では claude.exe になり得る）。
 // 非 Linux（/proc なし）・プロセス消滅時は null（PID なしで続行。ゲートと同じ fail-open）。
 function resolvePids() {
-  if (process.platform === 'win32') return null; // /proc が無い。読みに行くと毎回 ENOENT の警告になる
+  if (!HAS_PROCFS) return null; // Windows・macOS。読みに行くと毎回 ENOENT の警告になる
   let current = process.pid;
   for (let depth = 0; depth < 8; depth += 1) {
     let comm = '';
@@ -767,6 +777,7 @@ async function main() {
         const emergency = loaded.api.evaluateEmergencyGate(
           loaded.api.readEmergencyState(loaded.dir),
           loaded.dir,
+          input && input.session_id,
         );
         if (emergency.kind === 'deny') {
           process.stdout.write(JSON.stringify(toPreToolUse(emergency)));
@@ -950,6 +961,37 @@ function removeStatusFileHooks(entries: HookEntry[]): HookEntry[] {
       !!h.command && (isLegacyInlineHook(h.command) || LEGACY_SHELL_HOOKS.some((re) => re.test(h.command))),
   );
   return removeHooksByScript(legacyRemoved, 'agent-status-report.mjs');
+}
+
+/** この拡張が `~/.claude/scripts` へ置き、settings.json へ登録するスクリプト。 */
+const HOOK_SCRIPTS = ['commit-tracker.sh', 'handoff-inject.sh'] as const;
+
+/**
+ * 副作用: `~/.claude/settings.json` からこの拡張のフック登録を外し、`~/.claude/scripts` のスクリプトを削除する。
+ * 拡張のアンインストール時に呼ぶ。残すと、拡張が無いのに全セッションでフックが動き続け、
+ * Kill Switch の発動中なら解除コマンドの無いまま遮断が続く（遮断するのは gate フックだけなので、
+ * 登録を外せば台帳 emergency.json が残っていても止まらない）。
+ * `~/.claude` が無い・settings.json が壊れている場合は何も変えず false を返す。
+ * 登録を外せないままスクリプトだけ消すと、全ツール呼び出しでフックが起動に失敗するため。
+ */
+export function removeClaudeHooks(): boolean {
+  if (!fs.existsSync(CLAUDE_DIR)) return false;
+  const settings = readClaudeSettings();
+  if (!settings) return false;
+
+  const hooks = settings.hooks ?? {};
+  for (const event of Object.keys(hooks) as (keyof typeof hooks)[]) {
+    const before = hooks[event] ?? [];
+    const after = HOOK_SCRIPTS.reduce(removeHooksByScript, removeStatusFileHooks(before));
+    if (after.length > 0) hooks[event] = after;
+    else delete hooks[event];
+  }
+  writeClaudeSettings(settings);
+
+  for (const script of ['agent-status-report.mjs', ...HOOK_SCRIPTS, 'lib/agent-home.sh']) {
+    removeObsoleteScript(script);
+  }
+  return true;
 }
 
 /**

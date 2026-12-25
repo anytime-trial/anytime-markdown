@@ -15,6 +15,7 @@ export {
   evaluateSessionStartGate,
   findClaudePid,
   listLiveClaims,
+  loopKillState,
   readEmergencyState,
   readProcessStartTime,
   writeClaim,

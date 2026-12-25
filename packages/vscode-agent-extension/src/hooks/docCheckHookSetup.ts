@@ -14,10 +14,36 @@ function isObject(value: unknown): value is Settings {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
-function containsMarker(entry: unknown): boolean {
-  if (!isObject(entry) || !Array.isArray(entry.hooks)) { return false; }
-  return entry.hooks.some((hook: unknown) =>
-    isObject(hook) && typeof hook.command === 'string' && hook.command.includes(DOC_CHECK_MARKER));
+/**
+ * 拡張が登録した形（`node <パス>/anytime-doc-authoring/scripts/doc-check.cjs` だけのコマンド）か。
+ * Why not: マーカーを含むかどうかでは判定しない。`doc-check.cjs && own.sh` のように利用者が処理を
+ * つなげたコマンドまで拡張のものとして消してしまう（claudeHookFiles.ts の isManagedCommand と同じ理由）。
+ */
+const OWN_COMMAND = new RegExp(
+  String.raw`^node[ \t]+["']?[^"'\s;&|<>]*${DOC_CHECK_MARKER.replace(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`)}["']?$`,
+);
+
+function isOwnHandler(hook: unknown): boolean {
+  return isObject(hook) && typeof hook.command === 'string' && OWN_COMMAND.test(hook.command);
+}
+
+function ownHandlerCount(stop: readonly unknown[]): number {
+  return stop.reduce<number>(
+    (count, entry) => count + (isObject(entry) && Array.isArray(entry.hooks) ? entry.hooks.filter(isOwnHandler).length : 0),
+    0,
+  );
+}
+
+/**
+ * 拡張のハンドラだけを外す。ハンドラが残らないエントリは消す。
+ * エントリごと消さないのは、利用者が同じエントリへ自分のフックを足していることがあるため。
+ */
+function removeOwnHandlers(stop: readonly unknown[]): unknown[] {
+  return stop.flatMap((entry) => {
+    if (!isObject(entry) || !Array.isArray(entry.hooks) || !entry.hooks.some(isOwnHandler)) { return [entry]; }
+    const rest = entry.hooks.filter((hook: unknown) => !isOwnHandler(hook));
+    return rest.length > 0 ? [{ ...entry, hooks: rest }] : [];
+  });
 }
 
 function desiredEntry(): Settings {
@@ -38,21 +64,17 @@ function splitSettings(settings: Settings): { hooks: Settings; stop: unknown[] }
 
 export function upsertDocCheckHook(settings: Settings): Result {
   const { hooks, stop } = splitSettings(settings);
-  const marked = stop.filter(containsMarker);
-  if (marked.length === 1 && isDesiredEntry(marked[0])) { return { changed: false, settings: { ...settings } }; }
+  if (ownHandlerCount(stop) === 1 && stop.some(isDesiredEntry)) { return { changed: false, settings: { ...settings } }; }
   return {
     changed: true,
-    settings: {
-      ...settings,
-      hooks: { ...hooks, Stop: [...stop.filter((entry) => !containsMarker(entry)), desiredEntry()] },
-    },
+    settings: { ...settings, hooks: { ...hooks, Stop: [...removeOwnHandlers(stop), desiredEntry()] } },
   };
 }
 
 export function removeDocCheckHook(settings: Settings): Result {
   const { hooks, stop } = splitSettings(settings);
-  const retained = stop.filter((entry) => !containsMarker(entry));
-  if (retained.length === stop.length) { return { changed: false, settings: { ...settings } }; }
+  if (ownHandlerCount(stop) === 0) { return { changed: false, settings: { ...settings } }; }
+  const retained = removeOwnHandlers(stop);
   const nextHooks: Settings = { ...hooks };
   if (retained.length === 0) { delete nextHooks.Stop; }
   else { nextHooks.Stop = retained; }

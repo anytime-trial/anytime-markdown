@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import {
   clearEmergencyState,
   evaluateEmergencyGate,
+  loopKillState,
   readEmergencyState,
   writeEmergencyState,
 } from '../emergency';
@@ -89,5 +90,53 @@ describe('evaluateEmergencyGate', () => {
     if (verdict.kind !== 'deny') throw new Error('expected deny');
     expect(verdict.reason).toContain('Anytime Agent: Kill Switch 解除');
     expect(verdict.reason).not.toContain('Anytime Trail');
+  });
+});
+
+describe('セッションに限った停止（ループ検知）', () => {
+  const SCOPED: EmergencyState = { ...STATE, triggeredBy: 'loop-detector', sessionId: 's1' };
+  const TRIGGER = { sessionId: 's1', reason: 'loop', triggeredAt: '2026-12-25T00:00:00.000Z' };
+
+  it('sessionId を台帳へ書き、読み戻す', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'emergency-'));
+    try {
+      writeEmergencyState(dir, SCOPED);
+      expect(readEmergencyState(dir)).toEqual(SCOPED);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('止めるのは台帳の sessionId と同じセッションだけ', () => {
+    expect(evaluateEmergencyGate(SCOPED, '/x', 's1').kind).toBe('deny');
+    expect(evaluateEmergencyGate(SCOPED, '/x', 's2').kind).toBe('pass');
+    // セッションが分からない呼び出しは止めない（読めないときは遮断しない、と同じ側）
+    expect(evaluateEmergencyGate(SCOPED, '/x').kind).toBe('pass');
+  });
+
+  it('sessionId の無い台帳（手動の発動・旧版）は全セッションを止める', () => {
+    expect(evaluateEmergencyGate(STATE, '/x', 's2').kind).toBe('deny');
+    expect(evaluateEmergencyGate(STATE, '/x').kind).toBe('deny');
+  });
+
+  it('ループを検知したセッションに限った台帳を作る', () => {
+    const expected = { active: true, reason: 'loop', triggeredBy: 'loop-detector', triggeredAt: TRIGGER.triggeredAt, sessionId: 's1' };
+    expect(loopKillState(null, TRIGGER)).toEqual(expected);
+    expect(loopKillState({ ...STATE, active: false }, TRIGGER)).toEqual(expected);
+    expect(loopKillState(SCOPED, TRIGGER)).toEqual(expected);
+  });
+
+  it('全セッションを止めている台帳は書き換えない（範囲を狭めない）', () => {
+    expect(loopKillState(STATE, TRIGGER)).toBeNull();
+  });
+
+  it('別のセッションが停止中なら、全セッションの停止へ広げる', () => {
+    const state = loopKillState({ ...SCOPED, sessionId: 's0' }, TRIGGER);
+    expect(state).toMatchObject({ active: true, triggeredBy: 'loop-detector' });
+    expect(state?.sessionId).toBeUndefined();
+  });
+
+  it('セッションが分からなければ全セッションを止める', () => {
+    expect(loopKillState(null, { ...TRIGGER, sessionId: '' })?.sessionId).toBeUndefined();
   });
 });

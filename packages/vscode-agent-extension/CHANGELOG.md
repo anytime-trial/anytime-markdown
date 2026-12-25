@@ -35,6 +35,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Fixed
 
+- Fixed the Kill Switch engaged by loop detection stopping the other Claude Code sessions in the same workspace. Only the looping session stops. If another session is already stopped, every session stops. A manual engagement still stops every session.
+- Fixed the Claude Code hook registrations (`~/.claude/settings.json`) and scripts (`~/.claude/scripts/`) remaining after the extension was uninstalled. They are removed the next time VS Code starts. Your own hooks added to the same entries are kept.
+- Fixed registering and removing the document check hook deleting your own Stop hooks in the same entry, and commands with further steps chained after it.
+- Fixed publishing in the bundled skill `anytime-loop-start` (`docs-publish.cjs`): after one failed push, every later publish stopped with "unpushed commits exist". A failed push now undoes its own commit and leaves the files in the working tree.
+- Fixed warnings such as "claude process not found" printed on every hook run on macOS. Collision detection between concurrent sessions works on Linux and WSL (now stated in the README).
+- Fixed commit tracking stopping when the workspace path contains a single quote. Part of the path can no longer be interpreted as script.
 - While Claude Code ran a Bash command, the file edited just before stayed recorded as being edited, and the Anytime Markdown extension locked it by mistake.
 - Fixed the extension stopping partway through startup when `~/.claude/settings.json` is not writable or does not have the shape of a settings file. Only hook registration is skipped; Agent Mapping, Git Activity, worktree ownership and the Kill Switch keep working. A `settings.json` with an unexpected shape is left untouched.
 - Fixed errors when commands meant for tree rows, such as "Delete AI Note Page", were run from the Command Palette. These commands are no longer listed there.

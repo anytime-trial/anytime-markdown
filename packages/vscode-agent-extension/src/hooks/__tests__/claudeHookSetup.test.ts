@@ -240,15 +240,16 @@ describe('setupClaudeHooks', () => {
       expect(mjs).toMatch(/if \(!wk\) \{\n\s+warn\(/);
     });
 
-    test('win32 では /proc を読まず、PID 解決の失敗を stderr に出し続けない', () => {
+    // Windows だけでなく macOS にも /proc は無い。OS 名でなく /proc の有無で分ける。
+    test('/proc の無い OS（Windows・macOS）では /proc を読まず、PID 解決の失敗を stderr に出し続けない', () => {
       const { setupClaudeHooks } = loadModule();
       setupClaudeHooks(tmpWorkspace);
       const mjs = readScript('agent-status-report.mjs');
+      expect(mjs).toContain("const HAS_PROCFS = fs.existsSync('/proc/self/stat');");
       const resolvePids = mjs.slice(mjs.indexOf('function resolvePids()'));
-      expect(resolvePids).toMatch(/^function resolvePids\(\) \{\n\s+if \(process\.platform === 'win32'\) return null;/);
-      expect(mjs).toContain(
-        "if (process.platform !== 'win32') warn('claude process not found in /proc ancestry; gate disabled');",
-      );
+      expect(resolvePids).toMatch(/^function resolvePids\(\) \{\n\s+if \(!HAS_PROCFS\) return null;/);
+      // 祖先のプロセスを探す前に抜ける（探すと airspace.cjs が pid ごとに警告を出す）
+      expect(mjs).toMatch(/if \(!HAS_PROCFS\) return null;\n\s+const claudePid = api\.findClaudePid\(process\.pid\);/);
     });
   });
 
@@ -838,7 +839,20 @@ module.exports = {
       expect(JSON.parse(fs.readFileSync(path.join(dir, 'emergency.json'), 'utf-8'))).toMatchObject({
         active: true,
         triggeredBy: 'loop-detector',
+        sessionId: 's1',
       });
+      expect(results[9].stderr).toContain('このセッション');
+
+      // 止まるのはループしたセッションだけ。同じリポジトリの別のセッションは巻き込まない。
+      const gate = (sessionId: string): string =>
+        spawnSync(process.execPath, [script, 'gate'], {
+          cwd: tmpWorkspace,
+          encoding: 'utf8',
+          input: JSON.stringify({ session_id: sessionId, cwd: tmpWorkspace, tool_name: 'Read', tool_input: { file_path: '/a' } }),
+          env: { ...process.env, HOME: tmpHome, ANYTIME_AIRSPACE: '' },
+        }).stdout;
+      expect(gate('s1')).toContain('"permissionDecision":"deny"');
+      expect(gate('s2')).toBe('');
     });
 
     (process.platform === 'win32' ? test.skip : test)(
@@ -935,6 +949,19 @@ module.exports = {
         commit('other 2');
         git('switch', '-q', 'main');
         expect(await track()).toMatchObject({ count: 0 });
+      });
+
+      test('パスに単一引用符があっても、ワーカーの接続情報を読める', async () => {
+        const quoted = path.join(tmpWorkspace, "it's");
+        fs.mkdirSync(path.join(quoted, '.anytime'), { recursive: true });
+        fs.cpSync(path.join(tmpWorkspace, '.anytime', 'agent'), path.join(quoted, '.anytime', 'agent'), { recursive: true });
+        repo = path.join(quoted, 'repo');
+        fs.mkdirSync(repo);
+        git('init', '-q', '-b', 'main');
+        const head = commit('base');
+        posted.length = 0;
+        expect(await track()).toMatchObject({ count: 0, lastHead: head });
+        expect(posted).toHaveLength(1);
       });
 
       test('作ったコミットを数え、最後のコミットを送る', async () => {
@@ -1245,5 +1272,61 @@ module.exports = {
         fs.rmSync(other, { recursive: true, force: true });
       }
     });
+  });
+});
+
+describe('removeClaudeHooks', () => {
+  let tmpHome: string;
+  let originalHome: string | undefined;
+  const settingsPath = (): string => path.join(tmpHome, '.claude', 'settings.json');
+  const scriptPath = (name: string): string => path.join(tmpHome, '.claude', 'scripts', name);
+  const load = (): typeof import('../claudeHookSetup') => require('../claudeHookSetup');
+
+  beforeEach(() => {
+    originalHome = process.env.HOME;
+    tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-hook-home-'));
+    fs.mkdirSync(path.join(tmpHome, '.claude'), { recursive: true });
+    process.env.HOME = tmpHome;
+    jest.resetModules();
+  });
+
+  afterEach(() => {
+    if (originalHome === undefined) delete process.env.HOME;
+    else process.env.HOME = originalHome;
+    fs.rmSync(tmpHome, { recursive: true, force: true });
+  });
+
+  test('登録したフックとスクリプトを外し、利用者のフックと設定は残す', () => {
+    const mine = { type: 'command', command: 'my-notify.sh' };
+    fs.writeFileSync(
+      settingsPath(),
+      JSON.stringify({ model: 'x', hooks: { Stop: [{ hooks: [mine] }], PreCompact: [{ hooks: [mine] }] } }),
+    );
+    const { setupClaudeHooks, removeClaudeHooks } = load();
+    setupClaudeHooks();
+    // 利用者が、拡張のエントリへ自分のハンドラを足している
+    const registered = JSON.parse(fs.readFileSync(settingsPath(), 'utf-8'));
+    registered.hooks.SessionStart[0].hooks.push(mine);
+    fs.writeFileSync(settingsPath(), JSON.stringify(registered));
+    expect(fs.existsSync(scriptPath('agent-status-report.mjs'))).toBe(true);
+
+    expect(removeClaudeHooks()).toBe(true);
+
+    expect(JSON.parse(fs.readFileSync(settingsPath(), 'utf-8'))).toEqual({
+      model: 'x',
+      hooks: { Stop: [{ hooks: [mine] }], PreCompact: [{ hooks: [mine] }], SessionStart: [{ hooks: [mine] }] },
+    });
+    for (const name of ['agent-status-report.mjs', 'commit-tracker.sh', 'handoff-inject.sh', 'lib/agent-home.sh']) {
+      expect(fs.existsSync(scriptPath(name))).toBe(false);
+    }
+  });
+
+  test('settings.json が壊れていれば何も変えない（登録だけ残ってスクリプトが無い状態を作らない）', () => {
+    const { setupClaudeHooks, removeClaudeHooks } = load();
+    setupClaudeHooks();
+    fs.writeFileSync(settingsPath(), '{ broken');
+    expect(removeClaudeHooks()).toBe(false);
+    expect(fs.readFileSync(settingsPath(), 'utf-8')).toBe('{ broken');
+    expect(fs.existsSync(scriptPath('agent-status-report.mjs'))).toBe(true);
   });
 });

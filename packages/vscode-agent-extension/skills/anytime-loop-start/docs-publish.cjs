@@ -83,6 +83,32 @@ function assertPublishable(root, rel) {
   if (!real.startsWith(fs.realpathSync(root) + path.sep)) fail(`${rel}: docsRoot の外を指している`);
 }
 
+function gitErrorText(e) {
+  const stderr = e && typeof e === 'object' && 'stderr' in e ? String(e.stderr) : '';
+  return stderr.trim() || (e instanceof Error ? e.message : String(e));
+}
+
+/**
+ * push できなかった自分のコミットを取り消し、結果を説明する文を返す。ファイルの内容は作業ツリーに残す。
+ *
+ * Why not: コミットを残さない。残すと次の実行が「未 push のコミットがある」で必ず止まり、
+ * 子セッションには fetch も reset も許していないので、人が直すまで公開が塞がる。
+ * 取り消すのは HEAD が「実行前の HEAD の直後」のときだけで、--soft なので作業ツリーは変わらない。
+ */
+function undoOwnCommit(root, before, rels) {
+  try {
+    if (git(root, ['rev-parse', 'HEAD~1']) !== before) {
+      return 'HEAD が想定と違うため、コミットは取り消していない（未 push のコミットが残っている）';
+    }
+    git(root, ['reset', '-q', '--soft', before]);
+    // --soft の後は公開対象がステージされたまま残る。対象のパスだけを外し、他人がステージした変更は残す
+    git(root, ['reset', '-q', '--', ...rels]);
+    return 'コミットを取り消した（ファイルは作業ツリーに残っている）';
+  } catch (e) {
+    return `コミットの取り消しにも失敗した（${gitErrorText(e)}）。未 push のコミットが残っている`;
+  }
+}
+
 function main(argv) {
   const [root, messageFile, ...rels] = argv;
   if (!root || !messageFile || rels.length === 0) {
@@ -114,14 +140,19 @@ function main(argv) {
   }
   if (ahead !== '0') fail(`未 push のコミットが ${ahead} 件ある。検査していない内容を公開しないよう、公開を止めた`);
 
+  const before = git(root, ['rev-parse', 'HEAD']);
   try {
     // `--` より後ろはパスとして扱われる。commit にもパスを渡し、他人がステージした変更を巻き込まない
     git(root, ['add', '--', ...rels]);
     git(root, ['commit', '-q', '-F', messageFile, '--', ...rels]);
+  } catch (e) {
+    fail(`git の実行に失敗した: ${gitErrorText(e)}`);
+  }
+  try {
     git(root, ['push', '-q', 'origin', 'HEAD']);
   } catch (e) {
-    const stderr = e && typeof e === 'object' && 'stderr' in e ? String(e.stderr) : '';
-    fail(`git の実行に失敗した: ${stderr.trim() || (e instanceof Error ? e.message : String(e))}`);
+    const undone = undoOwnCommit(root, before, rels);
+    fail(`push に失敗した: ${gitErrorText(e)}。${undone}`);
   }
 
   let origin = '';

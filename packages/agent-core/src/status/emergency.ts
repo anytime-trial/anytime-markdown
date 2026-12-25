@@ -24,6 +24,17 @@ export interface EmergencyState {
   triggeredBy: string;
   /** UTC ISO 8601 */
   triggeredAt: string;
+  /** あれば、このセッションだけを止める。無ければ全セッションを止める（手動の発動・旧版の台帳）。 */
+  sessionId?: string;
+}
+
+/** ループを検知したセッションと、その内容。 */
+export interface LoopKillTrigger {
+  /** 空文字は「セッションが分からない」。 */
+  readonly sessionId: string;
+  readonly reason: string;
+  /** UTC ISO 8601 */
+  readonly triggeredAt: string;
 }
 
 export function emergencyLedgerPath(airspaceDir: string): string {
@@ -59,11 +70,13 @@ export function readEmergencyState(airspaceDir: string): EmergencyState | null {
       warnFailure(`readEmergencyState:shape:${ledger}`, new Error('required fields missing or mistyped'));
       return null;
     }
+    const sessionId = candidate['sessionId'];
     return {
       active: candidate['active'],
       reason: candidate['reason'],
       triggeredBy: candidate['triggeredBy'],
       triggeredAt: candidate['triggeredAt'],
+      ...(typeof sessionId === 'string' && sessionId !== '' ? { sessionId } : {}),
     };
   } catch (error: unknown) {
     warnFailure(`readEmergencyState:parse:${ledger}`, error); // 破損 JSON も fail-open（警告付き）
@@ -85,20 +98,50 @@ export function clearEmergencyState(airspaceDir: string): void {
 }
 
 /**
+ * ループ検知が台帳へ書く内容を決める。書き換えないときは null。
+ *
+ * Why not: ループ検知で全セッションを止めない。同じ引数の呼び出しが続くのは完了待ちの確認でも
+ * 起こり、1 つのセッションの誤検知で、同じリポジトリで作業中のほかのセッションまで止まる。
+ * 台帳は 1 つなので、別のセッションが既に停止中なら範囲を全セッションへ広げる（先に止めた
+ * セッションを、後から来た検知で解放しない）。全セッションの停止は書き換えない（範囲を狭めない）。
+ */
+export function loopKillState(
+  existing: EmergencyState | null,
+  trigger: LoopKillTrigger,
+): EmergencyState | null {
+  const state: EmergencyState = {
+    active: true,
+    reason: trigger.reason,
+    triggeredBy: 'loop-detector',
+    triggeredAt: trigger.triggeredAt,
+  };
+  if (existing === null || !existing.active) {
+    return trigger.sessionId === '' ? state : { ...state, sessionId: trigger.sessionId };
+  }
+  if (existing.sessionId === undefined) return null;
+  return existing.sessionId === trigger.sessionId ? { ...state, sessionId: trigger.sessionId } : state;
+}
+
+/**
  * Kill Switch ゲート判定。active な台帳があるときだけ deny。
+ * 台帳が sessionId を持つときは、そのセッションだけを deny する。呼び出し元のセッションが
+ * 分からなければ pass（読めないときは遮断しない、と同じ側に倒す）。
  * deny reason には解除手段（VS Code コマンドと台帳パスの手動削除）を必ず含める
  * （要件書 pre-mortem「誤発動で解除もできない」対策）。
  */
 export function evaluateEmergencyGate(
   state: EmergencyState | null,
   airspaceDir: string,
+  sessionId?: string,
 ): GateVerdict {
   if (state === null || !state.active) return { kind: 'pass' };
+  if (state.sessionId !== undefined && state.sessionId !== sessionId) return { kind: 'pass' };
   const ledger = emergencyLedgerPath(airspaceDir);
+  const scope = state.sessionId === undefined ? '' : 'このセッションの';
   return {
     kind: 'deny',
     reason:
-      `Kill Switch 発動中のためツール実行を停止しています。理由: ${state.reason || '未記入'}` +
+      `Kill Switch 発動中のため${scope}ツール実行を停止しています。理由: ${state.reason || '未記入'}` +
       `（発動: ${state.triggeredBy} / ${state.triggeredAt}）。` +
       `解除するには VS Code コマンド「Anytime Agent: Kill Switch 解除」を実行するか、` +
       `台帳 ${ledger} を削除してください。`,
