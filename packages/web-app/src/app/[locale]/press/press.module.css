@@ -858,6 +858,12 @@
     opacity: 0.5;
 }
 
+/* ダークは紙色が画面写真と同じ暗さで、紙色の点では網点が見えない。明るい点を薄く乗せる */
+.root[data-cp-mode='dark'] .plateHalftone::after {
+    background-image: radial-gradient(circle at center, var(--rule) 0.5px, transparent 0.9px);
+    opacity: 0.22;
+}
+
 /* ── Agent panel screenshot ───────────────────────────── */
 .agentShot {
     display: block;
