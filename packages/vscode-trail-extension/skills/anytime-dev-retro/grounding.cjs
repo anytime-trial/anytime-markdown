@@ -10,7 +10,7 @@
  *   node grounding.cjs [dbDir]
  *   dbDir 省略時は <cwd>/.anytime/trail/db を読む。
  *
- * 出力はそのまま <docs>/report/_signals/<YYYYMMDD>.json に保存してデルタ比較に使う。
+ * 出力はそのまま <docs>/records/tasks/TASK-<YYYYMMDD>-dev-retro/signals.json に保存してデルタ比較に使う。
  */
 const { DatabaseSync } = require('node:sqlite');
 const fs = require('node:fs');

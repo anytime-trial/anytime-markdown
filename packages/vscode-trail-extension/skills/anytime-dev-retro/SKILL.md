@@ -7,7 +7,7 @@ description: "手動起動専用（`/anytime-dev-retro`。モデルは自動起�
 
 # anytime-dev-retro — 開発のふりかえり（定期分析＋インシデント要件化＋doctrine 抽出）
 
-更新日: 2026-12-23（改善提案の起票先を GitHub issue に変更。2026-12-22: 振り返りの自動記録の廃止に合わせ、`flightRecord.reviews30d` と `staleDays` の指標を削除。2026-12-20: Anytime Markdown の文書検索の廃止に合わせ、`docCore` の指標を削除。2026-09-29: チケットリポジトリの既定値の記述を削除し、チケットを使わない運用を `ticketStatus: "not-used"` として未起票と区別。2026-08-22 に旧 `anytime-reverse-doctrine` を doctrine 抽出モードとして統合）
+更新日: 2026-12-25（スナップショットと健全性レポートの出力先を、タスクのフォルダと log.md に変更。2026-12-23: 改善提案の起票先を GitHub issue に変更。2026-12-22: 振り返りの自動記録の廃止に合わせ、`flightRecord.reviews30d` と `staleDays` の指標を削除。2026-12-20: Anytime Markdown の文書検索の廃止に合わせ、`docCore` の指標を削除。2026-09-29: チケットリポジトリの既定値の記述を削除し、チケットを使わない運用を `ticketStatus: "not-used"` として未起票と区別。2026-08-22 に旧 `anytime-reverse-doctrine` を doctrine 抽出モードとして統合）
 
 Trail が蓄積する 2 つのローカル DB を横断分析し、**前回からの変化（デルタ）に基づく**健全性レポートを出力する。変化が閾値を超えたシグナルだけ改善提案に昇格させ、提案書に加えて GitHub issue を起票する（毎回同じ指摘を繰り返さないのが本スキルの肝）。
 
@@ -16,7 +16,7 @@ Trail が蓄積する 2 つのローカル DB を横断分析し、**前回か�
 - 分析対象 DB（read-only）: `<workspace>/.anytime/trail/db/{activity.db, caravan-book.db}`。Flight Record（`caravan_flight_reviews` / `instructions` / `caravan_instruction_sessions`）は 2026-08-07 に activity.db から caravan-book.db へ移設した。grounding はテーブル実在で読み先を選ぶ（未移行 DB では activity.db 側フォールバック。`flightRecord.source` に読み先を出力する）。コスト詳細は `activity.db` の `activity_session_costs`（session×model 別・`estimated_cost_usd`）/ `sessions`（`message_count` / `peak_context_tokens` / `compact_count` / `sub_agent_count` / `git_branch`）を `grounding.token-budget.cjs` で集計する。
 - 分析対象ソース（read-only 走査）: ワークスペース配下の `SHORTCUT:` 意図的簡略化マーカー（台帳化・`no-trigger` 検出。判定はスキル同梱 `shortcutMarkers.cjs` に一本化する）。書式は `SHORTCUT: <内容>. ceiling: <上限>. upgrade: <契機>.`。
 - 分析対象メモリ（read-only 走査）: プロジェクトメモリ（`~/.claude/projects/<project>/memory/*.md`）の再発シグナル（スキル同梱 `recurrence.cjs`）。「同種の罠 2 回再発で constraint 昇格」「スキル乖離 2 回でスキル本文反映」の昇格候補を機械提示する。**検出のみで自動書き込みはしない**（メモリ領域は保護領域。作成はユーザー承認後）。
-- 出力先: `<docsRoot>/`（`report/_signals/` ＝スナップショット、`report/` ＝健全性レポート、`proposal/` ＝閾値超の改善提案）
+- 出力先: タスクのフォルダ `<docsRoot>/records/tasks/TASK-<YYYYMMDD>-dev-retro/`（`signals.json`・`signals.token-budget.json` ＝スナップショット、`log.md` ＝健全性レポート）と、`<docsRoot>/proposal/`（閾値超の改善提案）。スナップショットと健全性レポートは実行結果なので、`report/` には置かない
 
 ## 手順
 
@@ -30,22 +30,22 @@ Trail が蓄積する 2 つのローカル DB を横断分析し、**前回か�
 スキル同梱の集計スクリプトを **2 本**実行し、signals snapshot(JSON) を得て保存する。
 
 ```bash
-mkdir -p <docsRoot>/report/_signals <docsRoot>/report/_signals/token-budget
+mkdir -p <docsRoot>/records/tasks/TASK-<YYYYMMDD>-dev-retro
 # (1) 2DB 横断の健全性 grounding
-node .claude/skills/anytime-dev-retro/grounding.cjs > <docsRoot>/report/_signals/<YYYYMMDD>.json
+node .claude/skills/anytime-dev-retro/grounding.cjs > <docsRoot>/records/tasks/TASK-<YYYYMMDD>-dev-retro/signals.json
 # (2) セッション粒度のコスト grounding（旧 anytime-token-budget）
-node .claude/skills/anytime-dev-retro/grounding.token-budget.cjs > <docsRoot>/report/_signals/token-budget/<YYYYMMDD>.json
+node .claude/skills/anytime-dev-retro/grounding.token-budget.cjs > <docsRoot>/records/tasks/TASK-<YYYYMMDD>-dev-retro/signals.token-budget.json
 ```
 
 - **(3) 観測経路の突合スモーク**（MCP が使えるセッションのみ。headless ならスキップし、その旨をレポートへ明記する）: mcp-trail `get_doctrine_agreement`（範囲指定なし）を呼び、(a) 返り値の `sourceErrors` が空であること、(b) `total` が DB 直読カウント（`node:sqlite` readOnly で `SELECT COUNT(*) FROM caravan_doctrine_judgments`）と一致することを確認する。`sourceErrors` 非空・件数乖離は**観測経路の故障**としてレポート冒頭に明記し、doctrine 系指標は測定不能として扱う（誤った 0 を真値にしない）。DB が壊れると MCP が全指標 0 を返すことがあるため、件数を突き合わせる。
 
-- `<YYYYMMDD>` は snapshot の `generatedAt` を JST に変換した日付。保存先 `_signals/`・`_signals/token-budget/` は初回未作成のため上記 `mkdir -p` で必ず先に用意する。
+- `<YYYYMMDD>` は snapshot の `generatedAt` を JST に変換した日付。タスクのフォルダは上記 `mkdir -p` で必ず先に用意する。同じ日に 2 回実行したら、スナップショットは上書きし、`log.md` には追記する。
 - コスト grounding が cwd 相対で DB を見つけられない場合は引数で明示: `node .claude/skills/anytime-dev-retro/grounding.token-budget.cjs <workspace>/.anytime/trail/db`。
 - 両出力の `errors` 配列を**必ず確認**する。空でなければ（スキーマ変化等でクエリが失敗している）、その旨をレポート冒頭に明記し、該当シグナルは「測定不能」として扱う（誤った 0 を真値にしない）。
 
 ### 2. デルタ検出（最重要）
 
-`report/_signals/` から**今回より前の最新スナップショット**を 1 つ選び、主要メトリクスを今回と比較する。比較対象メトリクス:
+`<docsRoot>/records/tasks/` の `TASK-*-dev-retro/signals.json` から**今回より前の最新スナップショット**を 1 つ選び、主要メトリクスを今回と比較する。比較対象メトリクス:
 
 | メトリクス | 源 | 悪化方向 |
 | --- | --- | --- |
@@ -88,7 +88,7 @@ node .claude/skills/anytime-dev-retro/grounding.token-budget.cjs > <docsRoot>/re
 
 - **比の指標は絶対値と対で読む**: 占有率は分子が動かなくても分母の他方が縮めば上がる。たとえば `costWindow30d.opusCostSharePct` が上がっても、非 Opus が縮んだだけで `costWindow30d.opusCostUsd` は減っていることがある。占有率だけで昇格させると、既に縮んでいる委譲側をさらに削る誤った是正へ進む。累積か期間かと同じく、比か絶対値かを必ず確認する。
 
-**コスト詳細メトリクス**（`grounding.token-budget.cjs` 出力。`report/_signals/token-budget/` の前回スナップショットと比較）: 集計レベルの `costWindow30d.*`（上表）と別に、セッション粒度で以下を比較する。
+**コスト詳細メトリクス**（`grounding.token-budget.cjs` 出力。前回のタスクのフォルダの `signals.token-budget.json` と比較）: 集計レベルの `costWindow30d.*`（上表）と別に、セッション粒度で以下を比較する。
 
 | メトリクス | 源 | 悪化方向 |
 | --- | --- | --- |
@@ -108,11 +108,10 @@ node .claude/skills/anytime-dev-retro/grounding.token-budget.cjs > <docsRoot>/re
 
 ### 3. 健全性レポート（常時出力）
 
-`<docsRoot>/report/<YYYYMMDD>-dev-retro.ja.md` を出力する（旧名 `<YYYYMMDD>-dev-health.ja.md`。過去分は改名しない）。`anytime-markdown-output` スキルの書式（frontmatter `type: report`）に従う。
+タスクの `log.md`（`<docsRoot>/records/tasks/TASK-<YYYYMMDD>-dev-retro/` の中）の末尾に、ブロックを 1 つ追記する。見出しは `## YYYY-MM-DD HH:MM 判断ログ`（UTC）とし、その次に `セッション ID: <UUID>` の行を置く（UUID は `$CLAUDE_CODE_SESSION_ID`）。新しいタスクなら、最初の項目に `- 目的: 開発のふりかえり（<YYYYMMDD>）` を書き、`<docsRoot>/records/tasks/index.md` に 1 行足す。本文の見出しは `###` 以下にする（`##` は `log.md` のブロックの区切りである）。
 
 構成:
 
-- frontmatter（`title` / `date` / `type: report` / `lang: ja` / `author` / `excerpt`）
 - **サマリ**: 前回比で悪化/改善した上位シグナルを 3〜5 行。
 - **デルタ表**: メトリクス / 前回 / 今回 / 変化（↑↓→・新規）。**変化があった行を上に**。
 - **現在の主要シグナル**: hotspot top・drift 種別内訳・コスト内訳・SHORTCUT 技術負債（総数 / no-trigger 内訳・top ファイル）・スキル健全性（総数 / 参照切れ / 90 日超 stale / 30 日未使用・利用 top）・MCP 利用状況（`mcpHealth.servers` のサーバー別 30 日呼出と前 30 日比。`silent30d` / `vanished30d` は登録消失か規約の形骸化の兆候で、SessionStart フック `verify-settings-wiring.sh` 第 7 節の「宣言・承認・前回接続」チェックと対で読む）など現状値。
@@ -140,7 +139,7 @@ node .claude/skills/anytime-dev-retro/grounding.token-budget.cjs > <docsRoot>/re
 - **grounding errors**（あれば）: 測定不能だったシグナル。手順 1 (3) の突合スモークで検出した観測経路の故障もここへ含める。
 - 末尾に「次アクション候補」を箇条書き（提案に昇格したものは proposal へのリンク）。
 
-出力後、`anytime-markdown-output` スキル §10（出力後の検証）で検証する。レポートの出力先が mcp-markdown のルート外なら `format_markdown` は使えない（`Access denied: path outside root directory`）。frontmatter 必須キーの実在確認と同スキル §10.2〜10.3 の意味判断チェックリストを手動で適用する。
+`log.md` は追記のみなので、ブロックは一時ファイルに書き上げてから追記する。
 
 ### 4. 改善提案への昇格（閾値超のみ）
 

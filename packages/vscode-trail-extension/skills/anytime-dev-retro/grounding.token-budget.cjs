@@ -15,7 +15,7 @@
  *   node grounding.cjs [dbDir]
  *   dbDir 省略時は <cwd>/.anytime/trail/db を探索。
  *
- * 出力はそのまま <docs>/report/_signals/token-budget/<YYYYMMDD>.json に保存しデルタ比較に使う。
+ * 出力はそのまま <docs>/records/tasks/TASK-<YYYYMMDD>-dev-retro/signals.token-budget.json に保存しデルタ比較に使う。
  */
 const { DatabaseSync } = require('node:sqlite');
 const fs = require('node:fs');
