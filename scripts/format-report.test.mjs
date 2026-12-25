@@ -109,3 +109,12 @@ test('セッション ID が無ければ失敗する（ID の無いブロック�
   const res = runReport([], [], [], undefined, null);
   assert.notEqual(res.status, 0);
 });
+
+test('セッション ID が UUID の形でなければ失敗する（PR の URL やプレースホルダを取り違えて渡した場合）', () => {
+  // log.md の取り込みは UUID でない行のブロックを読まない。追記のみの log.md に壊れたブロックを残さない。
+  for (const bad of ['https://example.com/pr/1', '<セッション ID>', 'sid']) {
+    const res = runReport([], [], [], undefined, bad);
+    assert.notEqual(res.status, 0, `"${bad}" を受け入れた`);
+    assert.equal(res.stdout, '', `"${bad}" で本文を出力した`);
+  }
+});

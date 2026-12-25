@@ -10,6 +10,10 @@ UNRESOLVED="${2:?}"
 SKIPPED="${3:?}"
 # セッション ID の行が無いブロックは log.md の取り込みで読まれないため、省略を許さない。
 SESSION_ID="${4:?session-id is required}"
+if [[ ! "$SESSION_ID" =~ ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$ ]]; then
+  echo "format-report.sh: session-id must be a UUID (got: $SESSION_ID)" >&2
+  exit 1
+fi
 PR_URL="${5:-}"
 STAMP=$(date -u "+%Y-%m-%d %H:%M")
 

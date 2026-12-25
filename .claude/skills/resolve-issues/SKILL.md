@@ -30,9 +30,9 @@ GitHub Issues、Security Alerts、Dependabot Alerts、Code Scanning Alerts（Cod
 
 ### Step 1: 前回の記録の確認
 
-`<docsRoot>/records/tasks/` から、最新の `TASK-<YYYYMMDD>-resolve-issues/log.md` を探す。無ければ、旧出力先 `<docsRoot>/report/resolve-issues/` の最新の `*-resolve-issues-ja.md` を探す。
+`<docsRoot>/records/tasks/` から、最新の `TASK-<YYYYMMDD>-resolve-issues/log.md` を探す。
 
-- 存在する場合: 末尾のブロックの「次回への引き継ぎ」を読み、未解決 issue と保留事項を把握する
+- 存在する場合: `### 次回への引き継ぎ` を含むブロックのうち最後のものを読み、未解決 issue と保留事項を把握する。末尾のブロックとは限らない（結果の後に、レビューの記録や同じ日の 2 回目の結果が追記される）。該当するブロックが無ければ、1 つ前のタスクを読む
 - 存在しない場合: 初回実行として全件対象
 
 ### Step 2: worktree 作成（ローカル develop ベース）
@@ -240,17 +240,25 @@ npx jest --coverage --maxWorkers=1 2>&1 | tee /tmp/coverage-<workspace>.txt
 
 ### Step 7: 結果を log.md に記録
 
-実行結果なので、`report/` の文書にせず、タスクの `log.md` の末尾に追記する。タスク ID は `TASK-<YYYYMMDD>-resolve-issues` とし、同じ日の 2 回目は同じ `log.md` に追記する。新しいタスクなら、`log.md` の最初のブロックに `- 目的:` を書き、`<docsRoot>/records/tasks/index.md` に 1 行足す。
+実行結果なので、`report/` の文書にせず、タスクの `log.md` の末尾に追記する。タスク ID は `TASK-<YYYYMMDD>-resolve-issues` とし、同じ日の 2 回目は同じ `log.md` に追記する。
 
-解決結果を JSON ファイルにまとめ、ブロックを生成して追記する。
+`log.md` は追記のみなので、ブロックを一時ファイルに作り、足りない節を埋めてから追記する。
 
-```bash
-bash .claude/skills/resolve-issues/scripts/format-report.sh \
-  /tmp/resolved.json /tmp/unresolved.json /tmp/skipped.json <セッション ID> [pr-url] \
-  >> <docsRoot>/records/tasks/TASK-[YYYYMMDD]-resolve-issues/log.md
-```
+1. 解決結果を JSON ファイルにまとめ、ブロックを一時ファイルへ生成する。セッション ID には `"$CLAUDE_CODE_SESSION_ID"` を渡す（UUID でなければスクリプトが失敗する）。
 
-ブロックには以下の節を含める。見出しは `###` 以下にする（`##` は log.md のブロックの区切りである）。
+   ```bash
+   bash .claude/skills/resolve-issues/scripts/format-report.sh \
+     /tmp/resolved.json /tmp/unresolved.json /tmp/skipped.json "$CLAUDE_CODE_SESSION_ID" [pr-url] \
+     > /tmp/resolve-issues-block.md
+   ```
+
+2. 一時ファイルを編集し、下記の「カバレッジサマリー」を `### 次回への引き継ぎ` の前に足し、「次回への引き継ぎ」の各項目を埋める。見出しは `###` 以下にする（`##` は log.md のブロックの区切りである）。新しいタスクなら、セッション ID の行の後の最初の項目として `- 目的: <指示の 1 行要約>` を足す。
+3. タスクのフォルダを作って追記する。新しいタスクなら、`<docsRoot>/records/tasks/index.md` に 1 行足す。
+
+   ```bash
+   mkdir -p <docsRoot>/records/tasks/TASK-[YYYYMMDD]-resolve-issues
+   cat /tmp/resolve-issues-block.md >> <docsRoot>/records/tasks/TASK-[YYYYMMDD]-resolve-issues/log.md
+   ```
 
 #### カバレッジサマリー
 
