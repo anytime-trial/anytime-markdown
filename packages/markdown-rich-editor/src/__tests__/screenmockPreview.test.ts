@@ -179,3 +179,26 @@ title: Home
     expect(defaultPreviewWidth("screenmock")).toBe("100%");
   });
 });
+
+describe("sanitizeScreenmockHtml のリンク", () => {
+  // 枠（srcdoc の iframe）を外部へ遷移させる経路を残さない。a 以外の要素も遷移を起こせる。
+  it("a 以外の要素の外部リンクも落とす（area、SVG の a）", () => {
+    const out = sanitizeScreenmockHtml(
+      [
+        '<a href="https://viewer.diagrams.net/x">a</a>',
+        '<map name="m"><area shape="rect" coords="0,0,9,9" href="https://open.spotify.com/embed/x"></map>',
+        '<svg><a xlink:href="https://www.figma.com/embed?x=1"><text>t</text></a><a href="https://www.figma.com/y"><text>u</text></a></svg>',
+      ].join(""),
+    );
+    expect(out).not.toContain("https://");
+    expect(out).not.toContain("href=");
+  });
+
+  it("画面内の移動（# で始まるリンク）は残す", () => {
+    const out = sanitizeScreenmockHtml(
+      '<a href="#next">go</a><map name="m"><area shape="rect" coords="0,0,9,9" href="#b"></map>',
+    );
+    expect(out).toContain('href="#next"');
+    expect(out).toContain('href="#b"');
+  });
+});

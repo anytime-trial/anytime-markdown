@@ -44,10 +44,16 @@ describe('buildWebviewCsp', () => {
     expect(csp.get('script-src')).toEqual([`'nonce-${NONCE}'`]);
   });
 
-  it('通信・メディア・オブジェクトの許可を足していない', () => {
-    for (const name of ['connect-src', 'media-src', 'object-src', 'child-src']) {
-      expect(csp.has(name)).toBe(false);
-    }
+  it('スタイル・base・ワーカーの許可を広げていない', () => {
+    expect(csp.get('style-src')).toEqual([...CSP_SOURCE.split(' '), "'unsafe-inline'"]);
+    expect(csp.get('base-uri')).toEqual(CSP_SOURCE.split(' '));
+    expect(csp.get('worker-src')).toEqual(['blob:']);
+  });
+
+  it('上のディレクティブ以外を持たない（通信・メディア・script-src-elem などを足していない）', () => {
+    expect([...csp.keys()].sort()).toEqual([
+      'base-uri', 'default-src', 'font-src', 'frame-src', 'img-src', 'script-src', 'style-src', 'worker-src',
+    ]);
   });
 
   it('nonce に使えない文字が来たら例外にする（属性値と CSP への混入を防ぐ）', () => {

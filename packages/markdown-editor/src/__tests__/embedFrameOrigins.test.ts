@@ -8,7 +8,11 @@ import {
   createSpotifyView,
   createYouTubeView,
 } from "../components-vanilla/embed/embedViews";
-import { EMBED_FRAME_ORIGINS } from "../embedFrameOrigins";
+import {
+  EMBED_FRAME_ORIGINS,
+  EMBED_FRAME_REDIRECT_ORIGINS,
+  EMBED_IFRAME_SRC_ORIGINS,
+} from "../embedFrameOrigins";
 
 function iframeOrigin(el: HTMLElement): string {
   const iframe = el.querySelector("iframe");
@@ -16,6 +20,8 @@ function iframeOrigin(el: HTMLElement): string {
   return new URL(iframe.src).origin;
 }
 
+// 一覧に無いオリジンで iframe を作る変更は、makeIframe の引数の型（EmbedIframeSrcOrigin）が止める。
+// ここでは、一覧に余分な先が残っていないことと、値の形を確かめる。
 describe("EMBED_FRAME_ORIGINS", () => {
   const cases: ReadonlyArray<readonly [string, () => HTMLElement]> = [
     ["YouTube", () => createYouTubeView("dQw4w9WgXcQ", "card", undefined, false).el],
@@ -35,8 +41,15 @@ describe("EMBED_FRAME_ORIGINS", () => {
     }
   });
 
-  it("iframe を作る埋め込みの数と一致する（余分な許可を残さない）", () => {
+  it("src に使う一覧は、iframe を作る埋め込みと過不足なく一致する（余分な許可を残さない）", () => {
     const used = new Set(cases.map(([, create]) => iframeOrigin(create())));
-    expect([...EMBED_FRAME_ORIGINS].sort()).toEqual([...used].sort());
+    expect([...EMBED_IFRAME_SRC_ORIGINS].sort()).toEqual([...used].sort());
+  });
+
+  it("frame-src の一覧は、src に使う先と遷移しうる先だけを持つ", () => {
+    expect([...EMBED_FRAME_ORIGINS].sort()).toEqual(
+      [...EMBED_IFRAME_SRC_ORIGINS, ...EMBED_FRAME_REDIRECT_ORIGINS].sort(),
+    );
+    expect(EMBED_FRAME_REDIRECT_ORIGINS).toEqual(["https://embed.figma.com"]);
   });
 });
