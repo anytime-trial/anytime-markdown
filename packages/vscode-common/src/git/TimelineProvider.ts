@@ -5,7 +5,7 @@ import { formatLocalDateTimeHyphen } from '../dateFormat';
 /**
  * git を実行して stdout を返す関数。各拡張が、git を絶対パスへ解決する実装を渡す。
  *
- * Why not ここで `execFile('git', ...)` を呼ぶ: コマンド名だけを渡すと、Windows は cwd を PATH より
+ * Why not ここで git を名前だけで起動する: コマンド名だけを渡すと、Windows は cwd を PATH より
  * 先に探す。本クラスは任意のリポジトリを cwd にするので、リポジトリ内の `git.exe` が実行され得る。
  * 既定の実装を持たせないのも同じ理由で、渡し忘れを型エラーにする。
  */
