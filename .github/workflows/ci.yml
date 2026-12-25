@@ -54,8 +54,8 @@ jobs:
       - name: Test repo scripts
         run: node --test scripts/*.test.mjs
 
-      # develop push: 型チェック・lint のみ（高速フィードバック）
-      # develop PR: 型チェック・lint のみ
+      # develop push: 型チェック・lint と、markdown 拡張の jest（高速フィードバック）
+      # develop PR: 同上
       # master PR: 全項目実行（品質ゲート）
       # master push: ビルド・VSIX 作成のみ（PR で検証済み、publish 用）
       - name: Check for duplicate core dependencies
@@ -86,6 +86,42 @@ jobs:
       - name: Type check
         if: github.event_name == 'pull_request' || github.ref == 'refs/heads/develop'
         run: npx tsc --noEmit
+
+      # ルートの tsconfig.json は files が空で references だけを持つので、上の `tsc --noEmit`
+      # は 1 ファイルも検査しない。markdown 拡張は fix の集中する箇所なので、develop の時点で
+      # 型検査・lint・jest を個別に走らせる（ビルドと VSIX 作成は従来どおり master 向けだけ）。
+      # 拡張ホスト側の型は vscode-common の out/*.d.ts を読むため、先にビルドする。
+      - name: Build vscode-common (for markdown extension checks)
+        if: github.event_name == 'pull_request' || github.ref == 'refs/heads/develop'
+        run: npm run build
+        working-directory: packages/vscode-common
+
+      - name: Type check markdown extension
+        if: github.event_name == 'pull_request' || github.ref == 'refs/heads/develop'
+        run: npm run type-check
+        working-directory: packages/vscode-markdown-extension
+
+      - name: Lint markdown extension
+        if: github.event_name == 'pull_request' || github.ref == 'refs/heads/develop'
+        run: npm run lint
+        working-directory: packages/vscode-markdown-extension
+
+      # master 向け PR では coverage-remaining が同じ jest をカバレッジ付きで走らせるので除く。
+      # HOME を使い捨てにする理由は .github/actions/coverage-remaining/action.yml と同じ
+      # （保護領域への書き込みを本物のユーザーデータから切り離し、起きたら落とす）。
+      - name: Run markdown extension tests
+        if: (github.event_name == 'pull_request' && github.base_ref != 'master') || github.ref == 'refs/heads/develop'
+        working-directory: packages/vscode-markdown-extension
+        run: |
+          test_home="$RUNNER_TEMP/test-home-vscode-markdown-extension-develop"
+          rm -rf "$test_home"
+          mkdir -p "$test_home"
+          HOME="$test_home" NODE_OPTIONS=--experimental-vm-modules npx jest --maxWorkers=2
+          if [ -e "$test_home/.claude" ] || [ -e "$test_home/.vscode-server" ]; then
+            echo "::error::Protected-path side effect detected under isolated HOME (vscode-markdown-extension)"
+            find "$test_home" -maxdepth 3 -type f | head -20
+            exit 1
+          fi
 
       # vendored tiptap の tsconfig paths が alias.cjs と同期しているか検証する。
       # next build（master PR のみ）の型解決失敗を develop 時点で検出するためのガード。

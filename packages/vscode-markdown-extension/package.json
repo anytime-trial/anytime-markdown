@@ -353,6 +353,7 @@
     "watch-tests": "tsc -p . -w --outDir out",
     "pretest": "npm run compile-tests && npm run compile && npm run lint",
     "lint": "eslint src",
+    "type-check": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.webview.json",
     "test": "node ./scripts/run-tests.mjs || echo \"vscode-test skipped (headless environment)\""
   },
   "devDependencies": {
