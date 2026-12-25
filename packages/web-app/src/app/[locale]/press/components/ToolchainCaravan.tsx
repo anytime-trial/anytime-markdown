@@ -1,7 +1,7 @@
 import { useTranslations } from 'next-intl';
 
 import styles from '../press.module.css';
-import { TRAFFIC_LIGHT_COLORS } from './constants';
+import { PressFigure } from './PressFigure';
 
 /** Caravan.tsx のオアシスと同じヤシの木形状（隊商のモチーフを図解でも共有する） */
 const PALM_TRUNK_PATH = 'M16 56 L20 56 L19 28 L17 28 Z';
@@ -25,19 +25,8 @@ const HOOFPRINTS: ReadonlyArray<readonly [number, number]> = [
 export function ToolchainCaravan() {
   const t = useTranslations('press.toolchain');
   return (
-    <figure className={styles.toolchain}>
-      <div className={styles.toolchainFrame}>
-        <div className={styles.trailFrameBar}>
-          {TRAFFIC_LIGHT_COLORS.map((color) => (
-            <span
-              key={color}
-              className={styles.trailFrameDot}
-              style={{ background: color }}
-              aria-hidden="true"
-            />
-          ))}
-          <span className={styles.trailFrameTitle}>{t('host')}</span>
-        </div>
+    <div className={styles.toolchain}>
+      <PressFigure caption={t('caption')}>
         <svg
           className={styles.toolchainScene}
           viewBox="0 120 560 182"
@@ -124,14 +113,13 @@ export function ToolchainCaravan() {
             {t('printsLabel')}
           </text>
         </svg>
-      </div>
+      </PressFigure>
       <p className={styles.processReturn}>
         <span className={styles.processReturnGlyph} aria-hidden="true">
           ↺
         </span>
         {t('return')}
       </p>
-      <figcaption className={styles.processCaption}>{t('caption')}</figcaption>
-    </figure>
+    </div>
   );
 }
