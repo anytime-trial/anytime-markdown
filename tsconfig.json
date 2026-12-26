@@ -1,9 +1,9 @@
 {
 	"files": [],
 	"references": [
-		{ "path": "packages/graph-core" },
-		{ "path": "packages/spreadsheet-core" },
-		{ "path": "packages/spreadsheet-viewer" },
+		{ "path": "libs/graph-core" },
+		{ "path": "libs/spreadsheet-core" },
+		{ "path": "libs/spreadsheet-viewer" },
 		{ "path": "packages/markdown-engine" },
 		{ "path": "packages/markdown-editor" },
 		{ "path": "packages/cms-core" },
@@ -12,7 +12,7 @@
 		{ "path": "packages/mcp-graph" },
 		{ "path": "packages/mcp-cms" },
 		{ "path": "packages/mcp-cms-remote" },
-		{ "path": "packages/vscode-common" },
+		{ "path": "libs/vscode-common" },
 		{ "path": "packages/vscode-markdown-extension" },
 		{ "path": "packages/vscode-graph-extension" },
 		{ "path": "packages/vscode-history-extension" },

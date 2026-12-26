@@ -4,7 +4,7 @@ import { isAbsolute, join } from 'node:path';
 /**
  * ts-loader の `configFile` がファイル名だけだと、**読み込むファイルのディレクトリから
  * 親方向へ探索される**。他パッケージのファイルをエントリに持つと（graph 拡張の webview は
- * `../cooccurrence-viewer/src/worker/layoutWorker.ts` を束ねる）、そのパッケージには
+ * `../../libs/cooccurrence-viewer/src/worker/layoutWorker.ts` を束ねる）、そのパッケージには
  * 目的の tsconfig が無いためリポジトリルートの `tsconfig.json` へ到達し、
  * `TS18002: The 'files' list in config file 'tsconfig.json' is empty.` で落ちる。
  *

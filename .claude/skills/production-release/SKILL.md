@@ -41,9 +41,9 @@ git pull origin develop     # 最新化
 | 系統 | publish ジョブ / タグ | 同期セット（手動 bump 対象） | 備考 |
 | --- | --- | --- | --- |
 | **markdown 系** | `publish-markdown` / `v<x>` | `package.json` (root), `packages/mcp-markdown`, `packages/markdown-editor`, `packages/markdown-rich-editor`, `packages/vscode-markdown-extension` | `markdown-core` は vendored tiptap で **0.0.0 固定**・bump 対象外。`version.ts` の `APP_VERSION` は root を動的参照 |
-| **graph 系** | `publish-graph` / `graph-v<x>` | `packages/graph-core`, `packages/mcp-graph`, `packages/vscode-graph-extension` | — |
-| **sheet 系** | `publish-sheet` / `sheet-v<x>` | `packages/spreadsheet-core`, `packages/spreadsheet-viewer`, `packages/vscode-sheet-extension` | — |
-| **diagram 系** | `publish-diagram` / `diagram-v<x>` | `packages/diagram-core`, `packages/diagram-viewer`, `packages/mcp-diagram`, `packages/vscode-diagram-extension` | 2026-09-21 追加。VSIX は `ci` ジョブが `vsix-diagram-ci` として artifact 化する |
+| **graph 系** | `publish-graph` / `graph-v<x>` | `libs/graph-core`, `packages/mcp-graph`, `packages/vscode-graph-extension` | — |
+| **sheet 系** | `publish-sheet` / `sheet-v<x>` | `libs/spreadsheet-core`, `libs/spreadsheet-viewer`, `packages/vscode-sheet-extension` | — |
+| **diagram 系** | `publish-diagram` / `diagram-v<x>` | `libs/diagram-core`, `packages/diagram-viewer`, `packages/mcp-diagram`, `packages/vscode-diagram-extension` | 2026-09-21 追加。VSIX は `ci` ジョブが `vsix-diagram-ci` として artifact 化する |
 | **history 系** | `publish-history` / `history-v<x>` | `packages/vscode-history-extension` | — |
 | **extension pack 系** | `publish-extension-pack` / `pack-v<x>` | `packages/vscode-extension-pack` | メタパッケージ |
 | **web-app 系** | （Marketplace 公開なし。master push で Netlify 自動デプロイ） | `packages/web-app` | タグなし。`markdown-*` / `graph-core` の変更を取り込む |
@@ -122,7 +122,7 @@ git diff --name-only origin/master...HEAD -- packages/ | cut -d/ -f2 | sort | un
 ```
 
 更新後、以下のファイルでバージョンが統一されていることを確認:
-- `packages/graph-core/package.json`
+- `libs/graph-core/package.json`
 - `packages/mcp-graph/package.json`
 - `packages/vscode-graph-extension/package.json`
 
@@ -142,7 +142,7 @@ git diff --name-only origin/master...HEAD -- packages/ | cut -d/ -f2 | sort | un
 ```
 
 **単独系統の更新（各 package.json の version を手動で更新）:**
-- **diagram 系**: `packages/diagram-core` / `packages/diagram-viewer` / `packages/mcp-diagram` / `packages/vscode-diagram-extension` の 4 つを同一バージョンに統一
+- **diagram 系**: `libs/diagram-core` / `packages/diagram-viewer` / `packages/mcp-diagram` / `packages/vscode-diagram-extension` の 4 つを同一バージョンに統一
 - **history 系**: `packages/vscode-history-extension/package.json`
 - **cms-remote 系**: `packages/mcp-cms-remote/package.json`
 - **web-app 系**: `packages/web-app/package.json`
@@ -181,7 +181,7 @@ develop ブランチの最新コミットログを参照してエントリ内容
 | `packages/markdown-editor/CHANGELOG.md` | エディタコア機能（Tiptap、コンポーネント、拡張機能、スタイル、セキュリティ）。`markdown-rich-editor` 固有変更も含む | VS Code 固有、web-app 固有、CI/CD。`markdown-core`（vendored tiptap）は CHANGELOG なし |
 | `packages/vscode-markdown-extension/CHANGELOG.md` | VS Code 拡張固有（Custom Editor、treeview、webview、activationEvents、ステータスバー移行等）+ `### Editor Core (markdown-editor / markdown-rich-editor)` セクションにエディタコア更新の要約 | web-app 固有、CI/CD、git treeview、graph editor |
 | `packages/web-app/CHANGELOG.md` | web-app 固有（ランディングページ、CMS、/docs、Next.js、SEO、Auth.js、PWA、Dockerfile）+ CI/CD（GitHub Actions、SonarCloud、e2e テスト） | VS Code 固有、エディタコア |
-| `packages/graph-core/CHANGELOG.md` | グラフエンジンコア（ノード、エッジ、キャンバス、レイアウト、エクスポート、アクセシビリティ） | VS Code 固有 |
+| `libs/graph-core/CHANGELOG.md` | グラフエンジンコア（ノード、エッジ、キャンバス、レイアウト、エクスポート、アクセシビリティ） | VS Code 固有 |
 | `packages/vscode-graph-extension/CHANGELOG.md` | VS Code Graph 拡張固有（Custom Editor、テーマ、設定パネル）+ `### Graph Core (graph-core)` セクションに graph-core 更新の要約 | graph-core 詳細 |
 | `packages/cms-core/CHANGELOG.md` | CMS コア機能（S3 操作、ドキュメント管理、レポート管理） | web-app 固有、VS Code 固有 |
 | `packages/mcp-cms/CHANGELOG.md` | MCP CMS サーバー固有（MCP ツール定義、サーバー設定） | CMS コア詳細 |

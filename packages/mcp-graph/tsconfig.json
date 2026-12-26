@@ -9,10 +9,10 @@
     "declaration": true,
     "baseUrl": ".",
     "paths": {
-      "@anytime-markdown/graph-core/src/*": ["../graph-core/src/*"]
+      "@anytime-markdown/graph-core/src/*": ["../../libs/graph-core/src/*"]
     },
     "skipLibCheck": true
   },
   "include": ["src/**/*"],
-  "exclude": ["../graph-core/**/*"]
+  "exclude": ["../../libs/graph-core/**/*"]
 }

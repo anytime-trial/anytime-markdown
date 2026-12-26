@@ -1,7 +1,7 @@
 #!/usr/bin/env tsx
 // ドキュメント索引（index.<lang>.md）をフォルダ単位で生成する CLI。
 //
-// 実装の正本は packages/markdown-catalog/src/folderIndex/（冪等生成・jest テスト付き）。
+// 実装の正本は libs/markdown-catalog/src/folderIndex/（冪等生成・jest テスト付き）。
 // 本ファイルは CLI 引数の解釈だけを行う薄いラッパーで、npm scripts
 // （spec:index / tech:index / proposal:index / review:index / report:index）から
 // tsx 経由で実行される（素の node は markdown-catalog の TypeScript を読めない）。
@@ -15,7 +15,7 @@
 //   scopeLabel 既定: 設計書（タイトル先頭に使う表示名） / lang 既定: ja
 
 import path from 'node:path';
-import { generateDocIndexes } from '../packages/markdown-catalog/src/folderIndex/generateDocIndexes.ts';
+import { generateDocIndexes } from '../libs/markdown-catalog/src/folderIndex/generateDocIndexes.ts';
 
 function main() {
   const docDir = path.resolve(process.argv[2] ?? '/Shared/anytime-markdown-docs/spec');

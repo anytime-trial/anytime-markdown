@@ -17,9 +17,11 @@
 //
 // 使い方: node scripts/check-readme-package-graph.mjs [repoRoot]
 //   repoRoot 省略時はリポジトリルート。終了コード: 乖離検出時のみ 1。
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+
+import { listWorkspaceDirs } from './workspace-roots.mjs';
 
 /** 図のノード ID -> 実パッケージ名。複数を 1 ノードに束ねている場合は配列。 */
 export const ID_TO_PKG = {
@@ -49,13 +51,11 @@ export const ORPHAN_OK = new Set(['VEP']);
 
 const EDGE_KEY = (from, to) => from + '->' + to;
 
-/** packages 配下の各 package.json から @anytime-markdown スコープの依存を集める。 */
+/** packages と libs 配下の各 package.json から @anytime-markdown スコープの依存を集める。 */
 export function collectInternalDeps(repoRoot) {
   const map = new Map();
-  const packagesDir = join(repoRoot, 'packages');
-  if (!existsSync(packagesDir)) return map;
-  for (const entry of readdirSync(packagesDir)) {
-    const manifest = join(packagesDir, entry, 'package.json');
+  for (const { name: entry, dir } of listWorkspaceDirs(repoRoot)) {
+    const manifest = join(dir, 'package.json');
     if (!existsSync(manifest)) continue;
     const json = JSON.parse(readFileSync(manifest, 'utf8'));
     const deps = Object.keys({ ...json.dependencies, ...json.devDependencies })

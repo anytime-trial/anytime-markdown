@@ -36,7 +36,7 @@ In scope:
 - the VS Code extensions published under the `anytime-trial` publisher
 - the MCP servers under `packages/mcp-*`, including how they resolve paths and read local databases
 - the web app under `packages/web-app` and its deployment at `anytime-trial.com`
-- the shared packages under `packages/*` as they are consumed by the above
+- the shared packages under `packages/*` and `libs/*` as they are consumed by the above
 
 Out of scope:
 

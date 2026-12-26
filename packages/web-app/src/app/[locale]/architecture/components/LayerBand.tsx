@@ -3,6 +3,7 @@ import Paper from '@mui/material/Paper';
 import Typography from '@mui/material/Typography';
 
 import type { ArchLayer, ArchNode } from '../architectureModel';
+import { packagePath } from '../architectureModel';
 import { ArchitectureIcon } from '../icons/ArchitectureIcon';
 
 const ACCENT_COLOR = '#E8A012';
@@ -19,7 +20,7 @@ function ArchitectureNode({ node }: Readonly<{ node: ArchNode }>) {
     <Box component="li" sx={{ listStyle: 'none' }}>
       <Box
         component="span"
-        title={node.pkg ? `packages/${node.pkg}` : undefined}
+        title={node.pkg ? packagePath(node.pkg) : undefined}
         sx={{
           // Why not: inline-block のままアイコンを差すとベースライン揃えになり、
           // 2 行へ折り返したラベルでアイコンだけが下がる。inline-flex で中央に揃える。

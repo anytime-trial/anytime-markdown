@@ -3,12 +3,12 @@
     "ui": [
       "packages/web-app/src/",
       "packages/markdown-editor/src/",
-      "packages/spreadsheet-viewer/src/",
-      "packages/cooccurrence-viewer/src/",
-      "packages/ui-core/src/"
+      "libs/spreadsheet-viewer/src/",
+      "libs/cooccurrence-viewer/src/",
+      "libs/ui-core/src/"
     ],
     "persistence": [
-      "packages/markdown-catalog/"
+      "libs/markdown-catalog/"
     ],
     "schema": [],
     "packages": [

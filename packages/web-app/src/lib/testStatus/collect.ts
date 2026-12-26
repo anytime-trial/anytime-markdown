@@ -9,7 +9,7 @@ const WEAK_ASSERTION_RE = /\.(toBeDefined|toBeTruthy)\(\)|\.not\.toThrow\(\)/g;
 const EXPECT_RE = /\bexpect\(/g;
 // `npm run test:e2e` 等の別スクリプトを拾わないよう、後ろに続く : - 英数字を否定先読みで除く
 const TEST_COMMAND_RE = /\b(npx jest|npm test|npm run test)(?![:\w-])/;
-const WORKING_DIRECTORY_RE = /working-directory:\s*packages\/([a-z0-9-]+)/;
+const WORKING_DIRECTORY_RE = /working-directory:\s*(?:packages|libs)\/([a-z0-9-]+)/;
 const FIX_SUBJECT_RE = /^fix\(([^/)]+)/;
 // SEC-01: スナップショットへ環境固有の絶対パスを載せない。検出対象はホーム・一時領域・Windows ドライブ
 const ABSOLUTE_PATH_RE = /(?:\/(?:home|Users|tmp|root|var|mnt)\/[^"\s,]*|[A-Za-z]:\\\\[^"\s,]*)/g;

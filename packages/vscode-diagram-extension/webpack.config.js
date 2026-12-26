@@ -108,14 +108,14 @@ const mcpDiagramServerConfig = {
       // 取り込まれたソースが別ツリー」という発見の遅い壊れ方をする。そのため diagram-core の
       // exports 全 subpath を漏れなく張る。
       // **diagram-core の exports を変更したらここも更新すること。**
-      '@anytime-markdown/diagram-core/document': path.resolve(__dirname, '../diagram-core/src/document.ts'),
-      '@anytime-markdown/diagram-core/grid': path.resolve(__dirname, '../diagram-core/src/grid.ts'),
-      '@anytime-markdown/diagram-core/layout': path.resolve(__dirname, '../diagram-core/src/layout.ts'),
-      '@anytime-markdown/diagram-core/spacing': path.resolve(__dirname, '../diagram-core/src/spacing.ts'),
-      '@anytime-markdown/diagram-core/types': path.resolve(__dirname, '../diagram-core/src/types.ts'),
-      '@anytime-markdown/diagram-core/view': path.resolve(__dirname, '../diagram-core/src/view.ts'),
-      '@anytime-markdown/diagram-core/src': path.resolve(__dirname, '../diagram-core/src'),
-      '@anytime-markdown/diagram-core$': path.resolve(__dirname, '../diagram-core/src/index.ts'),
+      '@anytime-markdown/diagram-core/document': path.resolve(__dirname, '../../libs/diagram-core/src/document.ts'),
+      '@anytime-markdown/diagram-core/grid': path.resolve(__dirname, '../../libs/diagram-core/src/grid.ts'),
+      '@anytime-markdown/diagram-core/layout': path.resolve(__dirname, '../../libs/diagram-core/src/layout.ts'),
+      '@anytime-markdown/diagram-core/spacing': path.resolve(__dirname, '../../libs/diagram-core/src/spacing.ts'),
+      '@anytime-markdown/diagram-core/types': path.resolve(__dirname, '../../libs/diagram-core/src/types.ts'),
+      '@anytime-markdown/diagram-core/view': path.resolve(__dirname, '../../libs/diagram-core/src/view.ts'),
+      '@anytime-markdown/diagram-core/src': path.resolve(__dirname, '../../libs/diagram-core/src'),
+      '@anytime-markdown/diagram-core$': path.resolve(__dirname, '../../libs/diagram-core/src/index.ts'),
     },
   },
   module: {

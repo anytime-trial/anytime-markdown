@@ -8,21 +8,21 @@
     "isolatedModules": true,
     "outDir": "out/webview",
     "paths": {
-      "@anytime-markdown/graph-core": ["../graph-core/src/index.ts"],
-      "@anytime-markdown/graph-core/*": ["../graph-core/*"],
-      "@anytime-markdown/cooccurrence-viewer": ["../cooccurrence-viewer/src/index.ts"],
-      "@anytime-markdown/cooccurrence-viewer/*": ["../cooccurrence-viewer/*"],
-      "@anytime-markdown/vscode-common/webview": ["../vscode-common/src/webview/index.ts"]
+      "@anytime-markdown/graph-core": ["../../libs/graph-core/src/index.ts"],
+      "@anytime-markdown/graph-core/*": ["../../libs/graph-core/*"],
+      "@anytime-markdown/cooccurrence-viewer": ["../../libs/cooccurrence-viewer/src/index.ts"],
+      "@anytime-markdown/cooccurrence-viewer/*": ["../../libs/cooccurrence-viewer/*"],
+      "@anytime-markdown/vscode-common/webview": ["../../libs/vscode-common/src/webview/index.ts"]
     }
   },
   "include": [
     "src/webview/**/*",
-    "../graph-core/src/**/*",
-    "../cooccurrence-viewer/src/**/*",
-    "../vscode-common/src/webview/**/*"
+    "../../libs/graph-core/src/**/*",
+    "../../libs/cooccurrence-viewer/src/**/*",
+    "../../libs/vscode-common/src/webview/**/*"
   ],
   "exclude": [
-    "../graph-core/src/__tests__/**/*",
-    "../cooccurrence-viewer/src/__tests__/**/*"
+    "../../libs/graph-core/src/__tests__/**/*",
+    "../../libs/cooccurrence-viewer/src/__tests__/**/*"
   ]
 }

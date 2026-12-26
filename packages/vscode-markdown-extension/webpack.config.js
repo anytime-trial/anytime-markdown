@@ -37,8 +37,9 @@ const extensionConfig = {
           {
             loader: 'ts-loader',
             options: {
-              // 共有パッケージ（markdown-catalog）のソースも取り込むため、rootDir を packages/ へ広げる。
-              compilerOptions: { rootDir: path.resolve(__dirname, '..'), composite: false },
+              // 共有ライブラリ（libs/ の markdown-catalog・process-core）のソースも取り込むため、
+              // rootDir をリポジトリルートへ広げる。
+              compilerOptions: { rootDir: path.resolve(__dirname, '../..'), composite: false },
             },
           }
         ]
@@ -71,13 +72,13 @@ const webviewConfig = {
       // graph-core / ui-core はワークスペース src を直接解決する（worktree の node_modules
       // symlink が main checkout を指すため、alias で当該 worktree の src に固定）。
       // バレル（完全一致）は index.ts、サブパス（./src/* 等）は src ディレクトリへ。
-      '@anytime-markdown/graph-core$': path.resolve(__dirname, '../graph-core/src/index.ts'),
-      '@anytime-markdown/graph-core': path.resolve(__dirname, '../graph-core/src'),
-      '@anytime-markdown/ui-core$': path.resolve(__dirname, '../ui-core/src/index.ts'),
-      '@anytime-markdown/ui-core': path.resolve(__dirname, '../ui-core/src'),
+      '@anytime-markdown/graph-core$': path.resolve(__dirname, '../../libs/graph-core/src/index.ts'),
+      '@anytime-markdown/graph-core': path.resolve(__dirname, '../../libs/graph-core/src'),
+      '@anytime-markdown/ui-core$': path.resolve(__dirname, '../../libs/ui-core/src/index.ts'),
+      '@anytime-markdown/ui-core': path.resolve(__dirname, '../../libs/ui-core/src'),
       // 系図（anytime-diagram フェンス）も同じ理由で当該 worktree の src に固定する。
-      '@anytime-markdown/diagram-core$': path.resolve(__dirname, '../diagram-core/src/index.ts'),
-      '@anytime-markdown/diagram-core': path.resolve(__dirname, '../diagram-core/src'),
+      '@anytime-markdown/diagram-core$': path.resolve(__dirname, '../../libs/diagram-core/src/index.ts'),
+      '@anytime-markdown/diagram-core': path.resolve(__dirname, '../../libs/diagram-core/src'),
       '@anytime-markdown/diagram-viewer$': path.resolve(__dirname, '../diagram-viewer/src/index.ts'),
       '@anytime-markdown/diagram-viewer': path.resolve(__dirname, '../diagram-viewer/src'),
     },
@@ -221,7 +222,7 @@ const docIndexConfig = {
     extensions: ['.ts', '.js'],
     extensionAlias: { '.js': ['.ts', '.js'] },
     alias: {
-      '@anytime-markdown/markdown-catalog': path.resolve(__dirname, '../markdown-catalog/src/index.ts'),
+      '@anytime-markdown/markdown-catalog': path.resolve(__dirname, '../../libs/markdown-catalog/src/index.ts'),
     },
   },
   module: {
@@ -234,7 +235,7 @@ const docIndexConfig = {
             loader: 'ts-loader',
             options: {
               // 共有パッケージのソースを取り込むため、その tsconfig を使う。
-              configFile: path.resolve(__dirname, '../markdown-catalog/tsconfig.json'),
+              configFile: path.resolve(__dirname, '../../libs/markdown-catalog/tsconfig.json'),
               transpileOnly: true,
             },
           },

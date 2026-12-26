@@ -36,7 +36,7 @@ GitHub の非公開報告を使ってください: [**脆弱性を報告する**
 - publisher `anytime-trial` で公開している VS Code 拡張
 - `packages/mcp-*` の MCP サーバー（パス解決やローカル DB の読み取り方を含む）
 - `packages/web-app` の Web アプリと `anytime-trial.com` でのデプロイ
-- 上記から利用される範囲での `packages/*` の共有パッケージ
+- 上記から利用される範囲での `packages/*` と `libs/*` の共有パッケージ
 
 対象外:
 

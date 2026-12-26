@@ -18,9 +18,11 @@
 // 使い方: node scripts/check-test-collection.mjs [repoRoot]
 //   終了コード: 収集漏れ・CI 未実行パッケージ・収集失敗のいずれかを検出したら 1。
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+import { listWorkspaceDirs, workspaceNameOfPath } from './workspace-roots.mjs';
 
 /** テストとみなすファイル名。jest 既定（`*.test.*` / `*.spec.*`）に合わせる。 */
 const TEST_FILE_RE = /\.(test|spec)\.(ts|tsx|js|jsx|cjs|mjs)$/;
@@ -115,7 +117,7 @@ export function parseWorkflowTestPackages(workflowYamlText) {
         coverageRemainingExclude.add(name);
       }
     }
-    const directory = step.match(/^\s*working-directory:\s*['"]?packages\/([\w-]+)(?:['"]|\s|$)/m);
+    const directory = step.match(/^\s*working-directory:\s*['"]?(?:packages|libs)\/([\w-]+)(?:['"]|\s|$)/m);
     if (!directory) continue;
     const run = runOfStep(step);
     if (JEST_RUN_RE.test(run)) packages.add(directory[1]);
@@ -143,9 +145,9 @@ export function resolveCiPackages(parsed, coverageRemainingAll) {
   return ciPackages;
 }
 
-/** repo 相対テストパスの `packages/` 直下の名前を返す。 */
+/** repo 相対テストパスの `packages/`・`libs/` 直下の名前を返す。 */
 export function packageOfTestPath(path) {
-  return path.match(/^packages\/([^/]+)\//)?.[1];
+  return workspaceNameOfPath(path);
 }
 
 /** jest に収集されるが CI のどのテストステップでも実行されないパッケージを選ぶ。 */
@@ -191,14 +193,9 @@ export function collectTestFiles(dir, repoRoot, acc = []) {
   return acc;
 }
 
-/** `packages/` 直下のパッケージを返す。**jest 設定の有無で絞らない。** */
+/** `packages/`・`libs/` 直下のパッケージを返す。**jest 設定の有無で絞らない。** */
 export function findPackageDirs(repoRoot) {
-  const packagesDir = join(repoRoot, 'packages');
-  if (!existsSync(packagesDir)) return [];
-  return readdirSync(packagesDir)
-    .sort()
-    .map((name) => join(packagesDir, name))
-    .filter((dir) => statSync(dir).isDirectory());
+  return listWorkspaceDirs(repoRoot).map(({ dir }) => dir);
 }
 
 /**

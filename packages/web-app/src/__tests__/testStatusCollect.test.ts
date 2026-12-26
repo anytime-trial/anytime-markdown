@@ -13,7 +13,7 @@ jobs:
       - name: Run graph-core tests with coverage
         if: github.event_name == 'pull_request'
         run: npx jest --maxWorkers=1 --coverage
-        working-directory: packages/graph-core
+        working-directory: libs/graph-core
 
       - name: Build markdown extension
         run: npm run package

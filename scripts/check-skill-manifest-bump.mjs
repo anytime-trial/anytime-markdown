@@ -2,7 +2,7 @@
 // check-skill-manifest-bump.mjs — 同梱スキルの内容を変えたのに manifest 版数を上げていない変更をブロックする。
 //
 // 拡張は `skills/manifest.json` の版数が配置済み版数を上回るときだけ、配布済みコピーを上書きする
-// (packages/vscode-common/src/skill-installer/installSkills.ts の版数ゲート)。版数を据え置いたまま
+// (libs/vscode-common/src/skill-installer/installSkills.ts の版数ゲート)。版数を据え置いたまま
 // SKILL.md を変えると、その変更はユーザーのワークスペースへ二度と届かない(恒久 stale)。
 // 実際に anytime-cross-review が旧 references パスを指したまま出荷され、参照切れを起こした。
 //
