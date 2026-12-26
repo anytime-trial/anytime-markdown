@@ -6,9 +6,31 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.61.0] - 2026-12-26
+
 ### Removed
 
-- Removed the graph editor (`/graph`), database viewer (`/database`) and genealogy diagram (`/diagram`) screens. These URLs now return 404. The co-occurrence network screen (`/cooccurrence`) is removed as well, and the `NEXT_PUBLIC_SHOW_GRAPH` and `NEXT_PUBLIC_SHOW_DIAGRAM` environment variables, which toggled the footer links, are no longer used. The spreadsheet editor screen (`/sheet`) is removed as well, and the `NEXT_PUBLIC_SHOW_SHEET` environment variable is no longer used. The trace viewer screens (`/report/trace`) and `/api/trace` are removed too. The genealogy fence preview in the Markdown editor is still available.
+- Removed these screens. Their URLs now return 404:
+  - Trail viewer (`/trail`)
+  - Trace viewer (`/report/trace`)
+  - Graph editor (`/graph`)
+  - Co-occurrence network (`/cooccurrence`)
+  - Genealogy diagram (`/diagram`). The genealogy fence preview in the Markdown editor is still available.
+  - Database viewer (`/database`)
+  - Spreadsheet editor (`/sheet`)
+- Removed the APIs behind the Trail and trace viewers: `/api/trail`, `/api/trace`, `/api/c4`, `/api/code-graph`, `/api/docs-index`, `/api/defect-risk`, `/api/hotspot` and `/api/temporal-coupling`.
+- Removed the embedded Trail viewer from the press page and the VS Code page. The Trail sections on the press page now link to the Marketplace.
+- These environment variables are no longer used: `NEXT_PUBLIC_SHOW_GRAPH`, `NEXT_PUBLIC_SHOW_DIAGRAM`, `NEXT_PUBLIC_SHOW_SHEET`, `NEXT_PUBLIC_SHOW_UNLIMITED`, `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
+
+### Changed
+
+- The architecture page no longer lists the Trail, Agent, Database and trace packages, which were moved to other repositories or removed.
+- The privacy page no longer mentions the backend service used only by the Trail viewer.
+- The Agent link on the press page now points to the `anytime-agent` repository.
+
+### CI/CD
+
+- The VS Code extensions are now published to the Marketplace with Trusted Publishing (OIDC) instead of a personal access token.
 
 ## [0.60.0] - 2026-12-26
 

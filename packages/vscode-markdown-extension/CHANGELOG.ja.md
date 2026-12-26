@@ -6,6 +6,16 @@
 
 ## [Unreleased]
 
+## [1.30.2] - 2026-12-26
+
+### 変更
+
+- 同梱スキル `anytime-markdown-output` の `c4Scope` の説明を、変更したコードを担当する設計書を探すための項目として書き直しました。`check_alignment` ツールの記述は除きました。
+
+### Editor Core (markdown-editor / markdown-rich-editor)
+
+- 使われなくなった翻訳キーを削除しました。エディタの動作は変わりません。
+
 ## [1.30.1] - 2026-12-26
 
 ### セキュリティ
