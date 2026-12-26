@@ -1,7 +1,7 @@
 ---
 name: anytime-coding-conventions
 effort: low
-description: "anytime-markdown のコードを実装・修正・レビューする際の規約。TypeScript 共通（fail-open / fail-closed・状態ファイルの atomic write・kind discriminated union・readonly id 判別子・MCP ツールの zod スキーマ・テストの mkdtempSync 隔離）に加え、i18n キーの追加・変更・リネーム（src/i18n、package.nls*.json）、vanilla UI（markdown-editor の components-vanilla、他パッケージの ui-vanilla・editor.on 購読・コメント状態）、trail-activity の SQLite テーブル・インデックス・マイグレーション変更の時に使用。"
+description: "anytime-markdown のコードを実装・修正・レビューする際の規約。TypeScript 共通（fail-open / fail-closed・状態ファイルの atomic write・kind discriminated union・readonly id 判別子・MCP ツールの zod スキーマ・テストの mkdtempSync 隔離）に加え、i18n キーの追加・変更・リネーム（src/i18n、package.nls*.json）、vanilla UI（markdown-editor の components-vanilla、他パッケージの ui-vanilla・editor.on 購読・コメント状態）の時に使用。"
 ---
 
 # anytime-markdown コーディング規約
@@ -16,7 +16,6 @@ description: "anytime-markdown のコードを実装・修正・レビューす�
 | --- | --- |
 | i18n キーの追加・変更・リネーム（`packages/<pkg>/src/i18n/`、`package.nls*.json`） | `references/i18n-naming.md` |
 | vanilla UI（`packages/markdown-editor/src/components-vanilla/`、および `spreadsheet-viewer` など他パッケージの `ui-vanilla/`）、`editor.on` の購読、コメント状態の変更・クリア | `references/vanilla-ui-conventions.md` |
-| `activity.db`（`packages/trail-activity`）のテーブル・制約・インデックス・マイグレーション | `references/sqlite-table-definition-trail-activity.md` |
 
 §1 以降は、対象を問わず適用する TypeScript の共通規約である。
 

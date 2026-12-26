@@ -747,7 +747,7 @@
     font-weight: 600;
 }
 
-/* ── Briefing (Trail Viewer 埋め込み版) ────────────── */
+/* ── Briefing ────────────── */
 .briefingWithEmbed {
     padding: 36px var(--gutter);
     border-bottom: var(--rule-bold) solid var(--ink);
@@ -768,6 +768,14 @@
  */
 .briefingReversed {
     grid-template-columns: 2fr 1fr;
+}
+
+.briefingWithoutEmbed {
+    grid-template-columns: 1fr;
+}
+
+.briefingListActions {
+    margin-top: 16px;
 }
 
 .briefingReversed .briefingHeader {

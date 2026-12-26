@@ -1,7 +1,7 @@
 /**
  * GitHub 上の `.md` 本文 → ノート網ノード入力（{@link NoteGraphDocInput}）への変換。
  *
- * web-app には YAML パーサ依存が無いため、`/api/docs-index` の c4Scope パーサと同じく
+ * web-app には YAML パーサ依存が無いため、
  * frontmatter を手書きで走査する。ノート網に必要な `title` / `type` / `related` のみ抽出する。
  * `related` は `buildNoteGraph` 側が実行時に正規化するため、生の {@link NoteRelatedEntry}[]
  * （素の文字列 or `{ to, type }`）をそのまま返す。

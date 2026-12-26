@@ -27,31 +27,23 @@ export const ID_TO_PKG = {
   MR: ['markdown-rich-editor'],
   MC: ['markdown-core'],
   GC: ['graph-core'],
-  TC: ['trail-activity'],
   CC: ['cms-core'],
   SC: ['spreadsheet-core'],
-  DC: ['database-core'],
-  TV: ['trail-viewer'],
   GV: ['graph-viewer'],
   SV: ['spreadsheet-viewer'],
   CV: ['cooccurrence-viewer'],
-  DV: ['database-viewer'],
   WA: ['web-app'],
   VME: ['vscode-markdown-extension'],
-  VTE: ['vscode-trail-extension'],
   VGE: ['vscode-graph-extension'],
-  VDE: ['vscode-database-extension'],
   VSE: ['vscode-sheet-extension', 'vscode-history-extension'],
   VEP: ['vscode-extension-pack'],
   MM: ['mcp-markdown'],
   MG: ['mcp-graph'],
-  MT: ['mcp-trail'],
   MCM: ['mcp-cms', 'mcp-cms-remote'],
 };
 
 // package.json に現れない既知の依存。README の注記と対で維持する。
-// vscode-trail-extension は trail-viewer を webpack の transpile 対象として取り込む。
-export const BUNDLER_ONLY = new Set(['VTE->TV']);
+export const BUNDLER_ONLY = new Set();
 
 // 内部依存を持たないのが正しいノード(束ねるだけの拡張パック等)。
 export const ORPHAN_OK = new Set(['VEP']);

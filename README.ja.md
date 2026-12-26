@@ -65,9 +65,9 @@ TypeScript プロジェクトを 1 コマンドで解析し、コードベース
 - **品質の可視化**: エラー発生数・リトライ率・ビルド/テスト失敗率・カバレッジを C4 図にヒートマップで重ね、構造の中で品質弱点を特定
 - **生産性の可視化**: トークン消費・推定コスト・キャッシュヒット率・Four Keys（DORA）指標で AI エージェントの投資対効果を定量評価
 
-![Anytime Trail が自動生成した C4 アーキテクチャ図](packages/vscode-trail-extension/images/c4-mermaid.png)
+![Anytime Trail が自動生成した C4 アーキテクチャ図](images/trail-c4-mermaid.png)
 
-> [**Anytime Trail をインストール**](https://marketplace.visualstudio.com/items?itemName=anytime-trial.anytime-trail) · [詳細](packages/vscode-trail-extension/README.ja.md)
+> [**Anytime Trail をインストール**](https://marketplace.visualstudio.com/items?itemName=anytime-trial.anytime-trail) · [詳細](https://github.com/anytime-trial/anytime-trail/blob/main/packages/vscode-trail-extension/README.ja.md)
 
 ### Anytime Markdown — WYSIWYG 編集と差分レビュー
 
@@ -106,7 +106,6 @@ AI エージェントがプロジェクトの資産に直接アクセスする�
 | --- | --- |
 | `mcp-markdown` | Markdown の読み書き・セクション操作・差分計算 |
 | `mcp-graph` | グラフドキュメントの CRUD ・ SVG / draw.io エクスポート |
-| `mcp-trail` | C4 モデル・DSM の操作、要素・グループ・関係の管理 |
 | `mcp-cms` | S3 上のドキュメント・レポートの管理 |
 | `mcp-cms-remote` | Cloudflare Workers 経由のリモート CMS アクセス |
 
@@ -136,12 +135,6 @@ npm install
       "args": ["tsx", "packages/mcp-graph/src/stdio.ts"],
       "cwd": "/path/to/anytime-markdown"
     },
-    "mcp-trail": {
-      "command": "npx",
-      "args": ["tsx", "packages/mcp-trail/src/stdio.ts"],
-      "cwd": "/path/to/anytime-markdown",
-      "env": { "TRAIL_WORKSPACE_PATH": "/path/to/your/workspace" }
-    },
     "mcp-cms": {
       "command": "npx",
       "args": ["tsx", "--require", "dotenv/config", "packages/mcp-cms/src/stdio.ts"],
@@ -157,13 +150,10 @@ npm install
 | サーバー | 変数 | 未設定時 | 用途 |
 | --- | --- | --- | --- |
 | `mcp-markdown` | `ANYTIME_MARKDOWN_ROOT` | `process.cwd()` | Markdown を読み書きする対象のワークスペースルート |
-| `mcp-trail` | `TRAIL_WORKSPACE_PATH` | `process.cwd()`（stderr へ警告を出す） | ツールが読む DB のあるワークスペース。多くのツールは呼び出しごとの `workspacePath` も受け取り、そちらが優先される |
-| `mcp-trail` | `TRAIL_HOME` | `<workspace>/.anytime/trail` | Trail の DB を置くディレクトリ |
-| `mcp-trail` | `TRAIL_REPO_NAME` | DB に記録された唯一のリポジトリ、無ければワークスペースのディレクトリ名 | DB が複数リポジトリを持つ場合の曖昧性解消 |
 | `mcp-cms` | `DOTENV_CONFIG_PATH` | — | S3 の資格情報を持つ `.env` のパス（`--require dotenv/config` と併用） |
 | `mcp-cms` | `GOOGLE_SERVICE_ACCOUNT_KEY_PATH` | — | `read_google_doc` を有効化する。未設定ならこのツールだけが登録されない |
 
-2 つのサーバーは他所で生成されたデータに依存する。`mcp-trail` は Anytime Trail 拡張が `.anytime/trail/db/` へ書く SQLite を読むため、拡張が一度もワークスペースを解析していない場合、ツールはエラーではなく空の結果を返す（実データが要るなら先に拡張を導入して実行する）。`mcp-cms` は資格情報が無くても起動するが、S3 の設定が揃うまで全てのツール呼び出しが失敗する。
+`mcp-cms` は資格情報が無くても起動するが、S3 の設定が揃うまで全てのツール呼び出しが失敗する。
 
 これらのサーバーがマシン上の何を読むかは [SECURITY.md](SECURITY.ja.md) を参照。
 
@@ -175,10 +165,8 @@ flowchart TD
         MV["markdown-editor<br/>(エディタ基盤)"]
         MR["markdown-rich-editor<br/>(図表描画・基盤の派生)"]
         GC["graph-core<br/>(グラフエンジン)"]
-        TC["trail-activity<br/>(TypeScript 解析・C4・DSM)"]
         CC["cms-core<br/>(S3 クライアント)"]
         SC["spreadsheet-core"]
-        DC["database-core<br/>(SQLite アクセス)"]
     end
 
     subgraph vendor ["ベンダリング"]
@@ -186,11 +174,9 @@ flowchart TD
     end
 
     subgraph viewer ["ビューア (Web 埋め込み)"]
-        TV["trail-viewer"]
         GV["graph-viewer"]
         SV["spreadsheet-viewer"]
         CV["cooccurrence-viewer"]
-        DV["database-viewer"]
     end
 
     subgraph app ["アプリケーション"]
@@ -199,9 +185,7 @@ flowchart TD
 
     subgraph ext ["VS Code 拡張機能"]
         VME["vscode-markdown-extension"]
-        VTE["vscode-trail-extension"]
         VGE["vscode-graph-extension"]
-        VDE["vscode-database-extension"]
         VSE["vscode-sheet-extension<br/>vscode-history-extension"]
         VEP["vscode-extension-pack"]
     end
@@ -209,37 +193,28 @@ flowchart TD
     subgraph mcp ["MCP サーバー"]
         MM["mcp-markdown"]
         MG["mcp-graph"]
-        MT["mcp-trail"]
         MCM["mcp-cms<br/>mcp-cms-remote"]
     end
 
     MR --> MV
     MV --> MC
-    TV --> TC
     GV --> GC
     SV --> SC
     CV --> GC
-    DV --> DC
     WA --> MR
     WA --> MV
-    WA --> TV
     WA --> CC
     VME --> MR
     VME --> MV
     VGE --> GC
     VGE --> CV
-    VTE --> TC
-    VTE --> TV
-    VDE --> DV
-    VDE --> TC
     VSE --> SV
     MM --> MV
     MG --> GC
-    MT --> TC
     MCM --> CC
 ```
 
-矢印は各 `package.json` の内部依存（`@anytime-markdown/*`）に基づく。例外は `vscode-trail-extension → trail-viewer` で、これは webpack のバンドル時依存であり `package.json` には現れない。
+矢印は各 `package.json` の内部依存（`@anytime-markdown/*`）に基づく。
 
 ### markdown 系パッケージの役割
 

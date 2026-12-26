@@ -36,7 +36,6 @@ const nextConfig: NextConfig = {
     '@anytime-markdown/spreadsheet-core',
     '@anytime-markdown/spreadsheet-viewer',
     '@anytime-markdown/chart-core',
-    '@anytime-markdown/trail-viewer',
     '@anytime-markdown/ui-core',
   ],
   turbopack: {

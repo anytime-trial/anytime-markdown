@@ -2,7 +2,7 @@
   "title": "System Architecture",
   "metaDescription": "A logical architecture diagram of the anytime-markdown workspace across clients, MCP, domain core, persistence, and external services.",
   "lead": "This diagram presents the anytime-markdown workspace in five logical layers, from user-facing clients to external services. Each node corresponds to an implementation package, data store, or integration.",
-  "updatedNote": "Last updated: 2026-08-25",
+  "updatedNote": "Last updated: 2026-12-26",
   "layers": {
     "client": "Clients",
     "mcp": "AI Agent Connections",
@@ -12,9 +12,9 @@
   },
   "descriptions": {
     "client": "VS Code extensions, the web app, and the browser extension provide user-facing entry points, while AI agent operations flow to MCP servers.",
-    "mcp": "Five MCP servers provide the connection surface for AI agents and route work into the domain core.",
-    "core": "Shared packages for editing, visualization, tabular data, Trail, agents, analysis, business features, and foundations perform domain work and pass results to persistence.",
-    "storage": "Three SQLite databases plus Markdown and configuration files retain information and exchange data with external services when needed.",
+    "mcp": "Four MCP servers provide the connection surface for AI agents and route work into the domain core.",
+    "core": "Shared packages for editing, visualization, tabular data, agents, business features, and foundations perform domain work and pass results to persistence.",
+    "storage": "Two SQLite databases plus Markdown and configuration files retain information and exchange data with external services when needed.",
     "external": "Data platforms (Amazon S3, Supabase, Google Drive), AI coding agents, and hosting and repositories (Cloudflare Workers, GitHub) are the integration points outside the workspace."
   },
   "flows": {
@@ -30,9 +30,7 @@
     "mcpServers": "MCP Servers",
     "editing": "Editing",
     "visualization": "Visualization",
-    "tabular": "Tabular and Database",
-    "trail": "Trail",
-    "analysis": "Analysis",
+    "tabular": "Tabular",
     "business": "Business",
     "foundation": "Foundation",
     "sqlite": "SQLite",

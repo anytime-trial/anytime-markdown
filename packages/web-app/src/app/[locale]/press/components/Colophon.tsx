@@ -56,9 +56,6 @@ export function Colophon() {
               <Link href="/markdown">{t('onlineEditor')}</Link>
             </li>
             <li>
-              <Link href="/trail">{t('trailArchitecture')}</Link>
-            </li>
-            <li>
               <Link href="/report">{tLanding('reportPage')}</Link>
             </li>
             <li>

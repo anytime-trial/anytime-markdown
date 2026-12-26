@@ -31,8 +31,6 @@ describe("robots", () => {
     const rules = result.rules as { allow: string[]; disallow: string[] };
     // robots.txt で遮断すると noindex メタタグ自体が読まれず、URL だけが検索結果に残る。
     // 内部ツール系は crawl を許可したうえで metadata の robots:noindex で落とす。
-    for (const path of ['/trail', '/docs/edit']) {
-      expect(rules.disallow).not.toContain(path);
-    }
+    expect(rules.disallow).not.toContain('/docs/edit');
   });
 });

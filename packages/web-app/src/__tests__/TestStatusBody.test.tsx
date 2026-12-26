@@ -31,7 +31,7 @@ const SNAPSHOT: TestStatusSnapshot = {
   runAt: '2026-10-25T03:00:00.000Z',
   rows: [
     row({ package: 'trail-db', tests: 1437, passed: 1436, failed: 1, result: 'fail' }),
-    row({ package: 'trail-viewer', tests: 1441, passed: 1441, inCI: false }),
+    row({ package: 'ui-core', tests: 1441, passed: 1441, inCI: false }),
     row({ package: 'web-app', tests: 1293, passed: 1293, coverageNamed: 22, weak: 5, expects: 100 }),
   ],
 };
@@ -84,7 +84,7 @@ describe('TestStatusBody', () => {
   it('「CI 外のみ」を有効にすると、CI で実行されないパッケージだけが残る', () => {
     render(<TestStatusBody snapshot={SNAPSHOT} means={MEANS} />);
     fireEvent.click(screen.getByRole('switch', { name: 'CI 外のみ' }));
-    expect(packageNames()).toEqual(['trail-viewer']);
+    expect(packageNames()).toEqual(['ui-core']);
     expect(screen.queryByText('1 パッケージを表示しています。')).not.toBeNull();
   });
 
@@ -96,12 +96,12 @@ describe('TestStatusBody', () => {
 
   it('列見出しを押すとその列で並べ替え、もう一度押すと向きが変わる', () => {
     render(<TestStatusBody snapshot={SNAPSHOT} means={MEANS} />);
-    expect(packageNames()).toEqual(['trail-viewer', 'trail-db', 'web-app']);
+    expect(packageNames()).toEqual(['ui-core', 'trail-db', 'web-app']);
     const header = screen.getByRole('button', { name: 'パッケージ' });
     fireEvent.click(header);
-    expect(packageNames()).toEqual(['trail-db', 'trail-viewer', 'web-app']);
+    expect(packageNames()).toEqual(['trail-db', 'ui-core', 'web-app']);
     fireEvent.click(header);
-    expect(packageNames()).toEqual(['web-app', 'trail-viewer', 'trail-db']);
+    expect(packageNames()).toEqual(['web-app', 'ui-core', 'trail-db']);
   });
 
   it('手段別の状態を記号とラベルで示す', () => {

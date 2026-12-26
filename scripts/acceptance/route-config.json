@@ -3,24 +3,15 @@
     "ui": [
       "packages/web-app/src/",
       "packages/markdown-editor/src/",
-      "packages/trail-viewer/src/",
       "packages/graph-viewer/src/",
-      "packages/database-viewer/src/",
       "packages/spreadsheet-viewer/src/",
       "packages/cooccurrence-viewer/src/",
       "packages/ui-core/src/"
     ],
     "persistence": [
-      "packages/trail-db/",
-      "packages/trail-caravan-book/",
-      "packages/database-core/",
-      "packages/markdown-catalog/",
-      "supabase/"
+      "packages/markdown-catalog/"
     ],
-    "schema": [
-      "packages/trail-activity/src/domain/schema/",
-      "supabase/migrations/"
-    ],
+    "schema": [],
     "packages": [
       "basename:package.json",
       "basename:package-lock.json"
@@ -30,7 +21,11 @@
       "packages/mcp-cms-remote/"
     ]
   },
-  "highSeverityCategories": ["persistence", "schema", "security"],
+  "highSeverityCategories": [
+    "persistence",
+    "schema",
+    "security"
+  ],
   "weights": {
     "bugDensity": 0.35,
     "centrality": 0.25,

@@ -51,7 +51,7 @@
 - マージ前レビュー: `~/.claude/docs/pre-merge-review.md`、レビュー観点: `~/.claude/skills/code-review-checklist/SKILL.md`
 - 外部取得コンテンツ: `~/.claude/rules/untrusted-content.md`
 - 委譲契約 6 点・中断規則: `.claude/skills/anytime-dev-cycle/references/delegation.md` / `stopping-rules-playbook.md`
-- 作業別のプロジェクト規約: `.claude/skills/<name>/SKILL.md`（UI: `screen-design`、i18n / vanilla UI / SQLite（trail-activity）: `anytime-coding-conventions` の `references/`、ProseMirror: `prosemirror-conventions`、Supabase: `supabase-schema-sync`、レビュー結果の記録: `anytime-dev-cycle` §2.4、リリース: `production-release`）。90 日発火ゼロの `prosemirror-conventions` / `supabase-schema-sync` / `deploy-cms-remote` / `weekly-research` / `daily-research` は `.claude/skills-archive/<name>/SKILL.md` に退避してあり自動発火しない。該当作業ではパス指定で Read する。ドキュメントの執筆は `.claude/skills/anytime-doc-authoring/`（anytime-agent 拡張が配置）、構文・整形と既存文書の検索・部分編集は `packages/vscode-markdown-extension/skills/` の `anytime-markdown-output`。
+- 作業別のプロジェクト規約: `.claude/skills/<name>/SKILL.md`（UI: `screen-design`、i18n / vanilla UI: `anytime-coding-conventions` の `references/`、ProseMirror: `prosemirror-conventions`、レビュー結果の記録: `anytime-dev-cycle` §2.4、リリース: `production-release`）。90 日発火ゼロの `prosemirror-conventions` / `deploy-cms-remote` / `weekly-research` / `daily-research` は `.claude/skills-archive/<name>/SKILL.md` に退避してあり自動発火しない。該当作業ではパス指定で Read する。ドキュメントの執筆は `.claude/skills/anytime-doc-authoring/`（anytime-agent 拡張が配置）、構文・整形と既存文書の検索・部分編集は `packages/vscode-markdown-extension/skills/` の `anytime-markdown-output`。
 
 ### 応答・報告
 

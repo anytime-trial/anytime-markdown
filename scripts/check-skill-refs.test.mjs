@@ -246,7 +246,7 @@ test('lintSkillsDir: canonical 不在(CI)でも packages 正本にあるスキ�
   const dir = mkdtempSync(join(tmpdir(), 'skill-refs-'));
   try {
     mkdirSync(join(dir, 'sample-skill'), { recursive: true });
-    // packages/vscode-trail-extension/skills/anytime-dev-retro/SKILL.md は git 正本に実在する。
+    // packages/vscode-markdown-extension/skills/anytime-markdown-output/SKILL.md は git 正本に実在する。
     // .claude/skills/ 側は gitignore で CI に存在しないが、参照は解決できなければならない。
     writeFileSync(
       join(dir, 'sample-skill', 'SKILL.md'),
@@ -255,7 +255,7 @@ test('lintSkillsDir: canonical 不在(CI)でも packages 正本にあるスキ�
         '',
         '更新日: 2026-07-13',
         '',
-        '`.claude/skills/anytime-dev-retro/SKILL.md` を参照する。',
+        '`.claude/skills/anytime-markdown-output/SKILL.md` を参照する。',
       ].join('\n'),
     );
     const [res] = lintSkillsDir(dir, new Set(), { docsRootAvailable: false, canonicalAvailable: false });

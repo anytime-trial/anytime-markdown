@@ -56,7 +56,6 @@ Several components read credentials and local data from your machine. None of it
 
 - `mcp-cms` reads S3 credentials from a local `.env` file whose path you pass through `DOTENV_CONFIG_PATH`
 - `read_google_doc` reads a Google service account key from the path in `GOOGLE_SERVICE_ACCOUNT_KEY_PATH`, and is not registered as a tool when that variable is unset
-- `mcp-trail` and the Anytime Trail extension read SQLite databases under `.anytime/` in your workspace, which contain your AI session history
 - the Anytime Agent extension reads Claude Code and Codex session files from your home directory
 
 `.gitignore` excludes `.env*` (except `*.example`), `*service-account*.json`, and `*.pem` so these do not reach a commit by accident. If you find a path where this project writes a credential, a session transcript, or workspace content somewhere it should not — a log file, a bundled artifact, an outbound request — that is in scope and worth reporting.

@@ -32,14 +32,6 @@ import styles from './press.module.css';
 
 const FONT_CLASSES = `${bodoni.variable} ${shippori.variable} ${jetbrains.variable} ${yujiBoku.variable}`;
 
-const TrailViewerEmbed = dynamic(
-  () =>
-    import('../trail/components/TrailViewer').then((m) => ({
-      default: m.TrailViewer,
-    })),
-  { ssr: false },
-);
-
 const MarkdownViewerEmbed = dynamic(
   () => import('../components/MarkdownViewer'),
   { ssr: false },
@@ -114,44 +106,36 @@ export function PressBody() {
         }
       />
       <BriefingPrimary
+        id="trail"
         subtitle="- アクティビティ"
-        captionKey="trailActivityCaption"
         trailKeys={['trail2', 'trail3', 'trail5', 'trail6']}
-        embed={<TrailViewerEmbed containerHeight="clamp(400px, 62vh, 760px)" />}
-        embedActions={
+        actions={
           <CtaActions
-            primaryLabel={tCta('openViewer')}
-            secondaryLabel={tCta('vsCode')}
-            primaryHref="/trail"
-            secondaryHref="https://marketplace.visualstudio.com/items?itemName=anytime-trial.anytime-trail"
+            primaryLabel={tCta('vsCode')}
+            primaryHref="https://marketplace.visualstudio.com/items?itemName=anytime-trial.anytime-trail"
+            primaryExternal
           />
         }
       />
       <BriefingPrimary
         subtitle="- メッセージ"
-        captionKey="trailMessageCaption"
         trailKeys={['trail3', 'trail7']}
-        embed={<TrailViewerEmbed containerHeight="clamp(400px, 62vh, 760px)" initialTab={1} />}
-        embedActions={
+        actions={
           <CtaActions
-            primaryLabel={tCta('openViewer')}
-            secondaryLabel={tCta('vsCode')}
-            primaryHref="/trail?tab=1"
-            secondaryHref="https://marketplace.visualstudio.com/items?itemName=anytime-trial.anytime-trail"
+            primaryLabel={tCta('vsCode')}
+            primaryHref="https://marketplace.visualstudio.com/items?itemName=anytime-trial.anytime-trail"
+            primaryExternal
           />
         }
       />
       <BriefingPrimary
         subtitle="- モデル"
-        captionKey="trailModelCaption"
         trailKeys={['trail1', 'trail8', 'trail9', 'trail10', 'trail11']}
-        embed={<TrailViewerEmbed containerHeight="clamp(400px, 62vh, 760px)" initialTab={4} initialC4Level={2} />}
-        embedActions={
+        actions={
           <CtaActions
-            primaryLabel={tCta('openViewer')}
-            secondaryLabel={tCta('vsCode')}
-            primaryHref="/trail?tab=4&c4level=2"
-            secondaryHref="https://marketplace.visualstudio.com/items?itemName=anytime-trial.anytime-trail"
+            primaryLabel={tCta('vsCode')}
+            primaryHref="https://marketplace.visualstudio.com/items?itemName=anytime-trial.anytime-trail"
+            primaryExternal
           />
         }
       />
