@@ -41,7 +41,7 @@ git pull origin develop     # 最新化
 | 系統 | publish ジョブ / タグ | 同期セット（手動 bump 対象） | 備考 |
 | --- | --- | --- | --- |
 | **markdown 系** | `publish-markdown` / `v<x>` | `package.json` (root), `packages/mcp-markdown`, `packages/markdown-editor`, `packages/markdown-rich-editor`, `packages/vscode-markdown-extension` | `markdown-core` は vendored tiptap で **0.0.0 固定**・bump 対象外。`version.ts` の `APP_VERSION` は root を動的参照 |
-| **graph 系** | `publish-graph` / `graph-v<x>` | `packages/graph-core`, `packages/mcp-graph`, `packages/vscode-graph-extension` | `graph-viewer` は独立バージョン |
+| **graph 系** | `publish-graph` / `graph-v<x>` | `packages/graph-core`, `packages/mcp-graph`, `packages/vscode-graph-extension` | — |
 | **sheet 系** | `publish-sheet` / `sheet-v<x>` | `packages/spreadsheet-core`, `packages/spreadsheet-viewer`, `packages/vscode-sheet-extension` | — |
 | **diagram 系** | `publish-diagram` / `diagram-v<x>` | `packages/diagram-core`, `packages/diagram-viewer`, `packages/mcp-diagram`, `packages/vscode-diagram-extension` | 2026-09-21 追加。VSIX は `ci` ジョブが `vsix-diagram-ci` として artifact 化する |
 | **history 系** | `publish-history` / `history-v<x>` | `packages/vscode-history-extension` | — |
@@ -300,7 +300,7 @@ done
 リリース対象に応じて VSIX を生成する:
 
 > [!IMPORTANT]
-> **CLI は `@vscode/vsce` を exact 固定で呼ぶ。別名の `vsce` を使わない。** `vsce` は 2.15.0 で凍結された非推奨パッケージで、2026-09-13 のリリースで publish 6 件が全て `Request timeout: /_apis/gallery` で落ちた（同時刻に Marketplace の extensionquery API は 0.3 秒で 200 を返しており、Marketplace 障害ではない）。版の単一の正は `ci.yml` / `daily-build.yml` の `env.VSCE_SPEC` で、`run:` 側は `npx "${{ env.VSCE_SPEC }}"` を参照する（`$VSCE_SPEC` は Windows runner の PowerShell で未設定変数になり落ちる）。同じ spec を `scripts/vscode-extension/build-*.sh`（全本）と `scripts/acceptance/vsix-smoke.mjs` が `${VSCE_SPEC:-...}` の既定値として持つ。**版を上げるときはこの 4 系統を同時に動かす** — 取りこぼしても package / publish 自体はどちらの版でも通るため CI は緑のままで、同一リリース内に 2 つの版が混在したことを誰も検知できない。
+> **CLI は `@vscode/vsce` を exact 固定で呼ぶ。別名の `vsce` を使わない。** `vsce` は 2.15.0 で凍結された非推奨パッケージで、2026-09-13 のリリースで publish 6 件が全て `Request timeout: /_apis/gallery` で落ちた（同時刻に Marketplace の extensionquery API は 0.3 秒で 200 を返しており、Marketplace 障害ではない）。版の単一の正は `ci.yml` / `daily-build.yml` の `env.VSCE_SPEC` で、`run:` 側は `npx "${{ env.VSCE_SPEC }}"` を参照する（`$VSCE_SPEC` は Windows runner の PowerShell で未設定変数になり落ちる）。同じ spec を `scripts/vscode-extension/build-*.sh`（全本）が `${VSCE_SPEC:-...}` の既定値として持つ。**版を上げるときはこの 3 系統を同時に動かす** — 取りこぼしても package / publish 自体はどちらの版でも通るため CI は緑のままで、同一リリース内に 2 つの版が混在したことを誰も検知できない。
 
 **markdown 系:**
 ```bash

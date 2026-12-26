@@ -1,7 +1,7 @@
 // 受入基盤から GitHub issue を起票する（flaky の再現調査・human 経路の受入確認）。
 //
 // 起票先は環境変数 ACCEPTANCE_ISSUE_REPO（owner/repo）で明示したときだけ有効にする。
-// Why not: origin のリポジトリへ暗黙に起票しない。farm はテストやカナリアからも走り、
+// Why not: origin のリポジトリへ暗黙に起票しない。farm はテストからも走り、
 // 明示なしで公開リポジトリへ issue を作ると取り消せないため。
 //
 // ラベル `agent` は付けない。issue 駆動ループ（anytime-loop-start）が拾うのは、

@@ -6,8 +6,8 @@ on:
     - cron: '0 20 * * *'
   workflow_dispatch:
 
-# Marketplace CLI の spec。ci.yml / daily-build.yml / scripts/vscode-extension/build-*.sh /
-# scripts/acceptance/vsix-smoke.mjs の 4 系統で同じ版を使う。ここが単一の正。
+# Marketplace CLI の spec。ci.yml / daily-build.yml / scripts/vscode-extension/build-*.sh の
+# 3 系統で同じ版を使う。ここが単一の正。
 #
 # Why not `npx "$VSCE_SPEC"`: Windows runner を含む matrix では、
 # 既定シェルが PowerShell なので `$VSCE_SPEC` は環境変数ではなく未設定の

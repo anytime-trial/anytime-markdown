@@ -39,7 +39,7 @@
 ## 4. 関連する拡張機能
 
 - [Anytime Markdown](https://marketplace.visualstudio.com/items?itemName=anytime-trial.anytime-markdown) — WYSIWYG の Markdown 編集。Markdown の表を同じグリッドで全画面編集できる（[記法の解説](https://www.anytime-trial.com/markdown/table)）
-- [Anytime Graph](https://www.anytime-trial.com/cooccurrence) — グラフホワイトボードエディタ
+- [Anytime Graph](https://marketplace.visualstudio.com/items?itemName=anytime-trial.anytime-graph) — グラフホワイトボードエディタ
 - [Anytime Trail](https://marketplace.visualstudio.com/items?itemName=anytime-trial.anytime-trail) — 構造・品質・行動の可視化
 
 

@@ -129,7 +129,6 @@ export const ARCHITECTURE_LAYERS: readonly ArchLayer[] = [
         labelKey: 'visualization',
         nodes: [
           { id: 'graph-core', label: 'graph-core', pkg: 'graph-core' },
-          { id: 'graph-viewer', label: 'graph-viewer', pkg: 'graph-viewer' },
           { id: 'cooccurrence-viewer', label: 'cooccurrence-viewer', pkg: 'cooccurrence-viewer' },
           { id: 'chart-core', label: 'chart-core', pkg: 'chart-core' },
         ],

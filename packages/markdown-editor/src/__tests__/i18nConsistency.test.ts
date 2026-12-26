@@ -23,7 +23,7 @@ describe('markdown-core i18n consistency', () => {
     expect(jaKeys).toEqual(enKeys);
   });
 
-  test('Graph namespace は markdown-core から除外されている（graph-viewer へ移動済み）', () => {
+  test('Graph namespace は markdown-core から除外されている', () => {
     expect((jaMessages as Record<string, unknown>).Graph).toBeUndefined();
     expect((enMessages as Record<string, unknown>).Graph).toBeUndefined();
   });

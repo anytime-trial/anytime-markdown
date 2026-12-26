@@ -29,7 +29,6 @@ export const ID_TO_PKG = {
   GC: ['graph-core'],
   CC: ['cms-core'],
   SC: ['spreadsheet-core'],
-  GV: ['graph-viewer'],
   SV: ['spreadsheet-viewer'],
   CV: ['cooccurrence-viewer'],
   WA: ['web-app'],

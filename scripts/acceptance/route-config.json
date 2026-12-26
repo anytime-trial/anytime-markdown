@@ -3,7 +3,6 @@
     "ui": [
       "packages/web-app/src/",
       "packages/markdown-editor/src/",
-      "packages/graph-viewer/src/",
       "packages/spreadsheet-viewer/src/",
       "packages/cooccurrence-viewer/src/",
       "packages/ui-core/src/"
@@ -35,7 +34,6 @@
   "categoryWeights": {
     "ui": 0.3,
     "packages": 0.5,
-    "loop": 0.5,
     "persistence": 1,
     "schema": 1,
     "security": 1

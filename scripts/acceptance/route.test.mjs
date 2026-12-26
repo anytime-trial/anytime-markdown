@@ -55,11 +55,10 @@ const TEST_CONFIG = {
     schema: ["packages/trail-activity/src/domain/schema/"],
     packages: ["basename:package.json"],
     security: [".github/workflows/"],
-    loop: [".claude/skills/anytime-loop-start/"],
   },
   highSeverityCategories: ["persistence", "schema", "security"],
   weights: { bugDensity: 0.35, centrality: 0.25, cochange: 0.15, category: 0.25 },
-  categoryWeights: { ui: 0.3, packages: 0.5, loop: 0.5, persistence: 1, schema: 1, security: 1 },
+  categoryWeights: { ui: 0.3, packages: 0.5, persistence: 1, schema: 1, security: 1 },
   thresholds: { machine: 0.2, human: 0.6 },
   autoRouteEnabled: false,
   minAutoRecords: 30,
@@ -78,15 +77,13 @@ test("matchCategoryFiles: prefix / basename: / 完全一致の 3 形式", () => 
   assert.deepEqual(matchCategoryFiles(files, ["scripts/"]), ["scripts/x.mjs"]);
 });
 
+test("loadRouteConfig: 本番の設定では auto 経路が既定で無効", () => {
+  assert.equal(loadRouteConfig().autoRouteEnabled, false);
+});
+
 test("classifyCategories: ヒットしたカテゴリのみ返す", () => {
   const r = classifyCategories(["packages/trail-db/src/TrailDatabase.ts", "docs/readme.md"], TEST_CONFIG);
   assert.deepEqual(Object.keys(r), ["persistence"]);
-});
-
-test("loadRouteConfig: loop カテゴリは canary-config の loopPaths が注入される（単一の正）", () => {
-  const cfg = loadRouteConfig();
-  assert.ok(cfg.categories.loop.includes(".claude/skills/anytime-loop-start/"));
-  assert.equal(cfg.autoRouteEnabled, false);
 });
 
 test("extractCouplingFiles: pairs / edges の揺れを吸収し、未知形は空", () => {

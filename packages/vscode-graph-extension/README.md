@@ -10,8 +10,6 @@ Interview notes, review comments, and free-text survey answers hide their struct
 
 Anytime Graph edits co-occurrence networks (`*.cooc.json`) in a VS Code custom editor, so you can **let an AI generate the network and then refine it by hand** without leaving the editor.
 
-[**Try the online editor**](https://www.anytime-trial.com/cooccurrence)
-
 
 ## 1. Features
 
