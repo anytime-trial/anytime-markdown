@@ -1,6 +1,8 @@
 // anytime-reverse-spec の手順書に書いた sqlite3 クエリを、Trail DB の現行スキーマで実行する。
 // 手順書の SQL はビルドにも型検査にも掛からず、列の撤去(repo_name → repo_id)に追従しないまま
 // 出荷されたことがある。
+// スキルの正本は別リポジトリ（anytime-agent）にあり、ここからは読めない。fixtures/reverse-spec-sql/ は SQL を持つ
+// 手順書の写しで、スキルの側で SQL を変えたら写しも差し替える。
 
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -10,7 +12,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
-const skillDir = join(repoRoot, 'packages/vscode-agent-extension/skills/anytime-reverse-spec');
+const skillDir = join(repoRoot, 'scripts/fixtures/reverse-spec-sql');
 const tablesPath = join(repoRoot, 'packages/trail-activity/src/domain/schema/tables.ts');
 
 /** tables.ts の `export const <name> = \`...\`` から DDL を取り出す。時刻書式の GLOB は列の検証に関係しないため、何でも通す形に置き換える。 */

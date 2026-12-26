@@ -24,7 +24,7 @@ description: "anytime-markdown のコードを実装・修正・レビューす�
 
 ## 1. fail-open / fail-closed の使い分け（スコープ限定必須）
 
-- **補助機構**（ゲート・検知・スプール・ログ等、止まっても主機能を壊さないもの）は **fail-open** を既定とする。例外・読取失敗・パース不能は処理を止めず継続し、`[<機構名>] <context>: <message>` 形式の文脈付き `console.warn` で原因追跡可能な最小情報を残す（例: `agent-core/src/status/loopDetector.ts` の `warnFailure`）。
+- **補助機構**（ゲート・検知・スプール・ログ等、止まっても主機能を壊さないもの）は **fail-open** を既定とする。例外・読取失敗・パース不能は処理を止めず継続し、`[<機構名>] <context>: <message>` 形式の文脈付き `console.warn` で原因追跡可能な最小情報を残す（例: anytime-agent リポジトリの `agent-core/src/status/loopDetector.ts` の `warnFailure`）。
 - **セキュリティ境界・信頼境界の検証**（認可・入力検証・境界チェック）は **fail-closed**。fail-open にすると境界チェックが素通りする（実例コメント: `trail-server/src/server/EmergencyApiHandler.ts:269`。OWASP Fail securely: 失敗は操作拒否と同じ実行パスを辿る）。
 - どちらか迷ったら「失敗時に開くと何が素通りするか」を問う。素通りするのが利便性なら fail-open、権限・データ保護なら fail-closed。
 
@@ -34,7 +34,7 @@ description: "anytime-markdown のコードを実装・修正・レビューす�
 
 ## 3. 判定結果・コマンドは kind discriminated union
 
-複数バリアントを持つ判定結果・コマンドは boolean / enum でなく `{ kind: '...' }` を判別子とするユニオン型で表現し、バリアントごとの付随情報（`reason` 等）を型で保証する（例: `agent-core/src/status/airspace.ts` の `GateVerdict`）。switch の網羅性チェックと併用する。
+複数バリアントを持つ判定結果・コマンドは boolean / enum でなく `{ kind: '...' }` を判別子とするユニオン型で表現し、バリアントごとの付随情報（`reason` 等）を型で保証する（例: anytime-agent リポジトリの `agent-core/src/status/airspace.ts` の `GateVerdict`）。switch の網羅性チェックと併用する。
 
 ## 4. 戦略・アダプタ実装は readonly id 判別子
 

@@ -36,7 +36,7 @@ runs:
         # passes it via the `exclude` input instead of editing this list.
         ALL="cms-core mcp-cms mcp-cms-remote mcp-graph mcp-markdown mcp-trail \
              spreadsheet-core trace-core trail-activity trail-db trail-caravan-book \
-             trail-server database-core database-viewer agent-core \
+             trail-server database-core database-viewer \
              markdown-eval-core \
              chart-core code-analysis-core code-analysis-python \
              code-analysis-typescript markdown-catalog markdown-react-islands \

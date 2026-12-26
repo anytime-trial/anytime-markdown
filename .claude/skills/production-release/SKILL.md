@@ -5,9 +5,9 @@ description: 本番リリース手順ガイド。「リリース」「本番リ�
 
 # VS Code 拡張機能リリース
 
-更新日: 2026-10-05
+更新日: 2026-12-26
 
-anytime-markdown / anytime-graph / anytime-trail / anytime-database / anytime-sheet / anytime-agent / anytime-history / anytime-extension-pack VS Code 拡張機能および web-app のリリース手順。
+anytime-markdown / anytime-graph / anytime-trail / anytime-database / anytime-sheet / anytime-history / anytime-extension-pack VS Code 拡張機能および web-app のリリース手順。
 
 ## 実行モデル
 
@@ -42,10 +42,9 @@ git pull origin develop     # 最新化
 | --- | --- | --- | --- |
 | **markdown 系** | `publish-markdown` / `v<x>` | `package.json` (root), `packages/mcp-markdown`, `packages/markdown-editor`, `packages/markdown-rich-editor`, `packages/vscode-markdown-extension` | `markdown-core` は vendored tiptap で **0.0.0 固定**・bump 対象外。`version.ts` の `APP_VERSION` は root を動的参照 |
 | **graph 系** | `publish-graph` / `graph-v<x>` | `packages/graph-core`, `packages/mcp-graph`, `packages/vscode-graph-extension` | `graph-viewer` は独立バージョン |
-| **trail 系** | `publish-trail` / `trail-v<x>` | `packages/trail-activity`, `packages/vscode-trail-extension` | `trail-server` / `trail-viewer` / `trail-db` / `mcp-trail` / `trail-caravan-book` / `agent-core` は独立・bump 対象外（webpack 同梱）。VSIX は **per-platform 4 種**（`build-trail` matrix: linux/win32 × x64/arm64） |
+| **trail 系** | `publish-trail` / `trail-v<x>` | `packages/trail-activity`, `packages/vscode-trail-extension` | `trail-server` / `trail-viewer` / `trail-db` / `mcp-trail` / `trail-caravan-book` は独立・bump 対象外（webpack 同梱）。VSIX は **per-platform 4 種**（`build-trail` matrix: linux/win32 × x64/arm64） |
 | **database 系** | `publish-database` / `database-v<x>` | `packages/database-core`, `packages/database-viewer`, `packages/vscode-database-extension` | VSIX は **per-platform 4 種**（`build-database` matrix: linux/win32 × x64/arm64。**darwin なし**） |
 | **sheet 系** | `publish-sheet` / `sheet-v<x>` | `packages/spreadsheet-core`, `packages/spreadsheet-viewer`, `packages/vscode-sheet-extension` | — |
-| **agent 系** | `publish-agent` / `agent-v<x>` | `packages/vscode-agent-extension` | `agent-core` は独立バージョン |
 | **diagram 系** | `publish-diagram` / `diagram-v<x>` | `packages/diagram-core`, `packages/diagram-viewer`, `packages/mcp-diagram`, `packages/vscode-diagram-extension` | 2026-09-21 追加。VSIX は `ci` ジョブが `vsix-diagram-ci` として artifact 化する |
 | **history 系** | `publish-history` / `history-v<x>` | `packages/vscode-history-extension` | `trace-core` / `trace-viewer` / `trace-agent-node` は独立バージョン |
 | **extension pack 系** | `publish-extension-pack` / `pack-v<x>` | `packages/vscode-extension-pack` | メタパッケージ |
@@ -166,7 +165,6 @@ git diff --name-only origin/master...HEAD -- packages/ | cut -d/ -f2 | sort | un
 ```
 
 **単独系統の更新（各 package.json の version を手動で更新）:**
-- **agent 系**: `packages/vscode-agent-extension/package.json`
 - **diagram 系**: `packages/diagram-core` / `packages/diagram-viewer` / `packages/mcp-diagram` / `packages/vscode-diagram-extension` の 4 つを同一バージョンに統一
 - **history 系**: `packages/vscode-history-extension/package.json`
 - **cms-remote 系**: `packages/mcp-cms-remote/package.json`
@@ -272,7 +270,7 @@ bash scripts/check-test-safety.sh --all  # 保護領域書込・new TrailDatabas
 # 5-2: ユニットテスト
 # 対象を固定列挙しない。jest 設定を持つワークスペースを実測列挙してから、各パッケージ自身の
 # test スクリプト（--passWithNoTests や NODE_OPTIONS の要否がパッケージごとに違う）で個別実行する。
-# 固定リストは変更パッケージを取りこぼす（agent-core / vscode-common / trail-db / trail-server /
+# 固定リストは変更パッケージを取りこぼす（vscode-common / trail-db / trail-server /
 # trail-caravan-book / mcp-trail / 各 vscode-*-extension が漏れていた実績あり）。
 for d in packages/*/; do
   [ -f "$d/jest.config.js" ] || [ -f "$d/jest.config.ts" ] || [ -f "$d/jest.config.cjs" ] || continue
@@ -287,10 +285,10 @@ done
 # 5-3: E2E・カバレッジ・ビルド
 cd packages/web-app && E2E_COVERAGE=1 npx playwright test --project=chromium
 cd packages/web-app && npx next build
-# 拡張機能のビルドは 6 本すべて（リリース対象外の系統も依存の影響を検出するため回す）
+# 拡張機能のビルドは 5 本すべて（リリース対象外の系統も依存の影響を検出するため回す）
 root=packages
 for p in vscode-markdown-extension vscode-graph-extension vscode-trail-extension \
-         vscode-database-extension vscode-agent-extension vscode-history-extension; do
+         vscode-database-extension vscode-history-extension; do
   ( cd "$root/$p" && npx webpack --mode production ) || echo "FAIL $p"
 done
 ```
@@ -396,13 +394,6 @@ npx @vscode/vsce@3.9.2 package --no-dependencies
 ```
 `anytime-diagram-<version>.vsix` が生成されることを確認する。
 
-**agent 系:**
-```bash
-cd packages/vscode-agent-extension
-npx @vscode/vsce@3.9.2 package --no-dependencies
-```
-`anytime-agent-<version>.vsix` が生成されることを確認する。
-
 **history 系:**
 ```bash
 cd packages/vscode-history-extension
@@ -494,11 +485,11 @@ master PR の CI は品質ゲートとして全項目を実行する:
 
 master PR の CI が全通過したらマージする。
 
-master へのマージ後、GitHub Actions が自動で以下を実行する（markdown 系・graph 系・trail 系・database 系・sheet 系・agent 系・diagram 系・history 系・extension pack 系それぞれ独立した publish ジョブ）:
+master へのマージ後、GitHub Actions が自動で以下を実行する（markdown 系・graph 系・trail 系・database 系・sheet 系・diagram 系・history 系・extension pack 系それぞれ独立した publish ジョブ）:
 - `ci.yml` の CI ジョブで拡張機能ビルド・VSIX を作成（テスト等は master push ではスキップ）
 - trail 系・database 系は `ci.yml` の `build-trail` / `build-database` matrix が per-platform で各 4 VSIX を生成し、続けて publish-trail / publish-database ジョブを実行
 - Marketplace に公開（バージョンが変わっていない系統はタグが既存のためスキップ）
-- git タグを自動作成・push（markdown 系: `v<version>`、graph 系: `graph-v<version>`、trail 系: `trail-v<version>`、database 系: `database-v<version>`、sheet 系: `sheet-v<version>`、agent 系: `agent-v<version>`、diagram 系: `diagram-v<version>`、history 系: `history-v<version>`、extension pack 系: `pack-v<version>`）
+- git タグを自動作成・push（markdown 系: `v<version>`、graph 系: `graph-v<version>`、trail 系: `trail-v<version>`、database 系: `database-v<version>`、sheet 系: `sheet-v<version>`、diagram 系: `diagram-v<version>`、history 系: `history-v<version>`、extension pack 系: `pack-v<version>`）
 - GitHub Release を自動作成（VSIX 添付 + リリースノート自動生成）
 
 ### Step 10: 公開確認
@@ -544,9 +535,8 @@ npx @vscode/vsce@3.9.2 publish --packagePath \
   anytime-database-win32-arm64.vsix \
   --pat <token>
 
-# sheet / agent / history 系
+# sheet / history 系
 cd packages/vscode-sheet-extension && npx @vscode/vsce@3.9.2 publish --no-dependencies --pat <token>
-cd packages/vscode-agent-extension && npx @vscode/vsce@3.9.2 publish --no-dependencies --pat <token>
 cd packages/vscode-history-extension && npx @vscode/vsce@3.9.2 publish --no-dependencies --pat <token>
 
 # extension pack 系
@@ -606,7 +596,7 @@ Marketplace に公開済みで問題が発覚した場合:
 [ ] e2e テスト通過（packages/web-app）
 [ ] E2E カバレッジ出力確認（coverage/coverage-final.json）
 [ ] next build 通過（packages/web-app）
-[ ] webpack ビルド通過（拡張機能 6 本）
+[ ] webpack ビルド通過（拡張機能 5 本）
 [ ] 新機能のテスト仕様書を人が確認し、仕様書と log.md の記録を docsRoot にコミットした（新機能が無ければ対象外）
 [ ] VSIX 生成済み（リリース対象の拡張機能・extension pack。trail 系・database 系は ci.yml の build-trail / build-database で各 4 VSIX を CI 生成）
 [ ] ローカルインストール完了（動作確認依頼は不要）
@@ -622,9 +612,9 @@ Marketplace に公開済みで問題が発覚した場合:
 
 - **トリガー**: master ブランチへの push（PR マージ時）
 - **処理**:
-  - `ci.yml`: CI ジョブ（テスト + ビルド + 拡張機能の VSIX 作成）→ publish-markdown / publish-graph / publish-history / publish-trail / publish-sheet / publish-agent / publish-database / publish-extension-pack ジョブ（並行実行、各 CI の VSIX を取得 → vsce publish → タグ作成 → GitHub Release 作成）
+  - `ci.yml`: CI ジョブ（テスト + ビルド + 拡張機能の VSIX 作成）→ publish-markdown / publish-graph / publish-history / publish-trail / publish-sheet / publish-database / publish-extension-pack ジョブ（並行実行、各 CI の VSIX を取得 → vsce publish → タグ作成 → GitHub Release 作成）
   - per-platform 系（trail / database）: `build-trail` / `build-database` matrix（4 プラットフォーム = linux/win32 × x64/arm64、darwin なし）が各 4 VSIX を生成 → publish-trail / publish-database ジョブが一括 publish → タグ作成 → GitHub Release 作成
-- **スキップ条件**: 同一バージョンのタグが既に存在する場合はスキップ（markdown 系: `v<version>`、graph 系: `graph-v<version>`、history 系: `history-v<version>`、trail 系: `trail-v<version>`、sheet 系: `sheet-v<version>`、agent 系: `agent-v<version>`、diagram 系: `diagram-v<version>`、database 系: `database-v<version>`、extension pack 系: `pack-v<version>`）
+- **スキップ条件**: 同一バージョンのタグが既に存在する場合はスキップ（markdown 系: `v<version>`、graph 系: `graph-v<version>`、history 系: `history-v<version>`、trail 系: `trail-v<version>`、sheet 系: `sheet-v<version>`、diagram 系: `diagram-v<version>`、database 系: `database-v<version>`、extension pack 系: `pack-v<version>`）
 - **必要な Secret**: `VSCE_PAT`（Azure DevOps Personal Access Token、全拡張機能で共有）
 
 ### VSCE_PAT の設定手順

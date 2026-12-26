@@ -13,7 +13,7 @@
 - ツール中立の単一の正にする理由: Codex を単独で起動した場合に読まれる指示は `AGENTS.md` だけ（`~/.codex/AGENTS.md` は未設置、`~/.codex/rules/` は実行許可ルールで指示ファイルではない。2026-09-13 実測）。Claude Code と同じ工程を回す入口を「開発プロセス」と「Codex 単独実行時の読み替え」に置いた。
 - 知識の正本を `<docsRoot>` の Markdown に置く理由: Open Knowledge Format の「プラットフォームでなく形式」原則。Trail DB と memory は正本から導出される検索インデックス。
 - 設計原則「定常処理は決定論・LLM は意味的判断に限定」の抽出根拠: doctrine `<docsRoot>/spec/92.doctrine/principles.ja.md`。外部整合は Anthropic「finding the simplest solution possible, and only increasing complexity when needed」。
-- `anytime-dev-cycle` 規約の正本は `packages/vscode-agent-extension/skills/anytime-dev-cycle/SKILL.md`。Claude Code では anytime-agent 拡張が `.claude/skills/` へ複製する（git 追跡外）。
+- `anytime-dev-cycle` 規約の正本は anytime-agent リポジトリの `packages/vscode-agent-extension/skills/anytime-dev-cycle/SKILL.md`。anytime-agent 拡張が `.claude/skills/` へ複製する（git 追跡外）。
 - マニュアルを本リポジトリ `docs/manual/` に置く理由（2026-08-19 移設）: 利用者が実利用時に参照する手順書で、共有ボリューム `<docsRoot>` を持たない環境でもチェックアウトだけで読める必要がある。マニュアル同士は相対リンク、設計書への参照は `/spec/...` 表記のまま残す（リポジトリ単体で解決できない点は許容）。
 - Codex 段6 の自己レビューの結果をタスクの `log.md` に書く理由: 指摘への対処を、ほかの判断と同じ場所で Trail に残すため（書式は `anytime-dev-cycle` §2.4）。
 - Codex に mcp-trail が未設定（`codex mcp list` が空）のため、段5 ドリフト検知・Flight Record・ドクトリン接地は縮退となる。
@@ -28,6 +28,6 @@
 - `search_caravan_book` の採択根拠と観測計画: `<docsRoot>/proposal/20260809-knowledge-graph-utilization.ja.md`（2026-08-09 配線）。
 - ドクトリン接地判断（D2）の昇格経緯: 2026-08-05 に人の承認で昇格（母数 27 件・一致率 93.3%・引用解決率 97.1%・代行可能率 41.7%）。`underspecified_points` は DCT-14（2026-08-07）、severity の 6 トリガーと質問の 1 対 1 対応は DCT-19（2026-08-15）。2026-08-19 実測で `underspecified` 28 件に対し解消 2 件・代行 0 件だったため、質問を論点と 1 対 1 に対応させる規則を追加した。
 - 修正方針の既定がベストプラクティス案である理由: 2026-08-05 のユーザー指示。global の既定と同じだが、方針が明示されている状態を保つため節を残す。
-- airspace の生存判定をプロセス実在にする理由: アイドル中のセッションを「終了済み」と誤判定しないため。実装は `packages/agent-core/src/status/airspace.ts` の `isClaimLive`、SessionStart ゲートは `evaluateSessionStartGate`、Bash ゲートは `evaluateBashGate`。脱出口をコマンド行に置くのはフックの `process.env` に環境変数が届かないため。
+- airspace の生存判定をプロセス実在にする理由: アイドル中のセッションを「終了済み」と誤判定しないため。実装は anytime-agent リポジトリの `packages/agent-core/src/status/airspace.ts` の `isClaimLive`、SessionStart ゲートは `evaluateSessionStartGate`、Bash ゲートは `evaluateBashGate`。脱出口をコマンド行に置くのはフックの `process.env` に環境変数が届かないため。
 - プロジェクト固有スキル表は旧 `.claude/rules/` から移行したルール系スキルの抜粋（常時ロードの progressive disclosure 化）。
 - Trail MCP のサーバ名は `.mcp.json` の定義に従う（2026-08-05 に重複定義 `mcp-trail` / `trail` を一本化）。
