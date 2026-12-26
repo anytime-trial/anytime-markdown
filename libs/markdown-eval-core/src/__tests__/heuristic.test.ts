@@ -168,3 +168,52 @@ describe('scoreHeuristic', () => {
     expect(s.completeness).toBe(0.5);
   });
 });
+
+describe('extractHeadings: 見出しでない行を数えない', () => {
+  it('コードフェンスの中の # 行を見出しにしない', () => {
+    const text = '## 導入\n\n```bash\n# install deps\nnpm ci\n```\n\n~~~yaml\n# comment\n~~~\n';
+    expect([...extractHeadings(text)]).toEqual(['導入']);
+  });
+
+  it('閉じていないフェンスの後ろは、文末までコードとして扱う', () => {
+    expect([...extractHeadings('## a\n```\n## b\n')]).toEqual(['a']);
+  });
+
+  it('開始より短いフェンスや別の記号では閉じない', () => {
+    const text = '````\n```\n## inside\n~~~\n````\n## outside';
+    expect([...extractHeadings(text)]).toEqual(['outside']);
+  });
+
+  it('冒頭の frontmatter の # コメントを見出しにしない', () => {
+    const text = '---\ntitle: x\n# yaml comment\n---\n\n# 本文';
+    expect([...extractHeadings(text)]).toEqual(['本文']);
+  });
+
+  it('# が 7 個以上の行は見出しにしない', () => {
+    expect(extractHeadings('####### too deep').size).toBe(0);
+    expect(extractHeadings('###### deepest').has('deepest')).toBe(true);
+  });
+
+  it('閉じ記号つきの見出しは、記号を除いて同じ見出しとして扱う', () => {
+    expect([...extractHeadings('## 概要 ##')]).toEqual(['概要']);
+    expect([...extractHeadings('## C# ')]).toEqual(['c#']);
+  });
+
+  it('CRLF の改行でも同じ見出しになる', () => {
+    expect([...extractHeadings('## 概要\r\n```\r\n# x\r\n```\r\n')]).toEqual(['概要']);
+  });
+});
+
+describe('scoreHeuristic: コードフェンスの中身で見出しの採点が変わらない', () => {
+  it('章構成が同じなら、コード内のコメントが違っても completeness は 1', () => {
+    const golden = '## 導入\n\n```bash\n# install deps\nnpm ci\n```\n';
+    const candidate = '## 導入\n\n```bash\nnpm ci\n```\n';
+    expect(scoreHeuristic(golden, candidate).completeness).toBe(1);
+  });
+
+  it('golden の見出しが candidate のコード例にしか無ければ、completeness は 0', () => {
+    const golden = '## 概要\n';
+    const candidate = '```md\n## 概要\n```\n';
+    expect(scoreHeuristic(golden, candidate).completeness).toBe(0);
+  });
+});

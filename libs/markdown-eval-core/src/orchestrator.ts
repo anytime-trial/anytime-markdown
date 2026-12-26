@@ -1,14 +1,26 @@
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 
-import { listDocuments, pairDocuments } from './document';
+import { listDocuments, pairDocuments, resolveInside, selectGoldenFiles } from './document';
 import { truncate } from './excerpt';
 import { scoreHeuristic } from './heuristic';
-import type { DocumentPair, EvaluateReverseSpecInput, EvaluateReverseSpecOutput } from './types';
+import type { DocumentPair, EvaluateReverseSpecInput, EvaluateReverseSpecOutput, UnreadableDocument } from './types';
 
 const DEFAULT_DOCUMENT_GLOB = '**/*.ja.md';
 const DEFAULT_EXCLUDE_GLOBS: readonly string[] = ['_eval/**'];
 const DEFAULT_MAX_EXCERPT_CHARS = 15000;
+
+type ReadResult = { ok: true; content: string } | { ok: false; reason: string };
+
+/** candidate の本文を読む。実パスが candidateDir の外にあるファイルは読まない。 */
+function readCandidate(candidateDir: string, relativePath: string): ReadResult {
+  try {
+    const realPath = resolveInside(candidateDir, relativePath);
+    if (realPath === undefined) return { ok: false, reason: 'resolves outside candidateDir' };
+    return { ok: true, content: readFileSync(realPath, 'utf8') };
+  } catch (err) {
+    return { ok: false, reason: err instanceof Error ? err.message : String(err) };
+  }
+}
 
 /**
  * markdown-eval-core のエントリポイント。
@@ -26,25 +38,19 @@ export async function evaluateReverseSpec(
   const maxExcerptChars = input.maxExcerptChars ?? DEFAULT_MAX_EXCERPT_CHARS;
 
   const candidatePaths = await listDocuments(input.candidateDir, documentGlob, excludeGlobs);
-  const { matched, unmatchedReference, unmatchedCandidate } = pairDocuments(
-    input.goldenFiles,
-    candidatePaths,
-  );
+  const goldenFiles = selectGoldenFiles(input.goldenFiles, documentGlob, excludeGlobs);
+  const { matched, unmatchedReference, unmatchedCandidate } = pairDocuments(goldenFiles, candidatePaths);
 
   const pairs: DocumentPair[] = [];
+  const unreadable: UnreadableDocument[] = [];
   for (const m of matched) {
-    const candidateAbsPath = join(input.candidateDir, m.candidateRelativePath);
-    let candidateContent: string;
-    try {
-      candidateContent = readFileSync(candidateAbsPath, 'utf8');
-    } catch (err) {
-      // ペアリング後に candidate ファイルが消えた等、稀なレースを許容しスキップ
-      console.error(
-        `[markdown-eval-core] failed to read candidate ${candidateAbsPath}:`,
-        err instanceof Error ? err.message : err,
-      );
+    const read = readCandidate(input.candidateDir, m.candidateRelativePath);
+    if (!read.ok) {
+      // 列挙の後にファイルが消えた場合などに起きる。評価から漏れた章を、呼び出し側が戻り値で特定できるようにする。
+      unreadable.push({ file: m.relativePath, reason: read.reason });
       continue;
     }
+    const candidateContent = read.content;
 
     const heuristic = scoreHeuristic(m.golden.content, candidateContent);
     const goldenExcerpt = truncate(m.golden.content, maxExcerptChars);
@@ -64,12 +70,13 @@ export async function evaluateReverseSpec(
 
   return {
     pairs,
+    unreadable,
     unmatched: {
       reference: unmatchedReference,
       candidate: unmatchedCandidate,
     },
     meta: {
-      golden_count: input.goldenFiles.length,
+      golden_count: goldenFiles.length,
       candidate_count: candidatePaths.length,
       document_glob: documentGlob,
       exclude_globs: excludeGlobs,

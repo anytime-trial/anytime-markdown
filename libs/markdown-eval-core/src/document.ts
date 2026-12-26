@@ -1,5 +1,7 @@
-import { existsSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
+import { join, sep } from 'node:path';
 
+import picomatch from 'picomatch';
 import { glob } from 'tinyglobby';
 
 import type { GoldenFile } from './types';
@@ -23,8 +25,35 @@ export async function listDocuments(
     // POSIX 区切りで返す。Windows パスでも比較を安定化させるため
     absolute: false,
     expandDirectories: false,
+    // リンクは辿らない。rootDir の外にあるファイルを、評価の対象として読まないためである。
+    followSymbolicLinks: false,
   });
   return entries;
+}
+
+/**
+ * golden のうち、candidate の列挙と同じ条件（documentGlob に合い、excludeGlobs に合わない）のものを返す。
+ * 片側だけを絞ると、除外した文書が「golden にだけある文書」として残る。
+ */
+export function selectGoldenFiles(
+  goldenFiles: readonly GoldenFile[],
+  documentGlob: string,
+  excludeGlobs: readonly string[],
+): GoldenFile[] {
+  // 照合の設定は、tinyglobby が candidate の列挙で使うものに合わせる。
+  const isDocument = picomatch(documentGlob, { dot: false });
+  const isExcluded = excludeGlobs.length > 0 ? picomatch([...excludeGlobs], { dot: true }) : () => false;
+  return goldenFiles.filter((g) => isDocument(g.relativePath) && !isExcluded(g.relativePath));
+}
+
+/**
+ * rootDir からの相対パスを実パスへ解決する。実パスが rootDir の外なら undefined を返す。
+ * ファイルが無いなど、解決できないときは例外を投げる。
+ */
+export function resolveInside(rootDir: string, relativePath: string): string | undefined {
+  const root = realpathSync(rootDir);
+  const real = realpathSync(join(root, relativePath));
+  return real.startsWith(root.endsWith(sep) ? root : root + sep) ? real : undefined;
 }
 
 export interface MatchedPair {

@@ -1,7 +1,8 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import * as documentModule from '../document';
 import { evaluateReverseSpec } from '../orchestrator';
 
 describe('evaluateReverseSpec', () => {
@@ -130,5 +131,67 @@ describe('evaluateReverseSpec', () => {
     expect(r.pairs.map((p) => p.file)).toEqual(['README.md']);
     expect(r.meta.document_glob).toBe('*.md');
     expect(r.meta.exclude_globs).toEqual(['skip.md']);
+  });
+
+  it('両側にある除外対象を、unmatched にも件数にも含めない', async () => {
+    mkdirSync(join(tmp, '_eval'));
+    writeFileSync(join(tmp, '_eval', 'report.ja.md'), 'report');
+    writeFileSync(join(tmp, 'a.ja.md'), '# a');
+
+    const r = await evaluateReverseSpec({
+      goldenFiles: [
+        { relativePath: 'a.ja.md', content: '# a' },
+        { relativePath: '_eval/report.ja.md', content: 'report' },
+        { relativePath: 'notes.txt', content: 'x' },
+      ],
+      candidateDir: tmp,
+    });
+
+    expect(r.pairs.map((p) => p.file)).toEqual(['a.ja.md']);
+    expect(r.unmatched).toEqual({ reference: [], candidate: [] });
+    expect(r.meta.golden_count).toBe(1);
+  });
+
+  it('フォルダ外へのリンクは読まず、golden だけにある文書として返す', async () => {
+    const candidateDir = join(tmp, 'candidate');
+    mkdirSync(candidateDir);
+    writeFileSync(join(tmp, 'secret.txt'), 'TOP-SECRET');
+    symlinkSync(join(tmp, 'secret.txt'), join(candidateDir, 'a.ja.md'));
+
+    const r = await evaluateReverseSpec({
+      goldenFiles: [{ relativePath: 'a.ja.md', content: '# a' }],
+      candidateDir,
+    });
+
+    expect(JSON.stringify(r)).not.toContain('TOP-SECRET');
+    expect(r.pairs).toEqual([]);
+    expect(r.unmatched.reference).toEqual(['a.ja.md']);
+  });
+
+  it('読めなかった candidate を unreadable に理由つきで返す', async () => {
+    // 列挙の後にファイルが消えた状態を、実在しない b.ja.md を列挙させて作る。
+    const listed = jest.spyOn(documentModule, 'listDocuments').mockResolvedValue(['a.ja.md', 'b.ja.md']);
+    writeFileSync(join(tmp, 'a.ja.md'), '# a');
+    try {
+      const r = await evaluateReverseSpec({
+        goldenFiles: [
+          { relativePath: 'a.ja.md', content: '# a' },
+          { relativePath: 'b.ja.md', content: '# b' },
+        ],
+        candidateDir: tmp,
+      });
+
+      expect(r.pairs.map((p) => p.file)).toEqual(['a.ja.md']);
+      expect(r.unreadable).toHaveLength(1);
+      expect(r.unreadable[0].file).toBe('b.ja.md');
+      expect(r.unreadable[0].reason).toMatch(/ENOENT/);
+    } finally {
+      listed.mockRestore();
+    }
+  });
+
+  it('読めない文書が無ければ unreadable は空', async () => {
+    const r = await evaluateReverseSpec({ goldenFiles: [], candidateDir: tmp });
+    expect(r.unreadable).toEqual([]);
   });
 });

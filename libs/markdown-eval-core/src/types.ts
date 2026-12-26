@@ -18,10 +18,10 @@ export interface EvaluateReverseSpecInput {
   candidateDir: string;
   /**
    * ペアリング対象ファイルの glob (省略時 "**\/*.ja.md")。
-   * glob 構文（tinyglobby / picomatch）。candidateDir からの相対。
+   * glob 構文（tinyglobby / picomatch）。candidateDir からの相対。golden の relativePath にも当てる。
    */
   documentGlob?: string;
-  /** ペアリング除外パターン (省略時 ["_eval/**"]) */
+  /** ペアリング除外パターン (省略時 ["_eval/**"])。golden と candidate の両方に当てる */
   excludeGlobs?: readonly string[];
   /** excerpt 切り出し上限 char 数 (省略時 15000) */
   maxExcerptChars?: number;
@@ -49,6 +49,13 @@ export interface DocumentPair {
   truncated: { golden: boolean; candidate: boolean };
 }
 
+export interface UnreadableDocument {
+  /** candidateDir からの相対パス */
+  file: string;
+  /** 読めなかった理由 */
+  reason: string;
+}
+
 export interface EvaluateReverseSpecOutput {
   /** ペア化された章 */
   pairs: DocumentPair[];
@@ -59,8 +66,11 @@ export interface EvaluateReverseSpecOutput {
     /** candidate にのみ存在 (追加された章の候補) */
     candidate: string[];
   };
+  /** ペアになったが、candidate 側を読めなかった章。pairs には含まれない */
+  unreadable: UnreadableDocument[];
   /** 実行メタデータ */
   meta: {
+    /** documentGlob と excludeGlobs で絞った後の golden の件数 */
     golden_count: number;
     candidate_count: number;
     document_glob: string;

@@ -105,14 +105,26 @@ function stripHeadingTrailing(s: string): string {
   return h;
 }
 
+const MAX_HEADING_LEVEL = 6;
+
+/** 閉じ記号（空白に続く末尾の # の連続。例: `## 概要 ##`）を除く。空白を挟まない # は本文として残す（例: `C#`）。 */
+function stripClosingSequence(s: string): string {
+  let end = s.length;
+  while (end > 0 && s.codePointAt(end - 1) === 0x23 /* '#' */) end--;
+  if (end === s.length) return s;
+  if (end === 0) return '';
+  const before = s.codePointAt(end - 1);
+  return before === 0x20 || before === 0x09 ? s.slice(0, end).trimEnd() : s;
+}
+
 /**
  * 1 行から見出しテキストを解析して返す。
- * 見出しでない行（'#' がない / '#' 直後に空白がない）は null を返す。
+ * 見出しでない行（'#' がない / '#' が 7 個以上 / '#' 直後に空白がない）は null を返す。
  */
 function parseHeadingLine(rawLine: string): string | null {
   let i = 0;
   while (i < rawLine.length && rawLine.codePointAt(i) === 0x23 /* '#' */) i++;
-  if (i === 0) return null;
+  if (i === 0 || i > MAX_HEADING_LEVEL) return null;
   let j = i;
   while (
     j < rawLine.length &&
@@ -121,13 +133,57 @@ function parseHeadingLine(rawLine: string): string | null {
     j++;
   }
   if (j === i) return null; // '#' の直後に空白がない (例: '#abc') は見出しではない
-  return stripHeadingTrailing(rawLine.slice(j).trim()).toLowerCase();
+  return stripHeadingTrailing(stripClosingSequence(rawLine.slice(j).trim())).toLowerCase();
+}
+
+/** 行頭の空白（3 個まで）に続くフェンス記号（` か ~ の 3 個以上の連続）を読む。 */
+function readFenceRun(line: string): { character: string; length: number; rest: string } | null {
+  let start = 0;
+  while (start < 3 && line[start] === ' ') start++;
+  const character = line[start];
+  if (character !== '`' && character !== '~') return null;
+  let end = start;
+  while (line[end] === character) end++;
+  if (end - start < 3) return null;
+  return { character, length: end - start, rest: line.slice(end) };
+}
+
+/**
+ * 見出しを探す対象の行（コードフェンスと冒頭の frontmatter の外）を返す。
+ * フェンスの規則は packages/mcp-markdown の getOutline に合わせる。
+ */
+function headingCandidateLines(text: string): string[] {
+  const lines = text.split('\n').map((line) => (line.endsWith('\r') ? line.slice(0, -1) : line));
+  let index = 0;
+  if (lines[0] === '---') {
+    const end = lines.indexOf('---', 1);
+    if (end !== -1) index = end + 1;
+  }
+
+  const result: string[] = [];
+  let fence: { character: string; length: number } | undefined;
+  for (; index < lines.length; index++) {
+    const line = lines[index];
+    const run = readFenceRun(line);
+    if (fence) {
+      // 閉じるのは、同じ記号が開始以上の長さで並び、後ろに空白しか無い行である。
+      if (run?.character === fence.character && run.length >= fence.length && run.rest.trim() === '') fence = undefined;
+      continue;
+    }
+    // ` のフェンスは、情報文字列に ` を含むと開始にならない（インラインコードである）。
+    if (run && (run.character === '~' || !run.rest.includes('`'))) {
+      fence = { character: run.character, length: run.length };
+      continue;
+    }
+    result.push(line);
+  }
+  return result;
 }
 
 export function extractHeadings(text: string): Set<string> {
   const result = new Set<string>();
-  for (const rawLine of text.split('\n')) {
-    const h = parseHeadingLine(rawLine);
+  for (const line of headingCandidateLines(text)) {
+    const h = parseHeadingLine(line);
     if (h && h.length > 0) result.add(h);
   }
   return result;
