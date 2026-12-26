@@ -8,8 +8,6 @@
 
 Opening a `.csv` in a text editor turns a table into a wall of commas. Anytime Sheet registers a Custom Editor so `.sheet`, `.csv`, and `.tsv` files open as a grid you can actually work in, without leaving the editor or round-tripping through another application.
 
-**[Try the online editor](https://www.anytime-trial.com/sheet)**
-
 
 ## 1. What You Can Do
 
@@ -41,7 +39,7 @@ For an existing `.csv` that you would rather read as text, right-click it and ch
 ## 4. Related Extensions
 
 - [Anytime Markdown](https://marketplace.visualstudio.com/items?itemName=anytime-trial.anytime-markdown) — WYSIWYG Markdown editing. Markdown tables can be edited full-screen in the same grid ([syntax guide](https://www.anytime-trial.com/en/markdown/table))
-- [Anytime Graph](https://www.anytime-trial.com/en/cooccurrence) — graph whiteboard editor
+- [Anytime Graph](https://marketplace.visualstudio.com/items?itemName=anytime-trial.anytime-graph) — graph whiteboard editor
 - [Anytime Trail](https://marketplace.visualstudio.com/items?itemName=anytime-trial.anytime-trail) — structure, quality, and behavior visualization
 
 

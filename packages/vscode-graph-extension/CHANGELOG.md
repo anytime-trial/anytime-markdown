@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [1.3.7] - 2026-12-26
+
+### Changed
+
+- Removed the link to the online editor from the README, because the web page it pointed to has been removed. The extension itself is unchanged.
+
 ## [1.3.6] - 2026-12-21
 
 ### Fixed

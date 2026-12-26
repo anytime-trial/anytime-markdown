@@ -9,7 +9,6 @@ export default tseslint.config(
   {
     ignores: [
       "**/node_modules", "**/dist", "**/.next", "**/out", "**/public/sw*",
-      "packages/vscode-extension/**", "packages/mobile-app/**",
       "jest.config.js", "**/*.test.*", "**/__tests__/**", "**/testUtils/**",
     ],
   },

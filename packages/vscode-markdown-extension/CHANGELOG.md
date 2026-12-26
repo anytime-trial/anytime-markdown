@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.30.2] - 2026-12-26
+
+### Changed
+
+- The bundled `anytime-markdown-output` skill now describes `c4Scope` as a way to find the design documents that cover changed code. The description of the `check_alignment` tool was removed.
+
+### Editor Core (markdown-editor / markdown-rich-editor)
+
+- Removed unused translation keys. The editor behaves the same.
+
 ## [1.30.1] - 2026-12-26
 
 ### Security

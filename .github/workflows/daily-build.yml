@@ -6,16 +6,16 @@ on:
     - cron: '0 20 * * *'
   workflow_dispatch:
 
-# Marketplace CLI の spec。ci.yml / daily-build.yml / scripts/vscode-extension/build-*.sh /
-# scripts/acceptance/vsix-smoke.mjs の 4 系統で同じ版を使う。ここが単一の正。
+# Marketplace CLI の spec。ci.yml / daily-build.yml / scripts/vscode-extension/build-*.sh の
+# 3 系統で同じ版を使う。ここが単一の正。
 #
-# Why not `npx "$VSCE_SPEC"`: build-trail / build-database の matrix は windows-2022 を含み、
-# Windows runner の既定シェルは PowerShell なので `$VSCE_SPEC` は環境変数ではなく未設定の
+# Why not `npx "$VSCE_SPEC"`: Windows runner を含む matrix では、
+# 既定シェルが PowerShell なので `$VSCE_SPEC` は環境変数ではなく未設定の
 # PowerShell 変数として空に展開される（2026-09-13 に 4 ジョブが
 # "The variable '$VSCE_SPEC' cannot be retrieved because it has not been set." で落ちた）。
 # `${{ env.VSCE_SPEC }}` はシェルに渡る前に展開されるためどの runner でも同じに動く。
 env:
-  VSCE_SPEC: "@vscode/vsce@3.9.2"
+  VSCE_SPEC: "@vscode/vsce@4.1.1"
 
 jobs:
   build:
@@ -120,22 +120,6 @@ jobs:
       - name: Package graph VSIX
         run: npx "${{ env.VSCE_SPEC }}" package --no-dependencies
         working-directory: packages/vscode-graph-extension
-
-      - name: Build trail extension
-        run: npm run package
-        working-directory: packages/vscode-trail-extension
-
-      - name: Package trail VSIX
-        run: npx "${{ env.VSCE_SPEC }}" package --no-dependencies
-        working-directory: packages/vscode-trail-extension
-
-      - name: Build agent extension
-        run: npm run package
-        working-directory: packages/vscode-agent-extension
-
-      - name: Package agent VSIX
-        run: npx "${{ env.VSCE_SPEC }}" package --no-dependencies
-        working-directory: packages/vscode-agent-extension
 
       - name: Package extension pack VSIX
         run: npx "${{ env.VSCE_SPEC }}" package --no-dependencies

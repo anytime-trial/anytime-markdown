@@ -6,6 +6,32 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.61.0] - 2026-12-26
+
+### Removed
+
+- Removed these screens. Their URLs now return 404:
+  - Trail viewer (`/trail`)
+  - Trace viewer (`/report/trace`)
+  - Graph editor (`/graph`)
+  - Co-occurrence network (`/cooccurrence`)
+  - Genealogy diagram (`/diagram`). The genealogy fence preview in the Markdown editor is still available.
+  - Database viewer (`/database`)
+  - Spreadsheet editor (`/sheet`)
+- Removed the APIs behind the Trail and trace viewers: `/api/trail`, `/api/trace`, `/api/c4`, `/api/code-graph`, `/api/docs-index`, `/api/defect-risk`, `/api/hotspot` and `/api/temporal-coupling`.
+- Removed the embedded Trail viewer and the footer link to `/trail` from the press page. The Trail sections now link to the Marketplace.
+- These environment variables are no longer used: `NEXT_PUBLIC_SHOW_GRAPH`, `NEXT_PUBLIC_SHOW_DIAGRAM`, `NEXT_PUBLIC_SHOW_SHEET`, `NEXT_PUBLIC_SHOW_UNLIMITED`, `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
+
+### Changed
+
+- The architecture page no longer lists the Trail, Agent, Database and trace packages, which were moved to other repositories or removed. The three extensions still appear by name.
+- The privacy page no longer mentions the backend service used only by the Trail viewer.
+- The Agent link on the press page now points to the `anytime-agent` repository.
+
+### CI/CD
+
+- The VS Code extensions are now published to the Marketplace with Trusted Publishing (OIDC) instead of a personal access token.
+
 ## [0.60.0] - 2026-12-26
 
 ### Changed

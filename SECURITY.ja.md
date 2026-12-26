@@ -56,7 +56,6 @@ GitHub の非公開報告を使ってください: [**脆弱性を報告する**
 
 - `mcp-cms` は `DOTENV_CONFIG_PATH` で指定したローカル `.env` から S3 の資格情報を読む
 - `read_google_doc` は `GOOGLE_SERVICE_ACCOUNT_KEY_PATH` のパスから Google サービスアカウントキーを読む。未設定ならこのツール自体が登録されない
-- `mcp-trail` と Anytime Trail 拡張は、ワークスペース内 `.anytime/` 配下の SQLite データベース（AI セッション履歴を含む）を読む
 - Anytime Agent 拡張はホームディレクトリの Claude Code ・ Codex のセッションファイル（`~/.claude/projects` ・ `~/.codex/sessions`）を読む
 
 `.gitignore` は `.env*`（`*.example` を除く）・ `*service-account*.json` ・ `*.pem` を除外しており、これらが誤ってコミットへ入らないようにしています。本プロジェクトが資格情報・セッション記録・ワークスペースの内容を、あってはならない場所（ログファイル・配布物・外向きのリクエスト）へ書き出す経路を見つけた場合は、対象範囲内なので報告してください。

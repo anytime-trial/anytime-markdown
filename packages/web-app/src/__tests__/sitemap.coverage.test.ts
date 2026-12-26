@@ -172,8 +172,6 @@ describe("sitemap", () => {
     const paths = result.map((entry) => entry.url.replace(/^https?:\/\/[^/]+/, ""));
     // app/docs/ に page.tsx が無い（404 を申告していた）
     expect(paths).not.toContain("/docs");
-    // /trail は noindex にしたため、サイトマップ掲載は矛盾シグナルになる
-    expect(paths).not.toContain("/trail");
   });
 
   it("keeps report pages when the docs layout fails", async () => {

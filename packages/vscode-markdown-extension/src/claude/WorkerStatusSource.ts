@@ -4,7 +4,8 @@
 // editing 監視に必要な読み取りだけを fetch で行う薄いソースを持つ。
 //
 // HTTP 契約（パス・エンベロープ形）の正は agent-core の AgentStatusWorker / AgentStatusClient。
-// 変更時は両者を揃える（agent 拡張は agent-core のクライアントを使う）。
+// agent-core は別リポジトリ（anytime-agent）にあり、同リポジトリの workerStatusContract.test.ts がこの読み方を
+// 書き写して固定している。変更時は両者を揃える。
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';

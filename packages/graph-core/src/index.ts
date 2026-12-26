@@ -126,5 +126,5 @@ export type {
   CooccurrenceSliceTarget,
   CooccurrenceTimeline,
 } from './presets/index';
-// React 依存の canvas ラッパー（useCanvasBase）は
-// @anytime-markdown/graph-react-islands へ分離。graph-core 本体は React-free。
+// graph-core 本体は React-free。React 依存の canvas ラッパー（useCanvasBase）を持っていた
+// graph-react-islands は、唯一の利用元だった trace-viewer とともに削除した。

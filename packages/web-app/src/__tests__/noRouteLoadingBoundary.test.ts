@@ -11,8 +11,7 @@
  * （Next 16 はメタデータもストリーミングするため）。
  *
  * ローディング表示が要るページは、ルート単位の `loading.tsx` ではなく**ページの内側**へ
- * `<Suspense>` を置く（`report/page.tsx` / `docs/view/page.tsx` / `report/trace/page.tsx` /
- * `report/trace/[file]/page.tsx` がその形）。内側に閉じれば、`notFound()` の判定は
+ * `<Suspense>` を置く（`report/page.tsx` / `docs/view/page.tsx` がその形）。内側に閉じれば、`notFound()` の判定は
  * 描画開始より前に済むためステータスが正しく返る。
  *
  * ステータスそのものの検証は `e2e/http-status.spec.ts`（実サーバーへの HTTP 要求）が担う。
@@ -60,8 +59,6 @@ describe("ルート単位の loading.tsx", () => {
     const pagesNeedingSuspense = [
       "[locale]/report/page.tsx",
       "[locale]/docs/view/page.tsx",
-      "[locale]/report/trace/page.tsx",
-      "[locale]/report/trace/[file]/page.tsx",
     ];
 
     for (const rel of pagesNeedingSuspense) {

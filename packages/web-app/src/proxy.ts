@@ -59,7 +59,7 @@ export function proxy(request: NextRequest) {
     // Markdown エディタでユーザーが任意の HTTPS 画像を埋め込めるよう広めに許可する
     "img-src 'self' data: blob: https:",
     "font-src 'self' data: https://fonts.gstatic.com",
-    `connect-src 'self' https://www.plantuml.com https://www.google-analytics.com https://region1.google-analytics.com https://www.googletagmanager.com https://platform.twitter.com https://apis.google.com https://www.googleapis.com${process.env.NEXT_PUBLIC_SUPABASE_URL ? " " + process.env.NEXT_PUBLIC_SUPABASE_URL : ""}${webImportConnectSrc}`,
+    `connect-src 'self' https://www.plantuml.com https://www.google-analytics.com https://region1.google-analytics.com https://www.googletagmanager.com https://platform.twitter.com https://apis.google.com https://www.googleapis.com${webImportConnectSrc}`,
     "worker-src 'self' blob:",
     // docs.google.com: Google Picker のファイル選択 UI は iframe で描画される
     // travel.anytime-trial.com: ランディングの街道マップ紹介欄が本番アプリをプレビュー埋め込みする
@@ -88,7 +88,7 @@ export const config = {
   matcher: [
     {
       // robots.txt / sitemap.xml / opengraph-image / twitter-image は app 直下の
-      // 特殊ファイルで、public/ 配下のアセット（icon.svg・images/**・sql/**.wasm）は
+      // 特殊ファイルで、public/ 配下のアセット（icon.svg・images/**）は
       // ロケールを持たない。除外しないと next-intl がロケール配下へ書き換えてしまい
       // 404 になる（middleware が rewrite する前は素通りしていたため、除外漏れが
       // 実害になるのはロケール書き換えを足した以降）。

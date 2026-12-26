@@ -232,7 +232,7 @@ export function applyEditorThemeCssVars(
 export function applyChromeTokens(root: HTMLElement, isDark: boolean): void {
   // 色の値は本パッケージの colors.ts が単一の出典。トークン名への写像と派生値
   // （slider rail / skeleton 地色 / switch の off 色等）の算出は ui-core が持つ
-  // （graph-viewer 等 ui-core を使う他パッケージが同じ供給手段を使えるようにするため）。
+  // （ui-core を使う他パッケージが同じ供給手段を使えるようにするため）。
   applyUiCoreChromeTokens(
     root,
     {

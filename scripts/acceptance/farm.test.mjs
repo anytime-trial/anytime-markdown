@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { applyGateReport, applyRouting, buildFlakyIssue, classifyRetryResults, fetchHumanDecision, partitionPendingLines, collectSpecs, escapeRegex, mergeVerdicts, VRT_TAG } from "./farm.mjs";
+import { applyRouting, buildFlakyIssue, classifyRetryResults, fetchHumanDecision, partitionPendingLines, collectSpecs, escapeRegex, VRT_TAG } from "./farm.mjs";
 
 test("escapeRegex は正規表現メタ文字をすべてリテラル化する", () => {
   const title = "初期表示の視覚回帰 (light) [a-z] $1 c++ ?";
@@ -49,32 +49,6 @@ test("buildFlakyIssue: 件名はテスト名だけで決まり、本文にコミ
   assert.equal(a.title, b.title);
   assert.match(a.body, /abc123/);
   assert.match(a.body, /quarantine\.json/);
-});
-
-test("mergeVerdicts: fail > not_run > pass の優先で合成する", () => {
-  assert.equal(mergeVerdicts("pass", "pass"), "pass");
-  assert.equal(mergeVerdicts("pass", "fail"), "fail");
-  assert.equal(mergeVerdicts("not_run", "fail"), "fail");
-  assert.equal(mergeVerdicts("pass", "not_run"), "not_run");
-  assert.equal(mergeVerdicts("not_run", "pass"), "not_run");
-});
-
-test("applyGateReport: applicable=false は無変更・fail は failedTests と notes を統合する", () => {
-  const base = { verdict: "pass", failedTests: ["t1"], notes: "base" };
-  assert.deepEqual(applyGateReport(base, { applicable: false, verdict: "fail", failedChecks: ["x"], notes: "n" }), base);
-  const merged = applyGateReport(base, {
-    applicable: true,
-    verdict: "fail",
-    failedChecks: ["canary:tick1:exit"],
-    notes: "canary fail: canary:tick1:exit",
-  });
-  assert.equal(merged.verdict, "fail");
-  assert.deepEqual(merged.failedTests, ["t1", "canary:tick1:exit"]);
-  assert.equal(merged.notes, "base / canary fail: canary:tick1:exit");
-  // pass ゲートは verdict を変えず notes だけ足す
-  const passed = applyGateReport(base, { applicable: true, verdict: "pass", failedChecks: [], notes: "canary pass (3 ticks)" });
-  assert.equal(passed.verdict, "pass");
-  assert.equal(passed.notes, "base / canary pass (3 ticks)");
 });
 
 test("applyRouting: auto / machine は route 差し替えのみ・human は pending 化して farm verdict を notes に残す", () => {

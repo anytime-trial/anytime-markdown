@@ -1,8 +1,11 @@
 # ドクトリン接地判断と What 承認の代行（D2）— 手順書
 
-更新日: 2026-12-21（What 承認に入る時点で Read する。常時ロードしない）
+更新日: 2026-12-26（What 承認に入る時点で Read する。常時ロードしない）
 
-中間承認（What 承認）を、ドクトリンに接地した判断へ段階的に移す。D2 では、低重大度で高可逆な What 承認をエージェントが代行する。正本は `<docsRoot>/spec/31.trail/16.doctrine-judgment/doctrine-judgment.ja.md`・`18.coverage-gate/coverage-gate.ja.md`・`24.judgment-log-ingest/judgment-log-ingest.ja.md`。判断の記録先はタスクの log.md だけで、Trail はそれを取り込む。log.md の書式は `<docsRoot>/guideline/agent-dev-process/document-definition/judgment-log.ja.md` §4 にある。
+中間承認（What 承認）を、ドクトリンに接地した判断へ段階的に移す。D2 では、低重大度で高可逆な What 承認をエージェントが代行する。正本は `<docsRoot>/spec/31.trail/16.doctrine-judgment/doctrine-judgment.ja.md`・`18.coverage-gate/coverage-gate.ja.md`・`24.judgment-log-ingest/judgment-log-ingest.ja.md`。判断の記録先はタスクの log.md だけで、Trail はそれを取り込む。log.md の書式は `<docsRoot>/guideline/document-definition/judgment-log.ja.md` §4 にある。
+
+> [!IMPORTANT]
+> 本リポジトリは mcp-trail を登録していない（trail 系を anytime-trail リポジトリへ移したため。2026-12-26）。`evaluate_doctrine_gate` を呼べないので、下の手順のうち代行は成立しない。What 承認は必ず AskUserQuestion で人に聞き、手順 2 の書式（`承認` と子項目の `根拠`・`却下案`・`想定失敗`・`成果物版`）で log.md に書く。手順の本文は、mcp-trail を登録し直したときのために残す。
 
 ## 手順
 

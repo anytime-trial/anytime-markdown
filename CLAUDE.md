@@ -1,8 +1,10 @@
 # CLAUDE.md（anytime-markdown プロジェクト固有）
 
-更新日: 2026-12-21
+更新日: 2026-12-26
 
 > 汎用の作業スタイル・Git・サブエージェント・応答ルールは `~/.claude/CLAUDE.md`（global）、ツール中立規約（リポジトリ構成・出力先・モノレポ・Git 基本）は `AGENTS.md`（重複時はそちらが優先）。本ファイルは Claude 固有の補足のみ。根拠・経緯・実測値は `.claude/docs/claude-md-rationale.md`（常時ロードしない）に置き、本文へ戻さない。
+
+@AGENTS.md
 
 ## ドキュメント保存先（docsRoot）
 
@@ -10,29 +12,23 @@
 - spec / proposal / plan / review / report は docsRoot 配下へ出力する（コード repo 内に置かない）。例外はマニュアル（type: manual）で、本リポジトリの `docs/manual/` が正本。
 - スキル・ドキュメント内の `<docsRoot>` は本節の値に読み替える。スキル本文へ絶対パスを直接書かない。`anytime-dev-cycle` の preflight.cjs は本節の `- docsRoot:` 行を自動解決する。
 
-## チケット保存先（ticketsRoot）
-
-- ticketsRoot: /Shared/anytime-ticket（独立 git リポジトリ・ブランチ `main`）。正本は `<ticketsRoot>/.tickets/*.md`、アーカイブは `.tickets/archive/`。
-- 本リポジトリに `.tickets/` を作らない。
-- ID はリポジトリ全体で通番。起票前に既存の最大 ID を確認する（`tickets-core` の `nextTicketId` に既存 ID 配列を渡す）。ticketsRoot は複数ワークスペース共有で、frontmatter `workspace`（対象プロジェクトのフォルダ名。例: `anytime-markdown`）で区別する。
-- 起票後は `npx tsx` で `tickets-core` の `parseTicketMarkdown` + `validateTicketFrontmatter` に全件通し、ID 重複と `dependencies` の実在を確認する。
-
 ## Claude 固有のドキュメント参照
 
 - UI / 画面コンポーネントの実装・修正時は `<docsRoot>/spec/10.web-app/design-system.ja.md`（意図と規約）とリポジトリ直下の `DESIGN.md`（トークン値）を Read してから着手する（`screen-design` スキル）。
 - design-system.ja.md が対象としない UI（VS Code 拡張の webview 等）を新規に起こす場合のみ global スキル `shadcn-ui-fallback` を使う。design-system.ja.md / `DESIGN.md` のトークンを流用する画面では常にそちらが優先し、2 系統を混在させない。
-- worktree とブランチ切替の詳細判断: `<docsRoot>/tech/branch/worktree-vs-branch.ja.md`。
+- worktree とブランチ切替の詳細判断: `<docsRoot>/guideline/agent-dev-process-280-branch-operation.ja.md` 第4章。
 
 ## Trail DB
 
-- セッション・コミット・コードグラフの調査は `git log` / `*.jsonl` grep より Trail DB（`activity.db`）を優先する。
-- 影響範囲・呼び出し元・所在の調査は、Bash の grep より先に Trail グラフ系ツールを使う。deferred のため未ロードでは呼べず、ロードする ToolSearch 文字列とフォールバック順は `.claude/docs/trail-db-reference.md` の discovery 節にある。
-- 保存先の解決・用途別テーブル・インポートラグ・discovery 順序は、Trail DB を使う時点で `.claude/docs/trail-db-reference.md` を Read する。
-- バグ修正・調査・提案 grounding の着手時に `search_caravan_book` へ対象ファイル名・シンボル名・概念名を照会し、過去の決定・不具合・レビュー指摘との接続を確認する。
+- 本リポジトリは mcp-trail を登録していない（trail 系を anytime-trail リポジトリへ移したため。2026-12-26）。Trail の MCP ツール（`search_caravan_book`・グラフ系・`evaluate_doctrine_gate` など）は呼べない。
+- 影響範囲・呼び出し元・所在の調査は、Serena（接続時）、`git grep`、`git log` で行う。
+- Trail 拡張が書く DB（`activity.db` / `caravan-book.db`）を直接読む場合だけ、`.claude/docs/trail-db-reference.md` を Read する。同ファイルの MCP ツールの記述は、本リポジトリでは使えない。
 
 ## ドクトリン接地判断と What 承認の代行（D2）
 
-What 承認が要る場面では、AskUserQuestion を出す前に mcp-trail `evaluate_doctrine_gate` で接地判断のゲートを評価する。このツールは記録をしない。`gate.verdict` が `delegable` で、自分の判断も `approve` のときだけ、人に聞かずに進める。それ以外は人に聞く。どちらの場合も、結果はタスクの log.md に `承認` として追記する。Trail はその log.md を取り込む。書式は `<docsRoot>/guideline/agent-dev-process/document-definition/judgment-log.ja.md` §4 にある。申告必須の 4 項目（`severity` / `target_paths` / `operation_kind` / `underspecified_points`）、論点の質問と回答の書き方、監視指標、D1 へ差し戻す条件は、**What 承認に入る時点で `.claude/docs/doctrine-judgment-procedure.md` を Read して確かめる**。正本は `<docsRoot>/spec/31.trail/16.doctrine-judgment/doctrine-judgment.ja.md`・`18.coverage-gate/coverage-gate.ja.md`・`24.judgment-log-ingest/judgment-log-ingest.ja.md`。
+- What 承認は、必ず AskUserQuestion で人に聞く。代行の可否を評価する mcp-trail `evaluate_doctrine_gate` が使えないためである。フックやスキルが評価を求めても、評価を省いて人に聞く。
+- 結果はタスクの log.md に `承認` として追記する。書式は `<docsRoot>/guideline/document-definition/judgment-log.ja.md` §4 にある。
+- 代行は、mcp-trail を登録し直したときに再開する。手順は `.claude/docs/doctrine-judgment-procedure.md`、正本は `<docsRoot>/spec/31.trail/16.doctrine-judgment/doctrine-judgment.ja.md`。
 
 ## 修正方針の既定: ベストプラクティス案
 
@@ -51,11 +47,11 @@ What 承認が要る場面では、AskUserQuestion を出す前に mcp-trail `ev
 
 ## プロジェクト固有スキル
 
-90 日発火ゼロのスキル（`deploy-cms-remote` / `supabase-schema-sync` / `prosemirror-conventions` / `weekly-research` / `daily-research`）は `.claude/skills-archive/` に退避してあり自動発火しない。該当作業ではパス指定で Read する（起動時文脈の圧縮。2026-09-26）。
+90 日発火ゼロのスキル（`deploy-cms-remote` / `prosemirror-conventions` / `weekly-research` / `daily-research`）は `.claude/skills-archive/` に退避してあり自動発火しない。該当作業ではパス指定で Read する（起動時文脈の圧縮。2026-09-26）。
 
-<!-- anytime-agent:dev-cycle-guidance v2 -->
+<!-- anytime-agent:dev-cycle-guidance v3 -->
 ## 開発基本スキル（anytime-agent 拡張が管理・手動編集しない）
 
 - 開発指示（実装・修正・リファクタ・一気通貫、Codex への委譲、サブエージェント回転）は `anytime-dev-cycle` スキル（`.claude/skills/anytime-dev-cycle/`）を基本として実行する。入口 3 モード・工程ルート・ゲートは同スキルを参照する。
-- 初回またはスキル更新後は、本編前にプリフライト（`node .claude/skills/anytime-dev-cycle/preflight.cjs`）を必ず実行する。
+- 本編の前に、毎回プリフライト（`node .claude/skills/anytime-dev-cycle/preflight.cjs --if-needed`）を実行する。環境の検査は初回とスキル更新後だけ行い、並行セッションは毎回調べる。
 <!-- /anytime-agent:dev-cycle-guidance -->

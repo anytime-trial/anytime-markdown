@@ -16,7 +16,7 @@
 
 ## 開発プロセス（Claude Code / Codex 共通）
 
-正本は `<docsRoot>/spec/01.process/anytime-development-process.ja.md` と `anytime-dev-cycle` 規約 `packages/vscode-agent-extension/skills/anytime-dev-cycle/SKILL.md`（Claude Code では `.claude/skills/anytime-dev-cycle/` へ複製される）。実装・修正・リファクタの指示を受けたら同規約 §0〜§6 を読んでから着手する。
+正本は `<docsRoot>/spec/01.process/anytime-development-process.ja.md` と `anytime-dev-cycle` 規約 `.claude/skills/anytime-dev-cycle/SKILL.md`。規約は anytime-agent 拡張が `.claude/skills/` へ配置する（Git の管理外。ソースは anytime-agent リポジトリ）。新しい clone や worktree で `.claude/skills/anytime-dev-cycle/` が無ければ、anytime-agent リポジトリ（<https://github.com/anytime-trial/anytime-agent>）の `packages/vscode-agent-extension/skills/anytime-dev-cycle/` を読む。それも読めなければ、縮退として報告して止める。実装・修正・リファクタの指示を受けたら同規約 §0〜§6 を読んでから着手する。
 
 ### 承認の対象（What を承認し、How は AI に委ねる）
 
@@ -50,8 +50,8 @@
 - コード品質: `~/.claude/rules/code-quality.md`、`.claude/skills/anytime-coding-conventions/SKILL.md`
 - マージ前レビュー: `~/.claude/docs/pre-merge-review.md`、レビュー観点: `~/.claude/skills/code-review-checklist/SKILL.md`
 - 外部取得コンテンツ: `~/.claude/rules/untrusted-content.md`
-- 委譲契約 6 点・中断規則: `packages/vscode-agent-extension/skills/anytime-dev-cycle/references/delegation.md` / `stopping-rules-playbook.md`
-- 作業別のプロジェクト規約: `.claude/skills/<name>/SKILL.md`（UI: `screen-design`、i18n / vanilla UI / SQLite（trail-activity）: `anytime-coding-conventions` の `references/`、ProseMirror: `prosemirror-conventions`、Supabase: `supabase-schema-sync`、レビュー結果の記録: `anytime-dev-cycle` §2.4、リリース: `production-release`）。90 日発火ゼロの `prosemirror-conventions` / `supabase-schema-sync` / `deploy-cms-remote` / `weekly-research` / `daily-research` は `.claude/skills-archive/<name>/SKILL.md` に退避してあり自動発火しない。該当作業ではパス指定で Read する。ドキュメントの執筆は `packages/vscode-agent-extension/skills/` の `anytime-doc-authoring`、構文・整形と既存文書の検索・部分編集は `packages/vscode-markdown-extension/skills/` の `anytime-markdown-output`。
+- 委譲契約 6 点・中断規則: `.claude/skills/anytime-dev-cycle/references/delegation.md` / `stopping-rules-playbook.md`
+- 作業別のプロジェクト規約: `.claude/skills/<name>/SKILL.md`（UI: `screen-design`、i18n / vanilla UI: `anytime-coding-conventions` の `references/`、ProseMirror: `prosemirror-conventions`、レビュー結果の記録: `anytime-dev-cycle` §2.4、リリース: `production-release`）。90 日発火ゼロの `prosemirror-conventions` / `deploy-cms-remote` / `weekly-research` / `daily-research` は `.claude/skills-archive/<name>/SKILL.md` に退避してあり自動発火しない。該当作業ではパス指定で Read する。ドキュメントの執筆は `.claude/skills/anytime-doc-authoring/`（anytime-agent 拡張が配置）、構文・整形と既存文書の検索・部分編集は `packages/vscode-markdown-extension/skills/` の `anytime-markdown-output`。
 
 ### 応答・報告
 
@@ -65,7 +65,7 @@
 
 | Claude Code の機構 | Codex 単独での読み替え |
 | --- | --- |
-| Skill 起動 | 該当 `SKILL.md` を読んで手順に従う。プリフライトは `node packages/vscode-agent-extension/skills/anytime-dev-cycle/preflight.cjs` |
+| Skill 起動 | 該当 `SKILL.md` を読んで手順に従う。プリフライトは `node .claude/skills/anytime-dev-cycle/preflight.cjs` |
 | AskUserQuestion（What 承認・種別確認） | 対話モードでは人に質問して回答を待つ。headless では段2 の成果物を書いた時点で止めて「承認待ち」を報告する。承認を自分で代行しない |
 | 段6 `pr-review-toolkit:code-reviewer` | `codex review --base develop` で自己レビューし、指摘への対処を `anytime-dev-cycle` §2.4 の書式でタスクの `log.md` に記録する。高重大度は `claude -p` による独立レビューを取るか、「Claude 側レビュー未実施」と報告してマージを止める |
 | 段5 ドリフト検知（mcp-trail） | 未設定。変更ファイルと `c4Scope` を持つ設計書の突合を手動で行い、縮退を報告に明記する |
@@ -78,7 +78,7 @@
 
 - プランファイル: `<docsRoot>/plan/*.md`。レビュー: `<docsRoot>/review/`。提案: `<docsRoot>/proposal/`。
 - マニュアル（type: manual）は例外的に本リポジトリの `docs/manual/` に置く。索引は `npm run manual:index` で再生成する。マニュアル同士のリンクは相対パス、設計書への参照は `/spec/...` 表記のまま残す。
-- 構文・フロントマター・整形は `anytime-markdown-output` 規約（`packages/vscode-markdown-extension/skills/`）、type 別の記載内容・component spec は `anytime-doc-authoring` 規約（`packages/vscode-agent-extension/skills/`）に従う。
+- 構文・フロントマター・整形は `anytime-markdown-output` 規約（`packages/vscode-markdown-extension/skills/`）、type 別の記載内容・component spec は `anytime-doc-authoring` 規約（`.claude/skills/anytime-doc-authoring/`）に従う。
 - 各フォルダに予約索引 `index.[lang].md` を置き、`scripts/gen-spec-index.mjs` で frontmatter から自動生成する（手書き禁止）。運用詳細は `anytime-doc-authoring` 規約 §1.2。
 
 ## モノレポ構造

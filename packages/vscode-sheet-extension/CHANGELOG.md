@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.8.5] - 2026-12-26
+
+### Changed
+
+- Removed the link to the online editor from the README, because the web page it pointed to has been removed. The Anytime Graph link now points to the Marketplace. The extension itself is unchanged.
+
 ## [0.8.4] - 2026-09-28
 
 ### Changed

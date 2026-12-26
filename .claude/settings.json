@@ -3,7 +3,6 @@
   "enabledMcpjsonServers": [
     "playwright",
     "mcp-cms",
-    "mcp-trail",
     "mcp-markdown",
     "serena"
   ],

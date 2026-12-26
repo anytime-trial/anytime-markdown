@@ -72,7 +72,7 @@ export interface CreateMenuOptions {
   ariaLabel?: string;
   /**
    * ポータル先（既定 `document.body`）。`--am-color-*` トークンを自ルートへスコープする host
-   * （graph-viewer 等）は、トークンが届く要素を渡す。overlay は position:fixed のため、祖先に
+   * は、トークンが届く要素を渡す。overlay は position:fixed のため、祖先に
    * transform / filter 等の containing block を作る要素が無い場所を渡すこと（Dialog / Popover /
    * Select の `portalTarget` と同じ契約）。
    */

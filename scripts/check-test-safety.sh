@@ -15,11 +15,8 @@
 # 検査除外:
 #   - テストファクトリ本体（support/createTest*.ts）
 #   - コメント（行コメント・ブロックコメント。文字列リテラル中の // は除外しない）
-#   - MARKER_ALLOWED_FILES に列挙したファイルの、`test-safety-allow: <理由>` を持つ行
 #
-# マーカーをファイル allowlist で縛る理由: 任意のテストファイルが 1 行の
-# コメントでゲートを無効化できると、本ゲートが防ぐはずの事故そのものが素通りする。
-# 例外を増やすときは本スクリプトの差分としてレビューに載せる。
+# 対象コードの行をコメントで検査対象外にする例外は設けない。
 #
 # 背景: 2026-04-20 に `new TrailDatabase('/tmp')` が ~/.claude/trail/activity.db に
 # フォールバックし、273 セッション分のデータが消失する事故が発生。
@@ -27,18 +24,8 @@
 
 set -euo pipefail
 
-# git のパス出力は cwd 相対。MARKER_ALLOWED_FILES は repo ルート相対で持つため、
-# サブディレクトリから呼ばれても表記が揃うようルートへ移動する。
+# サブディレクトリからの実行でもリポジトリ全体を検査できるようルートへ移動する。
 cd "$(git rev-parse --show-toplevel)"
-
-# マーカーによる例外を許可するファイル（ガード自体・副作用メタテスト・フックのコマンド文字列の照合）。
-MARKER_ALLOWED_FILES=(
-  "packages/trail-db/src/__tests__/TrailDatabase.guard.test.ts"
-  "packages/vscode-trail-extension/src/__tests__/no-side-effects.meta.test.ts"
-  # 登録・削除するフックのコマンド文字列を照合する（HOME は一時ディレクトリへ差し替える）。
-  "packages/vscode-agent-extension/src/hooks/__tests__/memoryHookSetup.test.ts"
-  "packages/vscode-trail-extension/src/hooks/__tests__/removeTrailHooks.test.ts"
-)
 
 MODE="${1:---staged}"
 
@@ -60,15 +47,6 @@ esac
 if [ -z "$FILES" ]; then
   exit 0
 fi
-
-is_marker_allowed() {
-  local file="$1"
-  local allowed
-  for allowed in "${MARKER_ALLOWED_FILES[@]}"; do
-    [ "$file" = "$allowed" ] && return 0
-  done
-  return 1
-}
 
 # コメントを除去し、コード部分だけを出力する。
 # 文字列リテラル中の // や /* はコメント開始として扱わない（'http://x' で行が切れないため）。
@@ -105,17 +83,6 @@ strip_comments() {
   '
 }
 
-# 検査対象行（コメントを除いたコード。allowlist ファイルでは理由つきマーカー行も除く）を出力する。
-scannable() {
-  local file="$1"
-  if is_marker_allowed "$file"; then
-    # 理由（`:` の後に非空白）を伴うマーカー行のみ除外する。裸の `test-safety-allow` は無効。
-    { grep -vP 'test-safety-allow:\s*\S' "$file" || true; } | strip_comments
-  else
-    strip_comments < "$file"
-  fi
-}
-
 FAILED=0
 REASONS=()
 
@@ -129,7 +96,7 @@ while IFS= read -r FILE; do
     continue
   fi
 
-  CODE=$(scannable "$FILE")
+  CODE=$(strip_comments < "$FILE")
 
   # 以下の判定は `printf | grep -q` にしない。grep が一致した時点で先に終わると printf が
   # SIGPIPE で落ち、pipefail により「一致」が「不一致」に化ける（見逃し・誤検知の両方が起きる）。
@@ -169,8 +136,7 @@ if [ "$FAILED" -ne 0 ]; then
     echo "  - $R"
   done
   echo ""
-  echo "ガード自体の検証など意図的な保護パス参照は、本スクリプトの MARKER_ALLOWED_FILES に"
-  echo "ファイルを追加したうえで、該当行に test-safety-allow: <理由> を付ける。"
+  echo "コメントで検査を免除する仕組みはありません。上記の指摘に沿ってテストを修正してください。"
   echo "参考: ~/.claude/CLAUDE.md 『永続データ保護』"
   echo "      ~/.claude/rules/code-quality.md 17章『永続データ保護の実装ルール』"
   exit 1

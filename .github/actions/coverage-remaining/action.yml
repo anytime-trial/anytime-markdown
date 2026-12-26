@@ -3,7 +3,7 @@ description: >-
   Run jest with lcov coverage over the canonical set of "remaining" packages
   (every coverage-tracked package not already handled by an individual step).
   Sets NODE_OPTIONS=--experimental-vm-modules so packages that rely on dynamic
-  import() under jest (e.g. web-tree-sitter in trail-server) do not fail with
+  import() under jest do not fail with
   "A dynamic import callback was invoked without --experimental-vm-modules".
   This is the single source of truth shared by ci.yml and daily-build.yml so
   the package list and the flag cannot drift between the two workflows.
@@ -34,17 +34,14 @@ runs:
         # When a package gains coverage, add it here once and both workflows
         # pick it up. A workflow that already covers a package individually
         # passes it via the `exclude` input instead of editing this list.
-        ALL="cms-core mcp-cms mcp-cms-remote mcp-graph mcp-markdown mcp-trail \
-             spreadsheet-core trace-core trail-activity trail-db trail-caravan-book \
-             trail-server database-core database-viewer agent-core \
-             markdown-eval-core \
-             chart-core code-analysis-core code-analysis-python \
-             code-analysis-typescript markdown-catalog markdown-react-islands \
+        ALL="cms-core mcp-cms mcp-cms-remote mcp-graph mcp-markdown \
+             spreadsheet-core \
+             chart-core markdown-catalog markdown-react-islands \
              process-core section-lock-core \
-             ui-core graph-viewer graph-react-islands spreadsheet-viewer \
-             trace-viewer trace-agent-node cooccurrence-viewer \
-             trail-viewer vscode-common vscode-markdown-extension \
-             vscode-graph-extension vscode-database-extension"
+             ui-core spreadsheet-viewer \
+             cooccurrence-viewer \
+             vscode-common vscode-markdown-extension \
+             vscode-graph-extension"
         # scripts/check-test-collection.mjs が「jest のテストを持つのに ci.yml から
         # 実行されないパッケージ」を検出するため、ここへの追加漏れは CI で落ちる。
         for p in $ALL; do
@@ -58,7 +55,7 @@ runs:
           case "$p" in
             vscode-*)
               # VS Code 拡張は ~/.claude・~/.vscode-server 等の保護領域を扱う。
-              # trail 拡張のステップと同じく HOME を使い捨てにし、万一テストが
+              # HOME を使い捨てにし、万一テストが
               # 保護領域へ書き込んだら本物のユーザーデータを汚さずに CI を落とす。
               # 前回実行の残骸を今回の副作用と誤検知しないよう空から作る（self-hosted 対策）。
               test_home="$RUNNER_TEMP/test-home-$p"

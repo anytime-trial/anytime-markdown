@@ -25,7 +25,7 @@ packages/web-app/anytime-trial-*.json
 .claude/skills/anytime-markdown-usage/
 .claude/skills/anytime-mermaid/
 .claude/skills/anytime-spec-lookup/
-# agent 拡張が activate 時に配置する生成物（ソースは packages/vscode-agent-extension/skills/）
+# agent 拡張が activate 時に配置する生成物（ソースは anytime-agent リポジトリ）
 .claude/skills/anytime-cross-review/
 .claude/skills/anytime-doc-authoring/
 .claude/skills/anytime-test-spec/
@@ -36,8 +36,10 @@ packages/web-app/anytime-trial-*.json
 .claude/skills/anytime-impl-test-design/
 .claude/skills/anytime-note/
 .claude/skills/anytime-analysis/
+.claude/skills/anytime-loop-start/
+.claude/skills/anytime-loop-stop/
 .claude/skills/anytime-ux-archeologist/
-# trail 拡張が activate 時に配置する生成物（ソースは packages/vscode-trail-extension/skills/）
+# trail 拡張が activate 時に配置する生成物（ソースは anytime-trail リポジトリ）
 .claude/skills/anytime-dev-retro/
 .claude/skills/anytime-reverse-codegraph/
 .claude/skills/anytime-reverse-doctrine/
@@ -78,12 +80,8 @@ packages/web-app/public/sw.js
 
 skills-lock.json
 
-# Supabase CLI cache
-supabase/.temp/
 .superpowers/
 
-# sql.js 撤去後は不要だが、過去にテスト実行で残ったゴミの再混入を防止
-packages/trail-caravan-book/dbfile_*
 
 # build 時生成の第三者ライセンス表記（配布物に同梱・コミットしない。markdown-core のは手書きでコミット）
 packages/vscode-*-extension/THIRD-PARTY-NOTICES.md
