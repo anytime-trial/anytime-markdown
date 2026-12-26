@@ -300,7 +300,7 @@ done
 リリース対象に応じて VSIX を生成する:
 
 > [!IMPORTANT]
-> **CLI は `@vscode/vsce` を exact 固定で呼ぶ。別名の `vsce` を使わない。** `vsce` は 2.15.0 で凍結された非推奨パッケージで、2026-09-13 のリリースで publish 6 件が全て `Request timeout: /_apis/gallery` で落ちた（同時刻に Marketplace の extensionquery API は 0.3 秒で 200 を返しており、Marketplace 障害ではない）。版の単一の正は `ci.yml` / `daily-build.yml` の `env.VSCE_SPEC` で、`run:` 側は `npx "${{ env.VSCE_SPEC }}"` を参照する（`$VSCE_SPEC` は Windows runner の PowerShell で未設定変数になり落ちる）。同じ spec を `scripts/vscode-extension/build-*.sh`（全本）が `${VSCE_SPEC:-...}` の既定値として持つ。**版を上げるときはこの 3 系統を同時に動かす** — 取りこぼしても package / publish 自体はどちらの版でも通るため CI は緑のままで、同一リリース内に 2 つの版が混在したことを誰も検知できない。
+> **CLI は `@vscode/vsce` を exact 固定で呼ぶ。別名の `vsce` を使わない。** `vsce` は 2.15.0 で凍結された非推奨パッケージで、2026-09-13 のリリースで publish 6 件が全て `Request timeout: /_apis/gallery` で落ちた（同時刻に Marketplace の extensionquery API は 0.3 秒で 200 を返しており、Marketplace 障害ではない）。版の単一の正は `ci.yml` / `daily-build.yml` の `env.VSCE_SPEC` で、`run:` 側は `npx "${{ env.VSCE_SPEC }}"` を参照する（`$VSCE_SPEC` は Windows runner の PowerShell で未設定変数になり落ちる）。同じ spec を `scripts/vscode-extension/build-*.sh`（全本）が `${VSCE_SPEC:-...}` の既定値として持つ。**版を上げるときは、この 3 系統と本スキルのコマンド例を同時に動かす。** 不一致は `scripts/publish-workflow.test.mjs` が検出する。
 
 **markdown 系:**
 ```bash
@@ -427,23 +427,36 @@ GitHub Actions の実行結果を確認する:
 - `gh run list --repo anytime-trial/anytime-markdown --branch master --limit 1` で成功を確認
 - 失敗した場合はログを確認して対処
 
-**失敗時**: Actions が失敗した場合は `gh run view --log-failed` でエラーログを確認。公開のステップが認証で落ちた場合は、末尾の「Trusted Publishing のポリシー」の 4 項目と突き合わせ、人が直してから、失敗したジョブを再実行する。OIDC のトークンは 1 回しか交換できず、Marketplace の資格情報は 15 分で切れるため、ジョブごとやり直す。
+**失敗時**: `gh run view --log-failed` でエラーログを確認する。公開のステップが失敗していたら、先に `npx @vscode/vsce@4.1.1 show anytime-trial.<拡張名> --json` で Marketplace の版を確かめる。
 
-再実行の前に、`npx @vscode/vsce@4.1.1 show anytime-trial.<拡張名> --json` で版を確かめる。既に公開されていれば再実行しない（同じ版の再公開は拒まれる）。人の承認を得て、タグと GitHub Release を手で作る。
+| 状況 | 対処 |
+| --- | --- |
+| 認証で失敗した | 末尾の「Trusted Publishing のポリシー」の 4 項目と突き合わせ、人が直してから、失敗したジョブを再実行する |
+| 途中で失敗し、まだ公開されていない | 失敗したジョブを再実行する |
+| 既に公開されていて、タグが無い | 再実行しない（同じ版の再公開は拒まれる）。下の「タグと GitHub Release を手で作る」へ進む |
+| `ci.yml` の公開の手順を直した | 直した `develop` を `master` へマージし直す。古い実行の再実行は、その実行が始まったときの定義で動く |
 
-> [!NOTE]
-> `gh run rerun --failed` はこのリポジトリの PAT では `Resource not accessible by personal access token` で拒否される。`ci.yml` に `workflow_dispatch` も無いため、**再実行はユーザーが GitHub UI の Re-run failed jobs を押すしかない**。Claude 側から再実行する手段は現状ない。
+（メモ）
 
-再実行は、その実行が始まったときのワークフロー定義で動く。`ci.yml` の公開の手順を直した後は、古い実行を再実行しても直らない。直した `develop` を `master` へマージし直す。
+- VSIX は 30 日残る。過ぎていたら、全ジョブを再実行する
+- `gh run rerun --failed` はこのリポジトリの PAT では `Resource not accessible by personal access token` で拒否され、`ci.yml` に `workflow_dispatch` も無い。再実行は、人が GitHub の画面で行う
 
-**手動公開が必要な場合（人が行う）:**
+**手動公開（CI を直せないときに、人が行う）:**
 
-手元から CLI では公開しない。Trusted Publishing は GitHub Actions の中でしか使えないためである。CI を直せないときは、人が VSIX をアップロードする。
+手元の CLI からは公開しない。Trusted Publishing は GitHub Actions の中でしか使えないためである。
 
-1. [Publisher 管理ページ](https://marketplace.visualstudio.com/manage) にアクセス
-2. 新規の拡張は New Extension → Visual Studio Code、既存の拡張は該当の行の Update から `.vsix` ファイルをアップロード
+1. [Publisher 管理ページ](https://marketplace.visualstudio.com/manage) で、publisher `anytime-trial` の該当する拡張に `.vsix` ファイルをアップロードする
+2. 下の「タグと GitHub Release を手で作る」を行う
 
-publisher: `anytime-trial`
+**タグと GitHub Release を手で作る:**
+
+公開ジョブはタグの有無だけで公開を決めるので、タグが無いと、次の `master` への push で同じ版を再公開しようとして失敗する。公開したコミットを確かめ、人の承認を得てから行う。タグ名は Step 2 の表に従う。
+
+```bash
+git tag <タグ> <公開したコミット>
+git push origin refs/tags/<タグ>
+gh release create <タグ> <vsix> --generate-notes --verify-tag
+```
 
 ### master ビルド失敗時のロールバック手順
 

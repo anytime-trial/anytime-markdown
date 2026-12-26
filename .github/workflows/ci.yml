@@ -260,13 +260,14 @@ jobs:
         run: npx "${{ env.VSCE_SPEC }}" package --no-dependencies
         working-directory: packages/vscode-markdown-extension
 
+      # VSIX は 30 日残す。公開の失敗の原因を直してから、失敗したジョブだけを再実行できるようにする。
       - name: Upload markdown VSIX artifact
         if: github.ref == 'refs/heads/master'
         uses: actions/upload-artifact@v4
         with:
           name: vsix-markdown-ci
           path: packages/vscode-markdown-extension/*.vsix
-          retention-days: 3
+          retention-days: 30
 
       - name: Build graph extension
         if: (github.event_name == 'pull_request' && github.base_ref == 'master') || github.ref == 'refs/heads/master'
@@ -284,7 +285,7 @@ jobs:
         with:
           name: vsix-graph-ci
           path: packages/vscode-graph-extension/*.vsix
-          retention-days: 3
+          retention-days: 30
 
       - name: Run history extension tests
         if: github.event_name == 'pull_request' && github.base_ref == 'master'
@@ -307,7 +308,7 @@ jobs:
         with:
           name: vsix-history-ci
           path: packages/vscode-history-extension/*.vsix
-          retention-days: 3
+          retention-days: 30
 
       - name: Build sheet extension
         if: (github.event_name == 'pull_request' && github.base_ref == 'master') || github.ref == 'refs/heads/master'
@@ -325,7 +326,7 @@ jobs:
         with:
           name: vsix-sheet-ci
           path: packages/vscode-sheet-extension/*.vsix
-          retention-days: 3
+          retention-days: 30
 
       - name: Run diagram extension tests
         if: github.event_name == 'pull_request' && github.base_ref == 'master'
@@ -348,7 +349,7 @@ jobs:
         with:
           name: vsix-diagram-ci
           path: packages/vscode-diagram-extension/*.vsix
-          retention-days: 3
+          retention-days: 30
 
       - name: Package extension pack VSIX
         if: (github.event_name == 'pull_request' && github.base_ref == 'master') || github.ref == 'refs/heads/master'
@@ -361,7 +362,7 @@ jobs:
         with:
           name: vsix-extension-pack-ci
           path: packages/vscode-extension-pack/*.vsix
-          retention-days: 3
+          retention-days: 30
 
       # e2e: master PR → chromium のみ、それ以外 → スキップ。
       # 以前 Playwright <1.60.0 + Node 24.16+ の yauzl 展開リグレッションで
@@ -504,7 +505,7 @@ jobs:
           exit 1
 
   # Marketplace への公開（publish-*）。認証は Trusted Publishing（GitHub Actions の OIDC）で、PAT もシークレットも使わない。
-  # id-token: write は OIDC トークンの要求に要る。持つのは公開ジョブだけにする。
+  # id-token: write はジョブの全ステップに効くため、持つのは公開ジョブだけにし、第三者のアクションを入れない。
   # Marketplace の publisher 側のポリシーは、このファイル名（ci.yml）に結び付いている。
   # ファイル名を変えるか、公開ジョブに environment を付けるなら、ポリシーも作り直す。
   # 記述は scripts/publish-workflow.test.mjs が固定する。
@@ -569,12 +570,10 @@ jobs:
 
       - name: Create GitHub Release
         if: steps.tag_check.outputs.exists == 'false'
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ steps.version.outputs.version }}
-          name: Anytime Markdown ${{ steps.version.outputs.version }}
-          files: packages/vscode-markdown-extension/*.vsix
-          generate_release_notes: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.version }}
+        run: gh release create "$TAG" packages/vscode-markdown-extension/*.vsix --title "Anytime Markdown $TAG" --generate-notes --verify-tag
 
   publish-graph:
     if: github.ref == 'refs/heads/master'
@@ -631,12 +630,10 @@ jobs:
 
       - name: Create GitHub Release
         if: steps.tag_check.outputs.exists == 'false'
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ steps.version.outputs.version }}
-          name: Anytime Graph ${{ steps.version.outputs.version }}
-          files: packages/vscode-graph-extension/*.vsix
-          generate_release_notes: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.version }}
+        run: gh release create "$TAG" packages/vscode-graph-extension/*.vsix --title "Anytime Graph $TAG" --generate-notes --verify-tag
 
   publish-history:
     if: github.ref == 'refs/heads/master'
@@ -693,12 +690,10 @@ jobs:
 
       - name: Create GitHub Release
         if: steps.tag_check.outputs.exists == 'false'
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ steps.version.outputs.version }}
-          name: Anytime History ${{ steps.version.outputs.version }}
-          files: packages/vscode-history-extension/*.vsix
-          generate_release_notes: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.version }}
+        run: gh release create "$TAG" packages/vscode-history-extension/*.vsix --title "Anytime History $TAG" --generate-notes --verify-tag
 
   publish-sheet:
     if: github.ref == 'refs/heads/master'
@@ -755,12 +750,10 @@ jobs:
 
       - name: Create GitHub Release
         if: steps.tag_check.outputs.exists == 'false'
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ steps.version.outputs.version }}
-          name: Anytime Sheet ${{ steps.version.outputs.version }}
-          files: packages/vscode-sheet-extension/*.vsix
-          generate_release_notes: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.version }}
+        run: gh release create "$TAG" packages/vscode-sheet-extension/*.vsix --title "Anytime Sheet $TAG" --generate-notes --verify-tag
 
   publish-diagram:
     if: github.ref == 'refs/heads/master'
@@ -817,12 +810,10 @@ jobs:
 
       - name: Create GitHub Release
         if: steps.tag_check.outputs.exists == 'false'
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ steps.version.outputs.version }}
-          name: Anytime Diagram ${{ steps.version.outputs.version }}
-          files: packages/vscode-diagram-extension/*.vsix
-          generate_release_notes: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.version }}
+        run: gh release create "$TAG" packages/vscode-diagram-extension/*.vsix --title "Anytime Diagram $TAG" --generate-notes --verify-tag
 
   publish-extension-pack:
     if: github.ref == 'refs/heads/master'
@@ -879,9 +870,7 @@ jobs:
 
       - name: Create GitHub Release
         if: steps.tag_check.outputs.exists == 'false'
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ steps.version.outputs.version }}
-          name: Anytime Extension Pack ${{ steps.version.outputs.version }}
-          files: packages/vscode-extension-pack/*.vsix
-          generate_release_notes: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.version }}
+        run: gh release create "$TAG" packages/vscode-extension-pack/*.vsix --title "Anytime Extension Pack $TAG" --generate-notes --verify-tag

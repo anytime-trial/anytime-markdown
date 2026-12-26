@@ -2,36 +2,19 @@
 //
 // 公開ジョブは master への push でしか動かない。id-token 権限の付け忘れや PAT への逆戻りは
 // リリース当日まで分からないので、ワークフローの記述をここで固定する。
-//
-// Why not js-yaml: root の直接依存に無い（daily-build-workflow.test.mjs と同じ理由）。
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { parseWorkflowJobs } from "./lib/workflowJobs.mjs";
+
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const read = (rel) => fs.readFileSync(path.join(root, rel), "utf8");
 const ci = read(".github/workflows/ci.yml");
 
-/** `jobs:` 直下のジョブを、名前 → 本文の行（コメント行を除く）の Map で返す */
-function parseJobs(yamlText) {
-  const lines = yamlText.split("\n");
-  const jobs = new Map();
-  let current;
-  for (const line of lines.slice(lines.indexOf("jobs:") + 1)) {
-    const name = /^ {2}([\w-]+):$/.exec(line)?.[1];
-    if (name) {
-      current = [];
-      jobs.set(name, current);
-    } else if (current && !/^\s*#/.test(line)) {
-      current.push(line);
-    }
-  }
-  return jobs;
-}
-
-const jobs = parseJobs(ci);
+const jobs = parseWorkflowJobs(ci);
 const publishJobs = [...jobs].filter(([name]) => name.startsWith("publish-"));
 const extensionDirs = fs
   .readdirSync(path.join(root, "packages"))
@@ -55,12 +38,22 @@ for (const [name, body] of publishJobs) {
     assert.equal(commands.length, 1);
     assert.match(commands[0], / publish --oidc /);
   });
+
+  test(`${name} は master への push だけで動き、environment を持たない`, () => {
+    assert.ok(body.includes("    if: github.ref == 'refs/heads/master'"), "master 限定の if が無い");
+    assert.ok(!body.some((l) => /^ {4}environment:/.test(l)), "environment を付けるなら Marketplace のポリシーも作り直す");
+  });
+
+  test(`${name} は第三者のアクションを使わない`, () => {
+    const uses = body.flatMap((l) => /\buses: (\S+)/.exec(l)?.[1] ?? []);
+    assert.deepEqual(uses.filter((u) => !u.startsWith("actions/")), []);
+  });
 }
 
 test("OIDC トークンを要求できるのは公開ジョブだけ", () => {
   const others = [...jobs].filter(([name]) => !name.startsWith("publish-"));
-  assert.deepEqual(others.filter(([, body]) => body.some((l) => l.includes("id-token:"))).map(([n]) => n), []);
-  assert.doesNotMatch(ci.slice(0, ci.indexOf("\njobs:")), /id-token:/);
+  assert.deepEqual(others.filter(([, body]) => body.some((l) => /id-token:|write-all/.test(l))).map(([n]) => n), []);
+  assert.doesNotMatch(ci.slice(0, ci.indexOf("\njobs:")), /id-token:|write-all/);
 });
 
 test("PAT を使わない", () => {
