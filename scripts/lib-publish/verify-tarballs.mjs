@@ -18,12 +18,12 @@
 // package.json が先に解決され、配布物を通らないためである。
 
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { PUBLISHED_SCOPE } from '../workspace-roots.mjs';
-import { HOST_FREE_ENTRIES, HOST_MODULES, hostModuleReferences } from './host-free.mjs';
+import { HOST_FREE_ENTRIES, HOST_MODULES, hostModuleReferences, packageFileReader } from './host-free.mjs';
 import { mismatchedTarballs, parseCliArgs, readLibsJson, REPO_ROOT, sha256OfFile } from './state.mjs';
 
 const TSC_BIN = join(REPO_ROOT, 'node_modules', 'typescript', 'bin', 'tsc');
@@ -69,8 +69,7 @@ function checkHostFreeEntries(projectDir, libraries) {
   const failures = [];
   for (const [name, subpaths] of Object.entries(HOST_FREE_ENTRIES)) {
     const lib = libraries.find((candidate) => candidate.name === name);
-    const pkgDir = join(projectDir, 'node_modules', name);
-    const readFile = (path) => (existsSync(join(pkgDir, path)) ? readFileSync(join(pkgDir, path), 'utf8') : undefined);
+    const readFile = packageFileReader(join(projectDir, 'node_modules', name));
     for (const subpath of subpaths) {
       const specifier = `${name}${subpath.slice(1)}`;
       if (!lib?.entries.includes(subpath)) {

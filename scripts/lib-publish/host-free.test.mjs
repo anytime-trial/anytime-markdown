@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 
-import { hostModuleReferences } from './host-free.mjs';
+import { hostModuleReferences, moduleSpecifiers, packageFileReader } from './host-free.mjs';
 
 /** パスから中身を引く読み取り関数を作る。無いパスは undefined を返す。 */
 const reader = (files) => (path) => files[path];
@@ -59,4 +62,50 @@ test('循環する import で止まる', () => {
 test('入口や、相対 import の先が無ければ、通さずに投げる', () => {
   assert.throws(() => hostModuleReferences('dist/esm/none.js', reader({}), ['vscode']), /無い/);
   assert.throws(() => hostModuleReferences('dist/esm/a.js', reader({ 'dist/esm/a.js': 'import "./gone.js";\n' }), ['vscode']), /gone/);
+});
+
+test('引数の前にコメントを挟んだ import() と require() を拾う', () => {
+  const files = {
+    'dist/esm/a.js': 'export async function f() { return import(/* webpackIgnore: true */ "vscode"); }\n',
+    'dist/cjs/a.js': 'function f() { return require(/* webpackIgnore: true */ "vscode"); }\n',
+  };
+  assert.deepEqual(hostModuleReferences('dist/esm/a.js', reader(files), ['vscode']), [{ file: 'dist/esm/a.js', module: 'vscode' }]);
+  assert.deepEqual(hostModuleReferences('dist/cjs/a.js', reader(files), ['vscode']), [{ file: 'dist/cjs/a.js', module: 'vscode' }]);
+});
+
+test('esbuild が ES Modules で出す __require と、require.resolve を拾う', () => {
+  assert.deepEqual(moduleSpecifiers('function f() { return __require("vscode"); }'), ['vscode']);
+  assert.deepEqual(moduleSpecifiers('function f() { return require.resolve("vscode"); }'), ['vscode']);
+  assert.deepEqual(moduleSpecifiers('function f() { return __require.resolve(`vscode`); }'), ['vscode']);
+});
+
+test('export ... from の指定子を拾う', () => {
+  assert.deepEqual(moduleSpecifiers('export { a } from "./a.js";\nexport * from "vscode";\n'), ['./a.js', 'vscode']);
+});
+
+test('文字列とコメントの中の import や require は、参照として数えない', () => {
+  const source = [
+    'const text = \'require("vscode")\';',
+    'const tpl = `import x from "vscode"`;',
+    '// import "./gone.js"',
+    '/* require("vscode") */',
+    'export const a = 1;',
+  ].join('\n');
+  assert.deepEqual(moduleSpecifiers(source), []);
+  assert.deepEqual(hostModuleReferences('dist/esm/a.js', reader({ 'dist/esm/a.js': source }), ['vscode']), []);
+});
+
+test('packageFileReader: フォルダは無いものとして扱い、index へ解決できる', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'host-free-'));
+  try {
+    mkdirSync(join(dir, 'dist', 'cjs', 'c'), { recursive: true });
+    writeFileSync(join(dir, 'dist', 'cjs', 'a.js'), 'var c = require("./c");\n');
+    writeFileSync(join(dir, 'dist', 'cjs', 'c', 'index.js'), 'var v = require("vscode");\n');
+    const readFile = packageFileReader(dir);
+    assert.equal(readFile('dist/cjs/c'), undefined);
+    assert.equal(readFile('dist/cjs/none.js'), undefined);
+    assert.deepEqual(hostModuleReferences('dist/cjs/a.js', readFile, ['vscode']), [{ file: 'dist/cjs/c/index.js', module: 'vscode' }]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

@@ -5,23 +5,69 @@
 // `vscode` を参照してはならない。ES Modules の配布物は chunk に分かれるので、入口のファイルだけで
 // なく、そこからたどれる全ファイルを調べる。
 
-import { posix } from 'node:path';
+import { readFileSync, statSync } from 'node:fs';
+import { join, posix } from 'node:path';
+
+import ts from 'typescript';
 
 /** 実行環境のモジュールを読み込まないと決めた入口。パッケージ名 → 入口の subpath。 */
 export const HOST_FREE_ENTRIES = {
   '@anytime-trial/vscode-common': ['./atomic-write'],
 };
 
-/** 実行環境が渡すモジュールの名前。 */
+/** 実行環境が渡すモジュールの名前。`vscode` は VS Code が拡張へ渡す。依存にも宣言しない。 */
 export const HOST_MODULES = ['vscode'];
 
-// `from "x"`・`import "x"`・`import("x")`・`require("x")` の指定子を拾う。
-const SPECIFIER_RE = /(?:\bfrom\s*|\bimport\s*\(?\s*|\brequire\s*\(\s*)(["'])([^"'\n]+)\1/g;
+// 読み込みに使う関数の名前。`__require` は、esbuild が ES Modules の出力で `require` を置き換えた名前である。
+const REQUIRE_NAMES = new Set(['require', '__require']);
 
 /** import 指定子からパッケージ名を得る（`@scope/name/sub` は `@scope/name`）。 */
-function packageNameOf(specifier) {
+export function packageNameOf(specifier) {
   const parts = specifier.split('/');
   return specifier.startsWith('@') ? parts.slice(0, 2).join('/') : parts[0];
+}
+
+/** 呼び出しが、モジュールを読み込むか解決するものか（`import()`・`require()`・`require.resolve()`）。 */
+function isModuleCall(callee) {
+  if (callee.kind === ts.SyntaxKind.ImportKeyword) return true;
+  if (ts.isIdentifier(callee)) return REQUIRE_NAMES.has(callee.text);
+  return ts.isPropertyAccessExpression(callee) && callee.name.text === 'resolve' && ts.isIdentifier(callee.expression) && REQUIRE_NAMES.has(callee.expression.text);
+}
+
+/**
+ * JavaScript のソースが読み込むモジュールの指定子を、書かれた順に返す。
+ *
+ * Why not: 正規表現で拾わない。引数の前のコメント（`import(/* ... *\/ "x")`）を見逃し、文字列やコメントの
+ * 中の `require("x")` を参照と読み違えるためである。構文木から、import 文・export 文と、
+ * `import()`・`require()`・`require.resolve()` の呼び出しを集める。
+ *
+ * 拾えないもの: `createRequire` で作った別名の関数での読み込みと、指定子が文字列リテラルでない呼び出し。
+ */
+export function moduleSpecifiers(source) {
+  const sourceFile = ts.createSourceFile('module.js', source, ts.ScriptTarget.Latest, false, ts.ScriptKind.JS);
+  const found = [];
+  const visit = (node) => {
+    if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier && ts.isStringLiteralLike(node.moduleSpecifier)) {
+      found.push(node.moduleSpecifier.text);
+    } else if (ts.isCallExpression(node) && isModuleCall(node.expression) && node.arguments[0] && ts.isStringLiteralLike(node.arguments[0])) {
+      found.push(node.arguments[0].text);
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sourceFile);
+  return found;
+}
+
+/**
+ * 導入したパッケージのフォルダから、パッケージ相対のパスで中身を返す関数を作る。
+ * 通常ファイルでなければ undefined を返す。フォルダを「ある」と答えると、`require("./c")` を
+ * `c/index.js` へ解決する前にフォルダを読もうとして失敗する。
+ */
+export function packageFileReader(pkgDir) {
+  return (path) => {
+    const absolute = join(pkgDir, path);
+    return statSync(absolute, { throwIfNoEntry: false })?.isFile() ? readFileSync(absolute, 'utf8') : undefined;
+  };
 }
 
 /** 相対の指定子を、実在するファイルのパスへ解決する。CommonJS は拡張子とフォルダの index を省く。 */
@@ -49,7 +95,9 @@ export function hostModuleReferences(entryFile, readFile, hostModules) {
     const file = queue.pop();
     if (seen.has(file)) continue;
     seen.add(file);
-    for (const [, , specifier] of readFile(file).matchAll(SPECIFIER_RE)) {
+    // JSON は、ほかのファイルを読み込まない。
+    if (file.endsWith('.json')) continue;
+    for (const specifier of moduleSpecifiers(readFile(file))) {
       if (specifier.startsWith('.')) {
         const target = resolveRelative(file, specifier, readFile);
         if (!target) throw new Error(`${file} が読み込む ${specifier} が無い`);

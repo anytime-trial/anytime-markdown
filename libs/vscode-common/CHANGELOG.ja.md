@@ -1,19 +1,10 @@
 # 変更履歴
 
-`@anytime-markdown/vscode-common` に対するすべての重要な変更をこのファイルに記録します。
+`@anytime-trial/vscode-common` に対するすべての重要な変更をこのファイルに記録します。
 
 フォーマットは [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) に基づいています。
 
 ## [Unreleased]
-
-### 変更
-
-- `TimelineProvider`: コンストラクタの第 2 引数に、git を実行する関数（`GitRunner`）を必須で受け取る。`execFile('git', ...)` を直接呼ぶのをやめた。コマンド名だけの起動は、Windows で cwd にある `git.exe` を実行し得るため。呼び出し側は、git を絶対パスへ解決する実装を渡す。
-
-### 修正
-
-- `registerMcpServerInMcpJson`: 登録を「無ければ書く」から鮮度検証つきの再登録（reconcile）へ変更。旧版の拡張が書いた古いエントリが更新されるようにした。
-- `mergeMcpJson`: reconcile の更新をエントリ全置換からフィールド単位の部分更新へ変更。生成側の型に無い利用者追記フィールド（`cwd` 等）を保持する。
 
 ## [0.1.3] - 2026-12-26
 
@@ -23,14 +14,22 @@
 
 ## [0.1.2] - 2026-05-04
 
+npm への初回の公開は 2026-12-26。
+
 ### 追加
 
 - `TimelineProvider` を `vscode-history-extension` から移植し共有化
 - JST 日付整形用 `jstDateString` ヘルパーを抽出
 
+### 変更
+
+- `TimelineProvider`: コンストラクタの第 2 引数に、git を実行する関数（`GitRunner`）を必須で受け取る。`execFile('git', ...)` を直接呼ぶのをやめた。コマンド名だけの起動は、Windows で cwd にある `git.exe` を実行し得るため。呼び出し側は、git を絶対パスへ解決する実装を渡す。
+
 ### 修正
 
 - 今日の統計計算の効率を改善
+- `registerMcpServerInMcpJson`: 登録を「無ければ書く」から鮮度検証つきの再登録（reconcile）へ変更。旧版の拡張が書いた古いエントリが更新されるようにした。
+- `mergeMcpJson`: reconcile の更新をエントリ全置換からフィールド単位の部分更新へ変更。生成側の型に無い利用者追記フィールド（`cwd` 等）を保持する。
 
 ## [0.1.1] - 2026-04-18
 
