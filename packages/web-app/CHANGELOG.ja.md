@@ -6,6 +6,8 @@
 
 ## [Unreleased]
 
+## [0.62.0] - 2026-12-26
+
 ### 追加
 
 - 紙面の Trail の節に、Anytime Trail のビューアの埋め込みを戻しました。表示するのは <https://trail.anytime-trial.com/> です。ビューア、Marketplace、GitHub リポジトリへのボタンも置きました。末尾にもビューアへのリンクがあります。
