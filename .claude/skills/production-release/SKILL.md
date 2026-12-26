@@ -41,7 +41,7 @@ git pull origin develop     # 最新化
 | 系統 | publish ジョブ / タグ | 同期セット（手動 bump 対象） | 備考 |
 | --- | --- | --- | --- |
 | **markdown 系** | `publish-markdown` / `v<x>` | `package.json` (root), `packages/mcp-markdown`, `packages/markdown-editor`, `packages/markdown-rich-editor`, `packages/vscode-markdown-extension` | `markdown-core` は vendored tiptap で **0.0.0 固定**・bump 対象外。`version.ts` の `APP_VERSION` は root を動的参照 |
-| **graph 系** | `publish-graph` / `graph-v<x>` | `packages/graph-core`, `packages/mcp-graph`, `packages/vscode-graph-extension` | `graph-viewer` は独立バージョン |
+| **graph 系** | `publish-graph` / `graph-v<x>` | `packages/graph-core`, `packages/mcp-graph`, `packages/vscode-graph-extension` | — |
 | **sheet 系** | `publish-sheet` / `sheet-v<x>` | `packages/spreadsheet-core`, `packages/spreadsheet-viewer`, `packages/vscode-sheet-extension` | — |
 | **diagram 系** | `publish-diagram` / `diagram-v<x>` | `packages/diagram-core`, `packages/diagram-viewer`, `packages/mcp-diagram`, `packages/vscode-diagram-extension` | 2026-09-21 追加。VSIX は `ci` ジョブが `vsix-diagram-ci` として artifact 化する |
 | **history 系** | `publish-history` / `history-v<x>` | `packages/vscode-history-extension` | — |

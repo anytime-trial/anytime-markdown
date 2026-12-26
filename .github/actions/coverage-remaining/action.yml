@@ -38,7 +38,7 @@ runs:
              spreadsheet-core \
              chart-core markdown-catalog markdown-react-islands \
              process-core section-lock-core \
-             ui-core graph-viewer spreadsheet-viewer \
+             ui-core spreadsheet-viewer \
              cooccurrence-viewer \
              vscode-common vscode-markdown-extension \
              vscode-graph-extension"

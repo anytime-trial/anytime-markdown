@@ -1,14 +1,11 @@
 /**
  * ui-core コンポーネントが読む `--am-color-*` / `--am-*` トークンの供給。
  *
- * ui-core の各ファクトリは `--am-color-*` を参照してテーマ追従するが、これまでその値を
- * 書き出せるのは markdown-editor の `applyChromeTokens` だけだった。共通層が供給手段を
- * 持たないため、graph-viewer / database-viewer / spreadsheet-viewer は ui-core を使えず
- * 各自の UI キット（`--gv-*` / `--dbv-*` / `--sv-*`）を持つ構造になっていた。
+ * ui-core の各ファクトリは `--am-color-*` を参照してテーマに追従する。
+ * markdown-editor の `applyChromeTokens` はこの共通の供給手段を使う。
  *
  * 本モジュールは「パレットを受け取ってトークンを書き出す」責務だけを持つ。色の**値**は
- * 各パッケージが決める（graph-viewer はキャンバス配色 `getCanvasColors` と一致させる必要が
- * あるため、値の共通化はしない）。
+ * 各パッケージが自身のテーマに合わせて決める。
  */
 
 /** 色に不透明度を適用して `rgba()` を返す（MUI の `alpha` 代替・非 MUI）。 */

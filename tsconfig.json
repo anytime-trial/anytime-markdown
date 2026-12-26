@@ -2,7 +2,6 @@
 	"files": [],
 	"references": [
 		{ "path": "packages/graph-core" },
-		{ "path": "packages/graph-viewer" },
 		{ "path": "packages/spreadsheet-core" },
 		{ "path": "packages/spreadsheet-viewer" },
 		{ "path": "packages/markdown-engine" },
