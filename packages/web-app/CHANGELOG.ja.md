@@ -8,7 +8,7 @@
 
 ### 削除
 
-- グラフエディタ（`/graph`）、データベースビューア（`/database`）、系図（`/diagram`）の画面を削除しました。これらの URL は 404 を返します。共起ネットワーク（`/cooccurrence`）の画面も削除し、フッターのリンクを切り替えていた環境変数 `NEXT_PUBLIC_SHOW_GRAPH` と `NEXT_PUBLIC_SHOW_DIAGRAM` は使わなくなりました。Markdown エディタの系図フェンスのプレビューは引き続き使えます。
+- グラフエディタ（`/graph`）、データベースビューア（`/database`）、系図（`/diagram`）の画面を削除しました。これらの URL は 404 を返します。共起ネットワーク（`/cooccurrence`）の画面も削除し、フッターのリンクを切り替えていた環境変数 `NEXT_PUBLIC_SHOW_GRAPH` と `NEXT_PUBLIC_SHOW_DIAGRAM` は使わなくなりました。スプレッドシートエディタ（`/sheet`）の画面も削除し、環境変数 `NEXT_PUBLIC_SHOW_SHEET` は使わなくなりました。Markdown エディタの系図フェンスのプレビューは引き続き使えます。
 
 ## [0.60.0] - 2026-12-26
 

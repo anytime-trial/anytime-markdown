@@ -37,7 +37,6 @@ const PAGES = [
   "/timeline",
   "/test-status",
   "/report",
-  "/sheet",
   "/architecture",
   "/privacy",
 ] as const;
