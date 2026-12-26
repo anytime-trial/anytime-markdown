@@ -19,12 +19,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
   - Database viewer (`/database`)
   - Spreadsheet editor (`/sheet`)
 - Removed the APIs behind the Trail and trace viewers: `/api/trail`, `/api/trace`, `/api/c4`, `/api/code-graph`, `/api/docs-index`, `/api/defect-risk`, `/api/hotspot` and `/api/temporal-coupling`.
-- Removed the embedded Trail viewer from the press page and the VS Code page. The Trail sections on the press page now link to the Marketplace.
+- Removed the embedded Trail viewer and the footer link to `/trail` from the press page. The Trail sections now link to the Marketplace.
 - These environment variables are no longer used: `NEXT_PUBLIC_SHOW_GRAPH`, `NEXT_PUBLIC_SHOW_DIAGRAM`, `NEXT_PUBLIC_SHOW_SHEET`, `NEXT_PUBLIC_SHOW_UNLIMITED`, `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
 
 ### Changed
 
-- The architecture page no longer lists the Trail, Agent, Database and trace packages, which were moved to other repositories or removed.
+- The architecture page no longer lists the Trail, Agent, Database and trace packages, which were moved to other repositories or removed. The three extensions still appear by name.
 - The privacy page no longer mentions the backend service used only by the Trail viewer.
 - The Agent link on the press page now points to the `anytime-agent` repository.
 

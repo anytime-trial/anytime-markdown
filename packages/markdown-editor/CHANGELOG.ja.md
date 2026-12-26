@@ -11,7 +11,7 @@
 
 ### 削除
 
-- web-app から削除した画面だけが使っていた翻訳キー（`graphPage`、`sheetPage`、`trailViewerPage` など）を削除しました。
+- web-app から削除した画面へのリンクなどに使っていた、不要になった翻訳キー（`graphPage`、`sheetPage`、`trailViewerPage` など）を削除しました。
 
 ## [1.30.1] - 2026-12-26
 

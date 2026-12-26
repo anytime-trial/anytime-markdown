@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Removed
 
-- Removed the translation keys used only by the removed web-app screens (such as `graphPage`, `sheetPage` and `trailViewerPage`).
+- Removed translation keys that are no longer needed, such as those for links to the removed web-app screens (`graphPage`, `sheetPage` and `trailViewerPage`).
 
 ## [1.30.1] - 2026-12-26
 

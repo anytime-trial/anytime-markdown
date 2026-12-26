@@ -13,7 +13,7 @@
   "descriptions": {
     "client": "VS Code extensions, the web app, and the browser extension provide user-facing entry points, while AI agent operations flow to MCP servers.",
     "mcp": "Four MCP servers provide the connection surface for AI agents and route work into the domain core.",
-    "core": "Shared packages for editing, visualization, tabular data, agents, business features, and foundations perform domain work and pass results to persistence.",
+    "core": "Shared packages for editing, visualization, tabular data, business features, and foundations perform domain work and pass results to persistence.",
     "storage": "Two SQLite databases plus Markdown and configuration files retain information and exchange data with external services when needed.",
     "external": "Data platforms (Amazon S3, Supabase, Google Drive), AI coding agents, and hosting and repositories (Cloudflare Workers, GitHub) are the integration points outside the workspace."
   },

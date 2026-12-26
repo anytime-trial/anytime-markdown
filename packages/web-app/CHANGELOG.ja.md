@@ -19,12 +19,12 @@
   - データベースビューア（`/database`）
   - スプレッドシートエディタ（`/sheet`）
 - Trail ビューアとトレースビューアが使っていた API を削除しました。対象は `/api/trail`、`/api/trace`、`/api/c4`、`/api/code-graph`、`/api/docs-index`、`/api/defect-risk`、`/api/hotspot`、`/api/temporal-coupling` です。
-- press ページと VS Code ページから、Trail ビューアの埋め込みを削除しました。press ページの Trail の記事は、Marketplace へリンクします。
+- press ページから、Trail ビューアの埋め込みと、フッターの `/trail` へのリンクを削除しました。Trail の記事は、Marketplace へリンクします。
 - 次の環境変数は使わなくなりました。`NEXT_PUBLIC_SHOW_GRAPH`、`NEXT_PUBLIC_SHOW_DIAGRAM`、`NEXT_PUBLIC_SHOW_SHEET`、`NEXT_PUBLIC_SHOW_UNLIMITED`、`NEXT_PUBLIC_SUPABASE_URL`、`NEXT_PUBLIC_SUPABASE_ANON_KEY`。
 
 ### 変更
 
-- アーキテクチャのページから、別リポジトリへ移したか削除した Trail・Agent・Database・トレースのパッケージを除きました。
+- アーキテクチャのページから、別リポジトリへ移したか削除した Trail・Agent・Database・トレースのパッケージを除きました。3 つの拡張の名前は図に残ります。
 - プライバシーのページから、Trail ビューアだけが使っていたバックエンドサービスの記述を除きました。
 - press ページの Agent のリンク先を、`anytime-agent` リポジトリに変えました。
 
