@@ -8,8 +8,6 @@
 
 `.csv` をテキストエディタで開くと、表はカンマの壁になります。Anytime Sheet は Custom Editor を登録し、`.sheet` / `.csv` / `.tsv` をグリッドとして開きます。別のアプリケーションへ往復する必要はありません。
 
-[**オンラインエディタで試す**](https://www.anytime-trial.com/sheet)
-
 
 ## 1. できること
 

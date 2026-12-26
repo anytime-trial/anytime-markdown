@@ -1,8 +1,7 @@
 /**
  * C4 Sequence Model
  *
- * trail-viewer の C4 L3 要素の右クリック「シーケンス表示」で生成する
- * 構造化シーケンスモデル。SequenceAnalyzer が生成し、`/api/c4/sequence` が返す。
+ * C4 L3 要素を起点にした構造化シーケンスモデル。SequenceAnalyzer が生成し、`/api/c4/sequence` が返す。
  */
 
 export interface SequenceParticipant {

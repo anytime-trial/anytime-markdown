@@ -8,8 +8,6 @@
 
 Opening a `.csv` in a text editor turns a table into a wall of commas. Anytime Sheet registers a Custom Editor so `.sheet`, `.csv`, and `.tsv` files open as a grid you can actually work in, without leaving the editor or round-tripping through another application.
 
-**[Try the online editor](https://www.anytime-trial.com/sheet)**
-
 
 ## 1. What You Can Do
 
