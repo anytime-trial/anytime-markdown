@@ -23,7 +23,7 @@ export default function robots(): MetadataRoute.Robots {
     rules: {
       userAgent: "*",
       allow: PUBLIC_PATHS,
-      // Why not: 内部ツール（/trail /sheet /docs/edit /auth）を
+      // Why not: 内部ツール（/trail /docs/edit /auth）を
       // ここで disallow しない。robots.txt で crawl を止めると noindex メタタグ自体が読まれず、
       // 被リンク経由で URL だけが検索結果に残る。noindex は各ルートの metadata 側で指定する。
       disallow: ["/api/"],

@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 - Removed the Task Completion Rate (TCR) card. It was calculated from tickets under `.tickets/`, which are no longer used.
 - Removed the Chat tab.
+- Removed the Trace tab and "Show Sequence" from the C4 diagram context menu. `useTraceFiles` and the `traceFiles` / `onJumpToSource` props are gone as well.
 - Removed "Export to Agent Note" from the context menu of the C4 diagram.
 
 ### Added

@@ -65,8 +65,6 @@ const EXPECTED_ROUTES: RouteDescriptor[] = [
   { method: "GET", kind: "exact", path: "/api/trail/acceptance/miss-rate" },
   { method: "POST", kind: "exact", path: "/api/message-commits" },
   { method: "POST", kind: "exact", path: "/api/logs" },
-  { method: "GET", kind: "exact", path: "/api/trace/list" },
-  { method: "GET", kind: "exact", path: "/api/trace/file" },
   { method: "GET", kind: "exact", path: "/api/config/commit-categories" },
   { method: "GET", kind: "exact", path: "/api/config/tool-categories" },
   { method: "GET", kind: "exact", path: "/api/config/skill-categories" },

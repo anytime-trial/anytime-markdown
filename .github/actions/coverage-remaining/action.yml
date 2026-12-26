@@ -35,14 +35,14 @@ runs:
         # pick it up. A workflow that already covers a package individually
         # passes it via the `exclude` input instead of editing this list.
         ALL="cms-core mcp-cms mcp-cms-remote mcp-graph mcp-markdown mcp-trail \
-             spreadsheet-core trace-core trail-activity trail-db trail-caravan-book \
+             spreadsheet-core trail-activity trail-db trail-caravan-book \
              trail-server database-core database-viewer \
              markdown-eval-core \
              chart-core code-analysis-core code-analysis-python \
              code-analysis-typescript markdown-catalog markdown-react-islands \
              process-core section-lock-core \
-             ui-core graph-viewer graph-react-islands spreadsheet-viewer \
-             trace-viewer trace-agent-node cooccurrence-viewer \
+             ui-core graph-viewer spreadsheet-viewer \
+             cooccurrence-viewer \
              trail-viewer vscode-common vscode-markdown-extension \
              vscode-graph-extension vscode-database-extension"
         # scripts/check-test-collection.mjs が「jest のテストを持つのに ci.yml から

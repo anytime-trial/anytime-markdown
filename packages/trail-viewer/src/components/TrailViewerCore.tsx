@@ -7,8 +7,6 @@
  * TrailViewerCoreProps is kept identical so all callers remain unchanged.
  */
 import { useMemo } from 'react';
-import type { TraceFileSource } from '@anytime-markdown/trace-viewer';
-import type { SourceLocation } from '@anytime-markdown/trace-core/types';
 
 import type {
   TrailFilter,
@@ -67,11 +65,7 @@ export interface TrailViewerCoreProps {
   readonly sessionsLoading?: boolean;
   /** C4 viewer props. When provided, the C4 tab is shown. */
   readonly c4?: C4Props;
-  /** Trace files. When provided, the Trace tab is shown. */
-  readonly traceFiles?: readonly TraceFileSource[];
-  /** Called when user clicks a node to jump to source. */
-  readonly onJumpToSource?: (loc: SourceLocation) => void;
-  /** 初期表示タブ番号（0=Analytics, 1=Messages, 2=Prompts, 4=C4, 5=Trace）*/
+  /** 初期表示タブ番号（0=Analytics, 4=C4, 6=Pipeline, 7=FunctionTree, 9=FlightRecord, 11=KnowledgeGraph）*/
   readonly initialTab?: number;
   /** タブ訪問時（初期タブ含む）に呼ばれる。親側で C4 等のデータ取得を遅延起動するために使う。*/
   readonly onTabVisit?: (tab: number) => void;

@@ -1,7 +1,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
-import { getCaravanBookDbPath, getTrailHome, type LepStage } from '@anytime-markdown/trail-caravan-book';
+import { getCaravanBookDbPath, type LepStage } from '@anytime-markdown/trail-caravan-book';
 import { checkArchitecturalAlignment } from '@anytime-markdown/trail-activity';
 import { seedAnalyzeExclude } from '@anytime-markdown/trail-activity/analyzeExclude';
 import {
@@ -40,7 +40,6 @@ import {
 import * as vscode from 'vscode';
 
 import { registerMcpRegistrationCommand, reconcileMcpServerRegistration } from './commands/mcpRegistrationCommand';
-import { getTraceOutputDir, registerTraceCommands } from './commands/traceCommands';
 import { registerEmergencyCommands } from './commands/emergencyCommands';
 import { registerNoWorkspaceFallback } from './noWorkspaceFallback';
 import { resolveInside, resolveInsideAny } from './utils/pathContainment';
@@ -51,8 +50,6 @@ import { AlignmentDiagnosticsProvider } from './providers/AlignmentDiagnosticsPr
 import { AlignmentTreeProvider } from './providers/AlignmentTreeProvider';
 import { McpTrailServerProvider } from './providers/McpTrailServerProvider';
 import { PipelineProvider } from './providers/PipelineProvider';
-import { TraceCodeLensProvider } from './providers/TraceCodeLensProvider';
-import { TraceScriptLensProvider } from './providers/TraceScriptLensProvider';
 import { TRAIL_BUNDLED_SKILLS, TRAIL_SKILL_MARKER } from './skills/bundledSkills';
 import { DaemonClient } from './trail/DaemonClient';
 import { createDaemonConnection } from './trail/daemonConnection';
@@ -310,7 +307,7 @@ export async function activate(context: vscode.ExtensionContext) {
 	// Trail Database + Data Server (non-blocking initialization)
 	const wsRootForDb = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
 	if (!wsRootForDb) {
-		// DB・daemon・trace の置き場はワークスペースの下。カレントディレクトリで代用しない
+		// DB・daemon の置き場はワークスペースの下。カレントディレクトリで代用しない
 		// （無関係な場所に DB を作るか、保護領域の検査で activate が途中で失敗する）。
 		// MCP の提供は DB も daemon も作らず、別ウィンドウの daemon へ接続できるので、フォルダ無しでも続ける。
 		registerMcpTrailProvider(context);
@@ -458,9 +455,6 @@ export async function activate(context: vscode.ExtensionContext) {
 
 	const gitRoot = wsRootForDb;
 	const caravanDbPathForServer = wsRootForDb ? getCaravanBookDbPath(wsRootForDb) : undefined;
-
-	// TRAIL_HOME (trace dir 等の解決に使用)。
-	const trailHomeForConfig = getTrailHome(wsRootForDb);
 
 	// CaravanBookService — ingest pipeline を周期実行する長寿命サービス。
 	// useExternalDaemon=true かつ daemon が見つかった場合は二重実行防止のため
@@ -734,8 +728,8 @@ export async function activate(context: vscode.ExtensionContext) {
 			});
 
 			// IPC イベント: openFile → VS Code でファイルを開く
-			// line 付き（TRC-5 ソースジャンプ）のときは該当行を選択・リビールする。
-			// trace の loc.file は記録時の絶対パスで来るため path.resolve で受ける
+			// line 付きのときは該当行を選択・リビールする。
+			// filePath は絶対パスでも届くため path.resolve で受ける
 			// （path.join だとワークスペース配下へ連結され壊れたパスになる）。
 			// filePath はビューア（daemon の WebSocket）から届くため、開くのはワークスペースフォルダの配下に限る。
 			httpClient.onOpenFile(({ filePath, line }) => {
@@ -803,8 +797,6 @@ export async function activate(context: vscode.ExtensionContext) {
 						},
 						// 表示のデフォルト repo 名を明示注入 (gitRoots は複数あり得るため単一 gitRoot basename 導出を避ける)。
 						defaultRepoName: wsRootForDb ? path.basename(wsRootForDb) : undefined,
-						// trace dir を writer (traceCommands) と同一ロジックで解決し注入 (daemon の gitRoot/cwd 非依存)。
-						traceDir: wsRootForDb ? getTraceOutputDir(wsRootForDb) : undefined,
 						// lep.json workspace.excludeRoot を表示側 CodeGraphService にも反映 (従来 daemon は gitRoot 固定だった)。
 						excludeRoot: analyzeExcludeRoot,
 				});
@@ -986,20 +978,6 @@ export async function activate(context: vscode.ExtensionContext) {
 		}),
 	);
 
-	// Trace CodeLens providers
-	const testSelector: vscode.DocumentSelector = [
-		{ language: 'typescript', scheme: 'file' },
-		{ language: 'javascript', scheme: 'file' },
-	];
-	const jsonSelector: vscode.DocumentSelector = { language: 'json', scheme: 'file' };
-	context.subscriptions.push(
-		vscode.languages.registerCodeLensProvider(testSelector, new TraceCodeLensProvider()),
-		vscode.languages.registerCodeLensProvider(jsonSelector, new TraceScriptLensProvider()),
-	);
-
-	// Trace run command
-	registerTraceCommands(context);
-
 	// Emergency Protocol commands (Phase 5 S1): Kill Switch / safe points / rollback
 	registerEmergencyCommands(context, {
 		getWorkspacePath: getEffectiveWorkspacePath,
@@ -1019,26 +997,6 @@ export async function activate(context: vscode.ExtensionContext) {
 			}
 		},
 	});
-
-	// .vscode/trace/ watcher: notify when a new trace file is created
-	if (wsRootForDb) {
-		const traceDir = vscode.Uri.file(path.join(trailHomeForConfig, 'trace'));
-		const traceWatcher = vscode.workspace.createFileSystemWatcher(
-			new vscode.RelativePattern(traceDir, '*.json'),
-		);
-		traceWatcher.onDidCreate((uri) => {
-			const fileName = path.basename(uri.fsPath);
-			void vscode.window.showInformationMessage(
-				`トレースファイルを保存しました: ${fileName}`,
-				'Trail Viewer で開く',
-			).then((action) => {
-				if (action === 'Trail Viewer で開く') {
-					void vscode.commands.executeCommand('anytime-trail.openTrailViewer');
-				}
-			});
-		});
-		context.subscriptions.push(traceWatcher);
-	}
 
 	// AGENT マッピングパネルは vscode-agent-extension に移動済み (Phase 6/7)
 

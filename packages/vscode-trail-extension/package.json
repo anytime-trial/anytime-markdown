@@ -106,12 +106,6 @@
         "icon": "$(refresh)"
       },
       {
-        "command": "anytime-trail.runWithTrace",
-        "title": "%command.runWithTrace%",
-        "category": "Anytime Trail",
-        "icon": "$(beaker)"
-      },
-      {
         "command": "anytime-trail.reinstallSkills",
         "title": "%command.reinstallSkills%",
         "category": "Anytime Trail"
@@ -188,10 +182,6 @@
       ],
       "view/item/context": [],
       "commandPalette": [
-        {
-          "command": "anytime-trail.runWithTrace",
-          "when": "false"
-        }
       ]
     },
     "configuration": {

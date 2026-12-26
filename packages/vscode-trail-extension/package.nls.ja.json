@@ -16,7 +16,6 @@
   "view.dashboard": "ダッシュボード",
   "viewsWelcome.dashboard": "[$(graph-line) Trail Viewerを開く](command:anytime-trail.openTrailViewer)",
   "view.pipelines": "パイプライン",
-  "command.runWithTrace": "トレース付きで実行",
   "command.reinstallSkills": "スキル再インストール",
   "command.registerMcpServer": "MCP サーバーを登録 (.mcp.json を更新)",
   "command.killExtensionHost": "Extension Host を Kill",

@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Removed
+
+- Removed the runtime trace feature: the "Run with Trace" command, the CodeLens shown on tests and `package.json` scripts, the Trace tab in Trail Viewer, and the notification shown when a trace file is saved. Saved trace files (`<TRAIL_HOME>/trace/*.json`) are left in place.
+- Removed "Show Sequence" from the C4 diagram context menu, because the Trace tab it opened no longer exists.
+
 ## [2.3.0] - 2026-12-26
 
 ### Security

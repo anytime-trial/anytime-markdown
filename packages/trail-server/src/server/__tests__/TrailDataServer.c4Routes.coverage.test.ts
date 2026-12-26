@@ -475,61 +475,6 @@ describe('GET /api/c4/communities', () => {
 });
 
 // ---------------------------------------------------------------------------
-// GET /api/trace/list
-// ---------------------------------------------------------------------------
-
-describe('GET /api/trace/list', () => {
-  let server: TrailDataServer;
-  let db: TrailDatabase;
-  let port: number;
-
-  beforeEach(async () => { ({ server, db, port } = await makeServer()); });
-  afterEach(async () => { await server.stop(); db.close(); });
-
-  it('returns 200 with empty array when trace dir does not exist', async () => {
-    const res = await fetch(`http://127.0.0.1:${port}/api/trace/list`);
-    expect(res.status).toBe(200);
-    const body = await res.json() as unknown[];
-    expect(Array.isArray(body)).toBe(true);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// GET /api/trace/file
-// ---------------------------------------------------------------------------
-
-describe('GET /api/trace/file', () => {
-  let server: TrailDataServer;
-  let db: TrailDatabase;
-  let port: number;
-
-  beforeEach(async () => { ({ server, db, port } = await makeServer()); });
-  afterEach(async () => { await server.stop(); db.close(); });
-
-  it('returns 400 when name is missing', async () => {
-    const res = await fetch(`http://127.0.0.1:${port}/api/trace/file`);
-    expect(res.status).toBe(400);
-    const body = await res.json() as { error: string };
-    expect(body.error).toMatch(/Invalid file name/i);
-  });
-
-  it('returns 400 for path traversal attempt', async () => {
-    const res = await fetch(`http://127.0.0.1:${port}/api/trace/file?name=../etc/passwd.json`);
-    expect(res.status).toBe(400);
-  });
-
-  it('returns 400 for non-json file', async () => {
-    const res = await fetch(`http://127.0.0.1:${port}/api/trace/file?name=foo.txt`);
-    expect(res.status).toBe(400);
-  });
-
-  it('returns 404 when trace file does not exist', async () => {
-    const res = await fetch(`http://127.0.0.1:${port}/api/trace/file?name=nonexistent.json`);
-    expect(res.status).toBe(404);
-  });
-});
-
-// ---------------------------------------------------------------------------
 // GET /api/hotspot
 // ---------------------------------------------------------------------------
 

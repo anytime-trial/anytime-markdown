@@ -22,7 +22,7 @@ export interface TrailViewerAppProps {
    * 拡張機能では VS Code に通知、web アプリでは新規タブで開く等の挙動を上書きできる。
    */
   readonly onDocLinkClick?: (doc: DocLink) => void;
-  /** 初期表示タブ番号（0=Analytics, 1=Messages, 2=Prompts, 4=C4, 5=Trace）*/
+  /** 初期表示タブ番号（0=Analytics, 4=C4, 6=Pipeline, 7=FunctionTree, 9=FlightRecord, 11=KnowledgeGraph）*/
   readonly initialTab?: number;
   /** C4 ビューアの初期表示レベル（1=L1 Context, 2=L2 Container, 3=L3 Component, 4=L4 Code）*/
   readonly initialC4Level?: number;

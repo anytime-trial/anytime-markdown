@@ -29,7 +29,7 @@ export const ID_TO_PKG = {
   GC: ['graph-core'],
   TC: ['trail-activity'],
   CC: ['cms-core'],
-  SC: ['spreadsheet-core', 'trace-core'],
+  SC: ['spreadsheet-core'],
   DC: ['database-core'],
   TV: ['trail-viewer'],
   GV: ['graph-viewer'],

@@ -9,7 +9,6 @@ export const en: TrailI18n = {
   'viewer.tab.matrix': 'Matrix',
   'viewer.tab.graph': 'Graph',
   'viewer.tab.scatter': 'Scatter Plot',
-  'viewer.tab.trace': 'Trace',
   'viewer.tab.functionTree': 'Function Tree',
   'viewer.loading': 'Loading...',
   'viewer.selectSession': 'Select a session',

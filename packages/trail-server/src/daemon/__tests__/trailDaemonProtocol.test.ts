@@ -143,7 +143,6 @@ describe('trailDaemonProtocol JSON round-trip', () => {
         skillCategories: '/workspace/my-repo/.anytime/skill-categories.json',
         metricsThresholds: '/workspace/my-repo/.anytime/metrics-thresholds.yaml',
       },
-      traceDir: '/workspace/my-repo/.anytime/trail/trace',
       excludeRoot: '/workspace/my-repo',
       defaultRepoName: 'my-repo',
     };

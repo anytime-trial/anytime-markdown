@@ -177,7 +177,7 @@ flowchart TD
         GC["graph-core<br/>(グラフエンジン)"]
         TC["trail-activity<br/>(TypeScript 解析・C4・DSM)"]
         CC["cms-core<br/>(S3 クライアント)"]
-        SC["spreadsheet-core<br/>trace-core"]
+        SC["spreadsheet-core"]
         DC["database-core<br/>(SQLite アクセス)"]
     end
 

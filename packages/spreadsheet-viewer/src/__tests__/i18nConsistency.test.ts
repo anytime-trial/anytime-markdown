@@ -1,4 +1,4 @@
-import { spreadsheetViewerEnMessages as enMessages, spreadsheetViewerJaMessages as jaMessages } from '@anytime-markdown/spreadsheet-viewer';
+import { enMessages, jaMessages } from '../i18n';
 
 type MessageTree = Record<string, unknown>;
 

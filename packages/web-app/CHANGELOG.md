@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ### Removed
 
-- Removed the graph editor (`/graph`), database viewer (`/database`) and genealogy diagram (`/diagram`) screens. These URLs now return 404. The co-occurrence network screen (`/cooccurrence`) is removed as well, and the `NEXT_PUBLIC_SHOW_GRAPH` and `NEXT_PUBLIC_SHOW_DIAGRAM` environment variables, which toggled the footer links, are no longer used. The genealogy fence preview in the Markdown editor is still available.
+- Removed the graph editor (`/graph`), database viewer (`/database`) and genealogy diagram (`/diagram`) screens. These URLs now return 404. The co-occurrence network screen (`/cooccurrence`) is removed as well, and the `NEXT_PUBLIC_SHOW_GRAPH` and `NEXT_PUBLIC_SHOW_DIAGRAM` environment variables, which toggled the footer links, are no longer used. The spreadsheet editor screen (`/sheet`) is removed as well, and the `NEXT_PUBLIC_SHOW_SHEET` environment variable is no longer used. The trace viewer screens (`/report/trace`) and `/api/trace` are removed too. The genealogy fence preview in the Markdown editor is still available.
 
 ## [0.60.0] - 2026-12-26
 

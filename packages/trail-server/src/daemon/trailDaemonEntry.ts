@@ -429,7 +429,6 @@ async function startHttpServer(opts: SerializableHttpServerOptions): Promise<voi
     {
       configPaths: opts.configPaths,
       defaultRepoName: opts.defaultRepoName,
-      traceDir: opts.traceDir,
     },
     childAnalyzeFn,
   );

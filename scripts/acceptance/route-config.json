@@ -8,7 +8,6 @@
       "packages/database-viewer/src/",
       "packages/spreadsheet-viewer/src/",
       "packages/cooccurrence-viewer/src/",
-      "packages/trace-viewer/src/",
       "packages/ui-core/src/"
     ],
     "persistence": [

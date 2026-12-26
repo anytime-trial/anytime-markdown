@@ -33,7 +33,7 @@ jest.mock('../reactIsland', () => ({
   }),
 }));
 
-// Also mock PromptManagerIsland and TraceViewer so tsx imports don't blow up in ts-jest.
+// Also mock PromptManagerIsland so tsx imports don't blow up in ts-jest.
 jest.mock('../PromptManagerIsland', () => ({ PromptManagerIsland: 'PromptManagerIsland' }));
 // 知識グラフタブの描画（canvas 前提）は jsdom で動かないためモックする
 jest.mock('@anytime-markdown/cooccurrence-viewer', () => ({
@@ -45,7 +45,6 @@ jest.mock('@anytime-markdown/cooccurrence-viewer', () => ({
   })),
   createInlineLayoutWorker: () => null,
 }));
-jest.mock('@anytime-markdown/trace-viewer', () => ({ TraceViewer: 'TraceViewer' }));
 
 // Mock analyticsPanel so we can capture onOpenPromptsPopup callback for popup tests.
 let capturedOnOpenPromptsPopup: (() => void) | undefined;
@@ -274,30 +273,15 @@ describe('mountTrailViewer', () => {
     h.destroy();
   });
 
-  it('traceFilesあり: Traceタブ訪問でReact islandをマウントする', () => {
+  it('廃止した Trace タブ（initialTab: 5）はパネルを作らず Activity へ寄せる', () => {
     const container = document.createElement('div');
-    const traceFiles = [{ name: 'trace.json', load: async () => '{}' }];
-    const h = mountTrailViewer(container, makeBaseProps({ traceFiles, initialTab: 5 }));
+    const h = mountTrailViewer(container, makeBaseProps({ initialTab: 5 }));
 
-    // The trace panel (tab 5) should exist
-    const tracePanel = container.querySelector('#trail-panel-5');
-    expect(tracePanel).not.toBeNull();
-
-    // A react island sentinel should be inside the trace panel
-    const island = tracePanel?.querySelector('[data-react-island="true"]');
-    expect(island).not.toBeNull();
-
-    // mountReactIsland should have been called with TraceViewer
-    expect(mountReactIsland).toHaveBeenCalledWith(
-      expect.any(HTMLElement),
-      'TraceViewer',
-      expect.objectContaining({ traceFiles }),
-    );
+    expect(container.querySelector('#trail-panel-5')).toBeNull();
+    expect(container.querySelector('#trail-tab-5')).toBeNull();
+    expect(container.querySelector('#trail-panel-0')).not.toBeNull();
 
     h.destroy();
-
-    // After destroy, the island sentinel should be removed by the mock's destroy()
-    expect(tracePanel?.querySelector('[data-react-island="true"]')).toBeNull();
   });
 
   it('Promptsポップアップ開放でmountReactIslandがPromptManagerIslandで呼ばれdestroyでクリーンアップされる', () => {

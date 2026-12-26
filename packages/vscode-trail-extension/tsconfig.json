@@ -17,7 +17,6 @@
       "@anytime-markdown/graph-core/*": ["../graph-core/src/*"],
       "@anytime-markdown/trail-viewer": ["../trail-viewer/src/index.ts"],
       "@anytime-markdown/trail-viewer/*": ["../trail-viewer/src/*"],
-      "@anytime-markdown/trace-core/c4Sequence": ["../trace-core/src/c4Sequence.ts"],
       "@anytime-markdown/trail-caravan-book": ["../trail-caravan-book/src/index.ts"]
     }
   },

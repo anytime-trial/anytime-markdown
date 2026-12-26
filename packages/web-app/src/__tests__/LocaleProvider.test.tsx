@@ -16,9 +16,6 @@ jest.mock("@anytime-markdown/markdown-editor/i18n/messages", () => ({
   enMessages: {},
   jaMessages: {},
 }));
-jest.mock("@anytime-markdown/spreadsheet-viewer", () => ({
-  SpreadsheetI18nProvider: ({ children }: { children: React.ReactNode }) => children,
-}));
 
 import { LocaleProvider, useLocaleSwitch } from "../app/[locale]/LocaleProvider";
 import {
