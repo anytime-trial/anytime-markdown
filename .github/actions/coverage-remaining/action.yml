@@ -36,7 +36,7 @@ runs:
         # passes it via the `exclude` input instead of editing this list.
         ALL="cms-core mcp-cms mcp-cms-remote mcp-graph mcp-markdown \
              spreadsheet-core \
-             chart-core markdown-catalog markdown-react-islands \
+             chart-core markdown-catalog markdown-eval-core markdown-react-islands \
              process-core section-lock-core \
              ui-core spreadsheet-viewer \
              cooccurrence-viewer \
