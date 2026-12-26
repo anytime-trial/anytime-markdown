@@ -15,8 +15,6 @@ const NEW_TRAIL_DB = 'new ' + 'TrailDatabase';
 const TMPDIR_CALL = 'os.' + 'tmpdir()';
 const MKDTEMP_CALL = 'fs.' + 'mkdtempSync()';
 
-// スクリプト側の MARKER_ALLOWED_FILES は空で、マーカー例外が効くファイルは無い。
-// 例外を足したら、そのファイルで理由つきマーカーが効くことのテストもここへ足す。
 const GUARD_TEST_FILE = 'packages/sample/src/__tests__/guard.test.ts';
 
 /** 一時 git リポジトリを作り、fixture を index に登録して返す。 */
@@ -90,9 +88,9 @@ test('未知の引数は usage エラーで終了する', () => {
   rmSync(root, { recursive: true, force: true });
 });
 
-// --- 例外機構が「穴」になっていないこと（マージ前レビュー指摘の回帰テスト） ---
+// マーカーを含むコメントがあっても、同じ行のコードを検査する。
 
-test('理由のない裸の test-safety-allow は例外として認めない', () => {
+test('理由なしの test-safety-allow があっても違反を検出する', () => {
   const root = createRepo({
     [GUARD_TEST_FILE]: `const p = ${HOMEDIR_CALL}; // test-safety-allow\n`,
   });
@@ -101,7 +99,7 @@ test('理由のない裸の test-safety-allow は例外として認めない', (
   rmSync(root, { recursive: true, force: true });
 });
 
-test('allowlist 外のファイルではマーカーが効かない', () => {
+test('理由つきの test-safety-allow があっても違反を検出する', () => {
   const root = createRepo({
     'src/__tests__/sneaky.test.ts':
       `const p = ${HOMEDIR_CALL}; // test-safety-allow: 通したいだけ\n`,
