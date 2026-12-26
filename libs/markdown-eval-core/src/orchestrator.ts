@@ -1,6 +1,6 @@
 import { closeSync, constants, openSync, readFileSync } from 'node:fs';
 
-import { assertDocumentGlob, listDocuments, pairDocuments, resolveInside, selectGoldenFiles } from './document';
+import { listDocuments, pairDocuments, resolveInside, selectGoldenFiles } from './document';
 import { truncate } from './excerpt';
 import { scoreHeuristic } from './heuristic';
 import type { DocumentPair, EvaluateReverseSpecInput, EvaluateReverseSpecOutput, UnreadableDocument } from './types';
@@ -52,7 +52,6 @@ export async function evaluateReverseSpec(
   const documentGlob = input.documentGlob ?? DEFAULT_DOCUMENT_GLOB;
   const excludeGlobs = input.excludeGlobs ?? DEFAULT_EXCLUDE_GLOBS;
   const maxExcerptChars = input.maxExcerptChars ?? DEFAULT_MAX_EXCERPT_CHARS;
-  assertDocumentGlob(documentGlob);
 
   const candidatePaths = await listDocuments(input.candidateDir, documentGlob, excludeGlobs);
   const goldenFiles = selectGoldenFiles(input.goldenFiles, documentGlob, excludeGlobs);

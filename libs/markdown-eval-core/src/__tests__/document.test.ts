@@ -211,6 +211,8 @@ describe('selectGoldenFiles: candidate の列挙と同じ結果になる', () =>
     ['ドットで始まるフォルダを明示した glob', '.h/*.ja.md', ['**/x.ja.md']],
     ['空の documentGlob', '', []],
     ['正規化が要る documentGlob', './sub/../sub/*.ja.md', []],
+    ['固定のフォルダで始まる glob と、そのフォルダの除外', 'sub/*.ja.md', ['sub']],
+    ['否定の documentGlob', '!**/b.ja.md', []],
   ];
 
   it.each(cases)('%s', async (_name, documentGlob, excludeGlobs) => {
@@ -218,5 +220,47 @@ describe('selectGoldenFiles: candidate の列挙と同じ結果になる', () =>
     const golden = paths.map((relativePath) => ({ relativePath, content: '' }));
     const selected = selectGoldenFiles(golden, documentGlob, excludeGlobs).map((f) => f.relativePath);
     expect(selected.toSorted()).toEqual(listed.toSorted());
+  });
+});
+
+describe('listDocuments: rootDir の外を列挙しない', () => {
+  let tmp: string;
+  let root: string;
+
+  beforeEach(() => {
+    tmp = mkdtempSync(join(tmpdir(), 'mdeval-out-'));
+    root = join(tmp, 'candidate');
+    mkdirSync(join(tmp, 'out'));
+    mkdirSync(root);
+    writeFileSync(join(tmp, 'out', 'o.ja.md'), 'outside');
+    writeFileSync(join(tmp, 'top.ja.md'), 'outside');
+    writeFileSync(join(root, 'in.ja.md'), 'inside');
+  });
+
+  afterEach(() => {
+    rmSync(tmp, { recursive: true, force: true });
+  });
+
+  it.each([
+    ['../*.ja.md'],
+    ['../out/*.ja.md'],
+    ['sub/../../*.ja.md'],
+    ['..{/out,/zz}/*.ja.md'],
+    ['..{/,}out/*.ja.md'],
+    ['..@(/out)/*.ja.md'],
+    ['..\\/out/*.ja.md'],
+    ['@(..)/out/*.ja.md'],
+  ])('documentGlob が %s でも、外のファイルを返さない', async (documentGlob) => {
+    expect(await listDocuments(root, documentGlob, ['../zz'])).toEqual([]);
+  });
+
+  it('documentGlob が絶対パスでも、外のファイルを返さない', async () => {
+    expect(await listDocuments(root, join(tmp, 'out', '*.ja.md'), [])).toEqual([]);
+  });
+
+  it('絶対パスや .. を含む除外は、どの文書にも合わない', async () => {
+    expect(await listDocuments(root, '**/*.ja.md', [join(root, '**'), '../candidate/**'])).toEqual(['in.ja.md']);
+    const golden = [{ relativePath: 'in.ja.md', content: '' }];
+    expect(selectGoldenFiles(golden, '**/*.ja.md', [join(root, '**'), '../candidate/**'])).toHaveLength(1);
   });
 });

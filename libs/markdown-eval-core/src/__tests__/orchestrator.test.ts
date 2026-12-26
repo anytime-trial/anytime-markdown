@@ -229,12 +229,46 @@ describe('evaluateReverseSpec', () => {
     }
   });
 
-  it.each([['../*.ja.md'], ['sub/../../*.ja.md'], ['/etc/*.ja.md'], ['!**/*.ja.md']])(
-    'candidateDir の外を指せる documentGlob（%s）を拒否する',
-    async (documentGlob) => {
-      await expect(evaluateReverseSpec({ goldenFiles: [], candidateDir: tmp, documentGlob })).rejects.toThrow(
-        /documentGlob/,
-      );
-    },
-  );
+  it('candidateDir の外を指す documentGlob では、外のファイル名も本文も返さない', async () => {
+    const candidateDir = join(tmp, 'candidate');
+    mkdirSync(candidateDir);
+    writeFileSync(join(tmp, 'secret.ja.md'), 'TOP-SECRET');
+
+    const r = await evaluateReverseSpec({
+      goldenFiles: [{ relativePath: '../secret.ja.md', content: '# s' }],
+      candidateDir,
+      documentGlob: '../*.ja.md',
+    });
+
+    expect(JSON.stringify(r)).not.toContain('TOP-SECRET');
+    expect(r.pairs).toEqual([]);
+    expect(r.unmatched).toEqual({ reference: [], candidate: [] });
+    expect(r.meta.candidate_count).toBe(0);
+    expect(r.meta.golden_count).toBe(0);
+  });
+
+  const itOnPosix = process.platform === 'win32' ? it.skip : it;
+
+  itOnPosix('確かめた後でファイルがリンクへ差し替えられても、リンク先を読まない', async () => {
+    const candidateDir = join(tmp, 'candidate');
+    mkdirSync(candidateDir);
+    writeFileSync(join(tmp, 'secret.txt'), 'TOP-SECRET');
+    const link = join(candidateDir, 'a.ja.md');
+    symlinkSync(join(tmp, 'secret.txt'), link);
+    const listed = jest.spyOn(documentModule, 'listDocuments').mockResolvedValue(['a.ja.md']);
+    // 確かめた時点では通常のファイルだった、という状態を作る。
+    const resolved = jest.spyOn(documentModule, 'resolveInside').mockReturnValue(link);
+    try {
+      const r = await evaluateReverseSpec({
+        goldenFiles: [{ relativePath: 'a.ja.md', content: '# a' }],
+        candidateDir,
+      });
+
+      expect(JSON.stringify(r)).not.toContain('TOP-SECRET');
+      expect(r.unreadable).toEqual([{ file: 'a.ja.md', reason: 'ELOOP' }]);
+    } finally {
+      listed.mockRestore();
+      resolved.mockRestore();
+    }
+  });
 });

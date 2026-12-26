@@ -6,53 +6,16 @@ import { glob } from 'tinyglobby';
 
 import type { GoldenFile } from './types';
 
-/**
- * tinyglobby で candidate ディレクトリ配下のファイルを列挙する。
- * 戻り値は candidateDir からの POSIX 相対パス。
- */
-export async function listDocuments(
-  rootDir: string,
-  documentGlob: string,
-  excludeGlobs: readonly string[],
-): Promise<string[]> {
-  if (!existsSync(rootDir)) return [];
-
-  const entries = await glob(documentGlob, {
-    cwd: rootDir,
-    onlyFiles: true,
-    dot: false,
-    ignore: [...excludeGlobs],
-    // POSIX 区切りで返す。Windows パスでも比較を安定化させるため
-    absolute: false,
-    expandDirectories: false,
-    // リンクは辿らない。rootDir の外にあるファイルを、評価の対象として読まないためである。
-    followSymbolicLinks: false,
-  });
-  return entries;
-}
-
-// tinyglobby が candidate の列挙で picomatch へ渡す設定と同じにする。
 const MATCH_OPTIONS = { dot: false, posix: true } as const;
 
-/** tinyglobby と同じ前処理（末尾の / を落とし、パスを正規化する）をパターンに掛ける。 */
+/** 末尾の / を落とし、`./` や重複した / を除く。 */
 function normalizePattern(pattern: string): string {
   return posix.normalize(pattern.endsWith('/') ? pattern.slice(0, -1) : pattern);
 }
 
-/** tinyglobby は否定のパターン（`!x`）を別の意味に読む。extglob の `!(x)` は否定ではない。 */
-function isNegated(pattern: string): boolean {
-  return pattern.startsWith('!') && pattern[1] !== '(';
-}
-
-/**
- * documentGlob が candidateDir の中だけを指すことを確かめる。違えば例外を投げる。
- * 絶対パスと `..` は candidateDir の外を列挙でき、否定は列挙の対象を持たない。
- */
-export function assertDocumentGlob(documentGlob: string): void {
-  const escapesRoot = isAbsolute(documentGlob) || normalizePattern(documentGlob).split('/').includes('..');
-  if (escapesRoot || isNegated(documentGlob)) {
-    throw new Error(`documentGlob must be a relative, non-negated pattern inside candidateDir: ${documentGlob}`);
-  }
+/** フォルダの中を指す相対パスか（絶対パスでなく、`..` の要素を含まない）。 */
+function isInsideRelativePath(relativePath: string): boolean {
+  return !isAbsolute(relativePath) && !relativePath.split('/').includes('..');
 }
 
 /** 相対パス自身と、その祖先フォルダを返す（`a/b/c.md` なら `a`、`a/b`、`a/b/c.md`）。 */
@@ -62,24 +25,59 @@ function selfAndAncestors(relativePath: string): string[] {
 }
 
 /**
- * golden のうち、candidate の列挙と同じ条件（documentGlob に合い、excludeGlobs に合わない）のものを返す。
- * 片側だけを絞ると、除外した文書が「golden にだけある文書」として残る。
+ * 相対パスが評価の対象かを判定する関数を作る。
+ * 対象は、フォルダの中を指し、documentGlob に合い、自身と祖先フォルダのどれも excludeGlobs に合わないパスである。
  *
- * tinyglobby は除外に合ったフォルダの配下を丸ごと飛ばすので、祖先フォルダも除外と照合する。
- * 空のパターンと否定の除外は、tinyglobby と同じく無視する。
+ * golden と candidate の両方を、この 1 つの判定で絞る。片側を別の実装で絞ると、パターンの
+ * 解釈の差で、同じ文書が片側にだけ残る。空のパターンは何にも合わない。
  */
+function createDocumentMatcher(
+  documentGlob: string,
+  excludeGlobs: readonly string[],
+): (relativePath: string) => boolean {
+  if (documentGlob === '') return () => false;
+  const isDocument = picomatch(normalizePattern(documentGlob), MATCH_OPTIONS);
+  const excludes = excludeGlobs.filter((pattern) => pattern !== '').map(normalizePattern);
+  const isExcluded = excludes.length > 0 ? picomatch(excludes, MATCH_OPTIONS) : () => false;
+  return (relativePath) =>
+    isInsideRelativePath(relativePath) &&
+    isDocument(relativePath) &&
+    !selfAndAncestors(relativePath).some((path) => isExcluded(path));
+}
+
+/**
+ * rootDir 配下のファイルのうち、評価の対象になるものを列挙する。
+ * 戻り値は rootDir からの POSIX 相対パス。
+ */
+export async function listDocuments(
+  rootDir: string,
+  documentGlob: string,
+  excludeGlobs: readonly string[],
+): Promise<string[]> {
+  if (!existsSync(rootDir)) return [];
+
+  // tinyglobby には固定のパターンだけを渡し、rootDir 配下の走査にだけ使う。
+  // 利用者のパターンを渡すと、`..` を含むパターンで rootDir の外まで列挙する。
+  const entries = await glob('**/*', {
+    cwd: rootDir,
+    onlyFiles: true,
+    dot: true,
+    absolute: false,
+    expandDirectories: false,
+    // リンクは辿らない。rootDir の外にあるファイルを、評価の対象として読まないためである。
+    followSymbolicLinks: false,
+  });
+  return entries.filter(createDocumentMatcher(documentGlob, excludeGlobs));
+}
+
+/** golden のうち、評価の対象になるもの（listDocuments と同じ条件に合うもの）を返す。 */
 export function selectGoldenFiles(
   goldenFiles: readonly GoldenFile[],
   documentGlob: string,
   excludeGlobs: readonly string[],
 ): GoldenFile[] {
-  if (documentGlob === '') return [];
-  const isDocument = picomatch(normalizePattern(documentGlob), MATCH_OPTIONS);
-  const excludes = excludeGlobs.filter((pattern) => pattern !== '' && !isNegated(pattern)).map(normalizePattern);
-  const isExcluded = excludes.length > 0 ? picomatch(excludes, MATCH_OPTIONS) : () => false;
-  return goldenFiles.filter(
-    (g) => isDocument(g.relativePath) && !selfAndAncestors(g.relativePath).some((path) => isExcluded(path)),
-  );
+  const isTarget = createDocumentMatcher(documentGlob, excludeGlobs);
+  return goldenFiles.filter((g) => isTarget(g.relativePath));
 }
 
 /**
