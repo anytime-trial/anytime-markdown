@@ -44,11 +44,14 @@ describe("BriefingPrimary", () => {
 
   it("言語とテーマの切り替えに埋め込みが追従する", () => {
     const { rerender } = render(<BriefingPrimary view="model" />);
+    const before = screen.getByTitle(jaMessages.briefing.trailModelFrameTitle);
     mockLocale = "en";
     mockTheme = "dark";
     rerender(<BriefingPrimary view="model" subtitle="rerender" />);
     expect(screen.getByTitle(enMessages.briefing.trailModelFrameTitle).getAttribute("src")).toBe(
       "https://trail.anytime-trial.com/embed?tab=4&c4level=2&lang=en&theme=dark",
     );
+    // 同じ要素の src を書き換えると、iframe の遷移が親ページの履歴に積まれ「戻る」が効かなくなる
+    expect(screen.getByTitle(enMessages.briefing.trailModelFrameTitle)).not.toBe(before);
   });
 });

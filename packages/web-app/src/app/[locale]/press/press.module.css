@@ -864,7 +864,7 @@
     opacity: 0.22;
 }
 
-/* ── Agent panel screenshot ───────────────────────────── */
+/* ── Trail viewer embed ── */
 .trailIframe {
     display: block;
     width: 100%;
@@ -872,6 +872,7 @@
     border: 0;
 }
 
+/* ── Agent panel screenshot ───────────────────────────── */
 .agentShot {
     display: block;
     width: 100%;

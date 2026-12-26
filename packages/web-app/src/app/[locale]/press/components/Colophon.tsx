@@ -60,7 +60,7 @@ export function Colophon() {
             </li>
             <li>
               <a href={trailViewerUrl('activity', locale)} target="_blank" rel="noopener noreferrer">
-                {t('trailArchitecture')}
+                {t('trailViewer')}
               </a>
             </li>
             <li>
