@@ -1,4 +1,4 @@
-import type { ChartKind, ChartOptions, TableRange } from "@anytime-markdown/chart-core";
+import type { ChartKind, ChartOptions, TableRange } from "@anytime-trial/chart-core";
 
 export type { ChartKind, TableRange };
 

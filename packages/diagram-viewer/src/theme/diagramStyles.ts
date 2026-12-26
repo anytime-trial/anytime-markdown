@@ -12,10 +12,10 @@
 /** 図の根に当てるクラス名。宿主のスタイルと衝突しないよう接頭辞を付ける。 */
 export const DIAGRAM_ROOT_CLASS = 'anytime-diagram';
 
-/** 縁のアイコンの大きさ（px）。`@anytime-markdown/diagram-core` の `GUTTER_ICON_PX` と同じ値。 */
+/** 縁のアイコンの大きさ（px）。`@anytime-trial/diagram-core` の `GUTTER_ICON_PX` と同じ値。 */
 const GUTTER_ICON_PX = 20;
 
-/** 空いた升目の ＋ の大きさ（px）。`@anytime-markdown/diagram-core` の `CELL_ADD_ICON_PX` と同じ値。 */
+/** 空いた升目の ＋ の大きさ（px）。`@anytime-trial/diagram-core` の `CELL_ADD_ICON_PX` と同じ値。 */
 const CELL_ADD_ICON_PX = 28;
 
 /**

@@ -1,7 +1,7 @@
 /**
  * @jest-environment jsdom
  */
-import { renderThinkingDiagramSvg, parseGraphDsl } from "@anytime-markdown/graph-core";
+import { renderThinkingDiagramSvg, parseGraphDsl } from "@anytime-trial/graph-core";
 import { describeNode } from "../vanilla/anytimeGraphMutate";
 import { attachAnytimeGraphInteractions } from "../vanilla/anytimeGraphInteract";
 

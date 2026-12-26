@@ -1,5 +1,5 @@
 {
-  "name": "@anytime-markdown/markdown-catalog",
+  "name": "@anytime-trial/markdown-catalog",
   "version": "0.1.0",
   "description": "Markdown front matter parsing, document relations, and folder index generation.",
   "license": "MIT",

@@ -11,7 +11,7 @@
  * 図の面（`surface`）へ載せるので、平行移動や拡大では図と一緒に動く（枠に貼ると離れる）。
  */
 
-import { type DiagramAnchor, sameAnchor } from '@anytime-markdown/diagram-core';
+import { type DiagramAnchor, sameAnchor } from '@anytime-trial/diagram-core';
 
 import type { DiagramT } from '../i18n';
 import type { LineMidpoint } from '../model';

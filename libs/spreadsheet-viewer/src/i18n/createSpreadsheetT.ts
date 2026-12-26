@@ -1,4 +1,4 @@
-import { createTranslator, type SupportedLocale } from "@anytime-markdown/ui-core/i18n";
+import { createTranslator, type SupportedLocale } from "@anytime-trial/ui-core/i18n";
 
 import { enMessages, jaMessages } from "./index";
 
@@ -7,7 +7,7 @@ import { enMessages, jaMessages } from "./index";
  * 脱 React 後の vanilla コンポーネントはすべて本関数で t を生成し、mount options で受け渡す。
  *
  * 解決ロジック（ja フォールバック・`{var}` 置換）の実体は
- * `@anytime-markdown/ui-core/i18n` にある。ただし locale 正規化は本パッケージ固有で、
+ * `@anytime-trial/ui-core/i18n` にある。ただし locale 正規化は本パッケージ固有で、
  * 未対応 locale を en ではなく ja へ寄せる（旧 useSpreadsheetT と同じ挙動）。
  */
 

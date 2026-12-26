@@ -9,7 +9,7 @@
  * 5. クリーンアップ（el を parent から外しても残骸が残らない）
  */
 
-import { createDivider } from "@anytime-markdown/ui-core/Divider";
+import { createDivider } from "@anytime-trial/ui-core/Divider";
 
 describe("createDivider", () => {
   afterEach(() => {

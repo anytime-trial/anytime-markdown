@@ -7,7 +7,7 @@
  * 色の computed 値は検証しない。代わりに el.style.cssText が var(--am-...) を含むことを検証する。
  */
 
-import { createListItemIcon } from "@anytime-markdown/ui-core/ListItemIcon";
+import { createListItemIcon } from "@anytime-trial/ui-core/ListItemIcon";
 
 describe("ui-core/ListItemIcon", () => {
   afterEach(() => {

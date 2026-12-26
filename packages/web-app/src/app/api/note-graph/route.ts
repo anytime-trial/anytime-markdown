@@ -1,4 +1,4 @@
-import type { NoteGraphDocInput } from "@anytime-markdown/graph-core";
+import type { NoteGraphDocInput } from "@anytime-trial/graph-core";
 import { type NextRequest, NextResponse } from "next/server";
 
 import { fetchWithRetry, validateGitHubRepo } from "../../../lib/fetchWithRetry";

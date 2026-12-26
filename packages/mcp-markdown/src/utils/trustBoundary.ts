@@ -1,4 +1,4 @@
-import { parseMatter } from '@anytime-markdown/markdown-catalog';
+import { parseMatter } from '@anytime-trial/markdown-catalog';
 
 export type TrustBoundary = 'workspace' | 'external' | 'unknown';
 export interface UntrustedSegment {

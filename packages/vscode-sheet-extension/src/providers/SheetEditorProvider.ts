@@ -1,7 +1,7 @@
 import * as path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import * as vscode from 'vscode';
-import { resolveLocale } from '@anytime-markdown/vscode-common';
+import { resolveLocale } from '@anytime-trial/vscode-common';
 
 /** チャート定義の型（spreadsheet-viewer との共有型。ビルド時のみ使用）。 */
 interface ChartDefinition {

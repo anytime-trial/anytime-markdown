@@ -18,7 +18,7 @@ import {
   type GridExtent,
   rowCentreY,
   visibleCells,
-} from '@anytime-markdown/diagram-core';
+} from '@anytime-trial/diagram-core';
 
 import type { DiagramT } from '../i18n';
 import { el } from './dom';

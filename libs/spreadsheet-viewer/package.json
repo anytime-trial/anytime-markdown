@@ -1,5 +1,5 @@
 {
-  "name": "@anytime-markdown/spreadsheet-viewer",
+  "name": "@anytime-trial/spreadsheet-viewer",
   "version": "0.8.5",
   "description": "Framework-free spreadsheet viewer and editor UI with a web component.",
   "license": "MIT",
@@ -16,9 +16,9 @@
     "test": "jest"
   },
   "dependencies": {
-    "@anytime-markdown/chart-core": "*",
-    "@anytime-markdown/spreadsheet-core": "*",
-    "@anytime-markdown/ui-core": "*"
+    "@anytime-trial/chart-core": "*",
+    "@anytime-trial/spreadsheet-core": "*",
+    "@anytime-trial/ui-core": "*"
   },
   "devDependencies": {
     "@types/jest": "30.0.0",

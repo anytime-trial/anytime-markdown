@@ -1,4 +1,4 @@
-import type { CooccurrenceFile } from '@anytime-markdown/graph-core';
+import type { CooccurrenceFile } from '@anytime-trial/graph-core';
 import {
   addHandlePlacement,
   shouldShowAddHandle,

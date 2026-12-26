@@ -5,7 +5,7 @@ import {
   setCooccurrenceClusterNote,
   type CooccurrenceEditResult,
   type CooccurrenceFile,
-} from '@anytime-markdown/graph-core';
+} from '@anytime-trial/graph-core';
 import type { CooccurrenceT } from '../i18n/createCooccurrenceT';
 import type { ClusterLaneViewState } from '../types';
 import { clusterColorVarName } from '../theme/readTheme';

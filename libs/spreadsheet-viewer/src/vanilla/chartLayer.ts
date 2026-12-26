@@ -1,6 +1,6 @@
-import { fromTable } from "@anytime-markdown/chart-core";
-import type { ChartSpec, TableMapping } from "@anytime-markdown/chart-core";
-import type { SheetAdapter } from "@anytime-markdown/spreadsheet-core";
+import { fromTable } from "@anytime-trial/chart-core";
+import type { ChartSpec, TableMapping } from "@anytime-trial/chart-core";
+import type { SheetAdapter } from "@anytime-trial/spreadsheet-core";
 
 import type { ChartDefinition } from "./chartLayer.types";
 

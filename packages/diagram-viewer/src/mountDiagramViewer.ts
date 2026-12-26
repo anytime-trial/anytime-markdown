@@ -69,7 +69,7 @@ import {
   transposeDiagramPlacements,
   viewForRect,
   zoomAt,
-} from '@anytime-markdown/diagram-core';
+} from '@anytime-trial/diagram-core';
 
 import { createDiagramT, type DiagramT } from './i18n';
 import { createAutomaticCache, deriveModel, type DiagramModel, groupBadgesOf, relatedTo } from './model';

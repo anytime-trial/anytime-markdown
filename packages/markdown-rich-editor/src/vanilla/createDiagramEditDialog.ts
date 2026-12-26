@@ -5,9 +5,9 @@ import {
   serializeDiagramDocument,
   validateDiagramDocument,
   validateDiagramDraft,
-} from "@anytime-markdown/diagram-core";
+} from "@anytime-trial/diagram-core";
 import { mountDiagramViewer, type DiagramViewerHandle } from "@anytime-markdown/diagram-viewer";
-import { createDialog } from "@anytime-markdown/ui-core/Dialog";
+import { createDialog } from "@anytime-trial/ui-core/Dialog";
 
 import type { CodeEditState } from "./codeEditState";
 import { createDialogHeader } from "./dialogHelpers";

@@ -29,7 +29,7 @@ import {
   svgIcon,
   type IconButtonHandle,
   type TextFieldHandle,
-} from "@anytime-markdown/ui-core";
+} from "@anytime-trial/ui-core";
 import {
   BADGE_NUMBER_FONT_SIZE,
   PANEL_INPUT_FONT_SIZE,

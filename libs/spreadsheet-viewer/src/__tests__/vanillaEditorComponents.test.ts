@@ -4,7 +4,7 @@
  * 検証項目を DOM 直検証へ移植する。
  */
 
-import { createInMemoryWorkbookAdapter } from "@anytime-markdown/spreadsheet-core";
+import { createInMemoryWorkbookAdapter } from "@anytime-trial/spreadsheet-core";
 
 import { createPaginationBar } from "../vanilla/paginationBar";
 import { createSheetTabs } from "../vanilla/sheetTabs";

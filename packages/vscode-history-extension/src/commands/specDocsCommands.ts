@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import * as path from 'node:path';
 import { SpecDocsProvider, SpecDocsItem, SpecDocsRootItem } from '../providers/SpecDocsProvider';
 import { ChangesProvider } from '../providers/ChangesProvider';
-import { TimelineProvider } from '@anytime-markdown/vscode-common';
+import { TimelineProvider } from '@anytime-trial/vscode-common';
 import { isMarkdownFile } from '../utils/markdownPath';
 
 export interface SpecDocsCommandsDeps {

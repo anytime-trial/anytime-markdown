@@ -7,13 +7,13 @@ import type {
   RowHeaderGroups,
   SheetAdapter,
   SpreadsheetSelection,
-} from "@anytime-markdown/spreadsheet-core";
-import type { TableRange } from "@anytime-markdown/chart-core";
+} from "@anytime-trial/spreadsheet-core";
+import type { TableRange } from "@anytime-trial/chart-core";
 import {
   columnLabel,
   DEFAULT_GRID_COLS,
   DEFAULT_GRID_ROWS,
-} from "@anytime-markdown/spreadsheet-core";
+} from "@anytime-trial/spreadsheet-core";
 
 import { createSpreadsheetT, type SpreadsheetT } from "../i18n/createSpreadsheetT";
 import {
@@ -1666,7 +1666,7 @@ export function mountSpreadsheetGrid(
     e.stopPropagation();
     const lay = computeLayout();
 
-    const openMenu = (target: import("@anytime-markdown/spreadsheet-core").ContextMenuState["target"]): void => {
+    const openMenu = (target: import("@anytime-trial/spreadsheet-core").ContextMenuState["target"]): void => {
       closeContextMenu();
       contextMenuHandle = openSpreadsheetContextMenu(
         { anchorX: e.clientX, anchorY: e.clientY, target },

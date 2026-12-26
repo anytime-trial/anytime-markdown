@@ -1,5 +1,5 @@
 {
-  "name": "@anytime-markdown/spreadsheet-core",
+  "name": "@anytime-trial/spreadsheet-core",
   "version": "0.8.5",
   "description": "Spreadsheet data model and operations with no DOM dependency.",
   "license": "MIT",

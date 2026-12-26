@@ -3,7 +3,7 @@ import type {
   CooccurrenceFilterCounts,
   CooccurrenceFilterOptions,
   LinkDirection,
-} from '@anytime-markdown/graph-core';
+} from '@anytime-trial/graph-core';
 
 export type ThemeMode = 'dark' | 'light';
 /**

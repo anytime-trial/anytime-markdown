@@ -7,6 +7,23 @@ import { join } from 'node:path';
 
 export const WORKSPACE_ROOTS = ['packages', 'libs'];
 
+/** npm へ公開するライブラリ（`libs/`）の名前の接頭辞。npm の組織名と一致させる。 */
+export const PUBLISHED_SCOPE = '@anytime-trial/';
+/** 公開しないパッケージ（`packages/`）の名前の接頭辞。 */
+export const PRIVATE_SCOPE = '@anytime-markdown/';
+const WORKSPACE_SCOPES = [PRIVATE_SCOPE, PUBLISHED_SCOPE];
+
+/** パッケージ名が workspace パッケージのものなら、接頭辞を除いた名前（フォルダ名と同じ）を返す。 */
+export function workspacePackageBaseName(packageName) {
+  const scope = WORKSPACE_SCOPES.find((prefix) => packageName.startsWith(prefix));
+  return scope ? packageName.slice(scope.length) : undefined;
+}
+
+/** パッケージ名が workspace パッケージのものか。 */
+export function isWorkspacePackage(packageName) {
+  return workspacePackageBaseName(packageName) !== undefined;
+}
+
 /** repo 相対パスが属する workspace パッケージのフォルダ名を返す（属さなければ undefined）。 */
 export function workspaceNameOfPath(relPath) {
   return relPath.match(/^(?:packages|libs)\/([^/]+)\//)?.[1];

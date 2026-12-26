@@ -1,4 +1,4 @@
-import { renderThinkingDiagramSvg, GraphDslError } from "@anytime-markdown/graph-core";
+import { renderThinkingDiagramSvg, GraphDslError } from "@anytime-trial/graph-core";
 import { isAnytimeGraphPlaceholder } from "../utils/anytimeGraphPlaceholder";
 
 /** ヒントを示す HTML 文字列を生成する。message は呼び出し前に esc 済みであること（内部利用専用）。 */

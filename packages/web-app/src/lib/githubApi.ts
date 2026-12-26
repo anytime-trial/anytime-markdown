@@ -1,6 +1,6 @@
 /** GitHub API ユーティリティ — 重複する fetch パターンを集約 */
 
-import type { NoteGraphDocInput } from "@anytime-markdown/graph-core";
+import type { NoteGraphDocInput } from "@anytime-trial/graph-core";
 
 /** `/api/github/repos` が返すリポジトリ。 */
 export interface GitHubRepo {

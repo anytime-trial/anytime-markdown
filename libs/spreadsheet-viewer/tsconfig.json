@@ -9,7 +9,7 @@
     "declaration": true,
     "jsx": "react-jsx",
     "paths": {
-      "@anytime-markdown/spreadsheet-core": ["../spreadsheet-core/src/index.ts"]
+      "@anytime-trial/spreadsheet-core": ["../spreadsheet-core/src/index.ts"]
     }
   },
   "include": ["src/**/*"]

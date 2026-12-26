@@ -16,7 +16,7 @@ import {
   type CooccurrenceEditResult,
   type CooccurrenceFile,
   type LinkDirection,
-} from '@anytime-markdown/graph-core';
+} from '@anytime-trial/graph-core';
 import type { CooccurrenceT } from '../i18n/createCooccurrenceT';
 import { directionSymbol, filterLinkRows } from './linkListModel';
 import { computeVisibleWindow } from './virtualList';

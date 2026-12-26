@@ -1,4 +1,4 @@
-import { COOCCURRENCE_NOTE_MAX_LENGTH } from '@anytime-markdown/graph-core';
+import { COOCCURRENCE_NOTE_MAX_LENGTH } from '@anytime-trial/graph-core';
 import type { CooccurrenceT } from '../i18n/createCooccurrenceT';
 import { createPanelButton, ensureButtonBaseStyles } from './buttonBaseStyle';
 import type { EditableGroup } from './editableGroup';

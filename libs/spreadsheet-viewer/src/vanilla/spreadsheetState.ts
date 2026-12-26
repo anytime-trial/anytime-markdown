@@ -2,12 +2,12 @@ import type {
   CellAlign,
   DataRange,
   SpreadsheetSelection,
-} from "@anytime-markdown/spreadsheet-core";
+} from "@anytime-trial/spreadsheet-core";
 import {
   createEmptyGrid,
   DEFAULT_GRID_COLS,
   DEFAULT_GRID_ROWS,
-} from "@anytime-markdown/spreadsheet-core";
+} from "@anytime-trial/spreadsheet-core";
 
 /**
  * React hooks/useSpreadsheetState の vanilla 版。

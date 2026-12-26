@@ -16,9 +16,9 @@
  *   （いずれも bubbles / composed）
  */
 
-import type { DiagramDocument } from '@anytime-markdown/diagram-core';
-import { ensureStyle } from '@anytime-markdown/ui-core/dom';
-import { HTMLElementBase } from '@anytime-markdown/ui-core/ssrSafeElement';
+import type { DiagramDocument } from '@anytime-trial/diagram-core';
+import { ensureStyle } from '@anytime-trial/ui-core/dom';
+import { HTMLElementBase } from '@anytime-trial/ui-core/ssrSafeElement';
 
 import { mountDiagramViewer } from './mountDiagramViewer';
 import { DIAGRAM_THEME_TOKENS } from './theme/diagramStyles';

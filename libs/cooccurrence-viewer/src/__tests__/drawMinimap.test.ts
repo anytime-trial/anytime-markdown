@@ -1,4 +1,4 @@
-import { LINK_DIRECTION } from '@anytime-markdown/graph-core';
+import { LINK_DIRECTION } from '@anytime-trial/graph-core';
 import { drawMinimap } from '../render/drawMinimap';
 import { minimapViewport, visibleRect } from '../ui/minimapModel';
 import type { CooccurrenceTheme } from '../theme/readTheme';

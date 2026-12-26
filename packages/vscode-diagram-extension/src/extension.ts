@@ -4,7 +4,7 @@ import {
 	createEmptyDiagramDocument,
 	parseDiagramFileStrict,
 	serializeDiagramDocument,
-} from '@anytime-markdown/diagram-core';
+} from '@anytime-trial/diagram-core';
 import * as vscode from 'vscode';
 
 import { McpDiagramServerProvider } from './mcp/McpDiagramServerProvider';

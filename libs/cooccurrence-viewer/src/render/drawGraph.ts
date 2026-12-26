@@ -1,4 +1,4 @@
-import { LINK_DIRECTION } from '@anytime-markdown/graph-core';
+import { LINK_DIRECTION } from '@anytime-trial/graph-core';
 import type { RenderCardView, RenderGraph, RenderLink, RenderNode, ViewportState } from '../types';
 import type { CooccurrenceTheme } from '../theme/readTheme';
 import { arrowHeadPoints, type ArrowHead } from './arrow';

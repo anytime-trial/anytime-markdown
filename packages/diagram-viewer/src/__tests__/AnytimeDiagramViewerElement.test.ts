@@ -6,7 +6,7 @@
  * mount と destroy が対称か。
  */
 
-import type { DiagramDocument } from '@anytime-markdown/diagram-core';
+import type { DiagramDocument } from '@anytime-trial/diagram-core';
 
 import { AnytimeDiagramViewerElement } from '../AnytimeDiagramViewerElement';
 import type { DiagramElementAnnex } from '../types';

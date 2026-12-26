@@ -11,7 +11,7 @@
 
 // Dialog 系（createDialog / createDialogTitle 等）は ui-core/Dialog.ts の正規モジュールと
 // uiCore.Dialog.test.ts で検証する。本ファイルは createBackdrop のみを対象とする。
-import { createBackdrop } from "@anytime-markdown/ui-core/Backdrop";
+import { createBackdrop } from "@anytime-trial/ui-core/Backdrop";
 
 /** documentElement に --am-color-* を注入する（applyEditorThemeCssVars 相当の最小版）。 */
 function injectThemeVars(): void {

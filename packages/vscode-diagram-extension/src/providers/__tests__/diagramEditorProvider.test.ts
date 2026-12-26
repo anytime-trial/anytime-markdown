@@ -10,7 +10,7 @@ import {
 	type DiagramDocument,
 	elementAnchor,
 	serializeDiagramDocument,
-} from '@anytime-markdown/diagram-core';
+} from '@anytime-trial/diagram-core';
 import * as vscode from 'vscode';
 
 import { DiagramEditorProvider } from '../DiagramEditorProvider';

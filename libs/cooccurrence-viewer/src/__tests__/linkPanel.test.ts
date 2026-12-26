@@ -1,7 +1,7 @@
 /**
  * @jest-environment jsdom
  */
-import { LINK_DIRECTION, readLink, type CooccurrenceFile } from '@anytime-markdown/graph-core';
+import { LINK_DIRECTION, readLink, type CooccurrenceFile } from '@anytime-trial/graph-core';
 import { createLinkListPanel, type LinkListPanelHandle } from '../ui/LinkListPanel';
 
 function file(): CooccurrenceFile {

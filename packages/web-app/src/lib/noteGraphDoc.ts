@@ -7,7 +7,7 @@
  * （素の文字列 or `{ to, type }`）をそのまま返す。
  */
 
-import type { NoteGraphDocInput, NoteRelatedEntry } from "@anytime-markdown/graph-core";
+import type { NoteGraphDocInput, NoteRelatedEntry } from "@anytime-trial/graph-core";
 
 function trimQuotes(value: string): string {
   const trimmed = value.trim();

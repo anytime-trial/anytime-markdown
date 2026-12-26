@@ -1,4 +1,4 @@
-import { createEmptyDiagramDocument, serializeDiagramDocument } from "@anytime-markdown/diagram-core";
+import { createEmptyDiagramDocument, serializeDiagramDocument } from "@anytime-trial/diagram-core";
 import type { Editor } from "@anytime-markdown/markdown-core";
 
 import { getDefaultContent } from "../constants/defaultContent";

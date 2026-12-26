@@ -3,7 +3,7 @@ import {
   readCooccurrenceSliceValue,
   readLink,
   type CooccurrenceFile,
-} from '@anytime-markdown/graph-core';
+} from '@anytime-trial/graph-core';
 import type {
   RenderCardView,
   RenderClusterLane,

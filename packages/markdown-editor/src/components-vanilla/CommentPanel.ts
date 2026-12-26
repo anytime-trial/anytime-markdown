@@ -37,7 +37,7 @@ import {
   createToggleButtonGroup,
   svgIcon,
   type TextFieldHandle,
-} from "@anytime-markdown/ui-core";
+} from "@anytime-trial/ui-core";
 import {
   BADGE_NUMBER_FONT_SIZE,
   COMMENT_BODY_FONT_SIZE,

@@ -1,7 +1,7 @@
 /**
  * @jest-environment jsdom
  */
-import type { CooccurrenceFile } from '@anytime-markdown/graph-core';
+import type { CooccurrenceFile } from '@anytime-trial/graph-core';
 import ja from '../i18n/ja.json';
 import { mountCooccurrenceViewer } from '../mountCooccurrenceViewer';
 import { createOzRenderer } from '../scene3d/ozRenderer';

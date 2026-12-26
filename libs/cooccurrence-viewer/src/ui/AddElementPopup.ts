@@ -1,4 +1,4 @@
-import { hasCooccurrenceTimeline, type CooccurrenceFile } from '@anytime-markdown/graph-core';
+import { hasCooccurrenceTimeline, type CooccurrenceFile } from '@anytime-trial/graph-core';
 import type { CooccurrenceT } from '../i18n/createCooccurrenceT';
 import { validateAddElementForm, type AddElementFormError } from './addElementModel';
 import { createPanelButton, ensureButtonBaseStyles } from './buttonBaseStyle';

@@ -1,4 +1,4 @@
-import { applyChromeTokens as applyUiCoreChromeTokens } from "@anytime-markdown/ui-core/chromeTokens";
+import { applyChromeTokens as applyUiCoreChromeTokens } from "@anytime-trial/ui-core/chromeTokens";
 
 import {
   alpha,

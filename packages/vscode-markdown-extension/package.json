@@ -374,13 +374,13 @@
     "webpack-cli": "6.0.1"
   },
   "dependencies": {
-    "@anytime-markdown/graph-core": "*",
-    "@anytime-markdown/markdown-catalog": "*",
+    "@anytime-trial/graph-core": "*",
+    "@anytime-trial/markdown-catalog": "*",
     "@anytime-markdown/markdown-editor": "*",
     "@anytime-markdown/markdown-rich-editor": "*",
     "@anytime-markdown/mcp-markdown": "*",
-    "@anytime-markdown/process-core": "*",
-    "@anytime-markdown/vscode-common": "*",
+    "@anytime-trial/process-core": "*",
+    "@anytime-trial/vscode-common": "*",
     "@emotion/react": "11.14.0",
     "@emotion/styled": "11.14.0",
     "@xmldom/xmldom": "0.9.12",

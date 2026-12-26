@@ -20,6 +20,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { PUBLISHED_SCOPE } from '../workspace-roots.mjs';
 import { mismatchedTarballs, parseCliArgs, readLibsJson, REPO_ROOT, sha256OfFile } from './state.mjs';
 
 const TSC_BIN = join(REPO_ROOT, 'node_modules', 'typescript', 'bin', 'tsc');
@@ -106,7 +107,7 @@ function checkTypes(projectDir, specifiers) {
     } catch (error) {
       const own = String(error.stdout ?? error.message)
         .split('\n')
-        .filter((line) => line.includes('node_modules/@anytime-markdown/') || line.startsWith('types.ts'));
+        .filter((line) => line.includes(`node_modules/${PUBLISHED_SCOPE}`) || line.startsWith('types.ts'));
       // 診断を読めなかった場合（tsc 自体の失敗）も、通ったことにしない。
       if (own.length > 0 || !error.stdout) failures.push(`型（${name}）:\n${(own.length > 0 ? own : [error.message]).slice(0, 15).join('\n')}`);
     }
@@ -116,11 +117,11 @@ function checkTypes(projectDir, specifiers) {
 
 /** ui-core が複数の版に分かれて入っていないかを調べる。 */
 function checkSingleUiCore(projectDir) {
-  const tree = JSON.parse(execFileSync('npm', ['ls', '@anytime-markdown/ui-core', '--all', '--json'], { cwd: projectDir, encoding: 'utf8' }));
+  const tree = JSON.parse(execFileSync('npm', ['ls', '@anytime-trial/ui-core', '--all', '--json'], { cwd: projectDir, encoding: 'utf8' }));
   const versions = new Set();
   const visit = (node) => {
     for (const [name, child] of Object.entries(node.dependencies ?? {})) {
-      if (name === '@anytime-markdown/ui-core' && !child.deduped) versions.add(child.version);
+      if (name === '@anytime-trial/ui-core' && !child.deduped) versions.add(child.version);
       visit(child);
     }
   };

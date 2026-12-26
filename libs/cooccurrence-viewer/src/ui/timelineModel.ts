@@ -1,4 +1,4 @@
-import type { CooccurrenceSlice } from '@anytime-markdown/graph-core';
+import type { CooccurrenceSlice } from '@anytime-trial/graph-core';
 import type { LayerAxis, TimelineViewState } from '../types';
 import { DEFAULT_LAYER_GAP } from '../render/layerLayout';
 

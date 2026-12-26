@@ -5,7 +5,7 @@
  * 書き込みが拒否された保存でも編集が終わったように見え、直した配置が失われる。
  */
 
-import { type DiagramDocument, serializeDiagramDocument } from '@anytime-markdown/diagram-core';
+import { type DiagramDocument, serializeDiagramDocument } from '@anytime-trial/diagram-core';
 import { type DiagramViewerHandle,mountDiagramViewer } from '@anytime-markdown/diagram-viewer';
 
 interface VSCodeApi {

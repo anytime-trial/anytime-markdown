@@ -2,7 +2,7 @@
  * 選んだ線の中点が枠の上で占める場所（升目の ＋ を重ねないための矩形）。
  */
 
-import { familyAnchor, lineAnchor } from '@anytime-markdown/diagram-core';
+import { familyAnchor, lineAnchor } from '@anytime-trial/diagram-core';
 
 import type { LineMidpoint } from '../model';
 import { selectedMidpointBoxes } from '../ui/midpoints';

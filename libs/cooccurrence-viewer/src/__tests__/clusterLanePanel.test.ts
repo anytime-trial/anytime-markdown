@@ -5,7 +5,7 @@ import {
   BARNES_HUT_LAYOUT_ALGORITHM_VERSION,
   computeSpecHash,
   type CooccurrenceFile,
-} from '@anytime-markdown/graph-core';
+} from '@anytime-trial/graph-core';
 import { mountCooccurrenceViewer } from '../mountCooccurrenceViewer';
 import type { CooccurrenceViewerHandle, CooccurrenceViewerOptions } from '../types';
 

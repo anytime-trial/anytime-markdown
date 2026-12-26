@@ -6,7 +6,7 @@
  * 破れても画面は一応出るため、目視では気づけない（`ui/nodes.ts` の同名のコメントを参照）。
  */
 
-import type { DiagramDocument } from '@anytime-markdown/diagram-core';
+import type { DiagramDocument } from '@anytime-trial/diagram-core';
 
 import { mountDiagramViewer } from '../mountDiagramViewer';
 import type { DiagramElementAnnex, DiagramViewerHandle, DiagramViewerOptions } from '../types';

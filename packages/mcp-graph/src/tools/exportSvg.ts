@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
-import type { GraphDocument } from '@anytime-markdown/graph-core/types';
-import { exportToSvg } from '@anytime-markdown/graph-core/io/exportSvg';
+import type { GraphDocument } from '@anytime-trial/graph-core/types';
+import { exportToSvg } from '@anytime-trial/graph-core/io/exportSvg';
 import { resolveSecurePath, validateGraphExtension } from '../utils/securePath';
 
 export interface ExportSvgInput {

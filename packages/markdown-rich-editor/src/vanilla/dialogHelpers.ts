@@ -17,14 +17,14 @@ import {
   CHIP_FONT_SIZE,
   getHljsCssVars,
 } from "@anytime-markdown/markdown-editor";
-import { createDialog } from "@anytime-markdown/ui-core/Dialog";
-import { createTabs } from "@anytime-markdown/ui-core/Tabs";
-import { createButton } from "@anytime-markdown/ui-core/Button";
-import { createIconButton } from "@anytime-markdown/ui-core/IconButton";
-import { createMenu } from "@anytime-markdown/ui-core/Menu";
-import { createMenuItem } from "@anytime-markdown/ui-core/MenuItem";
-import { ensureStyle } from "@anytime-markdown/ui-core/dom";
-import { createMediaQuery } from "@anytime-markdown/ui-core/mediaQuery";
+import { createDialog } from "@anytime-trial/ui-core/Dialog";
+import { createTabs } from "@anytime-trial/ui-core/Tabs";
+import { createButton } from "@anytime-trial/ui-core/Button";
+import { createIconButton } from "@anytime-trial/ui-core/IconButton";
+import { createMenu } from "@anytime-trial/ui-core/Menu";
+import { createMenuItem } from "@anytime-trial/ui-core/MenuItem";
+import { ensureStyle } from "@anytime-trial/ui-core/dom";
+import { createMediaQuery } from "@anytime-trial/ui-core/mediaQuery";
 import { escapeHtml } from "@anytime-markdown/markdown-editor/internal/utils/escapeHtml";
 import type { ZoomPanController } from "./zoomPanState";
 

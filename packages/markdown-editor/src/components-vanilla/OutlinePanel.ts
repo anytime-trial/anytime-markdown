@@ -36,7 +36,7 @@ import {
   createText,
   createTooltip,
   svgIcon,
-} from "@anytime-markdown/ui-core";
+} from "@anytime-trial/ui-core";
 import { OUTLINE_FONT_SIZE, PANEL_HEADER_MIN_HEIGHT } from "../constants/dimensions";
 import { AGENT_EDIT_REFRESH_META } from "../extensions/agentEditPlugin";
 import { SECTION_LOCK_REFRESH_META } from "../extensions/sectionLockPlugin";

@@ -9,7 +9,7 @@ import {
   MERMAID_RENDER_TIMEOUT,
 } from "@anytime-markdown/markdown-editor";
 import DOMPurify from "dompurify";
-import { renderThinkingDiagramSvg } from "@anytime-markdown/graph-core";
+import { renderThinkingDiagramSvg } from "@anytime-trial/graph-core";
 
 import { sanitizeMermaidSvg } from "../hooks/useMermaidRender";
 import { resolvePlantUmlLightUrl } from "../hooks/usePlantUmlRender";

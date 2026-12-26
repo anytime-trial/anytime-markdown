@@ -4,7 +4,8 @@
 // TypeScript ソース参照（`./src/*.ts`）のままにして、リポジトリ内の開発でビルドを不要にし、
 // 作業ツリーからの誤公開も防ぐ。公開用は入口ごとに型・ESM・CommonJS を指す形へ作り直す。
 
-const SCOPE = '@anytime-markdown/';
+import { isWorkspacePackage } from '../workspace-roots.mjs';
+
 const REPOSITORY_URL = 'git+https://github.com/anytime-trial/anytime-markdown.git';
 const HOMEPAGE = 'https://github.com/anytime-trial/anytime-markdown';
 const TEST_OR_DECLARATION_RE = /(\.(test|spec)\.ts|\.d\.ts)$/;
@@ -64,10 +65,11 @@ function publishDependencies(dependencies, libraryVersions, packageName) {
   if (!dependencies) return undefined;
   const result = {};
   for (const [name, range] of Object.entries(dependencies)) {
-    if (!name.startsWith(SCOPE)) {
+    if (!isWorkspacePackage(name)) {
       result[name] = range;
       continue;
     }
+    // workspace のパッケージで、公開ライブラリの表に無いものは、公開しないパッケージである。
     const version = libraryVersions.get(name);
     if (!version) throw new Error(`${packageName} が、公開しない内部パッケージ ${name} に依存している`);
     // 下限はマイナー版までにする。パッチ版まで追従させると、依存される側のパッチ公開のたびに

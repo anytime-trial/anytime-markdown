@@ -14,7 +14,7 @@ import {
   gapBand,
   type GapAxis,
   type GridExtent,
-} from '@anytime-markdown/diagram-core';
+} from '@anytime-trial/diagram-core';
 
 import type { DiagramT } from '../i18n';
 import { el, setAttr, setClass } from './dom';

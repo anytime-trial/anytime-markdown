@@ -73,8 +73,8 @@
     "webpack-cli": "6.0.1"
   },
   "dependencies": {
-    "@anytime-markdown/spreadsheet-core": "*",
-    "@anytime-markdown/spreadsheet-viewer": "*",
-    "@anytime-markdown/vscode-common": "*"
+    "@anytime-trial/spreadsheet-core": "*",
+    "@anytime-trial/spreadsheet-viewer": "*",
+    "@anytime-trial/vscode-common": "*"
   }
 }

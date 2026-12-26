@@ -49,19 +49,19 @@ const config = {
     // worktree ではなくメインの packages/ を指すため、兄弟ソースへ明示マップする。
     // マップは各パッケージの exports から導出し、規約外 subpath を取りこぼさない。
     ...buildModuleNameMapperFromExports({
-      packageName: "@anytime-markdown/graph-core",
+      packageName: "@anytime-trial/graph-core",
       exports: require("../../libs/graph-core/package.json").exports,
       rootToken: "<rootDir>/../../libs/graph-core",
       conditions: JSDOM_CONDITIONS,
     }),
     ...buildModuleNameMapperFromExports({
-      packageName: "@anytime-markdown/ui-core",
+      packageName: "@anytime-trial/ui-core",
       exports: require("../../libs/ui-core/package.json").exports,
       rootToken: "<rootDir>/../../libs/ui-core",
       conditions: JSDOM_CONDITIONS,
     }),
     ...buildModuleNameMapperFromExports({
-      packageName: "@anytime-markdown/diagram-core",
+      packageName: "@anytime-trial/diagram-core",
       exports: require("../../libs/diagram-core/package.json").exports,
       rootToken: "<rootDir>/../../libs/diagram-core",
       conditions: JSDOM_CONDITIONS,

@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
-import { batchCreateGraph } from '@anytime-markdown/graph-core/engine';
-import type { BatchNodeInput, BatchEdgeInput } from '@anytime-markdown/graph-core/engine';
-import type { GraphDocument } from '@anytime-markdown/graph-core/types';
+import { batchCreateGraph } from '@anytime-trial/graph-core/engine';
+import type { BatchNodeInput, BatchEdgeInput } from '@anytime-trial/graph-core/engine';
+import type { GraphDocument } from '@anytime-trial/graph-core/types';
 import { resolveSecurePath, validateGraphExtension } from '../utils/securePath';
 
 export interface BatchImportInput {

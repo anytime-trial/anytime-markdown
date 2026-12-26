@@ -72,13 +72,13 @@ const webviewConfig = {
       // graph-core / ui-core はワークスペース src を直接解決する（worktree の node_modules
       // symlink が main checkout を指すため、alias で当該 worktree の src に固定）。
       // バレル（完全一致）は index.ts、サブパス（./src/* 等）は src ディレクトリへ。
-      '@anytime-markdown/graph-core$': path.resolve(__dirname, '../../libs/graph-core/src/index.ts'),
-      '@anytime-markdown/graph-core': path.resolve(__dirname, '../../libs/graph-core/src'),
-      '@anytime-markdown/ui-core$': path.resolve(__dirname, '../../libs/ui-core/src/index.ts'),
-      '@anytime-markdown/ui-core': path.resolve(__dirname, '../../libs/ui-core/src'),
+      '@anytime-trial/graph-core$': path.resolve(__dirname, '../../libs/graph-core/src/index.ts'),
+      '@anytime-trial/graph-core': path.resolve(__dirname, '../../libs/graph-core/src'),
+      '@anytime-trial/ui-core$': path.resolve(__dirname, '../../libs/ui-core/src/index.ts'),
+      '@anytime-trial/ui-core': path.resolve(__dirname, '../../libs/ui-core/src'),
       // 系図（anytime-diagram フェンス）も同じ理由で当該 worktree の src に固定する。
-      '@anytime-markdown/diagram-core$': path.resolve(__dirname, '../../libs/diagram-core/src/index.ts'),
-      '@anytime-markdown/diagram-core': path.resolve(__dirname, '../../libs/diagram-core/src'),
+      '@anytime-trial/diagram-core$': path.resolve(__dirname, '../../libs/diagram-core/src/index.ts'),
+      '@anytime-trial/diagram-core': path.resolve(__dirname, '../../libs/diagram-core/src'),
       '@anytime-markdown/diagram-viewer$': path.resolve(__dirname, '../diagram-viewer/src/index.ts'),
       '@anytime-markdown/diagram-viewer': path.resolve(__dirname, '../diagram-viewer/src'),
     },
@@ -87,7 +87,7 @@ const webviewConfig = {
     rules: [
       {
         test: /\.tsx?$/,
-        exclude: /node_modules[\\/](?!@anytime-markdown)/,
+        exclude: /node_modules[\\/](?!@anytime-(?:markdown|trial)[\\/])/,
         use: [
           {
             loader: 'ts-loader',
@@ -184,7 +184,7 @@ const mcpMarkdownServerConfig = {
       {
         // mcp-markdown 本体（node_modules 外の sibling src）を取り込む。
         test: /\.ts$/,
-        exclude: /node_modules[\\/](?!@anytime-markdown)/,
+        exclude: /node_modules[\\/](?!@anytime-(?:markdown|trial)[\\/])/,
         use: [
           {
             loader: 'ts-loader',
@@ -222,14 +222,14 @@ const docIndexConfig = {
     extensions: ['.ts', '.js'],
     extensionAlias: { '.js': ['.ts', '.js'] },
     alias: {
-      '@anytime-markdown/markdown-catalog': path.resolve(__dirname, '../../libs/markdown-catalog/src/index.ts'),
+      '@anytime-trial/markdown-catalog': path.resolve(__dirname, '../../libs/markdown-catalog/src/index.ts'),
     },
   },
   module: {
     rules: [
       {
         test: /\.ts$/,
-        exclude: /node_modules[\\/](?!@anytime-markdown)/,
+        exclude: /node_modules[\\/](?!@anytime-(?:markdown|trial)[\\/])/,
         use: [
           {
             loader: 'ts-loader',

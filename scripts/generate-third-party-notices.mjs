@@ -4,7 +4,7 @@
 //
 // 仕組み: 指定パッケージの production dependencies を起点に推移的閉包を辿り、各依存の
 // node_modules を walk-up で解決して license / copyright / LICENSE 本文を収集する。
-// workspace パッケージ（@anytime-markdown/*）自体は first-party（MIT）のため列挙せず
+// workspace パッケージ（@anytime-markdown/* と @anytime-trial/*）自体は first-party（MIT）のため列挙せず
 // 依存だけ辿る。ただし markdown-core は Tiptap / tiptap-markdown を vendoring している
 // （npm 依存ではない）ため、閉包に含まれる場合のみ vendored 表記を追記する。
 // 同様に、対象パッケージの codegen が第三者のソースを生成ファイルへ取り込んでいる場合
@@ -16,9 +16,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { isWorkspacePackage, PRIVATE_SCOPE } from "./workspace-roots.mjs";
+
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(SCRIPT_DIR, "..");
-const WORKSPACE_SCOPE = "@anytime-markdown/";
+const WORKSPACE_SCOPE = PRIVATE_SCOPE;
 
 const LICENSE_FILE_NAMES = [
   "LICENSE", "LICENSE.md", "LICENSE.txt", "LICENCE", "LICENCE.md",
@@ -107,7 +109,7 @@ function collectDependencies(rootDir) {
       if (seen.has(id)) continue;
       seen.add(id);
 
-      const isWorkspace = depName.startsWith(WORKSPACE_SCOPE);
+      const isWorkspace = isWorkspacePackage(depName);
       if (depName === `${WORKSPACE_SCOPE}markdown-core`) includesMarkdownCore = true;
 
       // first-party（workspace）は列挙せず依存だけ辿る。外部依存は notices へ収集。

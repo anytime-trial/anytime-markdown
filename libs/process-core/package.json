@@ -1,5 +1,5 @@
 {
-  "name": "@anytime-markdown/process-core",
+  "name": "@anytime-trial/process-core",
   "version": "0.1.0",
   "description": "Safe git executable resolution and process liveness checks with no runtime dependencies.",
   "license": "MIT",

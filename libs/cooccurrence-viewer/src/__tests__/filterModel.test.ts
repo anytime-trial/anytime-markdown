@@ -1,4 +1,4 @@
-import { filterCooccurrenceFile, type CooccurrenceFile, type CooccurrenceLinkTuple } from '@anytime-markdown/graph-core';
+import { filterCooccurrenceFile, type CooccurrenceFile, type CooccurrenceLinkTuple } from '@anytime-trial/graph-core';
 import {
   createFilterOptions,
   frequencySliderRange,

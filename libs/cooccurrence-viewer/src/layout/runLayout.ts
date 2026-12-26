@@ -3,7 +3,7 @@ import {
   barnesHutLayout,
   readLink,
   type CooccurrenceFile,
-} from '@anytime-markdown/graph-core';
+} from '@anytime-trial/graph-core';
 import { radiusForFrequency, normalize } from '../render/scales';
 
 export interface LayoutResult {

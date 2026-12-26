@@ -3,7 +3,7 @@
  * 旧 useSpreadsheetState.test.ts の検証項目を renderHook なしで全移植。
  */
 
-import { DEFAULT_GRID_COLS, DEFAULT_GRID_ROWS } from "@anytime-markdown/spreadsheet-core";
+import { DEFAULT_GRID_COLS, DEFAULT_GRID_ROWS } from "@anytime-trial/spreadsheet-core";
 
 import { createSpreadsheetState } from "../vanilla/spreadsheetState";
 

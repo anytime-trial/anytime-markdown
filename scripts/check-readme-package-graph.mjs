@@ -11,7 +11,7 @@
 // 検査する 5 点:
 //   1. ja / en の図がノード集合・エッジ集合ともに一致するか(片方だけ更新する事故を防ぐ)
 //   2. 全エッジが図中で宣言済みのノードを指すか
-//   3. 全エッジが実際の @anytime-markdown/* 依存に裏付けられるか(BUNDLER_ONLY を除く)
+//   3. 全エッジが実際の workspace パッケージへの依存に裏付けられるか(BUNDLER_ONLY を除く)
 //   4. 図に出したノードが孤立していないか(依存ゼロが正しい ORPHAN_OK を除く)
 //   5. mermaid ブロック自体が見つかるか(見つからないまま「エラーなし」で通す fail-open を防ぐ)
 //
@@ -21,7 +21,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { listWorkspaceDirs } from './workspace-roots.mjs';
+import { listWorkspaceDirs, workspacePackageBaseName } from './workspace-roots.mjs';
 
 /** 図のノード ID -> 実パッケージ名。複数を 1 ノードに束ねている場合は配列。 */
 export const ID_TO_PKG = {
@@ -51,7 +51,7 @@ export const ORPHAN_OK = new Set(['VEP']);
 
 const EDGE_KEY = (from, to) => from + '->' + to;
 
-/** packages と libs 配下の各 package.json から @anytime-markdown スコープの依存を集める。 */
+/** packages と libs 配下の各 package.json から workspace パッケージへの依存を集める。 */
 export function collectInternalDeps(repoRoot) {
   const map = new Map();
   for (const { name: entry, dir } of listWorkspaceDirs(repoRoot)) {
@@ -59,8 +59,8 @@ export function collectInternalDeps(repoRoot) {
     if (!existsSync(manifest)) continue;
     const json = JSON.parse(readFileSync(manifest, 'utf8'));
     const deps = Object.keys({ ...json.dependencies, ...json.devDependencies })
-      .filter((name) => name.startsWith('@anytime-markdown/'))
-      .map((name) => name.slice('@anytime-markdown/'.length));
+      .map(workspacePackageBaseName)
+      .filter((name) => name !== undefined);
     map.set(entry, new Set(deps));
   }
   return map;

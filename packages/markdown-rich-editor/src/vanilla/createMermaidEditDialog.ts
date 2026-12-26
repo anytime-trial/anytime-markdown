@@ -6,8 +6,8 @@
 import {
   getDivider, MERMAID_SAMPLES,
 } from "@anytime-markdown/markdown-editor";
-import { createDialog } from "@anytime-markdown/ui-core/Dialog";
-import { createTabs } from "@anytime-markdown/ui-core/Tabs";
+import { createDialog } from "@anytime-trial/ui-core/Dialog";
+import { createTabs } from "@anytime-trial/ui-core/Tabs";
 
 import { createZoomPanState } from "./zoomPanState";
 import type { CodeEditState } from "./codeEditState";

@@ -21,7 +21,7 @@ import {
   rowCentreY,
   rowPitch,
   visibleGutterIndices,
-} from '@anytime-markdown/diagram-core';
+} from '@anytime-trial/diagram-core';
 
 import type { DiagramT } from '../i18n';
 import type { GridLines } from '../model';
