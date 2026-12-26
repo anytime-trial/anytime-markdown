@@ -6,7 +6,7 @@
 module.exports = {
   preset: 'ts-jest',
   testEnvironment: 'node',
-  roots: ['<rootDir>/src', '<rootDir>/__tests__'],
+  roots: ['<rootDir>/src'],
   testMatch: ['**/__tests__/heuristic.test.ts'],
   globals: {
     'ts-jest': {

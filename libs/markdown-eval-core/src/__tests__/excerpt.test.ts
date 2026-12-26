@@ -1,4 +1,4 @@
-import { truncate } from '../src/excerpt';
+import { truncate } from '../excerpt';
 
 describe('truncate', () => {
   it('returns content unchanged when shorter than maxChars', () => {

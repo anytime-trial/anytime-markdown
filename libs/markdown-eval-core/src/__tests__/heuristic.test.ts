@@ -5,7 +5,7 @@ import {
   jaccardSimilarity,
   scoreHeuristic,
   tokenize,
-} from '../src/heuristic';
+} from '../heuristic';
 
 describe('tokenize', () => {
   it('removes English stopwords and 1-char tokens', () => {

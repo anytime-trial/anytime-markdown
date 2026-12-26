@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { evaluateReverseSpec } from '../src/orchestrator';
+import { evaluateReverseSpec } from '../orchestrator';
 
 describe('evaluateReverseSpec', () => {
   let tmp: string;

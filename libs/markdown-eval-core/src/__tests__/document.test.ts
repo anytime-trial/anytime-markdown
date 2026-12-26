@@ -2,8 +2,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { listDocuments, pairDocuments } from '../src/document';
-import type { GoldenFile } from '../src/types';
+import { listDocuments, pairDocuments } from '../document';
+import type { GoldenFile } from '../types';
 
 describe('listDocuments', () => {
   let tmp: string;

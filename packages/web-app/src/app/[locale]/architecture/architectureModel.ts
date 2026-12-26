@@ -20,6 +20,7 @@ const LIBRARY_PACKAGES: ReadonlySet<string> = new Set([
   'diagram-core',
   'graph-core',
   'markdown-catalog',
+  'markdown-eval-core',
   'process-core',
   'spreadsheet-core',
   'spreadsheet-viewer',
