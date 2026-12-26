@@ -246,7 +246,7 @@ develop へのローカルマージまでは AI が完結し、その先の受�
 | git 管理 | `activity.db` と `.anytime/` はローカル記録のため、リポジトリの `.gitignore` に含める |
 
 > [!WARNING]
-> Supabase Free プランの下り転送（egress）は月 5GB で、超過するとプロジェクト全体がサービス制限され trail 系 API が停止する。web-app の trail 系 API は既定 10 分のサーバー内 TTL キャッシュで転送量を抑制しており、環境変数 `TRAIL_API_CACHE_TTL_MS`（ミリ秒）で調整、`0` で無効化できる。このため Supabase 同期直後の反映は最大 TTL 分遅れる。使用量はダッシュボードの Usage（EGRESS / DATABASE SIZE）で定期確認する。
+> Supabase Free プランの下り転送（egress）は月 5GB で、超過するとプロジェクト全体がサービス制限され trail 系 API が停止する。trail-web（anytime-trail リポジトリの Web アプリ）の API は既定 10 分のサーバー内 TTL キャッシュで転送量を抑制しており、環境変数 `TRAIL_API_CACHE_TTL_MS`（ミリ秒）で調整、`0` で無効化できる。このため Supabase 同期直後の反映は最大 TTL 分遅れる。使用量はダッシュボードの Usage（EGRESS / DATABASE SIZE）で定期確認する。
 
 ## 結果確認（運用が回っているかのチェックリスト）
 
@@ -267,8 +267,8 @@ develop へのローカルマージまでは AI が完結し、その先の受�
 | 拡張更新後に挙動が変わらない | 旧 Extension Host が残存 | コマンドパレット → **Developer: Restart Extension Host**（それでも不足ならウィンドウ再起動） |
 | Trail Viewer のポート衝突 | 19841 を他プロセスが使用 | 設定 `anytimeTrail.viewer.port` を変更 |
 | C4 解析が失敗する | `tsconfig.json` がない・解析対象の指定ミス | プロジェクトルートの `tsconfig.json` を確認。対象を固定するなら `anytimeTrail.workspace.path` を設定 |
-| web-app の trail ページが全て空・`Service ... restricted due to ... exceed_egress_quota` | Supabase の egress クォータ超過によるサービス制限 | ダッシュボードの Usage を確認し、課金サイクル更新を待つかプランを変更する。制限への遷移期は原因を示さない `TypeError: fetch failed` になることがある |
-| Supabase 同期直後の変更が web-app に反映されない | trail 系 API のサーバー内 TTL キャッシュ（既定 10 分） | TTL 経過を待つ。即時反映が必要な環境のみ `TRAIL_API_CACHE_TTL_MS=0` を設定してサーバーを再起動する |
+| trail-web の画面が全て空・`Service ... restricted due to ... exceed_egress_quota` | Supabase の egress クォータ超過によるサービス制限 | ダッシュボードの Usage を確認し、課金サイクル更新を待つかプランを変更する。制限への遷移期は原因を示さない `TypeError: fetch failed` になることがある |
+| Supabase 同期直後の変更が trail-web に反映されない | API のサーバー内 TTL キャッシュ（既定 10 分） | TTL 経過を待つ。即時反映が必要な環境のみ `TRAIL_API_CACHE_TTL_MS=0` を設定してサーバーを再起動する |
 | Markdown エディタがロックされたまま | Claude Code の異常終了 | 30 秒で自動解除される。解除されない場合はエディタを開き直す |
 | 受入ファームが exit 2（not_run）で終わる | 環境要因（viewer ビルド失敗・Playwright レポート欠落・台帳不達）。fail-open にしない設計で合格でも不合格でもない | 原因解消後に再実行する。台帳不達分はローカルスプールから次回実行時に自動再送される。解消できない間の受入判定は人手経路で行う |
 | カナリア / vsix スモークが not_run | claude CLI 不在・テスト用 VS Code の取得不可・ハング（timeout kill） | 環境を整えて再実行するか、当該マージを人手経路で受け入れる |

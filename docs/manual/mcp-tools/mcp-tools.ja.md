@@ -59,7 +59,7 @@ Markdown / Trail / Graph の 3 拡張は、**起動時に `.mcp.json` を見て�
     "mcp-trail": {
       "command": "npx",
       "args": ["tsx", "packages/mcp-trail/src/stdio.ts"],
-      "cwd": "/path/to/workspace",
+      "cwd": "/path/to/anytime-trail",
       "env": { "TRAIL_WORKSPACE_PATH": "/path/to/workspace" }
     }
   }
