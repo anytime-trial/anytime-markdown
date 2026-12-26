@@ -44,6 +44,10 @@ Anytime Agent は、すべての Claude Code セッションを一覧するア�
 
 > Claude Code がインストールされていない場合（`~/.claude/` 不在時）は登録をスキップします。
 
+> 並行セッションの衝突の検知（worktree 分離の助言、同じファイルへの書き込みの警告、Worktree 所有状況の表示）は、セッションのプロセスを `/proc` から特定します。働くのは Linux と WSL です。macOS と Windows では、ほかのフックは動きますが、衝突は検知しません。
+
+拡張をアンインストールすると、VS Code の次回起動時に、フックの登録（`~/.claude/settings.json`）とスクリプト（`~/.claude/scripts/`）を外します。同じエントリに足してある自分のフックは残します。自分のフックがまだ呼んでいるスクリプトも残します。拡張を無効化しただけでは外れません。
+
 セッションが表示されない場合:
 
 - Claude Code がインストールされているか確認してください（`~/.claude/` が無い場合はフック登録がスキップされます）。
@@ -107,6 +111,7 @@ Claude Code の長期記憶（`~/.claude/projects/*/memory/`）と、タスク�
 
 - **履歴** — VS Code を開いている間、記憶の変更を 1 分ごとにローカル Git へ保存します。外部へは送りません。コマンドパレットの `Anytime Agent: 記憶の履歴を表示` から、前の版へ戻すコマンドをコピーできます
 - **秘密情報の検査** — API キーなどを書く操作を拒否します。シェル経由で書かれた場合は、その記憶を履歴に入れずに警告します。検知するのは既知の形式だけです
+- **記録漏れの警告** — コミットしたのにタスクの `log.md` を更新していないと、応答の終わりに画面へ警告を出します。次に記録されるまで 1 度だけです。対象は、タスクの記録があるプロジェクトだけです（場所の決め方は「圧縮への備え」と同じ）
 - **圧縮への備え** — 文脈量がしきい値を超えると、未記録の決定を `log.md` へ書くよう Claude に促します。圧縮の直前には要点を `.anytime/agent/precompact/` へ残し、14 日後に削除します。促すのは、`CLAUDE.md` に `- docsRoot:` の行があるか、`docs/records/tasks/` があるプロジェクトだけです
 
 
@@ -116,6 +121,7 @@ Claude Code の長期記憶（`~/.claude/projects/*/memory/`）と、タスク�
 
 - コマンドパレットの `Anytime Agent: Kill Switch（Claude ツール実行を遮断）` で発動し、`Anytime Agent: Kill Switch 解除` で解除します
 - 遮断は、この拡張が登録する `PreToolUse` フックが行います。同じツール呼び出しを繰り返すループを検知したときも、自動で発動します
+- ループの検知による発動で止まるのは、ループしたセッションだけです。同じワークスペースのほかのセッションは止まりません。解除の方法は手動の発動と同じで、解除コマンドはループの検知による停止もまとめて解除します
 
 ## 6. AI ノート
 
@@ -138,8 +144,8 @@ Claude Code の長期記憶（`~/.claude/projects/*/memory/`）と、タスク�
 | `anytime-doc-authoring` | type（spec / tech / proposal 等）別に何を書くかと索引運用を定義する執筆ガイド。要件定義書テンプレートと実装後テスト設計（旧 `anytime-impl-test-design`）、自動テストの内容をレビューするテスト仕様書（旧 `anytime-test-spec`）を含む |
 | `anytime-reverse-spec` | コードグラフ・DB スキーマ・外部 I/F・画面定義から基本設計書一式を生成する（Anytime Trail 拡張が必要）。外形リバースモードでは、ソースを見ずに稼働中の Web アプリから DESIGN.md / UX 設計思想 / UX 評価レポートを抽出する（Playwright MCP が必要） |
 | `anytime-analysis` | 思考法ガイド付きで対象を分析し、結果を提案書（RFC / ADR / 軽量提案）として出力する |
-| `anytime-dev-audit` | PC 環境と Claude Code 設定を read-only で診断し、最適化プランを提示する。`/anytime-dev-audit 導入` では、Claude Code と開発基盤の導入を計画し、承認した項目だけを作る |
-| `anytime-loop-start` / `anytime-loop-stop` | `.tickets/` のチケットを 1 件ずつ自動実行するループを開始・停止する |
+| `anytime-dev-audit` | PC 環境と Claude Code 設定を read-only で診断し、最適化プランを提示する。`/anytime-dev-audit 導入` では、Claude Code と開発基盤の導入を計画し、承認した項目だけを作る。`/anytime-dev-audit 検証` では、モデル・effort・指示ファイル・スキルの違いを、同じタスクの繰り返し実行で比べる |
+| `anytime-loop-start` / `anytime-loop-stop` | ラベル `agent` の付いた GitHub issue を 1 件ずつ自動実行するループを開始・停止する |
 
 
 ## 8. 設定
@@ -164,14 +170,12 @@ Claude Code の長期記憶（`~/.claude/projects/*/memory/`）と、タスク�
 | `anytimeAgent.memory.enabled` | `true` | 記憶の保護を有効にする。変更はウィンドウの再読み込み後に有効 |
 | `anytimeAgent.memory.flushThresholdTokens` | `240000` | 未記録の決定を書くよう促す文脈量（トークン）。`0` で無効。文脈の上限が小さいモデルでは下げる |
 
-### 8.3 スキル・チケット連携
+### 8.3 スキル連携
 
 | 設定 | デフォルト | 説明 |
 | --- | --- | --- |
 | `anytimeAgent.claudeMdGuidance` | `true` | 有効化時にワークスペースの `CLAUDE.md` へ管理ブロックを upsert し、開発指示の基本スキルを `anytime-dev-cycle` にする。書き換えはマーカー内のみで本文には触れない |
 | `anytimeAgent.docCheckHook` | `true` | 編集した Markdown を `anytime-doc-authoring` のシンプル化規約で点検させる Claude Code の Stop フックを、`.claude/settings.local.json` に登録する。未設定の間は旧設定 `anytimeMarkdown.claudeDocCheckHook` に従う |
-| `anytimeAgent.tickets.directory` | `""` | `anytime-loop-start` が使うチケットリポジトリの場所。未設定時はワークスペース直下の `.tickets/` → 環境変数 `ANYTIME_TICKETS_DIR` の順で解決 |
-| `anytimeAgent.tickets.workspace` | `""` | 自動実行の対象を絞り込むワークスペース識別子。未設定時はワークスペースルートのディレクトリ名で判定するため通常は設定不要 |
 
 
 ## 9. ライセンス

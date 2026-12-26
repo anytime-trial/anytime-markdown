@@ -7,15 +7,17 @@ import { test } from "node:test";
 
 import {
   buildSandbox,
-  checkStatusTransitions,
+  checkStageTransitions,
   cleanupSandbox,
+  deriveIssueStage,
   evaluateTick,
   findErrorLines,
+  LOOP_LABELS,
   matchLoopFiles,
-  parseTicketFrontmatter,
-  readTicketStatuses,
+  readIssueStages,
   runCanary,
   runTick,
+  sandboxEnv,
   scanLeftoverProcesses,
 } from "./canary.mjs";
 
@@ -65,11 +67,9 @@ ${script}
   return bin;
 }
 
-const TICK_OK = `cd "$ANYTIME_TICKETS_DIR"
-sed -i 's/^status: up_next/status: in_progress/' .tickets/T-1.md
-git add .tickets/T-1.md
-git -c user.email=s@l -c user.name=s commit -q -m "ticket: T-1 in_progress" || true
-git push -q origin main || true
+// tick の代役。PATH 先頭の偽 gh で着手宣言（in-progress の付与とコメント）を行う
+const TICK_OK = `gh issue edit 1 --add-label in-progress --remove-label needs-human || exit 1
+gh issue comment 1 --body "着手: canary shim" || exit 1
 echo "[INFO] tick ok"
 exit 0`;
 
@@ -94,18 +94,22 @@ test("matchLoopFiles: 末尾スラッシュは prefix・それ以外は完全一
   );
 });
 
-test("parseTicketFrontmatter: 正常系とフロントマター欠落", () => {
-  const fm = parseTicketFrontmatter(`---\nid: T-1\nstatus: up_next\ntitle: "x"\n---\n\nbody`);
-  assert.equal(fm.id, "T-1");
-  assert.equal(fm.status, "up_next");
-  assert.equal(parseTicketFrontmatter("no frontmatter"), null);
+test("deriveIssueStage: ラベルの組から段階を導く", () => {
+  assert.equal(deriveIssueStage(["agent"]), "queued");
+  assert.equal(deriveIssueStage(["agent", "priority:high"]), "queued");
+  assert.equal(deriveIssueStage(["agent", "in-progress"]), "in_progress");
+  assert.equal(deriveIssueStage(["in-progress", "needs-human"]), "returned");
+  // 人が回答して agent を付け直した直後（needs-human が残る）は、返却ではなく再開待ち
+  assert.equal(deriveIssueStage(["agent", "in-progress", "needs-human"]), "in_progress");
+  assert.equal(deriveIssueStage(["bug"]), null);
+  assert.equal(deriveIssueStage([]), null);
 });
 
-test("checkStatusTransitions: 前進と同値継続は ok・逆行と未知 status は fail", () => {
-  assert.equal(checkStatusTransitions(["up_next", "in_progress", "in_progress"]).ok, true);
-  assert.equal(checkStatusTransitions(["in_progress", "backlog"]).ok, false);
-  assert.equal(checkStatusTransitions(["up_next", "deleted"]).ok, false);
-  assert.equal(checkStatusTransitions([]).ok, true);
+test("checkStageTransitions: 前進と同値継続は ok・逆行と未知の段階は fail", () => {
+  assert.equal(checkStageTransitions(["queued", "in_progress", "in_progress", "returned"]).ok, true);
+  assert.equal(checkStageTransitions(["in_progress", "queued"]).ok, false);
+  assert.equal(checkStageTransitions(["queued", "deleted"]).ok, false);
+  assert.equal(checkStageTransitions([]).ok, true);
 });
 
 test("findErrorLines: [ERROR] とログ行頭 Error: を拾い、文中の error は拾わない", () => {
@@ -120,20 +124,58 @@ test("evaluateTick: exit 非 0 / timeout / ERROR ログを別チェック名で�
   assert.deepEqual(evaluateTick({ index: 4, exitCode: 0, timedOut: false, spawnError: null, output: "[ERROR] x" }), ["canary:tick4:error-log"]);
 });
 
-// --- sandbox とチケット読み取り ---
+// --- sandbox と偽 gh ---
 
-test("buildSandbox: fixture チケットと bare remote が作られ、push が外部へ出ない", () => {
+function gh(sandbox, args, input) {
+  return execFileSync("gh", args, { encoding: "utf8", input, env: { ...process.env, ...sandboxEnv(sandbox) }, stdio: ["pipe", "pipe", "pipe"] });
+}
+
+test("buildSandbox: fixture の issue・ラベル・偽 gh が作られ、マーカーの置き場所が sandbox 内へ隔離される", () => {
   const sandbox = buildSandbox({ commit: "HEAD", skipWorkspace: true });
   try {
-    const statuses = readTicketStatuses(sandbox.tickets);
-    assert.deepEqual(statuses, { "T-1.md": "up_next" });
-    const remotes = git(["remote", "-v"], sandbox.tickets);
-    assert.match(remotes, /origin\s+\/.*tickets-remote\.git/);
-    // workspace 識別子: ディレクトリ名 fallback と VS Code 設定（最優先）の両経路が anytime-markdown に解決する
-    assert.equal(path.basename(sandbox.workspace), "anytime-markdown");
-    const settings = JSON.parse(fs.readFileSync(path.join(sandbox.workspace, ".vscode/settings.json"), "utf8"));
-    assert.equal(settings["anytimeAgent.tickets.workspace"], "anytime-markdown");
-    assert.equal(settings["anytimeAgent.tickets.directory"], sandbox.tickets);
+    assert.deepEqual(readIssueStages(sandbox.store), { "#1": "queued" });
+    const env = sandboxEnv(sandbox);
+    assert.equal(env.PATH.split(path.delimiter)[0], sandbox.binDir);
+    assert.ok(env.ANYTIME_ISSUE_DELEGATIONS_DIR.startsWith(sandbox.dir));
+    assert.match(gh(sandbox, ["--version"]), /fake/);
+    assert.deepEqual(JSON.parse(gh(sandbox, ["label", "list", "--limit", "200", "--json", "name"])).map((l) => l.name), LOOP_LABELS);
+  } finally {
+    cleanupSandbox(sandbox);
+  }
+});
+
+test("偽 gh: anytime-loop-start が使う形（走査・着手宣言・コメント・手離し）がストアへ反映される", () => {
+  const sandbox = buildSandbox({ commit: "HEAD", skipWorkspace: true });
+  try {
+    assert.equal(JSON.parse(gh(sandbox, ["repo", "view", "--json", "nameWithOwner,hasIssuesEnabled"])).hasIssuesEnabled, true);
+    const listed = JSON.parse(gh(sandbox, ["api", "repos/{owner}/{repo}/issues?state=open&labels=agent&per_page=100"]));
+    assert.deepEqual(listed.map((i) => [i.number, i.author_association, i.labels.map((l) => l.name)]), [[1, "OWNER", ["agent"]]]);
+    gh(sandbox, ["issue", "edit", "1", "--add-label", "in-progress", "--remove-label", "needs-human"]);
+    assert.deepEqual(readIssueStages(sandbox.store), { "#1": "in_progress" });
+    const bodyFile = path.join(sandbox.dir, "comment.md");
+    fs.writeFileSync(bodyFile, "完了報告: `done` $HOME");
+    gh(sandbox, ["issue", "comment", "1", "--body-file", bodyFile]);
+    gh(sandbox, ["issue", "edit", "1", "--remove-label", "agent", "--add-label", "needs-human"]);
+    assert.deepEqual(readIssueStages(sandbox.store), { "#1": "returned" });
+    const view = JSON.parse(gh(sandbox, ["issue", "view", "1", "--json", "state,labels,comments"]));
+    assert.equal(view.comments.at(-1).body, "完了報告: `done` $HOME");
+    assert.equal(view.comments.at(-1).authorAssociation, "OWNER");
+    // agent が外れた issue は走査に出ない
+    assert.deepEqual(JSON.parse(gh(sandbox, ["api", "repos/{owner}/{repo}/issues?state=open&labels=agent"])), []);
+  } finally {
+    cleanupSandbox(sandbox);
+  }
+});
+
+test("偽 gh: 未対応の呼び出しと、リポジトリに無いラベルの付与は失敗する（成功に見せない）", () => {
+  const sandbox = buildSandbox({ commit: "HEAD", skipWorkspace: true });
+  try {
+    assert.throws(() => gh(sandbox, ["issue", "close", "1"]), /unsupported issue subcommand/);
+    assert.throws(() => gh(sandbox, ["issue", "edit", "1", "--body", "x"]), /label flags only/);
+    assert.throws(() => gh(sandbox, ["issue", "edit", "1", "--add-label", "nope"]), /not found/);
+    assert.throws(() => gh(sandbox, ["pr", "list"]), /unsupported command/);
+    assert.throws(() => gh(sandbox, ["api", "repos/o/r/issues/1", "--method", "PATCH"]), /GET only/);
+    assert.deepEqual(readIssueStages(sandbox.store), { "#1": "queued" });
   } finally {
     cleanupSandbox(sandbox);
   }
@@ -156,7 +198,7 @@ test("runCanary: claude CLI 不在は not_run（fail-open にしない）", asyn
   assert.match(r.notes, /not_run/);
 });
 
-test("runCanary: 正常 tick（状態遷移 up_next→in_progress）で pass し、report を書く", async () => {
+test("runCanary: 正常 tick（段階 queued→in_progress）で pass し、report を書く", async () => {
   const repo = makeRepoWithLoopChange();
   const reportPath = path.join(mkTmpDir("canary-report-"), "canary-report.json");
   const r = await runCanary({ commit: "HEAD", root: repo, config: SMALL_CONFIG, claudeBin: writeShim(TICK_OK), reportPath });
@@ -165,7 +207,7 @@ test("runCanary: 正常 tick（状態遷移 up_next→in_progress）で pass し
   const report = JSON.parse(fs.readFileSync(reportPath, "utf8"));
   assert.equal(report.verdict, "pass");
   assert.equal(report.ticks.length, 2);
-  assert.equal(report.ticks[0].statuses["T-1.md"], "in_progress");
+  assert.equal(report.ticks[0].stages["#1"], "in_progress");
 });
 
 test("runCanary: ERROR ログ + exit 非 0 の tick は fail", async () => {
@@ -178,7 +220,7 @@ test("runCanary: ERROR ログ + exit 非 0 の tick は fail", async () => {
   assert.ok(r.failedChecks.includes("canary:tick1:error-log"));
 });
 
-test("runCanary: 全 tick 正常終了でもチケットが前進しなければ canary:no-progress で fail する", async () => {
+test("runCanary: 全 tick 正常終了でも issue が前進しなければ canary:no-progress で fail する", async () => {
   const repo = makeRepoWithLoopChange();
   const shim = writeShim(`echo "[INFO] quiet tick"\nexit 0`);
   const reportPath = path.join(mkTmpDir("canary-report-"), "canary-report.json");
@@ -187,20 +229,19 @@ test("runCanary: 全 tick 正常終了でもチケットが前進しなければ
   assert.ok(r.failedChecks.includes("canary:no-progress"));
 });
 
-test("runCanary: status の逆行（in_progress→backlog）を fail として検出する", async () => {
+test("runCanary: 段階の逆行（in_progress→queued）を fail として検出する", async () => {
   const repo = makeRepoWithLoopChange();
-  // tick1 で in_progress、tick2 で backlog へ逆行させる
-  const shim = writeShim(`cd "$ANYTIME_TICKETS_DIR"
-if grep -q '^status: up_next' .tickets/T-1.md; then
-  sed -i 's/^status: up_next/status: in_progress/' .tickets/T-1.md
+  // tick1 で in-progress を付け、tick2 で外して逆行させる
+  const shim = writeShim(`if gh issue view 1 --json labels --jq '.labels[].name' | grep -qx in-progress; then
+  gh issue edit 1 --remove-label in-progress || exit 1
 else
-  sed -i 's/^status: in_progress/status: backlog/' .tickets/T-1.md
+  gh issue edit 1 --add-label in-progress || exit 1
 fi
 exit 0`);
   const reportPath = path.join(mkTmpDir("canary-report-"), "canary-report.json");
   const r = await runCanary({ commit: "HEAD", root: repo, config: SMALL_CONFIG, claudeBin: shim, reportPath });
   assert.equal(r.verdict, "fail");
-  assert.ok(r.failedChecks.some((c) => c.startsWith("canary:transition:T-1.md")));
+  assert.ok(r.failedChecks.some((c) => c.startsWith("canary:transition:#1")));
 });
 
 test("runCanary: setsid で切り離された残留プロセスを検出して掃討する", async () => {

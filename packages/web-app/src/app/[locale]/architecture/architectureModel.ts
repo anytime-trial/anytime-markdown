@@ -181,7 +181,6 @@ export const ARCHITECTURE_LAYERS: readonly ArchLayer[] = [
         id: 'core-business',
         labelKey: 'business',
         nodes: [
-          { id: 'tickets-core', label: 'tickets-core', pkg: 'tickets-core' },
           { id: 'cms-core', label: 'cms-core', pkg: 'cms-core' },
         ],
       },
@@ -214,7 +213,6 @@ export const ARCHITECTURE_LAYERS: readonly ArchLayer[] = [
         labelKey: 'files',
         nodes: [
           { id: 'file-docs', label: 'docsRoot Markdown', icon: 'markdown' },
-          { id: 'file-tickets', label: '.tickets/*.md', icon: 'markdown' },
           { id: 'file-lep', label: '.anytime/lep.json', icon: 'json' },
         ],
       },

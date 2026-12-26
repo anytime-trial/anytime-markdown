@@ -45,12 +45,13 @@ describe('parseStatusLine', () => {
       expect(result.unstaged).toBeUndefined();
     });
 
-    it('should parse staged renamed file (R  old -> new)', () => {
-      const result = parseStatusLine('R  old.ts -> new.ts', GIT_ROOT);
+    it('should parse staged renamed file (new path in the entry, old path separately)', () => {
+      const result = parseStatusLine('R  new.ts', GIT_ROOT, 'old.ts');
 
       expect(result.staged).toBeDefined();
       expect(result.staged?.status).toBe(GitStatus.INDEX_RENAMED);
-      expect(result.staged?.filePath).toBe('old.ts -> new.ts');
+      expect(result.staged?.filePath).toBe('new.ts');
+      expect(result.staged?.origPath).toBe('old.ts');
       expect(result.staged?.group).toBe('staged');
     });
   });

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { applyGateReport, applyRouting, classifyRetryResults, fetchHumanDecision, partitionPendingLines, collectSpecs, escapeRegex, flakySlug, mergeVerdicts, VRT_TAG } from "./farm.mjs";
+import { applyGateReport, applyRouting, buildFlakyIssue, classifyRetryResults, fetchHumanDecision, partitionPendingLines, collectSpecs, escapeRegex, mergeVerdicts, VRT_TAG } from "./farm.mjs";
 
 test("escapeRegex は正規表現メタ文字をすべてリテラル化する", () => {
   const title = "初期表示の視覚回帰 (light) [a-z] $1 c++ ?";
@@ -42,12 +42,13 @@ test("classifyRetryResults は再実行で通ったものだけ flaky にする"
   assert.deepEqual(persistent.map((s) => s.title), ["b", "c"]);
 });
 
-test("flakySlug は非英数字を折り畳み 40 文字以内の小文字スラグにする", () => {
-  assert.equal(flakySlug("初期表示の視覚回帰 (light)"), "light");
-  assert.equal(flakySlug("!!!"), "flaky");
-  const long = flakySlug(`Very Long Title ${"x".repeat(100)}`);
-  assert.ok(long.length <= 40);
-  assert.match(long, /^[a-z0-9-]+$/);
+test("buildFlakyIssue: 件名はテスト名だけで決まり、本文にコミットと隔離先を書く", () => {
+  const a = buildFlakyIssue("初期表示の視覚回帰 (light)", "abc123");
+  const b = buildFlakyIssue("初期表示の視覚回帰 (light)", "def456");
+  assert.equal(a.title, "flaky 受入テストの再現調査: 初期表示の視覚回帰 (light)");
+  assert.equal(a.title, b.title);
+  assert.match(a.body, /abc123/);
+  assert.match(a.body, /quarantine\.json/);
 });
 
 test("mergeVerdicts: fail > not_run > pass の優先で合成する", () => {

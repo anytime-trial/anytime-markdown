@@ -45,3 +45,19 @@ export function resolveLinkedMdCandidates(
     .map(candidate => path.resolve(candidate))
     .filter(candidate => isMarkdownPath(candidate) && isWithinRoot(candidate, root));
 }
+
+interface OpenDocumentLike {
+  readonly uri: { readonly scheme: string; readonly fsPath: string };
+}
+
+/**
+ * 開いている文書から、指定したパスのファイルを編集しているものを探す。
+ * `git:` など別スキームの文書も同じ fsPath を持つ。それらは読み取り専用なので対象にしない。
+ */
+export function findOpenFileDocument<T extends OpenDocumentLike>(
+  documents: readonly T[],
+  targetPath: string,
+): T | undefined {
+  const target = path.resolve(targetPath);
+  return documents.find(doc => doc.uri.scheme === 'file' && path.resolve(doc.uri.fsPath) === target);
+}

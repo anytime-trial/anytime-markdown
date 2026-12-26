@@ -31,7 +31,6 @@
     "@anytime-markdown/code-analysis-typescript": "*",
     "@anytime-markdown/process-core": "*",
     "@anytime-markdown/trail-caravan-book": "*",
-    "@anytime-markdown/tickets-core": "*",
     "@anytime-markdown/trail-activity": "*",
     "@anytime-markdown/trail-db": "*",
     "@modelcontextprotocol/sdk": "1.32.1",

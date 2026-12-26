@@ -2,7 +2,7 @@
 
 export const Uri = {
   file: (path: string) => ({ scheme: 'file', fsPath: path, path, toString: () => path }),
-  parse: (str: string) => ({ scheme: 'file', fsPath: str, path: str, toString: () => str }),
+  parse: (str: string) => ({ scheme: str.split(':', 1)[0], fsPath: str, path: str, toString: () => str }),
 };
 
 export enum TreeItemCollapsibleState {
@@ -36,6 +36,8 @@ export const ThemeColor = class {
 };
 
 export const window = {
+  createTreeView: jest.fn(() => ({ selection: [], dispose: jest.fn() })),
+  onDidChangeActiveTextEditor: jest.fn(),
   showInformationMessage: jest.fn(),
   showWarningMessage: jest.fn(),
   showErrorMessage: jest.fn(),
@@ -54,7 +56,10 @@ export const workspace = {
     get: jest.fn(),
     update: jest.fn(),
   })),
-  workspaceFolders: [],
+  workspaceFolders: undefined,
+  textDocuments: [] as unknown[],
+  onDidSaveTextDocument: jest.fn(),
+  registerTextDocumentContentProvider: jest.fn(),
   onDidChangeConfiguration: jest.fn(),
   fs: {
     readFile: jest.fn(),
@@ -71,7 +76,10 @@ export const workspace = {
 export const commands = {
   registerCommand: jest.fn(),
   executeCommand: jest.fn(),
+  getCommands: jest.fn().mockResolvedValue([]),
 };
+
+export const env = { clipboard: { writeText: jest.fn() } };
 
 export const EventEmitter = class {
   fire = jest.fn();
@@ -94,3 +102,14 @@ export enum FileType {
 export const extensions = {
   getExtension: jest.fn(),
 };
+
+export class RelativePattern {
+  constructor(public base: string, public pattern: string) {}
+}
+
+(workspace as Record<string, unknown>).createFileSystemWatcher = jest.fn(() => ({
+  onDidChange: jest.fn(),
+  onDidCreate: jest.fn(),
+  onDidDelete: jest.fn(),
+  dispose: jest.fn(),
+}));

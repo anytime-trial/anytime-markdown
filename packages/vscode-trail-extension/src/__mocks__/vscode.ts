@@ -65,6 +65,7 @@ export const workspace = {
   })),
   isTrusted: true,
   workspaceFolders: [],
+  getWorkspaceFolder: jest.fn(),
   onDidChangeConfiguration: jest.fn(),
   fs: {
     readFile: jest.fn(),
@@ -81,6 +82,7 @@ export const workspace = {
 export const commands = {
   registerCommand: jest.fn(),
   executeCommand: jest.fn(),
+  getCommands: jest.fn(),
 };
 
 export const EventEmitter = class {
@@ -168,4 +170,45 @@ export const languages = {
 
 export const RelativePattern = class {
   constructor(public base: unknown, public pattern: string) {}
+};
+
+export enum ShellQuoting {
+  Escape = 1,
+  Strong = 2,
+  Weak = 3,
+}
+
+export enum TaskRevealKind {
+  Always = 1,
+  Silent = 2,
+  Never = 3,
+}
+
+export enum TaskPanelKind {
+  Shared = 1,
+  Dedicated = 2,
+  New = 3,
+}
+
+export class ShellExecution {
+  constructor(
+    public command: string,
+    public args: unknown[],
+    public options?: { cwd?: string; env?: Record<string, string> },
+  ) {}
+}
+
+export class Task {
+  presentationOptions: unknown;
+  constructor(
+    public definition: unknown,
+    public scope: unknown,
+    public name: string,
+    public source: string,
+    public execution: unknown,
+  ) {}
+}
+
+export const tasks = {
+  executeTask: jest.fn(),
 };

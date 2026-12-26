@@ -18,6 +18,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { listChangedFiles, loadCanaryConfig } from "./canary.mjs";
+import { fileIssue } from "./issue.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const CONFIG_PATH = path.join(ROOT, "scripts/acceptance/route-config.json");
@@ -234,61 +235,33 @@ const HUMAN_TEST_ITEMS = [
   "変更領域の実機回帰（インストール済み拡張のバンドル配信で確認）",
 ];
 
-/**
- * human 経路の受入チケットを起票する（要件 §8）。ACCEPTANCE_TICKETS_DIR 明示時のみ
- * （本番チケットストアへの暗黙フォールバック禁止 — farm.mjs fileFlakyTicket と同方針）。
- * 冪等: 同一コミットの起票済みチケット（ファイル名の -acceptance-<sha12> で判定）があれば起票しない。
- */
-export function fileAcceptanceTicket({ ticketsDir, commit, routeResult, farmSummary }) {
-  if (!ticketsDir) {
-    log("WARN", "ACCEPTANCE_TICKETS_DIR is not set — acceptance ticket not filed (human route)");
-    return { filed: false, reason: "tickets dir unset" };
-  }
-  if (!fs.existsSync(ticketsDir)) {
-    log("WARN", `tickets dir not found, skip acceptance ticket: ${ticketsDir}`);
-    return { filed: false, reason: "tickets dir missing" };
-  }
+/** human 経路の受入確認 issue の件名と本文。件名はコミットで決まり、同一コミットの再実行で重複起票しない。 */
+export function buildAcceptanceIssue({ commit, routeResult, farmSummary }) {
   const sha12 = commit.slice(0, 12);
-  const existing = fs.readdirSync(ticketsDir).find((n) => n.endsWith(`-acceptance-${sha12}.md`));
-  if (existing) {
-    log("INFO", `acceptance ticket already filed for ${sha12}: ${existing}`);
-    return { filed: false, reason: "already filed", file: existing };
-  }
-  const now = new Date().toISOString();
-  // id はサーバー採番と衝突しないエポック秒ベース（fileFlakyTicket と同方式。恒久採番は別課題）
-  const id = `T-${Math.floor(Date.now() / 1000)}`;
-  const file = path.join(ticketsDir, `${id}-acceptance-${sha12}.md`);
-  const body = [
-    "---",
-    `id: ${id}`,
-    `title: "受入確認（human 経路）: ${sha12}"`,
-    "status: up_next",
-    "priority: high",
-    "assignee: user",
-    "workspace: anytime-markdown",
-    "creator: acceptance-farm",
-    `created_at: "${now}"`,
-    `updated_at: "${now}"`,
-    "---",
-    "",
-    "## 概要 (Description)",
-    "",
-    `リスクルーティング（scripts/acceptance/route.mjs）が develop マージ ${commit} を human 経路へ振り分けた。`,
-    `判定理由: ${routeResult.reasons.join(" / ")}`,
-    "",
-    `ファーム結果: ${farmSummary}`,
-    "",
-    "受入合否は本チケットの確認完了後、台帳（caravan_acceptance_records の commit×human）へ人が記録する。",
-    "",
-    "## 作業タスクリスト (Subtasks)",
-    "",
-    ...HUMAN_TEST_ITEMS.map((t) => `- [ ] ${t}`),
-    "- [ ] 台帳へ合否を記録（pass / fail）",
-    "",
-  ].join("\n");
-  fs.writeFileSync(file, body);
-  log("INFO", `acceptance ticket filed: ${file}`);
-  return { filed: true, file };
+  return {
+    title: `受入確認（human 経路）: ${sha12}`,
+    body: [
+      `リスクルーティング（scripts/acceptance/route.mjs）が develop マージ ${commit} を human 経路へ振り分けた。`,
+      `判定理由: ${routeResult.reasons.join(" / ")}`,
+      "",
+      `ファーム結果: ${farmSummary}`,
+      "",
+      "受入合否は本 issue の確認完了後、台帳（caravan_acceptance_records の commit×human）へ人が記録する。",
+      "",
+      ...HUMAN_TEST_ITEMS.map((t) => `- [ ] ${t}`),
+      "- [ ] 台帳へ合否を記録（pass / fail）",
+      "",
+    ].join("\n"),
+  };
+}
+
+/**
+ * human 経路の受入確認 issue を起票する（要件 §8）。起票先は repo（owner/repo）の明示時のみ
+ * （origin への暗黙フォールバック禁止 — issue.mjs）。同一コミットの起票済み issue があれば起票しない。
+ * 返り値: { filed: true, url } | { filed: false, reason, url? }
+ */
+export function fileAcceptanceIssue({ repo, commit, routeResult, farmSummary, ghBin }) {
+  return fileIssue({ repo, ...buildAcceptanceIssue({ commit, routeResult, farmSummary }), ...(ghBin ? { ghBin } : {}) });
 }
 
 /**

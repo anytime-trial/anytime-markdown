@@ -43,9 +43,10 @@ if [ -z "\$AGENT_HOME" ]; then AGENT_HOME="$(resolve_agent_home "\$CWD" || true)
 WORKER_JSON="\${AGENT_HOME}/agent-worker.json"
 [ -f "\$WORKER_JSON" ] || exit 0
 # 接続先は記録の url でなく loopback と記録ポートから作る（トークンを他のホストへ送らない）
-URL=$(node -e "try{const p=JSON.parse(require('fs').readFileSync('\${WORKER_JSON}','utf8')).port;if(Number.isInteger(p)&&p>=1&&p<=65535)process.stdout.write('http://127.0.0.1:'+p)}catch{}")
+# パスは argv で渡す。スクリプトの文字列へ埋めると、単一引用符を含むパスが JavaScript として解釈される
+URL=$(node -e "try{const p=JSON.parse(require('fs').readFileSync(process.argv[1],'utf8')).port;if(Number.isInteger(p)&&p>=1&&p<=65535)process.stdout.write('http://127.0.0.1:'+p)}catch{}" "\$WORKER_JSON")
 [ -z "\$URL" ] && exit 0
-TOKEN=$(node -e "try{process.stdout.write(JSON.parse(require('fs').readFileSync('\${WORKER_JSON}','utf8')).token||'')}catch{}")
+TOKEN=$(node -e "try{process.stdout.write(JSON.parse(require('fs').readFileSync(process.argv[1],'utf8')).token||'')}catch{}" "\$WORKER_JSON")
 
 CURRENT=$(cd "\$CWD" && git rev-parse HEAD 2>/dev/null || true)
 [ -z "\$CURRENT" ] && exit 0
@@ -200,6 +201,9 @@ const PLAN_FILE = /[\\\\/]plans?[\\\\/](?:.*[\\\\/])?[^\\\\/]+\\.md$/i;
 const CHANGE_TARGET_HEADING = '## 変更対象ファイル';
 const WORKER_TIMEOUT_MS = 1500;
 
+// セッションのプロセスの特定と生存判定は /proc に依る（Linux・WSL）。
+const HAS_PROCFS = fs.existsSync('/proc/self/stat');
+
 function warn(message) {
   process.stderr.write(\`[airspace] \${message}\\n\`);
 }
@@ -341,6 +345,19 @@ function toPreToolUse(verdict) {
   return null;
 }
 
+// Kill Switch の判定。発動中でこのセッションを止めるなら deny の判定、それ以外は null。
+// 全セッションの停止と、このセッションに限った停止（ループ検知）の両方を見る。
+// 旧バンドル（readActiveEmergency 未搭載）は全セッションの停止だけを見る。関数が無ければ skip（fail-open）。
+function emergencyVerdict(api, dir, sessionId) {
+  if (typeof api.readEmergencyState !== 'function' || typeof api.evaluateEmergencyGate !== 'function') return null;
+  const state =
+    typeof api.readActiveEmergency === 'function'
+      ? api.readActiveEmergency(dir, sessionId || undefined)
+      : api.readEmergencyState(dir);
+  const verdict = api.evaluateEmergencyGate(state, dir, sessionId || undefined);
+  return verdict.kind === 'deny' ? verdict : null;
+}
+
 // クレームを更新し、衝突判定を返す。判定不能なら null（fail-open）。
 function airspaceVerdict(mode, input, cwd) {
   const loaded = loadAirspace(cwd);
@@ -352,22 +369,20 @@ function airspaceVerdict(mode, input, cwd) {
   // 環境変数 1 つで無効化されては Kill Switch の意味がないため、解除経路は
   // VS Code コマンドまたは台帳削除のみに限定する（cross-review 指摘の是正）。
   // 旧バンドル（関数未搭載）は skip（fail-open・後方互換）。
-  if (
-    (mode === 'edit-start' || mode === 'bash-start') &&
-    typeof api.readEmergencyState === 'function' &&
-    typeof api.evaluateEmergencyGate === 'function'
-  ) {
-    const emergency = api.evaluateEmergencyGate(api.readEmergencyState(dir), dir);
-    if (emergency.kind === 'deny') return toPreToolUse(emergency);
+  if (mode === 'edit-start' || mode === 'bash-start') {
+    const emergency = emergencyVerdict(api, dir, input.session_id);
+    if (emergency !== null) return toPreToolUse(emergency);
   }
 
   // airspace（並行セッション衝突）ゲートのみの無効化スイッチ。Kill Switch には効かない。
   if (process.env.ANYTIME_AIRSPACE === 'off') return null;
 
+  // /proc の無い OS（Windows・macOS）ではセッションのプロセスを特定できず、衝突ゲートは働かない。
+  // 探しに行くと毎回失敗し、常に出る警告が本物の失敗を埋もれさせるため、探さずに黙って抜ける。
+  if (!HAS_PROCFS) return null;
   const claudePid = api.findClaudePid(process.pid);
   if (claudePid === null) {
-    // Windows には /proc が無く毎回ここへ来る。常に出る警告は本物の失敗を埋もれさせるため黙る。
-    if (process.platform !== 'win32') warn('claude process not found in /proc ancestry; gate disabled');
+    warn('claude process not found in /proc ancestry; gate disabled');
     return null;
   }
   const starttime = api.readProcessStartTime(claudePid);
@@ -448,6 +463,9 @@ function airspaceVerdict(mode, input, cwd) {
 // フックは拡張のバンドルを読めないため複製する。lep.json の docsRoot は読まない（daemon の設定で、
 // フックからは場所が分からない）。
 const JUDGMENT_LOG_DIR_ENV = 'MEMORY_CORE_JUDGMENT_LOG_DIR';
+// 書式は拡張が配るスキルの参照ファイルに置く。利用者の文書（docsRoot）の構成に依存させない
+// （文書の移動で案内が切れ、文書を持たないワークスペースでは最初から指す先が無いため）。
+const JUDGMENT_LOG_FORMAT_DOC = '.claude/skills/anytime-dev-cycle/references/judgment-log.md';
 const DOCS_ROOT_LINE = /^- docsRoot:[ \\t]*(\\S.*)$/m;
 // Stop で見る log.md の更新時刻の窓。tasks は docsRoot 全体で数十件なので、全件を読むより
 // 「このセッション中に書いたはずのもの」へ絞る方が安い。2 日を超える長いセッションは誤警告になり得る。
@@ -483,10 +501,10 @@ function mainWorktreeRoot(dir) {
   }
 }
 
-/** { tasksDir, docsRoot } を返す。docsRoot は CLAUDE.md から読めたときだけ。git 外なら null。 */
+/** { tasksDir } を返す。git 外なら null。 */
 function resolveJudgmentLogTasksDir(cwd) {
   const fromEnv = process.env[JUDGMENT_LOG_DIR_ENV];
-  if (fromEnv) return { tasksDir: fromEnv, docsRoot: null };
+  if (fromEnv) return { tasksDir: fromEnv };
   const foundRoot = findGitRoot(cwd);
   if (foundRoot === null) return null;
   const gitRoot = mainWorktreeRoot(foundRoot);
@@ -501,10 +519,21 @@ function resolveJudgmentLogTasksDir(cwd) {
       warn('read ' + claudeMd + ' failed: ' + err.message);
     }
   }
-  return { tasksDir: path.join(docsRoot ?? path.join(gitRoot, 'docs'), 'records', 'tasks'), docsRoot };
+  return { tasksDir: path.join(docsRoot ?? path.join(gitRoot, 'docs'), 'records', 'tasks') };
 }
 
-function judgmentLogPrompt(sessionId, cwd) {
+/**
+ * 書式の参照ファイルの場所。配置済みなら絶対パス、無ければリポジトリルートからの相対表記を返す。
+ * スキルは gitignore の対象で worktree には複製されないため、本体の作業ツリーで探す。
+ */
+function judgmentLogFormatDoc(cwd) {
+  const found = findGitRoot(cwd);
+  if (found === null) return JUDGMENT_LOG_FORMAT_DOC;
+  const placed = path.join(mainWorktreeRoot(found), JUDGMENT_LOG_FORMAT_DOC);
+  return fs.existsSync(placed) ? placed : JUDGMENT_LOG_FORMAT_DOC;
+}
+
+function judgmentLogPrompt(sessionId, cwd, source) {
   let resolved = null;
   try {
     resolved = resolveJudgmentLogTasksDir(cwd);
@@ -514,12 +543,18 @@ function judgmentLogPrompt(sessionId, cwd) {
   // 場所が実在するときだけ具体的なパスを出す。<gitRoot>/docs への縮退先を断定的に示すと、
   // docsRoot 未設定の環境で存在しない場所へ書かせることになる。
   const tasksDir = resolved !== null && fs.existsSync(resolved.tasksDir) ? resolved.tasksDir : '<docsRoot>/records/tasks';
-  const formatDoc = resolved !== null && resolved.docsRoot !== null
-    ? path.join(resolved.docsRoot, 'guideline', 'agent-dev-process', 'document-definition', 'judgment-log.ja.md')
-    : '<docsRoot>/guideline/agent-dev-process/document-definition/judgment-log.ja.md';
+  // 会話の圧縮直後は作業の途中なので出さない（3 行の報告や利用者への質問で作業が止まるため）。
+  const resumeSteps = source === 'compact' ? [] : [
+    '続きの作業なら、始める前に前回の記録を読んでください（新しいタスクと、レビューなどの検証役のセッションでは読みません）:',
+    '1. ' + tasksDir + '/index.md か mcp-trail の list_open_instructions（未完了のタスク）で対象のタスクを選び、log.md の末尾のブロックを読む（全部は読まない。_context.md があればそちらを先に読む）。対象が分からなければ利用者に聞く（非対話の実行では聞かず、分からないことを報告に書く）。',
+    '2. 次のアクションが既に済んでいないかと、作業場所（リポジトリ・ブランチ・worktree）が記録と合うかを、git log と実際の状態で確かめる。食い違えば log.md に「訂正」を足す。',
+    '3. 現在地・次のアクション・未解決の論点を、3 行で利用者に報告してから始める。',
+    '',
+  ];
   return [
     'Trail の判断ログ: このセッションの指示・判断は、タスクの log.md に書いてください（Trail はそこから取り込みます）。',
     '場所: ' + tasksDir + '/<TASK-ID>/log.md',
+    ...resumeSteps,
     '作業を始めたら、次のブロックを log.md に追記します（時刻は UTC）:',
     '',
     '## YYYY-MM-DD HH:MM 判断ログ',
@@ -528,8 +563,8 @@ function judgmentLogPrompt(sessionId, cwd) {
     '',
     '- 目的: <指示の 1 行要約>   ← 新しいタスクのときだけ（タスクの最初のブロックに 1 回）',
     '',
-    '- 続きの作業なら、既存タスクの log.md に同じ見出しとセッション ID のブロックを足します（未完了のタスクは mcp-trail の list_open_instructions で引けます）。',
-    '- 承認・決定・却下・訂正・drift 解決・レビュー対処・緊急操作・振り返り訂正・残り・完了の書式: ' + formatDoc + ' §4',
+    '- 続きの作業なら、既存タスクの log.md に同じ見出しとセッション ID のブロックを足します。',
+    '- 承認・決定・却下・訂正・drift 解決・レビュー対処・緊急操作・振り返り訂正・残り・完了の書式: ' + judgmentLogFormatDoc(cwd),
     '- What 承認の前に mcp-trail の evaluate_doctrine_gate で代行の可否を評価し、結果を log.md に「承認」として書きます（このツールは記録しません）。',
   ].join('\\n');
 }
@@ -604,16 +639,22 @@ function loopCheck(input, cwd) {
 
   if (verdict.kind === 'kill') {
     const reason = \`ループ検知: \${toolName} が同一引数で \${verdict.count} 回連続実行されました\`;
-    api.writeEmergencyState(dir, {
-      active: true,
-      reason,
-      triggeredBy: 'loop-detector',
-      triggeredAt: new Date().toISOString(),
-    });
+    const triggeredAt = new Date().toISOString();
+    // 止めるのはこのセッションだけ（airspace.cjs の writeLoopKill が、セッションごとの台帳へ書く）。
+    // 旧バンドル（関数未搭載）は従来どおり全セッションを止める。
+    let state = { active: true, reason, triggeredBy: 'loop-detector', triggeredAt };
+    if (typeof api.writeLoopKill === 'function') {
+      state = api.writeLoopKill(dir, { sessionId: input.session_id || '', reason, triggeredAt });
+    } else {
+      api.writeEmergencyState(dir, state);
+    }
+    const scoped = !!state.sessionId && typeof api.sessionEmergencyLedgerPath === 'function';
+    const scope = scoped ? 'このセッションの' : '';
+    const ledger = scoped ? api.sessionEmergencyLedgerPath(dir, state.sessionId) : path.join(dir, 'emergency.json');
     process.stderr.write(
-      \`[Mayday] \${reason}。Kill Switch を自動発動しました。以後のツール実行は遮断されます。\` +
+      \`[Mayday] \${reason}。Kill Switch を自動発動しました。以後、\${scope}ツール実行は遮断されます。\` +
         \`解除は VS Code コマンド「Anytime Agent: Kill Switch 解除」または台帳 \` +
-        \`\${path.join(dir, 'emergency.json')} の削除です。\\n\`,
+        \`\${ledger} の削除です。\\n\`,
     );
     return 2;
   }
@@ -634,7 +675,7 @@ function loopCheck(input, cwd) {
 // airspace.cjs の findClaudePid と同じ判定（comm が 'claude' で始まる。WSL 相互運用では claude.exe になり得る）。
 // 非 Linux（/proc なし）・プロセス消滅時は null（PID なしで続行。ゲートと同じ fail-open）。
 function resolvePids() {
-  if (process.platform === 'win32') return null; // /proc が無い。読みに行くと毎回 ENOENT の警告になる
+  if (!HAS_PROCFS) return null; // Windows・macOS。読みに行くと毎回 ENOENT の警告になる
   let current = process.pid;
   for (let depth = 0; depth < 8; depth += 1) {
     let comm = '';
@@ -682,6 +723,9 @@ function buildBody(mode, input, cwd, root, branch) {
     return {
       sessionId: sid,
       editing: mode === 'bash-start',
+      // file は編集中のファイルだけを表す。省略すると前回編集したファイルが行に残り、
+      // Bash の実行中にそのファイルが編集中として扱われる（markdown 拡張がロックする）。
+      file: '',
       workspacePath: cwd,
       branch,
       pid: pids ? pids.pid : undefined,
@@ -736,16 +780,9 @@ async function main() {
   if (mode === 'gate') {
     try {
       const loaded = loadAirspace(cwd);
-      if (
-        loaded !== null &&
-        typeof loaded.api.readEmergencyState === 'function' &&
-        typeof loaded.api.evaluateEmergencyGate === 'function'
-      ) {
-        const emergency = loaded.api.evaluateEmergencyGate(
-          loaded.api.readEmergencyState(loaded.dir),
-          loaded.dir,
-        );
-        if (emergency.kind === 'deny') {
+      if (loaded !== null) {
+        const emergency = emergencyVerdict(loaded.api, loaded.dir, input && input.session_id);
+        if (emergency !== null) {
           process.stdout.write(JSON.stringify(toPreToolUse(emergency)));
           process.exit(0);
         }
@@ -816,7 +853,7 @@ async function main() {
   if (mode === 'session-start') {
     const parts = [];
     if (airspaceReason) parts.push(airspaceReason);
-    parts.push(judgmentLogPrompt(input && input.session_id, cwd));
+    parts.push(judgmentLogPrompt(input && input.session_id, cwd, input && input.source));
     process.stdout.write(JSON.stringify({
       hookSpecificOutput: {
         hookEventName: 'SessionStart',
@@ -927,6 +964,44 @@ function removeStatusFileHooks(entries: HookEntry[]): HookEntry[] {
       !!h.command && (isLegacyInlineHook(h.command) || LEGACY_SHELL_HOOKS.some((re) => re.test(h.command))),
   );
   return removeHooksByScript(legacyRemoved, 'agent-status-report.mjs');
+}
+
+/** この拡張が `~/.claude/scripts` へ置き、settings.json へ登録するスクリプト。 */
+const HOOK_SCRIPTS = ['commit-tracker.sh', 'handoff-inject.sh'] as const;
+
+/**
+ * 副作用: `~/.claude/settings.json` からこの拡張のフック登録を外し、`~/.claude/scripts` のスクリプトを削除する。
+ * 拡張のアンインストール時に呼ぶ。残すと、拡張が無いのに全セッションでフックが動き続け、
+ * Kill Switch の発動中なら解除コマンドの無いまま遮断が続く（遮断するのは gate フックだけなので、
+ * 登録を外せば台帳 emergency.json が残っていても止まらない）。
+ * `~/.claude` が無い・settings.json が壊れている場合は何も変えず false を返す。
+ * 登録を外せないままスクリプトだけ消すと、全ツール呼び出しでフックが起動に失敗するため。
+ * 同じ理由で、残ったフック（利用者が後ろへ処理をつなげたコマンド等）がまだ参照しているスクリプトは消さない。
+ */
+export function removeClaudeHooks(): boolean {
+  if (!fs.existsSync(CLAUDE_DIR)) return false;
+  const settings = readClaudeSettings();
+  if (!settings) return false;
+
+  const hooks = settings.hooks ?? {};
+  for (const event of Object.keys(hooks) as (keyof typeof hooks)[]) {
+    const before = hooks[event] ?? [];
+    const after = HOOK_SCRIPTS.reduce(removeHooksByScript, removeStatusFileHooks(before));
+    if (after.length > 0) hooks[event] = after;
+    else delete hooks[event];
+  }
+  writeClaudeSettings(settings);
+
+  const remaining = Object.values(hooks).flatMap((entries) =>
+    (entries ?? []).flatMap((entry) => (entry.hooks ?? []).map((handler) => handler.command ?? '')),
+  );
+  const inUse = (script: string): boolean => remaining.some((command) => command.includes(script));
+  for (const script of ['agent-status-report.mjs', ...HOOK_SCRIPTS]) {
+    if (!inUse(script)) removeObsoleteScript(script);
+  }
+  // lib/agent-home.sh は commit-tracker.sh と handoff-inject.sh が source する
+  if (!HOOK_SCRIPTS.some(inUse)) removeObsoleteScript('lib/agent-home.sh');
+  return true;
 }
 
 /**

@@ -6,6 +6,32 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-12-26
+
+### Security
+
+- Files opened from the trace and C4 viewers are now limited to the workspace folders and the design document folder (`docsPath`). Links inside them that point elsewhere are not opened either.
+- "Run with Trace" could let the shell interpret special characters in file names or `package.json` script names. It now runs as a VS Code task instead of sending a command string, and refuses paths that contain quotes, control characters, or `${`. "Run with Trace" is no longer shown for scripts whose names contain characters other than letters, digits, `_`, `:`, `.` and `-`.
+
+### Changed
+
+- Bundled skill `anytime-dev-retro`: improvement proposals are now filed as GitHub issues (label `retro`) instead of tickets. The skill never adds the `agent` label, so a human decides whether to start the work.
+- Bundled skill `anytime-dev-retro`: the delegation rate no longer counts documentation-only skips (exclusion ID `E6`) in its denominator. Their count is reported as `declinedDocOnly`.
+- Bundled skill `anytime-dev-retro`: snapshots and the health report are now written to the task folder (`records/tasks/TASK-<date>-dev-retro/`) instead of `report/`. The first run after updating cannot show a comparison with the previous run.
+
+### Fixed
+
+- "Run with Trace" did not work in PowerShell or Command Prompt, and could run a different test for paths containing characters such as `[id]`. Output now appears in the task panel instead of the "Anytime Trace" terminal. The command is run from a line in a test file or a `package.json` script, so it is hidden from the Command Palette.
+- With several folders open, "Run with Trace" always ran in the first folder. It now runs in the folder that contains the target file.
+- Rolling back to the same safe point a second time failed. If the recovery branch has moved on or is in use by another worktree, a branch with a different name is created.
+- In a window with no folder open, the extension created a database in an unrelated location or failed partway through activation. It now asks you to open a folder.
+- An unresponsive trail-daemon process could remain after VS Code was closed.
+- When C4 analysis is not possible (for example, while connected to an external daemon), the reason is shown before the viewer opens.
+
+### Removed
+
+- Removed the Task Completion Rate (TCR) metric. It was calculated from tickets under `.tickets/`, which are no longer used.
+
 ## [2.2.0] - 2026-12-22
 
 ### Changed

@@ -2,21 +2,21 @@
 name: anytime-dev-retro
 effort: medium
 disable-model-invocation: true
-description: "手動起動専用（`/anytime-dev-retro`。モデルは自動起動しない）。開発のふりかえり: Trail の 2DB を横断分析し、前回デルタに基づく健全性レポートと閾値超の改善提案＋チケットを生成する（セッション粒度の LLM コスト分析を含む）。週次スケジュールは `claude -p '/anytime-dev-retro'` で起動する。引数に「インシデント分析」「ポストモーテム」を添えるとインシデントモード、「doctrine を抽出」を添えると doctrine 抽出モード（--delta / --category）。環境診断は anytime-dev-audit、設計書生成は anytime-reverse-spec。"
+description: "手動起動専用（`/anytime-dev-retro`。モデルは自動起動しない）。開発のふりかえり: Trail の 2DB を横断分析し、前回デルタに基づく健全性レポートと閾値超の改善提案＋GitHub issue を生成する（セッション粒度の LLM コスト分析を含む）。週次スケジュールは `claude -p '/anytime-dev-retro'` で起動する。引数に「インシデント分析」「ポストモーテム」を添えるとインシデントモード、「doctrine を抽出」を添えると doctrine 抽出モード（--delta / --category）。環境診断は anytime-dev-audit、設計書生成は anytime-reverse-spec。"
 ---
 
 # anytime-dev-retro — 開発のふりかえり（定期分析＋インシデント要件化＋doctrine 抽出）
 
-更新日: 2026-12-22（振り返りの自動記録の廃止に合わせ、`flightRecord.reviews30d` と `staleDays` の指標を削除。2026-12-20: Anytime Markdown の文書検索の廃止に合わせ、`docCore` の指標を削除。2026-09-29: チケットリポジトリの既定値の記述を削除し、チケットを使わない運用を `ticketStatus: "not-used"` として未起票と区別。2026-08-22 に旧 `anytime-reverse-doctrine` を doctrine 抽出モードとして統合）
+更新日: 2026-12-25（スナップショットと健全性レポートの出力先を、タスクのフォルダと log.md に変更。2026-12-23: 改善提案の起票先を GitHub issue に変更。2026-12-22: 振り返りの自動記録の廃止に合わせ、`flightRecord.reviews30d` と `staleDays` の指標を削除。2026-12-20: Anytime Markdown の文書検索の廃止に合わせ、`docCore` の指標を削除。2026-09-29: チケットリポジトリの既定値の記述を削除し、チケットを使わない運用を `ticketStatus: "not-used"` として未起票と区別。2026-08-22 に旧 `anytime-reverse-doctrine` を doctrine 抽出モードとして統合）
 
-Trail が蓄積する 2 つのローカル DB を横断分析し、**前回からの変化（デルタ）に基づく**健全性レポートを出力する。変化が閾値を超えたシグナルだけ改善提案に昇格させ、提案書に加えてチケットを起票する（毎回同じ指摘を繰り返さないのが本スキルの肝）。
+Trail が蓄積する 2 つのローカル DB を横断分析し、**前回からの変化（デルタ）に基づく**健全性レポートを出力する。変化が閾値を超えたシグナルだけ改善提案に昇格させ、提案書に加えて GitHub issue を起票する（毎回同じ指摘を繰り返さないのが本スキルの肝）。
 
 コスト面は**セッション粒度の LLM コスト分析**（Opus 占有率・cache_read 二乗膨張・「高コスト×compact 未使用」のセッション衛生・週次トレンド。旧 `anytime-token-budget` を 2026-07-18 に統合）を含む。実装は専用 grounding（`grounding.token-budget.cjs`）で、2DB 横断の grounding（`grounding.cjs`）と 2 本立てで実行する。
 
 - 分析対象 DB（read-only）: `<workspace>/.anytime/trail/db/{activity.db, caravan-book.db}`。Flight Record（`caravan_flight_reviews` / `instructions` / `caravan_instruction_sessions`）は 2026-08-07 に activity.db から caravan-book.db へ移設した。grounding はテーブル実在で読み先を選ぶ（未移行 DB では activity.db 側フォールバック。`flightRecord.source` に読み先を出力する）。コスト詳細は `activity.db` の `activity_session_costs`（session×model 別・`estimated_cost_usd`）/ `sessions`（`message_count` / `peak_context_tokens` / `compact_count` / `sub_agent_count` / `git_branch`）を `grounding.token-budget.cjs` で集計する。
 - 分析対象ソース（read-only 走査）: ワークスペース配下の `SHORTCUT:` 意図的簡略化マーカー（台帳化・`no-trigger` 検出。判定はスキル同梱 `shortcutMarkers.cjs` に一本化する）。書式は `SHORTCUT: <内容>. ceiling: <上限>. upgrade: <契機>.`。
 - 分析対象メモリ（read-only 走査）: プロジェクトメモリ（`~/.claude/projects/<project>/memory/*.md`）の再発シグナル（スキル同梱 `recurrence.cjs`）。「同種の罠 2 回再発で constraint 昇格」「スキル乖離 2 回でスキル本文反映」の昇格候補を機械提示する。**検出のみで自動書き込みはしない**（メモリ領域は保護領域。作成はユーザー承認後）。
-- 出力先: `<docsRoot>/`（`report/_signals/` ＝スナップショット、`report/` ＝健全性レポート、`proposal/` ＝閾値超の改善提案）
+- 出力先: タスクのフォルダ `<docsRoot>/records/tasks/TASK-<YYYYMMDD>-dev-retro/`（`signals.json`・`signals.token-budget.json` ＝スナップショット、`log.md` ＝健全性レポート）と、`<docsRoot>/proposal/`（閾値超の改善提案）。スナップショットと健全性レポートは実行結果なので、`report/` には置かない
 
 ## 手順
 
@@ -30,22 +30,22 @@ Trail が蓄積する 2 つのローカル DB を横断分析し、**前回か�
 スキル同梱の集計スクリプトを **2 本**実行し、signals snapshot(JSON) を得て保存する。
 
 ```bash
-mkdir -p <docsRoot>/report/_signals <docsRoot>/report/_signals/token-budget
+mkdir -p <docsRoot>/records/tasks/TASK-<YYYYMMDD>-dev-retro
 # (1) 2DB 横断の健全性 grounding
-node .claude/skills/anytime-dev-retro/grounding.cjs > <docsRoot>/report/_signals/<YYYYMMDD>.json
+node .claude/skills/anytime-dev-retro/grounding.cjs > <docsRoot>/records/tasks/TASK-<YYYYMMDD>-dev-retro/signals.json
 # (2) セッション粒度のコスト grounding（旧 anytime-token-budget）
-node .claude/skills/anytime-dev-retro/grounding.token-budget.cjs > <docsRoot>/report/_signals/token-budget/<YYYYMMDD>.json
+node .claude/skills/anytime-dev-retro/grounding.token-budget.cjs > <docsRoot>/records/tasks/TASK-<YYYYMMDD>-dev-retro/signals.token-budget.json
 ```
 
 - **(3) 観測経路の突合スモーク**（MCP が使えるセッションのみ。headless ならスキップし、その旨をレポートへ明記する）: mcp-trail `get_doctrine_agreement`（範囲指定なし）を呼び、(a) 返り値の `sourceErrors` が空であること、(b) `total` が DB 直読カウント（`node:sqlite` readOnly で `SELECT COUNT(*) FROM caravan_doctrine_judgments`）と一致することを確認する。`sourceErrors` 非空・件数乖離は**観測経路の故障**としてレポート冒頭に明記し、doctrine 系指標は測定不能として扱う（誤った 0 を真値にしない）。DB が壊れると MCP が全指標 0 を返すことがあるため、件数を突き合わせる。
 
-- `<YYYYMMDD>` は snapshot の `generatedAt` を JST に変換した日付。保存先 `_signals/`・`_signals/token-budget/` は初回未作成のため上記 `mkdir -p` で必ず先に用意する。
+- `<YYYYMMDD>` は snapshot の `generatedAt` を JST に変換した日付。タスクのフォルダは上記 `mkdir -p` で必ず先に用意する。同じ日に 2 回実行したら、スナップショットは上書きし、`log.md` には追記する。
 - コスト grounding が cwd 相対で DB を見つけられない場合は引数で明示: `node .claude/skills/anytime-dev-retro/grounding.token-budget.cjs <workspace>/.anytime/trail/db`。
 - 両出力の `errors` 配列を**必ず確認**する。空でなければ（スキーマ変化等でクエリが失敗している）、その旨をレポート冒頭に明記し、該当シグナルは「測定不能」として扱う（誤った 0 を真値にしない）。
 
 ### 2. デルタ検出（最重要）
 
-`report/_signals/` から**今回より前の最新スナップショット**を 1 つ選び、主要メトリクスを今回と比較する。比較対象メトリクス:
+`<docsRoot>/records/tasks/` の `TASK-*-dev-retro/signals.json` から**今回より前の最新スナップショット**を 1 つ選び、主要メトリクスを今回と比較する。比較対象メトリクス:
 
 | メトリクス | 源 | 悪化方向 |
 | --- | --- | --- |
@@ -65,7 +65,7 @@ node .claude/skills/anytime-dev-retro/grounding.token-budget.cjs > <docsRoot>/re
 | スキル健全性 `skillHealth.brokenRefs` / `staleOver90` / `unused30d` | source+trail | 上昇 |
 | MCP 利用消失 `mcpHealth.silent30d`（編集はあるのに 30 日呼出ゼロ）/ `vanished30d`（前 30 日には呼出があった） | source+trail | 新規出現（`null` は `.mcp.json` 不在＝測定不能。`disabled` に入るサーバーは意図的な無効化で対象外） |
 | スキル発火変化 `skillHealth.usageWindows`（2 窓比較）× `skillHealth.manifestVersions` | source+trail | 版数バンプ（改訂）後に n30 が prev30 比で半減・ゼロ化 |
-| 委譲率（量） `delegation.delegationRatePct`（委譲 ÷（委譲＋見送り）・`declinedByExclusion` に除外 ID 別内訳） | docs(plan) | 低下（安いモデルへ流す仕事の総量が減っている。記録 0 件は `null`＝測定不能） |
+| 委譲率（量） `delegation.delegationRatePct`（委譲 ÷（委譲＋見送り）・`declinedByExclusion` に除外 ID 別内訳。文書作業の見送り E6 は `declinedDocOnly` に数え、分母から外す） | docs(plan) | 低下（安いモデルへ流す仕事の総量が減っている。記録 0 件は `null`＝測定不能） |
 | 委任成績 `delegation.byVersion`（雛形版数別の 採用/差し戻し/abstain） | docs(plan) | 差し戻し率の上昇 |
 | 委任成績(モデル別) `delegation.byModel`（実行系/モデル別の 採用/差し戻し/abstain） | docs(plan) | 特定モデルの差し戻し率の上昇 |
 | 見積り予実 `delegation.estimates.referenceClass`（カテゴリ×モデル別の 実測中央値・誤差比中央値） | docs(plan) | n≥5 の組で誤差比中央値が 2.0 超 or 0.5 未満（系統的な過小/過大見積り） |
@@ -88,7 +88,7 @@ node .claude/skills/anytime-dev-retro/grounding.token-budget.cjs > <docsRoot>/re
 
 - **比の指標は絶対値と対で読む**: 占有率は分子が動かなくても分母の他方が縮めば上がる。たとえば `costWindow30d.opusCostSharePct` が上がっても、非 Opus が縮んだだけで `costWindow30d.opusCostUsd` は減っていることがある。占有率だけで昇格させると、既に縮んでいる委譲側をさらに削る誤った是正へ進む。累積か期間かと同じく、比か絶対値かを必ず確認する。
 
-**コスト詳細メトリクス**（`grounding.token-budget.cjs` 出力。`report/_signals/token-budget/` の前回スナップショットと比較）: 集計レベルの `costWindow30d.*`（上表）と別に、セッション粒度で以下を比較する。
+**コスト詳細メトリクス**（`grounding.token-budget.cjs` 出力。前回のタスクのフォルダの `signals.token-budget.json` と比較）: 集計レベルの `costWindow30d.*`（上表）と別に、セッション粒度で以下を比較する。
 
 | メトリクス | 源 | 悪化方向 |
 | --- | --- | --- |
@@ -108,43 +108,42 @@ node .claude/skills/anytime-dev-retro/grounding.token-budget.cjs > <docsRoot>/re
 
 ### 3. 健全性レポート（常時出力）
 
-`<docsRoot>/report/<YYYYMMDD>-dev-retro.ja.md` を出力する（旧名 `<YYYYMMDD>-dev-health.ja.md`。過去分は改名しない）。`anytime-markdown-output` スキルの書式（frontmatter `type: report`）に従う。
+タスクの `log.md`（`<docsRoot>/records/tasks/TASK-<YYYYMMDD>-dev-retro/` の中）の末尾に、ブロックを 1 つ追記する。見出しは `## YYYY-MM-DD HH:MM 判断ログ`（UTC）とし、その次に `セッション ID: <UUID>` の行を置く（UUID は `$CLAUDE_CODE_SESSION_ID`）。新しいタスクなら、最初の項目に `- 目的: 開発のふりかえり（<YYYYMMDD>）` を書き、`<docsRoot>/records/tasks/index.md` に 1 行足す。本文の見出しは `###` 以下にする（`##` は `log.md` のブロックの区切りである）。
 
 構成:
 
-- frontmatter（`title` / `date` / `type: report` / `lang: ja` / `author` / `excerpt`）
 - **サマリ**: 前回比で悪化/改善した上位シグナルを 3〜5 行。
 - **デルタ表**: メトリクス / 前回 / 今回 / 変化（↑↓→・新規）。**変化があった行を上に**。
 - **現在の主要シグナル**: hotspot top・drift 種別内訳・コスト内訳・SHORTCUT 技術負債（総数 / no-trigger 内訳・top ファイル）・スキル健全性（総数 / 参照切れ / 90 日超 stale / 30 日未使用・利用 top）・MCP 利用状況（`mcpHealth.servers` のサーバー別 30 日呼出と前 30 日比。`silent30d` / `vanished30d` は登録消失か規約の形骸化の兆候で、SessionStart フック `verify-settings-wiring.sh` 第 7 節の「宣言・承認・前回接続」チェックと対で読む）など現状値。
-- **観点昇格候補**（`quality.checklistNoneClusters`）: checklist_ref='none'（レビュー観点のチェックリストのどの章にも該当しない指摘。チェックリストを持たない環境では「対象外」と 1 行だけ書く）のカテゴリ×パッケージ束で 2 件以上のクラスタを**毎回列挙**する（同じ問題が 2 回起きたら規約へ反映するルールの機械化）。各クラスタは「チェックリストへの観点追加候補」で、§4 の閾値を満たしたら提案＋チケットへ昇格する（§4.1）。条文化はチケットの What 承認後に手動で行い、条文には出典 finding_id をインライン記載する（自動編集しない）。クラスタゼロ・列未マイグレーション（null）もその旨を明記する（沈黙させない）。
+- **観点昇格候補**（`quality.checklistNoneClusters`）: checklist_ref='none'（レビュー観点のチェックリストのどの章にも該当しない指摘。チェックリストを持たない環境では「対象外」と 1 行だけ書く）のカテゴリ×パッケージ束で 2 件以上のクラスタを**毎回列挙**する（同じ問題が 2 回起きたら規約へ反映するルールの機械化）。各クラスタは「チェックリストへの観点追加候補」で、§4 の閾値を満たしたら提案＋issueへ昇格する（§4.1）。条文化はissueの What 承認後に手動で行い、条文には出典 finding_id をインライン記載する（自動編集しない）。クラスタゼロ・列未マイグレーション（null）もその旨を明記する（沈黙させない）。
 - **条文効果**（`quality.checklistByRef30d`）: 前回レトロ以降に条文化・改訂した章があれば、その章の 30 日窓指摘件数の前回比を明記する（減少＝条文が効いている / 横ばい以上＝§4 メタ還流の観測 1 回目）。
 - **コスト詳細**（`grounding.token-budget.cjs` 出力。集計レベルの cost glance を超える深掘り）: モデル別コスト内訳 `byModel`（model / sessions / cost / cacheRead。Opus 比率を強調）・コスト上位セッション `topSessions`（session / cost / messageCount / peakContextTokens / compactCount / gitBranch / hygieneFlag）・セッション衛生 `hygiene`（expensiveNoCompact 等）・週次トレンド `trend.weekly`。狙いは RC2（Opus メインの超長大セッションが `/clear`・`/compact` なしで継続し `cache_read` が「文脈サイズ×ターン数」で二乗膨張する）の継続監視。
 - **モデル別挙動プロファイル**（`modelBehavior.byModel`・30 日窓・記述的）: モデル（フル ID）ごとの冗長性（`avgOutputTokens`）・ツール失敗率（`toolErrorRatePct`）・平均実行時間（`avgTurnExecMs`）を現状値として表示する。委譲先の役割分担（`anytime-dev-cycle` §1・§3.1 モデル表）の見直し材料。**因果主張はしない**: タスク割当が非ランダム（性質でモデルを選んでいる）ため、モデル間差は「性格」でなく割当タスクの性質を含む交絡を持つ。`assistantMsgs` が `minSampleForJudgment`（5）未満のモデルは「標本不足・判定しない」と明記する。
 - **効果測定**（`delegation.effectiveness`・`tail`。`anytime-dev-cycle` §3.1 の割当表（モデル × effort）を改訂する材料）: (a) `effectiveness.byModelEffort` — 委譲結果行の `— effort=<level>` 併記から集計したモデル × effort 別の採用率（abstain は分母外。effort 未記載は `(unspecified)`）。(b) `effectiveness.cpat` — 採用 1 件あたりの実測出力トークン `cpatOutK`（同モデルの委譲実測行の合計 ÷ 採用数。差し戻し試行の実測も分子に入るリトライ込み原価。Claude 系と Codex は会計単位が違うため同一実行系内でのみ比較する）。(c) `tail.byModel` — 30 日窓で、各セッション内にそのモデルが負担したコスト断片（`(model, session)` 単位の合計。`topSessions` のセッション総額とは単位が異なる）の分布（中央値・p90・上位 10% 占有・最大）。平均でなく尾で読む: 請求を決めるのは難しい 1 割で、上位 10% 占有が高いモデルは「その尾に上位モデル・高 effort を充てているか」を問う。**effort sweep の手順**: 同一作業種別・同一モデルで effort だけ変えた委譲を別セッションで回し（effort 変更はプロンプトキャッシュを無効化するため同一セッションで混ぜない）、`byModelEffort` の採用率と `cpatOutK` を並べる。曲線が平坦（採用率同等で cpat が低い）なら低 effort を既定へ、急（採用率差が大きい）なら高 effort を維持する。割当が非ランダムのため因果は主張せず、n<5 の組は判定しない。
 - **再発シグナル**（`recurrence.danglingClusters` / `recurrence.uncoveredBugFiles`）: dangling target は全件を滞留サイクル数（初出 / 2 回目 / 3 回目以降）付きで列挙する。参照元が 3 件以上の target は `priority: high` 相当として扱う。
-- **メタ機構の健全性**: 改善機構そのものが機能しているかの点検。(a) 前回レトロで昇格した提案の追跡（`proposal/` の該当ファイルと git 履歴から 採択 / 見送り / 未判断 のいずれかへ必ず遷移させ、件数だけでなく状態を確定させる）。前回レトロが昇格した提案は次回レトロまでにこの 3 状態のいずれかへ置く。`ticketStatus: "unfiled"` の提案は滞留日数付きで全件再掲し、件数で丸めない。`ticketStatus: "not-used"` の提案は未起票として再掲しない（チケットを使わない運用であり、採否は上記 3 状態の追跡だけで管理する）。チケットを使わない運用のワークスペースに残る `ticketStatus: "unfiled"` の提案書は再掲せず、`ticketStatus: "not-used"` へ書き換えて `ticketBlockedReason` を削除する（旧版の本文が未使用を起票失敗として記録した分の是正）。未判断が 2 回連続した提案は見送りに落として追跡対象から外し、その理由 1 行を当該提案書に残す。(b) **起票済みチケットの滞留点検**（下記）。(c) 前回レトロ以降に版数バンプされたスキル・委任テンプレのうち、§2 のスキル発火変化・委任成績で効果が確認できない / 悪化した対象の一覧。機械集計できない項目は「※要確認」で残す（沈黙させない）。
+- **メタ機構の健全性**: 改善機構そのものが機能しているかの点検。(a) 前回レトロで昇格した提案の追跡（`proposal/` の該当ファイルと git 履歴から 採択 / 見送り / 未判断 のいずれかへ必ず遷移させ、件数だけでなく状態を確定させる）。前回レトロが昇格した提案は次回レトロまでにこの 3 状態のいずれかへ置く。`issueStatus: "unfiled"` の提案は滞留日数付きで全件再掲し、件数で丸めない。`issueStatus: "not-used"` の提案は未起票として再掲しない（issue を使わない運用であり、採否は上記 3 状態の追跡だけで管理する）。旧版が書いた `ticketStatus` / `ticketId` / `ticketBlockedReason` は読まず、再掲もしない。未判断が 2 回連続した提案は見送りに落として追跡対象から外し、その理由 1 行を当該提案書に残す。(b) **起票済み issue の滞留点検**（下記）。(c) 前回レトロ以降に版数バンプされたスキル・委任テンプレのうち、§2 のスキル発火変化・委任成績で効果が確認できない / 悪化した対象の一覧。機械集計できない項目は「※要確認」で残す（沈黙させない）。
 
-    **起票済みチケットの滞留点検**: 提案が起票されるようになっても、チケットが `backlog` から動かなければシグナルは悪化し続ける。次を毎回行う。
+    **起票済み issue の滞留点検**: 提案が起票されるようになっても、issue が open のまま動かなければシグナルは悪化し続ける。次を毎回行う。
 
-    - 最初に §4.1「チケット運用の判定」でチケットリポジトリを解決する。
-    - 解決できない場合は**チケットを使わない運用**であり、故障ではない。レポートには「起票済みチケットの滞留点検: 対象外（チケット未使用。確認先: `<起点パス>`）」と 1 行記載するだけにし、以降の手順は行わない。欠陥・警告・「次アクション候補」のいずれにも挙げない。
-    - 解決できた場合は、その `.tickets/*.md` から `status: backlog` かつ `creator: anytime-dev-retro` のチケットを**滞留日数付きで全件再掲**する。件数で丸めない。
-    - 同一チケットが 2 回のレトロを跨いで `backlog` のままなら、「次アクション候補」の**先頭**（新規提案より上）に置く。
-    - 滞留チケットの対象シグナルが同期間に**悪化していれば**その事実を併記する。悪化していない滞留は優先度を下げてよい（全件を警告で埋めるとレポートが読まれなくなる）。
+    - 最初に §4.1「issue 運用の判定」で起票先のリポジトリを解決する。
+    - 解決できない場合は**issue を使わない運用**であり、故障ではない。レポートには「起票済み issue の滞留点検: 対象外（issue 未使用。確認先: `<起点パス>`）」と 1 行記載するだけにし、以降の手順は行わない。欠陥・警告・「次アクション候補」のいずれにも挙げない。
+    - 解決できた場合は、`gh issue list --label retro --state open --limit 200 --json number,title,createdAt,labels` で得た issue を**滞留日数付きで全件再掲**する。件数で丸めない。
+    - 同一の issue が 2 回のレトロを跨いで open のまま、かつラベル `in-progress` が無ければ、「次アクション候補」の**先頭**（新規提案より上）に置く。
+    - 滞留している issue の対象シグナルが同期間に**悪化していれば**その事実を併記する。悪化していない滞留は優先度を下げてよい（全件を警告で埋めるとレポートが読まれなくなる）。
     - 同一シグナルに対する新規提案は作らない（重複提案は滞留を増やすだけ）。
 
-    チケットリポジトリの場所は `lep.json` に定義が無いため、集計は grounding では行わずレポート作成時の手順として実施する。
+    issue の集計は `gh` の認証に依存するため、grounding では行わずレポート作成時の手順として実施する。
 - **Flight Record**（`flightRecord`・30 日窓）: 滞留指示（openOver7d）と、指示単位コスト上位 `topInstructionsByCost30d`（caravan_instruction_sessions × trail.activity_session_costs の突合。セッション粒度のコスト分析を「1 指示にいくら掛かったか」の作業単位へ引き上げる）。`source` が `trail(pre-migration)` の場合は移行未完了と明記する。
-- **具体化観点の候補**（`doctrineGap`）: `missedCount` が 1 件以上なら `missedSamples` を**毎回列挙**する（subject / promptShape / originPrompt）。各件は「着手前に聞けたはずの論点」で、§4 の閾値を満たしたら具体化観点への昇格提案＋チケットへ回す。`available: false`（DCT-14 未マイグレーション）・`missedCount` が 0 のときもその旨を明記する（沈黙させない）。`unreadableDeclarations` が 1 件以上なら申告率の解釈を保留する旨を添える。
+- **具体化観点の候補**（`doctrineGap`）: `missedCount` が 1 件以上なら `missedSamples` を**毎回列挙**する（subject / promptShape / originPrompt）。各件は「着手前に聞けたはずの論点」で、§4 の閾値を満たしたら具体化観点への昇格提案＋issueへ回す。`available: false`（DCT-14 未マイグレーション）・`missedCount` が 0 のときもその旨を明記する（沈黙させない）。`unreadableDeclarations` が 1 件以上なら申告率の解釈を保留する旨を添える。
 - **評価ケース層**（§4.2）: `grep -rhoE "EVAL-[0-9]+" packages/*/__tests__ | sort -u | wc -l` の件数と前回比、`test.failing`（昇格待ち）の件数。2 回連続で増分 0 なら §4.2 の抽出運用見直しを提案候補にする。
 - **grounding errors**（あれば）: 測定不能だったシグナル。手順 1 (3) の突合スモークで検出した観測経路の故障もここへ含める。
 - 末尾に「次アクション候補」を箇条書き（提案に昇格したものは proposal へのリンク）。
 
-出力後、`anytime-markdown-output` スキル §10（出力後の検証）で検証する。レポートの出力先が mcp-markdown のルート外なら `format_markdown` は使えない（`Access denied: path outside root directory`）。frontmatter 必須キーの実在確認と同スキル §10.2〜10.3 の意味判断チェックリストを手動で適用する。
+`log.md` は追記のみなので、ブロックは一時ファイルに書き上げてから追記する。
 
 ### 4. 改善提案への昇格（閾値超のみ）
 
-下記いずれかを満たすシグナルがあれば、`anytime-analysis` スキル（**既定 lightweight**・1 提案 = 1 論点）で改善提案を生成し `proposal/<YYYYMMDD>-<topic>.ja.md` に出力し、**提案 1 件につきチケットを 1 件起票する**（§4.1）。満たさなければレポートのみで終了。
+下記いずれかを満たすシグナルがあれば、`anytime-analysis` スキル（**既定 lightweight**・1 提案 = 1 論点）で改善提案を生成し `proposal/<YYYYMMDD>-<topic>.ja.md` に出力し、**提案 1 件につき GitHub issue を 1 件起票する**（§4.1）。満たさなければレポートのみで終了。
 
 昇格閾値（いずれか）:
 
@@ -166,52 +165,50 @@ node .claude/skills/anytime-dev-retro/grounding.token-budget.cjs > <docsRoot>/re
 - `recurrence.danglingClusters` に前回スナップショットと同一の target が残存（2 回目の観測 = constraint メモリ昇格を提案）、または `recurrence.uncoveredBugFiles` に新規ファイルが出現（教訓化されていない再発バグ領域）。3 回目以降の dangling target は新しい個別メモリを「作成しない」判断を確定させ、参照元リンクの書き換え、または既存の索引メモリへ寄せる作業をタスク化する。提案には対象 target / referrers / ファイルを明記し、メモリ作成・書き換え自体はユーザー承認後に行う。
   - 完了済みの作業単位を指す target は、個別メモリを作らず既存の索引メモリへ寄せてよい。ただしメモリ領域は保護領域であり、作成・書き換えは必ずユーザー承認後に行う。
   - **作成前に `<docsRoot>/plan/` を検索する**。target が指す作業単位の本体がプランファイルとして既に存在することが多く、その場合は教訓を書き起こさず `type: reference` のポインタメモリ（本体パス＋要点 1〜2 行＋参照元リンク）で解消する。
-- **具体化の取りこぼしの再発**: `doctrineGap.missedByPromptShape` に**前回スナップショットにも存在した shape** が残存（2 回目の観測）→ 具体化観点のチェックリスト（スキル `elaboration-checklist` 等。無ければ新設）への観点追加を提案・チケット起票する。観点には「気づくトリガ（指示側の兆候）」を必ず持たせ、**トリガを書けない項目は昇格させない**（当てはめようのない一般論を増やさない）。出典として `missedSamples` の subject と originPrompt を提案書へ引く。観点はレビュー観点（`code-review-checklist`）とは別立てで、混ぜない — 対象（成果物 / 指示）も時点（実装後 / 着手前）も是正の宛先も異なるため。**上限 15 項目**を超えたら統合か削除を先に提案する。
+- **具体化の取りこぼしの再発**: `doctrineGap.missedByPromptShape` に**前回スナップショットにも存在した shape** が残存（2 回目の観測）→ 具体化観点のチェックリスト（スキル `elaboration-checklist` 等。無ければ新設）への観点追加を提案・issue起票する。観点には「気づくトリガ（指示側の兆候）」を必ず持たせ、**トリガを書けない項目は昇格させない**（当てはめようのない一般論を増やさない）。出典として `missedSamples` の subject と originPrompt を提案書へ引く。観点はレビュー観点（`code-review-checklist`）とは別立てで、混ぜない — 対象（成果物 / 指示）も時点（実装後 / 着手前）も是正の宛先も異なるため。**上限 15 項目**を超えたら統合か削除を先に提案する。
   - 昇格の判定前に、当該 `missedSample` が「修正方針の二択が覆されただけ」でないかを確認する。方針の選択は自動選択規約の対象で観点化しない（2026-08-07 判断）。
   - **3 か月連続で昇格候補が 0 件なら、具体化観点の機構自体を畳む提案を出す**（提案書の撤退条件）。母数が育たないなら機構を維持するコストに見合わない。
-- **観点の穴クラスタの残存**: `quality.checklistNoneClusters` に前回スナップショットと同一（カテゴリ×パッケージ）のクラスタが残存（2 回目の観測）→ レビュー観点のチェックリスト（スキル `code-review-checklist` 等。無ければ新設）への観点追加を提案・チケット起票する。チケットには対象クラスタと出典 finding_id（`list_unaddressed_review_findings` の `checklist_ref='none'` で列挙）を明記し、条文化はチケット承認後に手動で行う（条文末尾に出典 finding_id をインライン記載）。
+- **観点の穴クラスタの残存**: `quality.checklistNoneClusters` に前回スナップショットと同一（カテゴリ×パッケージ）のクラスタが残存（2 回目の観測）→ レビュー観点のチェックリスト（スキル `code-review-checklist` 等。無ければ新設）への観点追加を提案・issue起票する。issueには対象クラスタと出典 finding_id（`list_unaddressed_review_findings` の `checklist_ref='none'` で列挙）を明記し、条文化はissue承認後に手動で行う（条文末尾に出典 finding_id をインライン記載）。
 - **条文が効いていない（メタ還流）**: 条文化・改訂した章の `quality.checklistByRef30d` が**条文化後 2 回連続のレトロ**で減少しない → 条文の再改訂でなく、条文の書き方（NG/OK 例の具体性）またはレビュー委任プロンプトへの観点注入方法の見直しを提案する（「改善機構の空回り」と同原則）。
 - **改善機構の空回り（メタ還流）**: 「スキル改訂が効いていない」または「委任テンプレの成績悪化」が**同一対象で 2 回連続のレトロ**にわたり発火した場合、対象本文の再改訂ではなく**機構側の改訂**（還流ルール＝CLAUDE.md 等の再発時の規約・本スキルの昇格閾値・委譲契約テンプレの書式）を提案対象にする。改訂を繰り返しても効かないのは直し方でなく直す仕組みの欠陥を示唆するため、改善手続き自体を改訂対象に含める（Hyperagents arXiv:2603.19461 の知見。固定されたメタ機構が改善の頭打ちを作る）。標本 5 件未満の版は判定しない規則はここでも維持する。
 
 > deep モード（`anytime-analysis --deep` 専門観点パネル）は**コストが高い**ため、複数の重大シグナルが同時悪化した場合か、ユーザーが明示した場合のみ使う。定期実行の既定は lightweight。
 
-### 4.1 チケット起票（提案 1 件 = チケット 1 件）
+### 4.1 issue 起票（提案 1 件 = issue 1 件）
 
-**チケット運用の判定**（起票の前に行う。§3「起票済みチケットの滞留点検」も本判定の結果に従う）: チケットリポジトリを `anytime-loop-start` スキル §0 の前提 1「チケットディレクトリ」の解決順で解決する（正本は同スキル。本スキルでは解決順を定義しない。設定に既定のパスは無い）。
+**issue 運用の判定**（起票の前に行う。§3「起票済み issue の滞留点検」も本判定の結果に従う）: 起票先は、ワークスペースの `origin` が指す GitHub リポジトリである。`gh repo view --json nameWithOwner,hasIssuesEnabled,visibility` が成功し、`hasIssuesEnabled` が true なら解決できたものとする。
 
-- git worktree 内で実行している場合は、worktree でなく本体ワークスペースのルートを起点に解決する。後述の `workspace` の値も同じ起点で決める（`.vscode/settings.json` は git 管理外で、worktree には存在しないことがある）。
-- `anytime-loop-start` スキルが配備されていないワークスペースでは、`.vscode/settings.json` の `anytimeAgent.tickets.directory` に値があればその値が指すリポジトリを使い、値が無ければ解決できない場合として扱う。
-- 解決できなかった場合は、確認した起点パスを §3 の「対象外」の行に併記する（誤判定を後から確認できるようにする）。
+- git worktree 内で実行している場合も、`gh` は同じ `origin` を解決するので起点を変えなくてよい。
+- `gh` が無い・未認証・`origin` が GitHub でない・issue が無効のいずれかなら、解決できない場合として扱う。確認した起点パスと `gh` のエラー 1 行を §3 の「対象外」の行に併記する（誤判定を後から確認できるようにする）。
 
-解決できないワークスペースは**チケットを使わない運用**であり、故障ではない。その場合は次のとおり扱い、本節の以降の手順は行わない。
+解決できないワークスペースは**issue を使わない運用**であり、故障ではない。その場合は次のとおり扱い、本節の以降の手順は行わない。
 
-- 起票をスキップする。チケット起票の MCP ツール（`create_ticket`）が使える環境でも呼び出さない（他ワークスペースのチケットリポジトリへ起票しない）。
-- 提案書 frontmatter に `ticketStatus: "not-used"` を書く。`ticketId` と `ticketBlockedReason` は書かない。
+- 起票をスキップする。ほかのリポジトリへ `-R` で起票しない。
+- 提案書 frontmatter に `issueStatus: "not-used"` を書く。`issueUrl` と `issueBlockedReason` は書かない。
 - 提案の採否は提案書と次回レトロの追跡（§3「メタ機構の健全性」(a)）で管理する。
 - レポートに未起票の警告を出さず、起票経路の確保を「次アクション候補」に挙げない。
 
-チケットリポジトリを解決できた場合は、以下の手順で起票する。
+解決できた場合は、§4 で生成した改善提案書 1 件につき issue を 1 件起票する。
 
-§4 で改善提案書を生成したら、提案 1 件につきチケットを 1 件、解決したチケットリポジトリの `.tickets/` へ起票する。そのリポジトリへ書き込む MCP ツール（`create_ticket`）が接続されていれば 1 回呼び出す。書き込み先が解決したリポジトリと同じか確かめられない場合は使わず、後述のフォールバックで作成する。
+1. ラベル `retro` が無ければ `gh label create retro` で作る（§3 の滞留点検がこのラベルで集計する）。
+2. `gh issue list --label retro --state open --search "<件名> in:title" --json title,url` で同じ件名の open の issue を探し、あれば起票せずその URL を使う（重複起票の防止）。
+3. 本文を Write でファイルに書き、`gh issue create --title "<件名>" --body-file <ファイル> --label retro` で起票する（本文を `--body` で渡すと、バッククォートや `$` がシェルで崩れる）。
 
-- `title`: `改善提案: <提案テーマ>`
-- `description`: 一文サマリ + 提案書パス（`proposal/<YYYYMMDD>-<topic>.ja.md`）+ 起点シグナル（メトリクス名・前回比）。実装前に提案書本体を Read するよう明記する
-- `status`: `backlog`（**人が採否を判断するまで自動実行ループの対象外**に保つ。loop は `up_next` / `in_progress` のみ拾う）
-- `assignee`: 提案書 frontmatter の `assignee` と同じ値（`user` または `agent`）
-- `workspace`: `anytime-loop-start` スキル §0 の「自ワークスペース識別子」と同じ解決順で決めた値。`anytime-loop-start` が無ければ、VS Code 設定 `anytimeAgent.tickets.workspace`、ワークスペースルートのディレクトリ名の順に解決する
-- `priority`: 原則 `medium`。効率／品質／要件適合への影響が特に大きいシグナル（重大 drift・cc>200 新規関数・コスト急増）は `high`
-- `creator`: `anytime-dev-retro`
+- 件名: `改善提案: <提案テーマ>`
+- 本文: 一文サマリ、提案書の docsRoot からの相対パス（`proposal/<YYYYMMDD>-<topic>.ja.md`）、起点シグナル（メトリクス名・前回比）、消化担当（`user` または `agent`）、優先度。実装前に提案書本体を Read するよう明記する
+- 優先度: 原則 `medium`。効率／品質／要件適合への影響が特に大きいシグナル（重大 drift・cc>200 新規関数・コスト急増）は `high`。本文に書き、`priority:high` のラベルがリポジトリにあれば付ける
+- **ラベル `agent` は付けない**。`anytime-loop-start` は `agent` の付いた issue だけを自動実行するため、人が採否を判断して `agent` を付けるまで、ループの対象外に保つ
 
-提案 1 件ごとに消化担当を明記する。提案書 frontmatter の `assignee`（`user` または `agent`）とチケットの `assignee` には同じ値を書く。既定は `user`（採否＝What の承認は人。採用時に人が `agent` へ変更して着手させる）とし、すでに採択済みで次の実装を直接ループへ渡す提案だけ `agent` を選べる。
+**`visibility` が `PUBLIC` のリポジトリでは、issue は誰でも読める**。本文に書くのは上記の項目だけにし、ローカルの絶対パス・セッションの会話内容・資格情報・コストの内訳は書かない（詳細は提案書に置く）。
+
+提案 1 件ごとに消化担当を明記する。提案書 frontmatter の `assignee`（`user` または `agent`）と issue 本文の消化担当には同じ値を書く。既定は `user`（採否＝What の承認は人。採用時に人がラベル `agent` を付けて着手させる）。
 
 起票の成否は提案書 frontmatter に必ず記録する。
 
-- 成功時: `ticketStatus: "filed"` と `ticketId: "T-N"`（例: `T-12`）を書く。
-- 不成立時: `ticketStatus: "unfiled"` と `ticketBlockedReason: "<1 行の理由>"` を書く。`ticketStatus: "unfiled"` は起票を試みて失敗した場合だけに使い、チケットを使わない運用（`not-used`）には使わない。
+- 成功時: `issueStatus: "filed"` と `issueUrl: "<issue の URL>"` を書く。
+- 不成立時: `issueStatus: "unfiled"` と `issueBlockedReason: "<1 行の理由>"` を書く。`issueStatus: "unfiled"` は起票を試みて失敗した場合だけに使い、issue を使わない運用（`not-used`）には使わない。
 
-MCP ツールを使えない場合は、フォールバックとして冒頭の判定で解決したチケットリポジトリの `.tickets/` 配下へ `anytime-loop-start` スキルと同じ YAML frontmatter + Markdown 本文のチケットを直接作成する。ファイル名は `T-<連番>-<英数スラッグ>.md` とし、既存 `T-*.md` の最大連番の次を使う。frontmatter には上記 `title` / `status` / `priority` / `assignee` / `workspace` / `creator` と `id` / `created_at` / `updated_at` を書き、本文には概要、起点シグナル、提案書パス、実装前に提案書本体を Read する指示を含める。
-
-レスポンスまたはフォールバック作成で得たチケット ID（`T-N`）をレポート末尾「次アクション候補」に併記する。API 呼び出しに失敗した場合はリトライせずフォールバックを試す。フォールバックでも `.tickets/` へ作成できない場合にのみ「未起票（理由）」と記し、提案書 frontmatter を `ticketStatus: "unfiled"` にする。提案を生成しなかった週（閾値未超）はチケットも起票しない。
+起票した issue の URL をレポート末尾「次アクション候補」に併記する。`gh` の呼び出しに失敗した場合はリトライせず「未起票（理由）」と記す。提案を生成しなかった週（閾値未超）は issue も起票しない。
 
 ### 4.2 失敗の 2 分類ルーティングと評価ケース層（EDD 翻案）
 
@@ -220,7 +217,7 @@ tikalk/adlc-team-skills の evals-specify / evals-analyze の発想を取り入�
 **失敗の 2 分類ルーティング**: §3〜§4 で品質シグナル（未対処 finding・取込失敗・doctrine 取りこぼし・再発バグ）を提案へ昇格させるとき、失敗を次の 2 分類へ仕分けて宛先を分ける。分類できない場合は「未分類」と明記する（沈黙させない）。
 
 - **仕様の欠落型**（規約・書式・スキル本文が不足・曖昧・誤り）→ 宛先は**ルール側**: 該当スキル・rules・doctrine の改訂提案。既存の観点昇格（§4 の checklistNoneClusters / doctrineGap）・条文化の経路に乗せる。
-- **汎化の失敗型**（規約は正しいがパーサ・機構が満たせない）→ 宛先は**実装側**: チケット起票（§4.1）。現行実装で満たせない望ましい挙動は、起票前に `test.failing` の評価ケースとして固定する（バックログの機械可読な残し方。実装が追いつくと「予期せず成功」で落ち、通常 test へ昇格させる）。
+- **汎化の失敗型**（規約は正しいがパーサ・機構が満たせない）→ 宛先は**実装側**: issue 起票（§4.1）。現行実装で満たせない望ましい挙動は、起票前に `test.failing` の評価ケースとして固定する（バックログの機械可読な残し方。実装が追いつくと「予期せず成功」で落ち、通常 test へ昇格させる）。
 
 **評価ケース層の抽出手順**（実トレース → fixture）:
 
@@ -244,7 +241,7 @@ tikalk/adlc-team-skills の evals-specify / evals-analyze の発想を取り入�
 
 1. **事実収集（read-only）**: 事故の時系列・影響範囲を Trail の記録（`messages` / `activity_session_commits` / git 活動記録・フォレンジックログ）と実測で裏取りする。推測で埋めず、確認できない箇所は「※要確認」と明記する。
 2. **重大度・復旧方針の決定は人（管制官）**: AI は判断材料（影響範囲・復旧選択肢）の提示まで。復旧作業そのものは本モードの範囲外（該当タスクとして別途実施）。
-3. **why-why-why 分析（3 段以上）と再発防止提案書の起草**: `anytime-analysis`（既定 lightweight）で `proposal/<YYYYMMDD>-<topic>.ja.md` へ出力し、§4.1 の要領でチケットを 1 件起票する（`title` は `再発防止: <テーマ>`、`priority` は事故の重大度に応じて `high` / `urgent`）。CLAUDE.md にリリース後不具合の規約があれば、その様式に合わせる。
+3. **why-why-why 分析（3 段以上）と再発防止提案書の起草**: `anytime-analysis`（既定 lightweight）で `proposal/<YYYYMMDD>-<topic>.ja.md` へ出力し、§4.1 の要領で issue を 1 件起票する（件名は `再発防止: <テーマ>`、優先度は事故の重大度に応じて `high` / `urgent`）。CLAUDE.md にリリース後不具合の規約があれば、その様式に合わせる。
 4. **提案の採否は人**。採択された提案は `anytime-dev-cycle` 段2（要件書・設計書の改訂 → What 承認）へ引き継ぎ、必要ならロードマップ（あれば）の更新も同時に提案する。
 
 ## doctrine 抽出モード（暗黙知の明文化。旧 anytime-reverse-doctrine）

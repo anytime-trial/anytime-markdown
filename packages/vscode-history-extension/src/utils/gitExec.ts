@@ -38,6 +38,10 @@ export async function gitExec(
   try {
     const { stdout, stderr } = await execFileP(resolveGitExecutable(), args as string[], {
       ...rest,
+      // 省略できるロック（status による index の更新）を取らせない。ファイル監視から走る status が、
+      // 利用者のターミナルの commit / rebase を index.lock で失敗させるため。
+      // 呼び出しごとの指定にしない: 影響するのは読み取りのコマンドだけで、後から足した読み取りで付け忘れる。
+      env: { ...process.env, ...rest.env, GIT_OPTIONAL_LOCKS: '0' },
       encoding,
       maxBuffer,
     });

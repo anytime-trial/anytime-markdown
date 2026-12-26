@@ -240,15 +240,16 @@ describe('setupClaudeHooks', () => {
       expect(mjs).toMatch(/if \(!wk\) \{\n\s+warn\(/);
     });
 
-    test('win32 では /proc を読まず、PID 解決の失敗を stderr に出し続けない', () => {
+    // Windows だけでなく macOS にも /proc は無い。OS 名でなく /proc の有無で分ける。
+    test('/proc の無い OS（Windows・macOS）では /proc を読まず、PID 解決の失敗を stderr に出し続けない', () => {
       const { setupClaudeHooks } = loadModule();
       setupClaudeHooks(tmpWorkspace);
       const mjs = readScript('agent-status-report.mjs');
+      expect(mjs).toContain("const HAS_PROCFS = fs.existsSync('/proc/self/stat');");
       const resolvePids = mjs.slice(mjs.indexOf('function resolvePids()'));
-      expect(resolvePids).toMatch(/^function resolvePids\(\) \{\n\s+if \(process\.platform === 'win32'\) return null;/);
-      expect(mjs).toContain(
-        "if (process.platform !== 'win32') warn('claude process not found in /proc ancestry; gate disabled');",
-      );
+      expect(resolvePids).toMatch(/^function resolvePids\(\) \{\n\s+if \(!HAS_PROCFS\) return null;/);
+      // 祖先のプロセスを探す前に抜ける（探すと airspace.cjs が pid ごとに警告を出す）
+      expect(mjs).toMatch(/if \(!HAS_PROCFS\) return null;\n\s+const claudePid = api\.findClaudePid\(process\.pid\);/);
     });
   });
 
@@ -468,10 +469,11 @@ describe('setupClaudeHooks', () => {
     expect(report).toContain('readEmergencyState');
     expect(report).toContain('evaluateEmergencyGate');
     // 旧バンドル（関数未搭載）で落ちない後方互換ガード
-    expect(report).toContain("typeof api.readEmergencyState === 'function'");
+    expect(report).toContain("typeof api.readEmergencyState !== 'function'");
     // Kill Switch は ANYTIME_AIRSPACE=off（airspace 脱出口）より前に評価する。
     // 順序が逆だと環境変数 1 つで緊急停止が無効化される（cross-review 指摘の回帰固定）。
-    const emergencyIdx = report.indexOf('evaluateEmergencyGate');
+    // 判定は emergencyVerdict へまとめたので、airspaceVerdict の中での呼び出し位置を見る。
+    const emergencyIdx = report.indexOf('emergencyVerdict(api, dir, input.session_id)');
     const escapeIdx = report.indexOf("process.env.ANYTIME_AIRSPACE === 'off'");
     expect(escapeIdx).toBeGreaterThan(-1);
     expect(emergencyIdx).toBeGreaterThan(-1);
@@ -537,6 +539,15 @@ describe('setupClaudeHooks', () => {
     // 旧バンドル（関数未搭載）で落ちない後方互換ガード
     expect(report).toContain("typeof api.parseBashWriteTargets === 'function'");
     expect(report).toContain("typeof api.evaluateWriteConflict !== 'function'");
+  });
+
+  // file を省くと前回編集したファイルが行に残り、Bash の実行中にそのファイルが編集中として扱われる
+  test('agent-status-report.mjs は bash-start / bash-end で file を空にして送る', () => {
+    const { setupClaudeHooks } = loadModule();
+    setupClaudeHooks(tmpWorkspace);
+
+    const report = readScript('agent-status-report.mjs');
+    expect(report).toMatch(/editing: mode === 'bash-start',\n(?:\s*\/\/.*\n)*\s*file: '',/);
   });
 
   test('agent-status-report.mjs は構文として解釈できる', () => {
@@ -617,6 +628,37 @@ describe('setupClaudeHooks', () => {
     const { setupClaudeHooks } = loadModule();
     const result = setupClaudeHooks(tmpWorkspace);
     expect(result).toBe(false);
+  });
+
+  // JSON としては正しいが設定の形でないものを書き換えると、TypeError で拡張の起動が止まるか、
+  // 利用者の内容を失う。読めない設定と同じく、触らずに中止する。
+  test.each([
+    ['最上位が null', 'null'],
+    ['最上位が配列', '[]'],
+    ['最上位が文字列', '"x"'],
+    ['hooks が配列', '{"hooks":[]}'],
+    ['hooks のイベントが配列でない', '{"hooks":{"PreToolUse":{}}}'],
+    ['hooks のエントリがオブジェクトでない', '{"hooks":{"Stop":["x"]}}'],
+    ['エントリの hooks が配列でない', '{"hooks":{"Stop":[{"hooks":"x"}]}}'],
+    ['ハンドラが null', '{"hooks":{"Stop":[{"hooks":[null]}]}}'],
+    ['ハンドラが文字列', '{"hooks":{"Stop":[{"hooks":["x"]}]}}'],
+    ['ハンドラの command が文字列でない', '{"hooks":{"Stop":[{"hooks":[{"type":"command","command":1}]}]}}'],
+  ])('settings.json の形が想定外（%s）なら、書き換えずに false を返す', (_label, content) => {
+    const settingsPath = path.join(tmpHome, '.claude', 'settings.json');
+    fs.writeFileSync(settingsPath, content, 'utf-8');
+    const { setupClaudeHooks } = loadModule();
+    expect(setupClaudeHooks(tmpWorkspace)).toBe(false);
+    expect(fs.readFileSync(settingsPath, 'utf-8')).toBe(content);
+  });
+
+  test('command を持たない種類のハンドラは、そのまま残して登録する', () => {
+    const settingsPath = path.join(tmpHome, '.claude', 'settings.json');
+    const other = { type: 'prompt', prompt: 'check' };
+    fs.writeFileSync(settingsPath, JSON.stringify({ hooks: { Stop: [{ hooks: [other] }] } }), 'utf-8');
+    const { setupClaudeHooks } = loadModule();
+    expect(setupClaudeHooks(tmpWorkspace)).toBe(true);
+    const stop = (JSON.parse(fs.readFileSync(settingsPath, 'utf-8')) as { hooks: { Stop: Array<{ hooks: unknown[] }> } }).hooks.Stop;
+    expect(stop.some((entry) => entry.hooks.some((h) => JSON.stringify(h) === JSON.stringify(other)))).toBe(true);
   });
 
   test('settings.json が存在しない（ENOENT）場合は空の設定で続行する', () => {
@@ -773,6 +815,7 @@ module.exports = {
       fs.mkdirSync(dir, { recursive: true });
       const status = path.resolve(__dirname, '../../../../agent-core/src/status');
       for (const name of ['loopDetector', 'emergency']) {
+        // emergency.ts は airspace.ts の型だけを使う（transpileModule が import を落とす）
         const { outputText } = ts.transpileModule(fs.readFileSync(path.join(status, `${name}.ts`), 'utf-8'), {
           compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
         });
@@ -795,10 +838,26 @@ module.exports = {
       expect(results[4].stderr).toContain('[Mayday]');
       expect(results[9].status).toBe(2);
       expect(results[9].stderr).toContain('Kill Switch を自動発動しました');
-      expect(JSON.parse(fs.readFileSync(path.join(dir, 'emergency.json'), 'utf-8'))).toMatchObject({
+      const ledger = path.join(dir, 'emergency-sessions', 's1.json');
+      expect(JSON.parse(fs.readFileSync(ledger, 'utf-8'))).toMatchObject({
         active: true,
         triggeredBy: 'loop-detector',
       });
+      // 全セッションの台帳は書かない
+      expect(fs.existsSync(path.join(dir, 'emergency.json'))).toBe(false);
+      expect(results[9].stderr).toContain('このセッション');
+      expect(results[9].stderr).toContain(ledger);
+
+      // 止まるのはループしたセッションだけ。同じリポジトリの別のセッションは巻き込まない。
+      const gate = (sessionId: string): string =>
+        spawnSync(process.execPath, [script, 'gate'], {
+          cwd: tmpWorkspace,
+          encoding: 'utf8',
+          input: JSON.stringify({ session_id: sessionId, cwd: tmpWorkspace, tool_name: 'Read', tool_input: { file_path: '/a' } }),
+          env: { ...process.env, HOME: tmpHome, ANYTIME_AIRSPACE: '' },
+        }).stdout;
+      expect(gate('s1')).toContain('"permissionDecision":"deny"');
+      expect(gate('s2')).toBe('');
     });
 
     (process.platform === 'win32' ? test.skip : test)(
@@ -895,6 +954,19 @@ module.exports = {
         commit('other 2');
         git('switch', '-q', 'main');
         expect(await track()).toMatchObject({ count: 0 });
+      });
+
+      test('パスに単一引用符があっても、ワーカーの接続情報を読める', async () => {
+        const quoted = path.join(tmpWorkspace, "it's");
+        fs.mkdirSync(path.join(quoted, '.anytime'), { recursive: true });
+        fs.cpSync(path.join(tmpWorkspace, '.anytime', 'agent'), path.join(quoted, '.anytime', 'agent'), { recursive: true });
+        repo = path.join(quoted, 'repo');
+        fs.mkdirSync(repo);
+        git('init', '-q', '-b', 'main');
+        const head = commit('base');
+        posted.length = 0;
+        expect(await track()).toMatchObject({ count: 0, lastHead: head });
+        expect(posted).toHaveLength(1);
       });
 
       test('作ったコミットを数え、最後のコミットを送る', async () => {
@@ -1065,9 +1137,76 @@ module.exports = {
       expect(context).toContain('## YYYY-MM-DD HH:MM 判断ログ');
       expect(context).toContain(`セッション ID: ${SID}`);
       expect(context).toContain('- 目的:');
-      expect(context).toContain('judgment-log.ja.md');
+      expect(context).toContain('.claude/skills/anytime-dev-cycle/references/judgment-log.md');
+      // 書式の案内は、利用者の文書（docsRoot）の構成に依存させない。
+      expect(context).not.toContain('guideline');
       expect(context).toContain('evaluate_doctrine_gate');
       expect(context).not.toContain('record_instruction');
+    });
+
+    describe('書式の参照ファイルの案内', () => {
+      const FORMAT_REL = path.join('.claude', 'skills', 'anytime-dev-cycle', 'references', 'judgment-log.md');
+      const contextOf = (cwd: string): string =>
+        (JSON.parse(runMode('session-start', { session_id: SID, cwd }).stdout) as {
+          hookSpecificOutput: { additionalContext: string };
+        }).hookSpecificOutput.additionalContext;
+      const placeFormatDoc = (): string => {
+        const placed = path.join(tmpWorkspace, FORMAT_REL);
+        fs.mkdirSync(path.dirname(placed), { recursive: true });
+        fs.writeFileSync(placed, '# log.md の書式\n');
+        return placed;
+      };
+
+      test('案内するファイルを、拡張が同梱している', () => {
+        const bundled = path.join(__dirname, '..', '..', '..', 'skills', 'anytime-dev-cycle', 'references', 'judgment-log.md');
+        expect(fs.existsSync(bundled)).toBe(true);
+      });
+
+      test('配置済みなら絶対パスで、未配置なら相対表記で案内する', () => {
+        expect(contextOf(tmpWorkspace)).toContain('の書式: ' + FORMAT_REL);
+        const placed = placeFormatDoc();
+        expect(contextOf(tmpWorkspace)).toContain('の書式: ' + placed);
+      });
+
+      test('worktree から起動しても、本体の作業ツリーにあるファイルを案内する', () => {
+        const placed = placeFormatDoc();
+        const git = (...args: string[]): void => {
+          execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { cwd: tmpWorkspace });
+        };
+        git('commit', '-q', '--allow-empty', '-m', 'init');
+        const worktree = path.join(tmpWorkspace, 'wt');
+        git('worktree', 'add', '-q', '-b', 'wt', worktree);
+        expect(fs.existsSync(path.join(worktree, FORMAT_REL))).toBe(false);
+        expect(contextOf(worktree)).toContain('の書式: ' + placed);
+      });
+    });
+
+    test('SessionStart は続きの作業で、書く前に前回の記録を読む手順を案内する', () => {
+      const { stdout } = runMode('session-start', { session_id: SID });
+      const context = (JSON.parse(stdout) as { hookSpecificOutput: { additionalContext: string } })
+        .hookSpecificOutput.additionalContext;
+      expect(context).toContain(path.join(docsRoot, 'records', 'tasks') + '/index.md');
+      // 読む → 実際の状態と照合する → 報告する、の順に並び、書き方の案内より前にある
+      const order = ['log.md の末尾のブロックを読む', 'git log', '3 行で利用者に報告', '## YYYY-MM-DD HH:MM 判断ログ'].map((s) =>
+        context.indexOf(s),
+      );
+      expect(order).not.toContain(-1);
+      expect(order).toEqual([...order].sort((a, b) => a - b));
+      expect(context).toContain('新しいタスクと、レビューなどの検証役のセッションでは読みません');
+      expect(context).toContain('_context.md があれば');
+      expect(context).toContain('全部は読まない');
+      expect(context).toContain('非対話の実行では聞かず');
+      expect(context).toContain('既に済んでいないか');
+      expect(context).toContain('「訂正」を足す');
+    });
+
+    // 圧縮直後は作業の途中。3 行の報告や利用者への質問で自律作業を止めない。
+    test('SessionStart は会話の圧縮直後には前回の記録を読む手順を出さず、書き方だけを案内する', () => {
+      const { stdout } = runMode('session-start', { session_id: SID, source: 'compact' });
+      const context = (JSON.parse(stdout) as { hookSpecificOutput: { additionalContext: string } })
+        .hookSpecificOutput.additionalContext;
+      expect(context).not.toContain('前回の記録');
+      expect(context).toContain('## YYYY-MM-DD HH:MM 判断ログ');
     });
 
     test('SessionStart は docsRoot が分からなくても案内を出す（場所は <docsRoot> のまま）', () => {
@@ -1138,5 +1277,80 @@ module.exports = {
         fs.rmSync(other, { recursive: true, force: true });
       }
     });
+  });
+});
+
+describe('removeClaudeHooks', () => {
+  let tmpHome: string;
+  let originalHome: string | undefined;
+  const settingsPath = (): string => path.join(tmpHome, '.claude', 'settings.json');
+  const scriptPath = (name: string): string => path.join(tmpHome, '.claude', 'scripts', name);
+  const load = (): typeof import('../claudeHookSetup') => require('../claudeHookSetup');
+
+  beforeEach(() => {
+    originalHome = process.env.HOME;
+    tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-hook-home-'));
+    fs.mkdirSync(path.join(tmpHome, '.claude'), { recursive: true });
+    process.env.HOME = tmpHome;
+    jest.resetModules();
+  });
+
+  afterEach(() => {
+    if (originalHome === undefined) delete process.env.HOME;
+    else process.env.HOME = originalHome;
+    fs.rmSync(tmpHome, { recursive: true, force: true });
+  });
+
+  test('登録したフックとスクリプトを外し、利用者のフックと設定は残す', () => {
+    const mine = { type: 'command', command: 'my-notify.sh' };
+    fs.writeFileSync(
+      settingsPath(),
+      JSON.stringify({ model: 'x', hooks: { Stop: [{ hooks: [mine] }], PreCompact: [{ hooks: [mine] }] } }),
+    );
+    const { setupClaudeHooks, removeClaudeHooks } = load();
+    setupClaudeHooks();
+    // 利用者が、拡張のエントリへ自分のハンドラを足している
+    const registered = JSON.parse(fs.readFileSync(settingsPath(), 'utf-8'));
+    registered.hooks.SessionStart[0].hooks.push(mine);
+    fs.writeFileSync(settingsPath(), JSON.stringify(registered));
+    expect(fs.existsSync(scriptPath('agent-status-report.mjs'))).toBe(true);
+
+    expect(removeClaudeHooks()).toBe(true);
+
+    expect(JSON.parse(fs.readFileSync(settingsPath(), 'utf-8'))).toEqual({
+      model: 'x',
+      hooks: { Stop: [{ hooks: [mine] }], PreCompact: [{ hooks: [mine] }], SessionStart: [{ hooks: [mine] }] },
+    });
+    for (const name of ['agent-status-report.mjs', 'commit-tracker.sh', 'handoff-inject.sh', 'lib/agent-home.sh']) {
+      expect(fs.existsSync(scriptPath(name))).toBe(false);
+    }
+  });
+
+  test('利用者が後ろへ処理をつなげたフックが残るなら、そのスクリプトと読み込み先は消さない', () => {
+    const { setupClaudeHooks, removeClaudeHooks } = load();
+    setupClaudeHooks();
+    const chained = { type: 'command', command: `bash ${path.join('~', '.claude', 'scripts', 'commit-tracker.sh')} && own.sh` };
+    const registered = JSON.parse(fs.readFileSync(settingsPath(), 'utf-8'));
+    registered.hooks.PostToolUse.push({ matcher: 'Bash', hooks: [chained] });
+    fs.writeFileSync(settingsPath(), JSON.stringify(registered));
+
+    expect(removeClaudeHooks()).toBe(true);
+
+    expect(JSON.parse(fs.readFileSync(settingsPath(), 'utf-8')).hooks).toEqual({
+      PostToolUse: [{ matcher: 'Bash', hooks: [chained] }],
+    });
+    expect(fs.existsSync(scriptPath('commit-tracker.sh'))).toBe(true);
+    expect(fs.existsSync(scriptPath('lib/agent-home.sh'))).toBe(true);
+    expect(fs.existsSync(scriptPath('agent-status-report.mjs'))).toBe(false);
+    expect(fs.existsSync(scriptPath('handoff-inject.sh'))).toBe(false);
+  });
+
+  test('settings.json が壊れていれば何も変えない（登録だけ残ってスクリプトが無い状態を作らない）', () => {
+    const { setupClaudeHooks, removeClaudeHooks } = load();
+    setupClaudeHooks();
+    fs.writeFileSync(settingsPath(), '{ broken');
+    expect(removeClaudeHooks()).toBe(false);
+    expect(fs.readFileSync(settingsPath(), 'utf-8')).toBe('{ broken');
+    expect(fs.existsSync(scriptPath('agent-status-report.mjs'))).toBe(true);
   });
 });

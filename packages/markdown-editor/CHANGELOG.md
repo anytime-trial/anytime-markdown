@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.30.1] - 2026-12-26
+
+### Security
+
+- Screen mocks (`screenmock`) now also strip external links from elements other than `a` (`area` and SVG `xlink:href`).
+
+### Changed
+
+- Embed cards can only load the origins listed in `embedFrameOrigins`. The list is available from `@anytime-markdown/markdown-editor/embed-frame-origins`.
+
+### Fixed
+
+- Replacing the right-hand file in compare mode now notifies the host with a `vscode-compare-file-replaced` event.
+
 ## [1.30.0] - 2026-12-22
 
 ### Changed

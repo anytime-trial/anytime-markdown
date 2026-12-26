@@ -6,7 +6,9 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
+  readActiveEmergency,
   readEmergencyState,
+  writeLoopKill,
   resolveAirspaceDir,
   writeEmergencyState,
 } from '@anytime-markdown/agent-core';
@@ -91,6 +93,16 @@ describe('Kill Switch commands (Agent extension)', () => {
     await releaseKillSwitch(deps());
 
     expect(readEmergencyState(airspaceDir)).toBeNull();
+  });
+
+  it('release: also clears a session-scoped stop written by loop detection', async () => {
+    writeLoopKill(airspaceDir, { sessionId: 's1', reason: 'loop', triggeredAt: NOW });
+    showWarningMessage.mockResolvedValueOnce('Release');
+
+    await releaseKillSwitch(deps());
+
+    expect(showWarningMessage.mock.calls[0][0]).toContain('1 session(s) stopped by loop detection');
+    expect(readActiveEmergency(airspaceDir, 's1')).toBeNull();
   });
 
   it('release when not active: tells the user and does not prompt', async () => {

@@ -10,7 +10,7 @@
  *   node grounding.cjs [dbDir]
  *   dbDir 省略時は <cwd>/.anytime/trail/db を読む。
  *
- * 出力はそのまま <docs>/report/_signals/<YYYYMMDD>.json に保存してデルタ比較に使う。
+ * 出力はそのまま <docs>/records/tasks/TASK-<YYYYMMDD>-dev-retro/signals.json に保存してデルタ比較に使う。
  */
 const { DatabaseSync } = require('node:sqlite');
 const fs = require('node:fs');
@@ -225,7 +225,7 @@ const snapshot = { generatedAt: new Date().toISOString(), dbDir: DB_DIR, errors:
     findingsBySeverity: rows(q(db, 'SELECT severity, COUNT(*) c FROM caravan_review_findings GROUP BY severity')),
     addressedFindings: num(q(db, 'SELECT COUNT(*) c FROM caravan_review_findings WHERE addressed_commit_sha IS NOT NULL'), 'c'),
     // 重大度別の対処率。info は対処任意のため全体の対処率は実態より悪く出る。
-    // 全体だけを見ると閾値が毎回発火し、提案の量産がチケット滞留を増やす。
+    // 全体だけを見ると閾値が毎回発火し、提案の量産が issue の滞留を増やす。
     bySeverity: rows(q(db, `SELECT severity,
               COUNT(*) total,
               SUM(CASE WHEN addressed_commit_sha IS NOT NULL THEN 1 ELSE 0 END) addressed
@@ -845,7 +845,9 @@ const snapshot = { generatedAt: new Date().toISOString(), dbDir: DB_DIR, errors:
       };
       // delegationRatePct: 委譲した / (委譲した + 見送った)。判断が 1 件も記録されて
       // いない場合は 0% でなく null(測定不能)。0% は「全部見送った」を意味してしまう。
-      const decisions = recorded + declined;
+      // 文書作業(E6)はコード実装の委譲判断ではないため、分母から外す。
+      const declinedDocOnly = declinedByExclusion.E6 ?? 0;
+      const decisions = recorded + (declined - declinedDocOnly);
       const effectiveness = {
         byModelEffort: [...effortGroups.values()].map((g) => ({
           ...g,
@@ -863,7 +865,7 @@ const snapshot = { generatedAt: new Date().toISOString(), dbDir: DB_DIR, errors:
         }),
       };
       snapshot.delegation = {
-        docsRoot, recorded, declined, declinedByExclusion,
+        docsRoot, recorded, declined, declinedByExclusion, declinedDocOnly,
         delegationRatePct: decisions > 0 ? pct(recorded, decisions) : null,
         byVersion, byModel, estimates, effectiveness,
       };
@@ -875,7 +877,7 @@ const snapshot = { generatedAt: new Date().toISOString(), dbDir: DB_DIR, errors:
         snapshot.errors.push(`delegation: plan ディレクトリ不在 (探索: ${planCandidates.join(', ')}) — 測定不能`);
       }
       snapshot.delegation = {
-        docsRoot, recorded: null, declined: null, declinedByExclusion: null,
+        docsRoot, recorded: null, declined: null, declinedByExclusion: null, declinedDocOnly: null,
         delegationRatePct: null, byVersion: null, byModel: null, estimates: null, effectiveness: null,
       };
     }

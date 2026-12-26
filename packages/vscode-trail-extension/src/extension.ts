@@ -42,6 +42,9 @@ import * as vscode from 'vscode';
 import { registerMcpRegistrationCommand, reconcileMcpServerRegistration } from './commands/mcpRegistrationCommand';
 import { getTraceOutputDir, registerTraceCommands } from './commands/traceCommands';
 import { registerEmergencyCommands } from './commands/emergencyCommands';
+import { registerNoWorkspaceFallback } from './noWorkspaceFallback';
+import { resolveInside, resolveInsideAny } from './utils/pathContainment';
+import { settleWithin } from './utils/settleWithin';
 import { logIntegrityAlerts, notifyKbShrink, registerKbSnapshotCommands } from './commands/kbSnapshotCommands';
 import { removeTrailHooks } from './hooks/removeTrailHooks';
 import { AlignmentDiagnosticsProvider } from './providers/AlignmentDiagnosticsProvider';
@@ -306,6 +309,15 @@ export async function activate(context: vscode.ExtensionContext) {
 
 	// Trail Database + Data Server (non-blocking initialization)
 	const wsRootForDb = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+	if (!wsRootForDb) {
+		// DB・daemon・trace の置き場はワークスペースの下。カレントディレクトリで代用しない
+		// （無関係な場所に DB を作るか、保護領域の検査で activate が途中で失敗する）。
+		// MCP の提供は DB も daemon も作らず、別ウィンドウの daemon へ接続できるので、フォルダ無しでも続ける。
+		registerMcpTrailProvider(context);
+		registerKillExtensionHostCommand(context);
+		await registerNoWorkspaceFallback(context);
+		return;
+	}
 
 	// LEP 設定 (lep.json) — 唯一の設定ソース (設計書 13 章)。storagePath / docsPath /
 	// logs.minLevel も lep.json に集約したため、TrailDatabase 構築・docsPath 適用・
@@ -405,7 +417,7 @@ export async function activate(context: vscode.ExtensionContext) {
 
 	const dbStorageDir = path.isAbsolute(dbStoragePathSetting)
 		? dbStoragePathSetting
-		: wsRootForDb ? path.join(wsRootForDb, dbStoragePathSetting) : undefined;
+		: path.join(wsRootForDb, dbStoragePathSetting);
 	// バックアップ設定は anytime-database 拡張が所有する (anytimeDatabase.backup.*)。
 	// activity.db の起動時バックアップはこの TrailDatabase だけが担う（daemon 側は無効）。
 	const backupConfig = vscode.workspace.getConfiguration('anytimeDatabase.backup');
@@ -448,7 +460,7 @@ export async function activate(context: vscode.ExtensionContext) {
 	const caravanDbPathForServer = wsRootForDb ? getCaravanBookDbPath(wsRootForDb) : undefined;
 
 	// TRAIL_HOME (trace dir 等の解決に使用)。
-	const trailHomeForConfig = wsRootForDb ? getTrailHome(wsRootForDb) : getTrailHome();
+	const trailHomeForConfig = getTrailHome(wsRootForDb);
 
 	// CaravanBookService — ingest pipeline を周期実行する長寿命サービス。
 	// useExternalDaemon=true かつ daemon が見つかった場合は二重実行防止のため
@@ -531,13 +543,19 @@ export async function activate(context: vscode.ExtensionContext) {
 			tsconfigPath = picked.fsPath;
 		}
 
-		TrailLogger.info(`C4 analysis [${repoName}]: starting for ${tsconfigPath ?? '(Python-only)'}`);
-		TrailPanel.openViewer(true);
-
+		// 解析できないと分かっているなら、ビューアを開く前に止める。
 		if (!analyzeCmdClient) {
-			vscode.window.showErrorMessage('Trail daemon is not initialized. AnalyzeAll must be enabled and the daemon must be running.');
+			TrailLogger.warn(`C4 analysis [${repoName}]: no analyze client (externalDaemon=${Boolean(externalDaemonInfo)})`);
+			vscode.window.showErrorMessage(
+				externalDaemonInfo
+					? 'Analyze Code is not available while this window is connected to an external trail daemon (anytimeTrail.daemon.useExternalDaemon). Run it from the window that hosts the daemon.'
+					: 'Trail daemon is not ready. Wait for startup to finish and try again; if it keeps failing, check the "Anytime Trail" output.',
+			);
 			return;
 		}
+
+		TrailLogger.info(`C4 analysis [${repoName}]: starting for ${tsconfigPath ?? '(Python-only)'}`);
+		TrailPanel.openViewer(true);
 
 		try {
 			await vscode.window.withProgress(
@@ -686,7 +704,13 @@ export async function activate(context: vscode.ExtensionContext) {
 					void vscode.window.showWarningMessage('Set workspace.docsPath in lep.json to open document links.');
 					return;
 				}
-				const fsPath = path.join(docsDir, docPath);
+				// docPath はビューア（daemon の WebSocket）から届く。docsPath の外は開かない。
+				const fsPath = resolveInside(docsDir, docPath);
+				if (fsPath === null) {
+					TrailLogger.warn(`[open-doc-link] rejected a path outside docsPath: ${JSON.stringify(docPath)}`);
+					void vscode.window.showWarningMessage('The document link points outside workspace.docsPath and was not opened.');
+					return;
+				}
 				if (!fs.existsSync(fsPath)) {
 					TrailLogger.warn(`[open-doc-link] file not found: ${fsPath}`);
 					void vscode.window.showWarningMessage(`File not found: ${fsPath}`);
@@ -713,10 +737,16 @@ export async function activate(context: vscode.ExtensionContext) {
 			// line 付き（TRC-5 ソースジャンプ）のときは該当行を選択・リビールする。
 			// trace の loc.file は記録時の絶対パスで来るため path.resolve で受ける
 			// （path.join だとワークスペース配下へ連結され壊れたパスになる）。
+			// filePath はビューア（daemon の WebSocket）から届くため、開くのはワークスペースフォルダの配下に限る。
 			httpClient.onOpenFile(({ filePath, line }) => {
-				const workspaceFolder = vscode.workspace.workspaceFolders?.[0];
-				if (!workspaceFolder) return;
-				const uri = vscode.Uri.file(path.resolve(workspaceFolder.uri.fsPath, filePath));
+				const roots = (vscode.workspace.workspaceFolders ?? []).map((f) => f.uri.fsPath);
+				const resolved = resolveInsideAny(roots, filePath);
+				if (resolved === null) {
+					TrailLogger.warn(`[open-file] rejected a path outside the workspace: ${JSON.stringify(filePath)}`);
+					void vscode.window.showWarningMessage('The file is outside the workspace folders and was not opened.');
+					return;
+				}
+				const uri = vscode.Uri.file(resolved);
 				const options: vscode.TextDocumentShowOptions | undefined =
 					typeof line === 'number' && line > 0
 						? { selection: new vscode.Range(line - 1, 0, line - 1, 0) }
@@ -1013,11 +1043,7 @@ export async function activate(context: vscode.ExtensionContext) {
 	// AGENT マッピングパネルは vscode-agent-extension に移動済み (Phase 6/7)
 
 	// MCP server registration: VS Code Copilot/Chat 向けに mcp-trail を提供
-	const mcpTrailProvider = new McpTrailServerProvider(extensionDistPath);
-	context.subscriptions.push(
-		mcpTrailProvider,
-		vscode.lm.registerMcpServerDefinitionProvider('anytime-trail.mcp', mcpTrailProvider),
-	);
+	registerMcpTrailProvider(context);
 
 	// Claude Code (CLI) 向け登録ヘルパー
 	registerMcpRegistrationCommand(context, extensionDistPath);
@@ -1047,6 +1073,20 @@ export async function activate(context: vscode.ExtensionContext) {
 	});
 	context.subscriptions.push(pipelineProvider);
 
+	registerKillExtensionHostCommand(context);
+}
+
+/** VS Code Copilot/Chat 向けの mcp-trail。ワークスペースが無くても定義を返すので、常に登録する。 */
+function registerMcpTrailProvider(context: vscode.ExtensionContext): void {
+	const mcpTrailProvider = new McpTrailServerProvider(extensionDistPath);
+	context.subscriptions.push(
+		mcpTrailProvider,
+		vscode.lm.registerMcpServerDefinitionProvider('anytime-trail.mcp', mcpTrailProvider),
+	);
+}
+
+/** ワークスペースの有無に関係なく使える最終手段なので、フォルダ無しの起動でも登録する。 */
+function registerKillExtensionHostCommand(context: vscode.ExtensionContext): void {
 	context.subscriptions.push(
 		vscode.commands.registerCommand('anytime-trail.killExtensionHost', async () => {
 			const answer = await vscode.window.showWarningMessage(
@@ -1062,18 +1102,36 @@ export async function activate(context: vscode.ExtensionContext) {
 	);
 }
 
+/**
+ * daemon への dispose 依頼を待つ上限。daemon のイベントループが塞がっていると応答は返らない。
+ * VS Code が deactivate に与える猶予の中で、続く SIGTERM → SIGKILL まで届かせるために短く切る。
+ */
+const RUNNER_DISPOSE_TIMEOUT_MS = 500;
+/**
+ * deactivate で SIGTERM の後に SIGKILL へ進むまでの猶予。既定（3 秒）より短くし、runner の待ちと
+ * SIGKILL 後の回収待ちを合わせても 2.5 秒ほどで終わるようにする。
+ */
+const DEACTIVATE_TERM_GRACE_MS = 1500;
+
 export async function deactivate(): Promise<void> {
 	// TrailDataServer は daemon child process が hosting するため、
 	// trailDaemonHost.dispose() が child process を kill して暗黙的に stop する。
 	// httpClient には独立した dispose は不要 (host.dispose で完結する)。
 	try {
-		await analyzeAllRunner?.dispose();
+		if (analyzeAllRunner) {
+			const outcome = await settleWithin(analyzeAllRunner.dispose(), RUNNER_DISPOSE_TIMEOUT_MS);
+			if (outcome === 'timeout') {
+				TrailLogger.warn(
+					`analyze-all runner did not answer dispose within ${RUNNER_DISPOSE_TIMEOUT_MS}ms; terminating the daemon process anyway`,
+				);
+			}
+		}
 	} catch (err) {
 		TrailLogger.error('Failed to dispose analyze-all runner client', err);
 	}
 	try {
 		// SIGTERM → (未終了なら) SIGKILL のエスカレーションを待ち、child の孤児化を防ぐ。
-		await trailDaemonHost?.dispose();
+		await trailDaemonHost?.dispose(DEACTIVATE_TERM_GRACE_MS);
 	} catch (err) {
 		TrailLogger.error('Failed to dispose trail-daemon host', err);
 	}

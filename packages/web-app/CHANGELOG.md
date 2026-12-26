@@ -6,6 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.60.0] - 2026-12-26
+
+### Changed
+
+- Pictures on the press page are now laid out as newspaper figures: a thin-ruled frame with a running figure number and caption below. The Agent screenshot is shown as a halftone print.
+
+### Removed
+
+- Removed the task completion rate (`taskCompletionRate`) from the Trail viewer cards and the quality metrics API (`/api/trail/quality-metrics`).
+- Removed the discontinued `tickets-core` and `.tickets/*.md` from the diagram on the architecture page.
+
+### Security
+
+- Screen mocks (`screenmock`) no longer let elements other than plain links (image maps and SVG links) navigate the frame to external pages.
+
 ## [0.59.0] - 2026-12-22
 
 ### Removed

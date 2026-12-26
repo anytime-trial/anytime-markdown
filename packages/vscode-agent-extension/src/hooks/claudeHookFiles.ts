@@ -101,13 +101,40 @@ export function upsertHookByScript(entries: HookEntry[], script: string, entry: 
   ];
 }
 
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** ハンドラはオブジェクトで、command があれば文字列（command 以外の種類のハンドラも残せるよう、type は問わない）。 */
+function isHookHandlerList(value: unknown): boolean {
+  return (
+    Array.isArray(value) &&
+    value.every((handler) => isPlainObject(handler) && (handler.command === undefined || typeof handler.command === 'string'))
+  );
+}
+
+function isHookEntryList(value: unknown): boolean {
+  return (
+    Array.isArray(value) &&
+    value.every((entry) => isPlainObject(entry) && (entry.hooks === undefined || isHookHandlerList(entry.hooks)))
+  );
+}
+
+/** フックの登録・削除が前提にしている形か（最上位と hooks がオブジェクトで、各イベントがエントリの配列）。 */
+function isClaudeSettings(value: unknown): value is ClaudeSettings {
+  if (!isPlainObject(value)) return false;
+  if (value.hooks === undefined) return true;
+  return isPlainObject(value.hooks) && Object.values(value.hooks).every(isHookEntryList);
+}
+
 /**
  * settings.json を読む。ファイルが無ければ空の設定を返す。
- * 壊れている・読めない場合は undefined（既存の設定を失わないよう、呼び出し側は書き込みを中止する）。
+ * 壊れている・読めない・設定の形でない場合は undefined（既存の設定を失わないよう、呼び出し側は書き込みを中止する）。
  */
 export function readClaudeSettings(): ClaudeSettings | undefined {
   try {
-    return JSON.parse(fs.readFileSync(SETTINGS_PATH, 'utf-8')) as ClaudeSettings;
+    const parsed: unknown = JSON.parse(fs.readFileSync(SETTINGS_PATH, 'utf-8'));
+    return isClaudeSettings(parsed) ? parsed : undefined;
   } catch (err: unknown) {
     if ((err as NodeJS.ErrnoException | undefined)?.code === 'ENOENT') return {};
     return undefined;

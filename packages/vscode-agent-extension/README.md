@@ -44,6 +44,10 @@ On activation, the extension registers Claude Code hooks in `~/.claude/settings.
 
 > Registration is skipped when Claude Code is not installed (i.e. `~/.claude/` is absent).
 
+> Detecting collisions between concurrent sessions (the worktree-separation advice, the warning on writes to the same file, and the Worktree ownership view) identifies the session process through `/proc`. It works on Linux and WSL. On macOS and Windows the other hooks run, but collisions are not detected.
+
+Uninstalling the extension removes the hook registrations (`~/.claude/settings.json`) and the scripts (`~/.claude/scripts/`) the next time VS Code starts. Your own hooks added to the same entries are kept, and so are the scripts your hooks still call. Disabling the extension does not remove them.
+
 If no sessions appear:
 
 - Make sure Claude Code is installed — hook registration is skipped when `~/.claude/` is absent.
@@ -107,6 +111,7 @@ Protects Claude Code's long-term memory (`~/.claude/projects/*/memory/`) and tas
 
 - **History** — while VS Code is open, memory changes are saved every minute to a local Git history. Nothing is sent anywhere. `Anytime Agent: Show Memory History` in the Command Palette copies a command that restores an earlier version
 - **Secret check** — rejects writes of API keys and similar values. If a secret is written through the shell, that memory is left out of the history and you get a warning. Only known formats are detected
+- **Missing records** — if Claude commits without updating the task's `log.md`, a warning appears on your screen at the end of the response, once until the record is updated. This applies only to projects with task records (see Compaction for where they are)
 - **Compaction** — when the context passes the threshold, Claude is asked to write unrecorded decisions to `log.md`. Just before compaction, key points are saved to `.anytime/agent/precompact/` and deleted after 14 days. Claude is asked only in projects that have a `- docsRoot:` line in `CLAUDE.md` or a `docs/records/tasks/` folder
 
 
@@ -116,6 +121,7 @@ Stops tool execution (Edit / Write / Bash and others) for every Claude Code sess
 
 - Engage it with `Anytime Agent: Kill Switch (Block Claude Tool Execution)` from the Command Palette, and release it with `Anytime Agent: Release Kill Switch`
 - The `PreToolUse` hook that this extension registers does the blocking. It also engages the Kill Switch automatically when it detects a loop of repeated tool calls
+- When loop detection engages it, only the looping session stops. Other sessions in the same workspace keep running. Release it the same way as a manual engagement; the release command also clears the stops made by loop detection
 
 ## 6. AI Note
 
@@ -138,8 +144,8 @@ The extension installs Claude Code skills into your workspace `.claude/skills/` 
 | `anytime-doc-authoring` | Writing guide defining what to write per document type (spec / tech / proposal, etc.) and how to maintain the index; includes the requirements-definition template, post-implementation test design (formerly `anytime-impl-test-design`), and the test specification for reviewing what the automated tests check (formerly `anytime-test-spec`) |
 | `anytime-reverse-spec` | Generates a full set of basic design documents from the code graph, DB schema, external I/F, and screen definitions (requires the Anytime Trail extension). Its exterior-reverse mode extracts DESIGN.md / UX concept / UX evaluation reports from running web apps without source access (requires the Playwright MCP server) |
 | `anytime-analysis` | Analyzes a subject with a thinking-method guide and outputs the result as a proposal (RFC / ADR / lightweight) |
-| `anytime-dev-audit` | Diagnoses the PC environment and Claude Code configuration read-only and proposes an optimization plan. `/anytime-dev-audit adopt` plans the setup of Claude Code and the development baseline in a project, and creates only the items you approve |
-| `anytime-loop-start` / `anytime-loop-stop` | Starts/stops a loop that automatically executes `.tickets/` tickets one at a time |
+| `anytime-dev-audit` | Diagnoses the PC environment and Claude Code configuration read-only and proposes an optimization plan. `/anytime-dev-audit adopt` plans the setup of Claude Code and the development baseline in a project, and creates only the items you approve. `/anytime-dev-audit verify` compares models, effort levels, instruction files, and skills by running the same tasks repeatedly |
+| `anytime-loop-start` / `anytime-loop-stop` | Starts/stops a loop that automatically executes GitHub issues labeled `agent`, one at a time |
 
 
 ## 8. Settings
@@ -164,14 +170,12 @@ The extension installs Claude Code skills into your workspace `.claude/skills/` 
 | `anytimeAgent.memory.enabled` | `true` | Enable memory protection. Takes effect after reloading the window |
 | `anytimeAgent.memory.flushThresholdTokens` | `240000` | Context size (tokens) at which Claude is asked to write unrecorded decisions. `0` disables it. Lower it for models with a smaller context window |
 
-### 8.3 Skill / Ticket Integration
+### 8.3 Skill Integration
 
 | Setting | Default | Description |
 | --- | --- | --- |
 | `anytimeAgent.claudeMdGuidance` | `true` | On activation, upsert a managed block into the workspace `CLAUDE.md` that makes `anytime-dev-cycle` the base skill for development instructions. Only the marked block is rewritten; the rest of the file is untouched |
 | `anytimeAgent.docCheckHook` | `true` | Register a Claude Code Stop hook in `.claude/settings.local.json` that asks Claude to review edited Markdown against the simplicity rules of `anytime-doc-authoring`. While not set, the former setting `anytimeMarkdown.claudeDocCheckHook` is honored |
-| `anytimeAgent.tickets.directory` | `""` | Location of the ticket repository used by `anytime-loop-start`. When unset, resolution falls back to `.tickets/` at the workspace root, then the `ANYTIME_TICKETS_DIR` environment variable |
-| `anytimeAgent.tickets.workspace` | `""` | Workspace identifier used to scope automatic execution. When unset, the workspace root directory name is used, so this is usually not needed |
 
 
 ## 9. License

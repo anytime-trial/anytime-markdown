@@ -12,7 +12,6 @@ const SUBSTITUTION = '$(...)';
 const EXCLUDE = [
   /(?:^|\/)\.claude\/projects\/[^/]+\/memory\//,
   /(?:^|\/)CHANGELOG\.md$/i,
-  /(?:^|\/)\.tickets\//,
   /(?:^|\/)node_modules\//,
   /(?:^|\/)scratchpad\//,
 ];

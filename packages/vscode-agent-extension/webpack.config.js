@@ -50,4 +50,20 @@ const extensionConfig = {
   devtool: 'nosources-source-map',
 };
 
-module.exports = extensionConfig;
+// vscode:uninstall が VS Code の外の node で実行するスクリプト。vscode モジュールが無いので別の設定にする。
+// vscode-common の入口は vscode を読み込むモジュールも再輸出しており、そのまま束ねると起動時に失敗する。
+// このバンドルが使うのは writeFileAtomic だけなので、その実体へ向ける。
+/** @type WebpackConfig */
+const uninstallConfig = {
+  ...extensionConfig,
+  entry: { uninstall: './src/uninstall/uninstallEntry.ts' },
+  externals: {},
+  resolve: {
+    ...extensionConfig.resolve,
+    alias: {
+      '@anytime-markdown/vscode-common$': path.resolve(__dirname, '../vscode-common/src/mcp/atomicWrite.ts'),
+    },
+  },
+};
+
+module.exports = [extensionConfig, uninstallConfig];

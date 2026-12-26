@@ -1,7 +1,7 @@
 ---
 title: "新規アプリ開発運用手順（Trail 連携）"
 date: "2026-07-17"
-updated: "2026-12-22"
+updated: "2026-12-23"
 type: "manual"
 lang: "ja"
 author: "Claude Code v2.1.212"
@@ -54,10 +54,10 @@ flowchart TD
         Farm --> Acc["§4 受け入れ試験（人）<br/>(human 経路・抜き取りの実施・合否判定)"]
         Acc --> Rel["リリース指示・承認（人）<br/>→ production-release 実行"]
         Direct -.軽微なタスクは直接.-> Plan
-        Ticket["§5 チケット駆動自動実行 (任意)<br/>(anytime-loop-start・§1 の自動代替)"] -.開発指示を代替.-> Spec
+        Ticket["§5 issue 駆動自動実行 (任意)<br/>(anytime-loop-start・§1 の自動代替)"] -.開発指示を代替.-> Spec
         Ticket -.軽微なタスクは直接.-> Plan
     end
-    Retro["§6 ふりかえり（定期・自動）<br/>(anytime-dev-retro + anytime-dev-audit)"] -.改善提案をチケット化.-> Ticket
+    Retro["§6 ふりかえり（定期・自動）<br/>(anytime-dev-retro + anytime-dev-audit)"] -.改善提案を issue 化.-> Ticket
 
     classDef human fill:#fff3cd,stroke:#b8860b,stroke-width:2px,color:#333333
     class Direct,Approve,Acc,Rel human
@@ -194,62 +194,46 @@ develop へのローカルマージまでは AI が完結し、その先の受�
 
 3. **受入ファーム（機械受入・AI）**: develop マージ後に `npm run accept:farm -- --commit <マージコミット SHA>` を実行する。次を機械判定し、結果を受入台帳（caravan-book.db `caravan_acceptance_records`。2026-08-07 に activity.db から移設）へ記録する。台帳へ記録できない pass は成功扱いにしない（exit 2 = not_run・スプール再送）
 
-   - **E2E / VRT ファーム**: Playwright の受入シナリオとダーク/ライト両モードの視覚回帰。flaky は隔離（quarantine.json）+ 再現チケット自動起票
+   - **E2E / VRT ファーム**: Playwright の受入シナリオとダーク/ライト両モードの視覚回帰。flaky は隔離（quarantine.json）+ 再現調査の issue 自動起票
    - **人手枠の機械前処理**: IME 合成 composition・印刷 PDF の画素比較・差分駆動のローカル VLM 前処理（ollama 未導入時は skip 縮退。合否権限なし）
    - **ローカルカナリア + vsix スモーク**: ループ系機能に触れるマージのみ、sandbox で N tick のカナリア実行と vsix の Extension Host スモークを追加実施
-   - **リスクルーティング**: 変更セットの決定論スコア（bug 履歴密度・中心性・cochange・カテゴリ）で受入経路を自動振り分けする。高重大度カテゴリ（永続データ・スキーマ・セキュリティ）と高スコアは `human` 経路 — 受入チケットが自動起票され（`ACCEPTANCE_TICKETS_DIR` 設定時）、台帳には `pending` で記録される（合否は人が同 PK へ記録）。それ以外は `machine` 経路（green + 人の抜き取り確認）。`auto` 経路（green のみで合格）は既定無効。経路別見逃し率が閾値を超えた経路は自動で `human` へ降格する（Level Gate）
+   - **リスクルーティング**: 変更セットの決定論スコア（bug 履歴密度・中心性・cochange・カテゴリ）で受入経路を自動振り分けする。高重大度カテゴリ（永続データ・スキーマ・セキュリティ）と高スコアは `human` 経路 — 受入確認の issue が自動起票され（`ACCEPTANCE_ISSUE_REPO` 設定時）、台帳には `pending` で記録される（合否は人が同 PK へ記録）。それ以外は `machine` 経路（green + 人の抜き取り確認）。`auto` 経路（green のみで合格）は既定無効。経路別見逃し率が閾値を超えた経路は自動で `human` へ降格する（Level Gate）
 
    > [!NOTE]
-   > 現状注記（2026-07-19）: 基盤 S1〜S5 は実装済みだが、farm の本番初回実行（本番 activity.db への記録・`ACCEPTANCE_TICKETS_DIR` の指定）は承認待ち、各スライスの実機受入も未実施である。ollama 未導入のため VLM 前処理は skip 縮退で動作する。
+   > 現状注記（2026-07-19）: 基盤 S1〜S5 は実装済みだが、farm の本番初回実行（本番 activity.db への記録・`ACCEPTANCE_ISSUE_REPO` の指定）は承認待ち、各スライスの実機受入も未実施である。ollama 未導入のため VLM 前処理は skip 縮退で動作する。
 
 4. **受け入れ試験（人）**: ファームが `human` 経路へ振り分けた変更と抜き取り対象について、人手のみ試験（実 IME・実プリンタ・主観品質・実機回帰）を実施し、合否を台帳（`caravan_acceptance_records` の commit × human）へ記録する。ファーム green でも VRT 差分あり画面は目視確認する。AI はテスト設計まで（実施・判定は人）。不合格は開発サイクル（ループ A）へ差し戻す
 
 5. **リリース（人の明示指示のみ）**: 受け入れ試験に合格した候補のみ、人のリリース指示・承認を経て本番リリース（バージョン bump・公開・デプロイ）を実行する。AI はリモート push・公開を自発しない
 
-### 5. チケット駆動の自動実行（任意）
+### 5. issue 駆動の自動実行（任意）
 
-**利用スキル**: `anytime-loop-start`（チケットループ開始。以後 cron 自己確保）・`anytime-loop-stop`（停止）。
+**利用スキル**: `anytime-loop-start`（issue ループ開始。以後 cron 自己確保）・`anytime-loop-stop`（停止）。
 
-バックログを AI に自動消化させる場合に使う。
+バックログを AI に自動消化させる場合に使う。対象は、ワークスペースの `origin` が指す GitHub リポジトリの issue である。`gh` CLI が認証済みで、issue の読み書きとラベルの編集ができることが前提になる。
 
-1. `.tickets/` 配下に 1 チケット 1 ファイルの Markdown（YAML frontmatter）でチケットを起票する。**担当（**`assignee`**）を** `agent`**、ワークスペース（**`workspace`**）を対象プロジェクト**にする。この 2 つが揃ったチケットだけが実行対象になる
-2. `/anytime-loop-start` を 1 回起動すると、以後の発火は tick 自身が cron へ自己確保する（`/loop` は不要）。担当が `agent` かつワークスペースが自分と一致するチケットを 1 件ずつ選定・実行・状態遷移コミットまで自動で進める
-3. AI がチケットから手を離すたびに**担当が** `user` **へ戻り、実施工数（**`actual`**・分）が加算される**。担当が `user` のチケットは AI が拾わないため、内容を確認して続行させたいときは担当を `agent` に戻す
-4. AI からの質問・承認依頼はチケットの Comments に届く（担当が `user` に戻っているのが目印）。回答を追記してから担当を `agent` へ戻すと、次の tick で作業が再開される
+1. GitHub で issue を作り、**ラベル** `agent` を付ける。`agent` が付いた open の issue だけが実行対象になる。優先度は `priority:urgent` / `priority:high` / `priority:medium` / `priority:low` のラベルで指定する（無ければ `medium`）。先行する issue があるときは、本文に `Depends on: #<番号>` と書く
+2. `/anytime-loop-start` を 1 回起動すると、以後の発火は tick 自身が cron へ自己確保する（`/loop` は不要）。tick は issue を 1 件選び、`in-progress` を付けて子セッションへ委譲する
+3. AI が issue から手を離すたびに、`agent` **が外れて** `needs-human` **が付く**。`agent` が無い issue は AI が拾わないため、内容を確認して続行させたいときは `agent` を付け直す
+4. AI からの質問・承認依頼・完了報告は issue のコメントに届く（`needs-human` が目印。GitHub の通知でも届く）。コメントで回答してから `agent` を付け直すと、次の tick で作業が再開される
+5. 完了報告を確認したら、人が issue を close する。AI は close しない
 
-#### 5-1. 返却の push 通知（AL-7・任意）
+（メモ）
 
-担当が `user` へ戻ったことをチャットサービスへ片方向 webhook で通知する（要件 AL-7 / UR-11。採択提案 `proposal/20260719-ticket-notification-channel.ja.md`）。チケット一覧をポーリングしなくても回答待ちに気づける。
-
-- **仕組み**: チケットリポジトリのローカルクローンの post-commit hook が、直前のコミットで `assignee` が `user` へ遷移したチケットを検知し、`NotificationChannel`（設定で切替。初期実装は LINE Messaging API push）へ送信する。通知は best-effort で、失敗してもコミット・ループは止まらない。本文はチケット id・タイトル・コミット件名のみ（チケット本文は外部へ送らない）
-
-- **セットアップ**（クローンごとに 1 回）:
-
-  1. hook 配線: `git -C <ticketRepo> config core.hooksPath <コードリポジトリ>/scripts/ticket-hooks`
-
-  2. 設定ファイル: `<ticketRepo>/.git/anytime/notify.json` を作成する（`.git/` 配下のためコミットされない。webhook URL・トークン等の秘密はここにのみ置く）:
-
-     ```json
-     {
-       "channel": "line",
-       "line": { "channelAccessToken": "<LINE チャネルアクセストークン>", "to": "<送信先 userId>" }
-     }
-     
-     ```
-
-  3. LINE 側の準備: LINE Developers で Messaging API チャネルを作成し、長期チャネルアクセストークンを発行、通知先の userId（自分の LINE アカウントがチャネルを友だち追加した際の Webhook もしくはチャネルコンソールで確認）を取得する
-- **制約**: hook を配線したクローンでの返却コミットしか通知されない（GitHub 上の直接編集、未配線のクローンは対象外）。設定不在時は skip ログのみで無通知
+- 公開リポジトリでは誰でも issue とコメントを書ける。ループが拾うのは、リポジトリの関係者（OWNER / MEMBER / COLLABORATOR）が作成した issue だけで、関係者以外のコメントは回答・承認として扱わない
+- AI が行うのは、コードのファイルの編集までである。変更は作業ツリーに未コミットで残る。完了報告に書かれた変更ファイルと検証コマンドを見て、人がテストを実行し、コミットする。成果物ドキュメント（docsRoot）だけは、AI がコミットして push する
+- 同じリポジトリのループは 1 か所で回す。別のマシンのループとは排他しない
 
 ### 6. ふりかえり（週次定期 + インシデント）
 
-**利用スキル**（定期の点検一群: Trail 記録の分析 + 環境・設定の診断）: `anytime-dev-retro`（Trail の 2 つの DB を横断した健全性分析・ふりかえり。行動・品質に加え、旧 `anytime-token-budget` を統合したセッション粒度のコスト分析＝Opus 比率・cache_read 膨張・セッション衛生も担う。閾値超シグナルは提案書＋チケットを起票）・`anytime-dev-audit`（PC 環境・Claude Code 設定＝CLAUDE.md / rules / skills / hooks / settings / MCP の read-only 診断。開発活動でなく環境・設定側の点検。影響度×工数マトリクスと最適化プランを提示）・`anytime-proposal`（改善提案・再発防止策の提案書起草）・`anytime-dev-cycle` §6（セッション完了報告。達成度などを文章で報告する）。
+**利用スキル**（定期の点検一群: Trail 記録の分析 + 環境・設定の診断）: `anytime-dev-retro`（Trail の 2 つの DB を横断した健全性分析・ふりかえり。行動・品質に加え、旧 `anytime-token-budget` を統合したセッション粒度のコスト分析＝Opus 比率・cache_read 膨張・セッション衛生も担う。閾値超シグナルは提案書＋ issue を起票）・`anytime-dev-audit`（PC 環境・Claude Code 設定＝CLAUDE.md / rules / skills / hooks / settings / MCP の read-only 診断。開発活動でなく環境・設定側の点検。影響度×工数マトリクスと最適化プランを提示）・`anytime-proposal`（改善提案・再発防止策の提案書起草）・`anytime-dev-cycle` §6（セッション完了報告。達成度などを文章で報告する）。
 
 **行動・コスト・品質の確認は、Trail Viewer の随時目視ではなく定期・自動の分析で行う。** `anytime-dev-retro` が Trail の記録を横断分析し、閾値を超えたシグナルだけを改善へつなぐ。事故から出た再発防止策も、週次分析から出た改善も、要件書・設計書の改訂としてループ A へ戻る。
 
 1. **セッションの締め**: 作業を締める時に「デブリーフ」と指示し、`anytime-dev-cycle` §6 に沿って達成度・未解決事項・次回の懸念点を報告する。Trail を使う場合は、完了をタスクの `log.md` へ書く（スキルの手順には含まれない）
 2. **インシデント発生時**: 人が重大度と復旧方針を決定 → AI が原因分析（why-why-why 3 段以上）と再発防止策を `anytime-proposal` で起草 → 人が採否を判断する
-3. **週次定期（開発活動）**: `anytime-dev-retro` が Trail の記録（行動・コスト・品質・レビュー指摘・ドリフト）を横断分析して健全性レポート＋コスト詳細を出力し、受入台帳の経路別見逃し率（`caravan_acceptance_records` / miss-rate API）を昇格シグナルへ加える（この retro 側の配線は S5 残件で未実装。現状は farm のリスクルーティングが Level Gate として直接参照している）。閾値を超えるシグナルのみ `anytime-proposal` で改善提案へ昇格させ、**提案 1 件につきチケットを 1 件起票する**（`backlog` / 担当 `user` / ワークスペース `anytime-markdown`）。人はチケットの採否を判断し、着手させるときに担当を `agent` へ変える。例外として**観点の穴クラスタ**（観点 `none` の同種レビュー指摘が 2 回連続のレトロで残存）の昇格チケットは、承認後の反映先が要件書・設計書でなく global スキル `code-review-checklist` への**条文追加**になる（出典 finding_id をインライン記載。条文の効果は次回以降のレポートの章別 30 日窓件数で観測される）
-4. **環境・設定の点検**: `anytime-dev-audit` で PC 環境・Claude Code 設定（CLAUDE.md / rules / skills / hooks / settings / MCP）のドリフトを read-only 診断する。dev-retro（開発活動）とは別レイヤーの定期点検で、影響度×工数マトリクスと段階的最適化プランを得る（改善は同様に提案・チケット化できる）
+3. **週次定期（開発活動）**: `anytime-dev-retro` が Trail の記録（行動・コスト・品質・レビュー指摘・ドリフト）を横断分析して健全性レポート＋コスト詳細を出力し、受入台帳の経路別見逃し率（`caravan_acceptance_records` / miss-rate API）を昇格シグナルへ加える（この retro 側の配線は S5 残件で未実装。現状は farm のリスクルーティングが Level Gate として直接参照している）。閾値を超えるシグナルのみ `anytime-proposal` で改善提案へ昇格させ、**提案 1 件につき GitHub issue を 1 件起票する**（ラベル `retro`。`agent` は付けない）。人は issue の採否を判断し、着手させるときにラベル `agent` を付ける。例外として**観点の穴クラスタ**（観点 `none` の同種レビュー指摘が 2 回連続のレトロで残存）の昇格 issue は、承認後の反映先が要件書・設計書でなく global スキル `code-review-checklist` への**条文追加**になる（出典 finding_id をインライン記載。条文の効果は次回以降のレポートの章別 30 日窓件数で観測される）
+4. **環境・設定の点検**: `anytime-dev-audit` で PC 環境・Claude Code 設定（CLAUDE.md / rules / skills / hooks / settings / MCP）のドリフトを read-only 診断する。dev-retro（開発活動）とは別レイヤーの定期点検で、影響度×工数マトリクスと段階的最適化プランを得る（改善は同様に提案・issue 化できる）
 5. **採択した提案は要件書・設計書の改訂として反映する**（開発サイクルの入力へ戻す。技術選定・設計判断も同様に `anytime-proposal` で記録を残す）
 
 ### 7. データ管理

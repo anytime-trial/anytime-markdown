@@ -148,9 +148,13 @@ export function sanitizeScreenmockHtml(html: string): string {
 
   const template = document.createElement("template");
   template.innerHTML = sanitized;
-  template.content.querySelectorAll("a[href]").forEach((anchor) => {
-    const href = anchor.getAttribute("href") ?? "";
-    if (!href.startsWith("#")) anchor.removeAttribute("href");
+  // 枠の中のリンクは、画面内の移動（# で始まる）だけを残す。a 以外（area、SVG の a の xlink:href）も
+  // 枠を外部へ遷移させられるので、要素を限らずに落とす。
+  template.content.querySelectorAll("*").forEach((el) => {
+    for (const name of ["href", "xlink:href"]) {
+      const value = el.getAttribute(name);
+      if (value !== null && !value.startsWith("#")) el.removeAttribute(name);
+    }
   });
   template.content.querySelectorAll("img[src]").forEach((img) => {
     const src = img.getAttribute("src") ?? "";

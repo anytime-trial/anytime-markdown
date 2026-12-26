@@ -1,5 +1,6 @@
 import * as path from 'path';
 import {
+  findOpenFileDocument,
   isWithinRoot,
   resolveLinkedMdCandidates,
   stripHrefDecorations,
@@ -79,5 +80,24 @@ describe('resolveLinkedMdCandidates', () => {
 
   it('workspaceRoot 未定義時は docDir 外を除外する', () => {
     expect(resolveLinkedMdCandidates('../a.md', DOC_DIR, undefined)).toEqual([]);
+  });
+});
+
+describe('findOpenFileDocument', () => {
+  const target = path.resolve(WS, 'b.md');
+  const gitDoc = { uri: { scheme: 'git', fsPath: target } };
+  const fileDoc = { uri: { scheme: 'file', fsPath: target } };
+
+  // 同じパスの git: 文書（読み取り専用）を先に拾い、保存が apply-edit-failed になっていた
+  it('file スキームの文書だけを返す', () => {
+    expect(findOpenFileDocument([gitDoc, fileDoc], target)).toBe(fileDoc);
+  });
+
+  it('file スキームの文書が無ければ undefined を返す', () => {
+    expect(findOpenFileDocument([gitDoc], target)).toBeUndefined();
+  });
+
+  it('別のパスの文書は返さない', () => {
+    expect(findOpenFileDocument([fileDoc], path.resolve(WS, 'c.md'))).toBeUndefined();
   });
 });

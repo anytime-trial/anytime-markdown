@@ -6,6 +6,10 @@
 
 ## [Unreleased]
 
+### 変更
+
+- `TimelineProvider`: コンストラクタの第 2 引数に、git を実行する関数（`GitRunner`）を必須で受け取る。`execFile('git', ...)` を直接呼ぶのをやめた。コマンド名だけの起動は、Windows で cwd にある `git.exe` を実行し得るため。呼び出し側は、git を絶対パスへ解決する実装を渡す。
+
 ### 修正
 
 - `registerMcpServerInMcpJson`: 登録を「無ければ書く」から鮮度検証つきの再登録（reconcile）へ変更。旧版の拡張が書いた古いエントリが更新されるようにした。

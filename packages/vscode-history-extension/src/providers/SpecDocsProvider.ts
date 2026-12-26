@@ -32,6 +32,11 @@ export class SpecDocsProvider implements vscode.TreeDataProvider<SpecDocsNode>, 
 	private clipboard: Clipboard | null = null;
 	private watchers: Map<string, vscode.FileSystemWatcher> = new Map();
 	private refreshTimer: ReturnType<typeof setTimeout> | null = null;
+	/**
+	 * 「配下に表示できる Markdown があるか」の判定結果。フォルダごとに、次のツリー更新まで覚える。
+	 * 覚えないと、フォルダを開くたびに配下全体を読み直す。
+	 */
+	private readonly markdownDirs = new Map<string, Promise<boolean>>();
 
 	readonly context: vscode.ExtensionContext;
 
@@ -53,7 +58,8 @@ export class SpecDocsProvider implements vscode.TreeDataProvider<SpecDocsNode>, 
 				}
 			}
 			this._mdOnly = ctx.globalState.get<boolean>(MD_ONLY_KEY, true);
-			this.saveToFile();
+			// ここではファイルへ写さない。起動しただけで、絶対パス入りの未追跡ファイルがワークスペースにできるため。
+			// ファイルは利用者がルートや「Markdown のみ」を変えたときに作り、それまでは毎回 globalState を読む
 		}
 		for (const rootPath of this.rootPaths) {
 			this.setupWatcher(rootPath);
@@ -67,7 +73,7 @@ export class SpecDocsProvider implements vscode.TreeDataProvider<SpecDocsNode>, 
 		const watcher = vscode.workspace.createFileSystemWatcher(pattern);
 		const debouncedRefresh = () => {
 			if (this.refreshTimer) clearTimeout(this.refreshTimer);
-			this.refreshTimer = setTimeout(() => this._onDidChangeTreeData.fire(undefined), REFRESH_DEBOUNCE_MS);
+			this.refreshTimer = setTimeout(() => this.fireTreeRefresh(), REFRESH_DEBOUNCE_MS);
 		};
 		watcher.onDidCreate(debouncedRefresh);
 		watcher.onDidDelete(debouncedRefresh);
@@ -87,6 +93,14 @@ export class SpecDocsProvider implements vscode.TreeDataProvider<SpecDocsNode>, 
 			watcher.dispose();
 		}
 		this.watchers.clear();
+		this.markdownDirs.clear();
+		if (this.refreshTimer) { clearTimeout(this.refreshTimer); }
+	}
+
+	/** ツリー全体を更新する。判定結果は必ず一緒に捨てる（発火だけすると、古い判定でフォルダが出たり消えたりする） */
+	private fireTreeRefresh(): void {
+		this.markdownDirs.clear();
+		this._onDidChangeTreeData.fire(undefined);
 	}
 
 	/** コンストラクタから呼び出す非同期初期化（Thenable を返す操作を分離） */
@@ -180,7 +194,7 @@ export class SpecDocsProvider implements vscode.TreeDataProvider<SpecDocsNode>, 
 		return info.branchName ? `${info.repoName} / ${info.branchName}` : info.repoName;
 	}
 
-	getChildren(element?: SpecDocsNode): SpecDocsNode[] {
+	async getChildren(element?: SpecDocsNode): Promise<SpecDocsNode[]> {
 		if (!element) {
 			return this.rootPaths.map(rootPath => new SpecDocsRootItem(rootPath, this.getRootLabel(rootPath)));
 		}
@@ -194,35 +208,49 @@ export class SpecDocsProvider implements vscode.TreeDataProvider<SpecDocsNode>, 
 		return entry.isDirectory() && !entry.name.startsWith('.') && entry.name !== 'node_modules';
 	}
 
-	private getFileChildren(dirPath: string): SpecDocsItem[] {
-		if (!fs.existsSync(dirPath)) {
+	private isVisibleFile(entry: fs.Dirent): boolean {
+		if (!entry.isFile() || entry.name.startsWith('.')) return false;
+		return !this._mdOnly || isMarkdownFile(entry.name);
+	}
+
+	/**
+	 * フォルダの中身を読む。読めないフォルダは空として扱う（1 つ読めないだけで、ツリー全体を空にしない）。
+	 * 同期の読み取りにしない: 大きなリポジトリの再帰走査で拡張ホストが止まる。
+	 */
+	private async readEntries(dirPath: string): Promise<fs.Dirent[]> {
+		try {
+			return await fs.promises.readdir(dirPath, { withFileTypes: true });
+		} catch (err) {
+			// 削除直後の再描画では、消えたフォルダを読みに来る。正常系なので記録しない
+			const missing = err instanceof Error && 'code' in err && err.code === 'ENOENT';
+			if (!missing) { GitLogger.error(`Failed to read directory: ${dirPath}`, err); }
 			return [];
 		}
+	}
 
-		const entries = fs.readdirSync(dirPath, { withFileTypes: true });
-		const dirs = this.getDirItems(entries, dirPath);
+	private async getFileChildren(dirPath: string): Promise<SpecDocsItem[]> {
+		const entries = await this.readEntries(dirPath);
+		const dirs = await this.getDirItems(entries, dirPath);
 		const files = this.getFileItems(entries, dirPath);
 		return [...dirs, ...files];
 	}
 
-	private getDirItems(entries: fs.Dirent[], dirPath: string): SpecDocsItem[] {
-		const items: SpecDocsItem[] = [];
-		for (const entry of entries) {
-			if (!this.isVisibleDir(entry)) continue;
-			const fullPath = path.join(dirPath, entry.name);
-			if (this._mdOnly && !this.containsMarkdown(fullPath)) continue;
-			items.push(new SpecDocsItem(
-				entry.name, vscode.Uri.file(fullPath), true, vscode.TreeItemCollapsibleState.Collapsed,
+	private async getDirItems(entries: fs.Dirent[], dirPath: string): Promise<SpecDocsItem[]> {
+		const dirPaths = entries.filter(entry => this.isVisibleDir(entry)).map(entry => path.join(dirPath, entry.name));
+		const shown = this._mdOnly
+			? await Promise.all(dirPaths.map(fullPath => this.containsMarkdown(fullPath)))
+			: dirPaths.map(() => true);
+		return dirPaths
+			.filter((_, i) => shown[i])
+			.map(fullPath => new SpecDocsItem(
+				path.basename(fullPath), vscode.Uri.file(fullPath), true, vscode.TreeItemCollapsibleState.Collapsed,
 			));
-		}
-		return items;
 	}
 
 	private getFileItems(entries: fs.Dirent[], dirPath: string): SpecDocsItem[] {
 		const items: SpecDocsItem[] = [];
 		for (const entry of entries) {
-			if (!entry.isFile() || entry.name.startsWith('.')) continue;
-			if (this._mdOnly && !isMarkdownFile(entry.name)) continue;
+			if (!this.isVisibleFile(entry)) continue;
 			items.push(new SpecDocsItem(
 				entry.name, vscode.Uri.file(path.join(dirPath, entry.name)), false, vscode.TreeItemCollapsibleState.None,
 			));
@@ -230,20 +258,27 @@ export class SpecDocsProvider implements vscode.TreeDataProvider<SpecDocsNode>, 
 		return items;
 	}
 
-	private containsMarkdown(dirPath: string): boolean {
-		try {
-			const entries = fs.readdirSync(dirPath, { withFileTypes: true });
-			return entries.some(entry => this.isMarkdownEntry(entry, dirPath));
-		} catch (err) { GitLogger.error('Failed to read directory', err); }
-		return false;
+	/** 配下に、一覧へ出せる Markdown があるか。結果は次のツリー更新まで覚える */
+	private containsMarkdown(dirPath: string): Promise<boolean> {
+		let found = this.markdownDirs.get(dirPath);
+		if (!found) {
+			found = this.scanForMarkdown(dirPath);
+			this.markdownDirs.set(dirPath, found);
+		}
+		return found;
 	}
 
-	private isMarkdownEntry(entry: fs.Dirent, dirPath: string): boolean {
-		if (entry.isFile()) {
-			return isMarkdownFile(entry.name);
+	private async scanForMarkdown(dirPath: string): Promise<boolean> {
+		const entries = await this.readEntries(dirPath);
+		// 一覧と同じ規則で数える。隠しファイルを数えると、開いても空のフォルダが出る
+		if (entries.some(entry => entry.isFile() && !entry.name.startsWith('.') && isMarkdownFile(entry.name))) {
+			return true;
 		}
-		if (this.isVisibleDir(entry)) {
-			return this.containsMarkdown(path.join(dirPath, entry.name));
+		// 下位は 1 つずつ見て、見つけた時点で打ち切る。並べて走らせると、不要な配下まで読み切る
+		for (const entry of entries) {
+			if (this.isVisibleDir(entry) && await this.containsMarkdown(path.join(dirPath, entry.name))) {
+				return true;
+			}
 		}
 		return false;
 	}
@@ -265,18 +300,32 @@ export class SpecDocsProvider implements vscode.TreeDataProvider<SpecDocsNode>, 
 	closeFolder(): void {
 		this.rootPaths = [];
 		this.saveRootPaths();
-		this._onDidChangeTreeData.fire(undefined);
+		this.fireTreeRefresh();
 	}
 
+	/** ルートを足し、設定ファイルへ保存する（利用者の操作用） */
 	addRoot(dirPath: string): void {
-		// 重複チェック
-		if (this.rootPaths.includes(dirPath)) {
-			return;
-		}
+		if (!this.appendRoot(dirPath)) return;
+		this.saveRootPaths();
+		this.fireTreeRefresh();
+	}
+
+	/**
+	 * ワークスペースのフォルダを、保存せずにルートへ足す（起動時の自動登録用）。
+	 * 保存しない: 起動のたびにワークスペースから求め直せるので、書くと起動しただけで設定ファイルができる。
+	 */
+	addWorkspaceRoot(dirPath: string): void {
+		if (!this.appendRoot(dirPath)) return;
+		void vscode.commands.executeCommand('setContext', 'anytimeHistory.specDocsHasRoot', true);
+		this.fireTreeRefresh();
+	}
+
+	/** 未登録のルートを一覧へ足す。足したら true */
+	private appendRoot(dirPath: string): boolean {
+		if (this.rootPaths.includes(dirPath)) return false;
 		this.rootPaths.push(dirPath);
 		this.setupWatcher(dirPath);
-		this.saveRootPaths();
-		this._onDidChangeTreeData.fire(undefined);
+		return true;
 	}
 
 	removeRoot(rootPath: string): void {
@@ -285,15 +334,15 @@ export class SpecDocsProvider implements vscode.TreeDataProvider<SpecDocsNode>, 
 		this.rootPaths.splice(idx, 1);
 		this.disposeWatcher(rootPath);
 		this.saveRootPaths();
-		this._onDidChangeTreeData.fire(undefined);
+		this.fireTreeRefresh();
 	}
 
 	refresh(): void {
-		this._onDidChangeTreeData.fire(undefined);
+		this.fireTreeRefresh();
 	}
 
 	fireTreeDataChange(): void {
-		this._onDidChangeTreeData.fire(undefined);
+		this.fireTreeRefresh();
 	}
 
 	// --- File Operations (delegated) ---
@@ -308,7 +357,7 @@ export class SpecDocsProvider implements vscode.TreeDataProvider<SpecDocsNode>, 
 		this._mdOnly = !this._mdOnly;
 		this.saveToFile();
 		vscode.commands.executeCommand('setContext', 'anytimeHistory.mdOnly', this._mdOnly);
-		this._onDidChangeTreeData.fire(undefined);
+		this.fireTreeRefresh();
 	}
 
 	cut(item: SpecDocsItem): void {

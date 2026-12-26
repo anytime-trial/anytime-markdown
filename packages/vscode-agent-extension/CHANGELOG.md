@@ -6,9 +6,57 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-12-26
+
 ### Added
 
+- Bundled skill `anytime-dev-cycle`: added a contract check to run before delegating to Codex (`delegation-contract-check.cjs`). It checks that target paths exist, that they do not overlap the forbidden scope, that adjacent tests are not left out of the allowed paths, and how the verify command behaves before work starts. It also prints a recommended `timeout` (3× the estimate, 20–90 minutes).
+- Added a verification mode to the bundled skill `anytime-dev-audit`. `/anytime-dev-audit verify` compares models, effort levels, instruction files, and skills by running the same tasks (implementation and review) repeatedly, and tabulates the success rate, cost per success, and time. Because agent runs cost money, it shows the number of runs and the cost limit and starts only after you approve. It does not change your settings.
+- Added a warning for missing task records. If Claude commits but does not update the task's `log.md`, a warning appears on your screen at the end of the response. It appears once until the record is updated, and it does not stop Claude. It is not shown in non-interactive runs such as `claude -p`.
 - Added a setup mode to the bundled skill `anytime-dev-audit`. `/anytime-dev-audit adopt` checks what a new or existing project is missing (`CLAUDE.md`, docsRoot, the `develop` branch, permissions, and so on), shows a plan, and creates only the items you approve. Without an argument, the skill still diagnoses without changing anything.
+
+### Changed
+
+- **Breaking:** bundled skills `anytime-loop-start` / `anytime-loop-stop` now work on GitHub issues instead of Markdown tickets under `.tickets/`. The loop picks up open issues labeled `agent` that were created by people associated with the repository, marks progress with the `in-progress` and `needs-human` labels, and reports in issue comments. A human closes the issue. It requires an authenticated `gh` CLI. Existing tickets are not migrated. The child session only edits code files: it does not create branches, commit, or run tests, so you review the uncommitted changes and commit them.
+- Bundled skill `anytime-dev-cycle`: changed how the execution route is decided (`delegation-triage.cjs`). `--verify` is now required. When the verify command does not exist, the result sends you back to planning instead of running the task in the main session. Use `--manual-verify` for tasks with no automated check and `--doc-only` (exclusion ID `E6`) for documentation-only tasks.
+- `anytime-dev-cycle` preflight now checks for `codex` on every run and expires its cached result after 7 days. It lists only incomplete plans updated in the last 30 days, and its first line becomes a warning when another session is using the same worktree.
+- `anytime-dev-cycle`: revised the stopping rules and the trust-boundary sentence. A test written to fail first and failures that existed before the work started no longer count as repeated failures, and reading files is stated as allowed.
+- The completion report of `anytime-dev-cycle` has a new shape. The conclusion comes first, and "what changed", "changes from what was approved", "open items", "concerns for next time" and "process record" are separated by headings and tables. Parts with nothing to report are omitted, and nothing is stated twice.
+- Bundled skill `anytime-analysis`: the procedure changed.
+  - A request is first sorted into one of four kinds (root-cause analysis, comparison with an external source, comparison of options, request for a decision), and the kind decides the steps and the format. A gap template was added for taking in external sources.
+  - The evidence ledger and the step that looks for evidence against the root cause before proposing fixes now run in ordinary analyses too, not only with `--deep`. The ledger is kept at the end of the proposal.
+  - When there are several candidate causes, hypotheses and evidence are compared in a table (analysis of competing hypotheses).
+  - Proposals now carry `status` (`proposed` / `adopted` / `rejected` / `superseded`) in the frontmatter, and the recommendation states the predicted outcome, the metric, and the conditions for revisiting it.
+  - First principles thinking is now a procedure instead of a one-line lens. For comparisons of options such as technology selection, when every improvement is a small tweak to the current design, when an option rests on precedent or analogy, or when you ask for "first principles" or question whether the current design is needed at all, the skill sorts constraints into principles, contracts and conventions, rebuilds a solution without the conventions whose reasons no longer hold, and compares it with the current one. The result stays in the proposal as a constraint table.
+- The guidance shown to Claude Code at session start now tells Claude to read the previous record before continuing earlier work: read the last block of the task's `log.md`, check it against `git log` and the actual working location, and report the current state, next action, and open issues in three lines. It does not apply to new tasks or review sessions, and it is not shown right after a conversation is compacted.
+- Aligned the bundled skills with the development guideline.
+  - `anytime-dev-cycle`: the reason for an intentional deviation from the design document is now recorded in the task's `log.md`. When you change skills, hooks, or extension settings, `guideline` under docsRoot is checked as well.
+  - `anytime-analysis`: the ADR template now includes the predicted outcome and the conditions for revisiting the decision.
+  - `anytime-doc-authoring`: lists may now be nested up to three levels, and the technical article rules no longer recommend restating points with "in other words".
+  - `anytime-doc-authoring`, `anytime-dev-cycle`: a test specification is now also written when a release procedure asks for one for a new feature, not only when you ask.
+
+### Fixed
+
+- Fixed the Kill Switch engaged by loop detection stopping the other Claude Code sessions in the same workspace. Only the looping session stops. A manual engagement still stops every session. The release command clears both kinds of stop.
+- Fixed the Claude Code hook registrations (`~/.claude/settings.json`) and scripts (`~/.claude/scripts/`) remaining after the extension was uninstalled. They are removed the next time VS Code starts. Your own hooks added to the same entries, and the scripts those hooks still call, are kept.
+- Fixed registering and removing the document check hook deleting your own Stop hooks in the same entry, commands with further steps chained after it, and hooks that call a script of the same name placed elsewhere.
+- Fixed publishing in the bundled skill `anytime-loop-start` (`docs-publish.cjs`): after one failed push, every later publish stopped with "unpushed commits exist". A failed push now undoes its own commit and leaves the files in the working tree. To cope with another session or person having pushed first, it brings in the commits origin is ahead by before committing (fast-forward only; when they overlap changes in the working tree it stops without changing anything).
+- Fixed warnings such as "claude process not found" printed on every hook run on macOS. Collision detection between concurrent sessions works on Linux and WSL (now stated in the README).
+- Fixed commit tracking stopping when the workspace path contains a single quote. Part of the path can no longer be interpreted as script.
+- While Claude Code ran a Bash command, the file edited just before stayed recorded as being edited, and the Anytime Markdown extension locked it by mistake.
+- Fixed the extension stopping partway through startup when `~/.claude/settings.json` is not writable or does not have the shape of a settings file. Only hook registration is skipped; Agent Mapping, Git Activity, worktree ownership and the Kill Switch keep working. A `settings.json` with an unexpected shape is left untouched.
+- Fixed errors when commands meant for tree rows, such as "Delete AI Note Page", were run from the Command Palette. These commands are no longer listed there.
+- Fixed "Copy AI Note Path" copying the path of `anytime-context.md`, a file that is never created. It now copies the path of the latest note page.
+- Fixed work snapshots being taken in the repository that contains the extension host's working directory when no folder is open.
+- Fixed the Codex handoff failing to start its terminal on Windows. On Windows, codex is started by its absolute path on PATH, so a file of the same name in the working folder is never run. On Windows, and when the handoff text is long, the text is no longer passed as an argument; Codex is told to read the handoff doc instead.
+- Fixed a burst of warnings about past destructive git operations when the same folder is opened with another profile or connection (for example WSL and local). With no record of earlier warnings, only operations after startup are reported.
+- Fixed the `anytime-note` skill pointing at the old notes folder after the workspace folder is moved, renamed or copied. If the only difference is the notes folder path written by the extension, it is rewritten with the new path. A path you changed to another location, or an edited body, is left as is.
+- Fixed the worktree ownership and Git Activity lists staying stale until refreshed by hand. Worktree ownership refreshes every 10 seconds while visible; Git Activity refreshes when its records change, when fetching starts to succeed or fail, and after a snapshot is created.
+- Fixed "Copy Command" in worktree ownership embedding the branch name into the command as-is. Branch names with symbols are replaced with safe characters, and the commit ID of that row is stated as the base.
+
+### Removed
+
+- Removed the settings `anytimeAgent.tickets.directory` and `anytimeAgent.tickets.workspace`. The issue loop uses the GitHub repository that the workspace `origin` points to.
 
 ## [2.2.0] - 2026-12-22
 

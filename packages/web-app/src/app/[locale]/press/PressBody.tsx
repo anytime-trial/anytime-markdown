@@ -115,6 +115,7 @@ export function PressBody() {
       />
       <BriefingPrimary
         subtitle="- アクティビティ"
+        captionKey="trailActivityCaption"
         trailKeys={['trail2', 'trail3', 'trail5', 'trail6']}
         embed={<TrailViewerEmbed containerHeight="clamp(400px, 62vh, 760px)" />}
         embedActions={
@@ -128,6 +129,7 @@ export function PressBody() {
       />
       <BriefingPrimary
         subtitle="- メッセージ"
+        captionKey="trailMessageCaption"
         trailKeys={['trail3', 'trail7']}
         embed={<TrailViewerEmbed containerHeight="clamp(400px, 62vh, 760px)" initialTab={1} />}
         embedActions={
@@ -141,6 +143,7 @@ export function PressBody() {
       />
       <BriefingPrimary
         subtitle="- モデル"
+        captionKey="trailModelCaption"
         trailKeys={['trail1', 'trail8', 'trail9', 'trail10', 'trail11']}
         embed={<TrailViewerEmbed containerHeight="clamp(400px, 62vh, 760px)" initialTab={4} initialC4Level={2} />}
         embedActions={

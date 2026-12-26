@@ -17,10 +17,9 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { toReqRes, toFetchResponse } from 'fetch-to-node';
 
 import { createCmsConfig, createS3Client } from '@anytime-markdown/cms-core';
-import { createRemoteMcpServer, type TicketsConfig } from './server.js';
+import { createRemoteMcpServer } from './server.js';
 import { paperConfig } from './paperConfig.js';
 import { fetchWebPageForImport, resolveAllowedOrigin, WebFetchProxyError } from './webFetchProxy.js';
-import { resolveTicketsConfig } from './ticketsConfig.js';
 
 interface Env {
   MCP_API_KEY: string;
@@ -34,13 +33,6 @@ interface Env {
   PAPER_S3_BUCKET?: string;
   OPENALEX_MAILTO: string;
   WEB_IMPORT_ALLOW_ORIGIN?: string;
-  // Ticket registration (create_ticket は token + repo が揃った場合のみ登録。TICKETS_BRANCH 省略時 main)
-  TICKETS_GITHUB_TOKEN?: string;
-  TICKETS_REPO?: string;
-  TICKETS_BRANCH?: string;
-  // チケットプロバイダ切替（NFR-7）。'github-contents'（既定）| 'github-issues'
-  // （'local-git' は enum には在るが Workers 上では成立しないため受け付けない）
-  TICKETS_PROVIDER?: string;
   // Google Drive Reader（サービスアカウント鍵のJSON文字列。wrangler secret put で設定）
   GOOGLE_SERVICE_ACCOUNT_KEY?: string;
 }
@@ -87,11 +79,10 @@ app.post('/mcp', async (c) => {
     patentsPrefix: paperConfig.rankingS3Prefix,
     mailto: c.env.OPENALEX_MAILTO,
   };
-  const ticketsConfig = resolveTicketsConfig(c.env);
   const googleDriveConfig = c.env.GOOGLE_SERVICE_ACCOUNT_KEY
     ? { serviceAccountKeyJson: c.env.GOOGLE_SERVICE_ACCOUNT_KEY }
     : undefined;
-  const server = createRemoteMcpServer(s3Client, config, rankingsConfig, ticketsConfig, googleDriveConfig);
+  const server = createRemoteMcpServer(s3Client, config, rankingsConfig, googleDriveConfig);
 
   const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
 

@@ -64,10 +64,14 @@ export {
   clearEmergencyState,
   emergencyLedgerPath,
   evaluateEmergencyGate,
+  listSessionEmergencies,
+  readActiveEmergency,
   readEmergencyState,
+  sessionEmergencyLedgerPath,
   writeEmergencyState,
+  writeLoopKill,
 } from './status/emergency';
-export type { EmergencyState } from './status/emergency';
+export type { EmergencyState, LoopKillTrigger } from './status/emergency';
 export { evaluateSectionLockGate } from './status/sectionLockGate';
 export type { SectionLockVerdict } from './status/sectionLockGate';
 export {
