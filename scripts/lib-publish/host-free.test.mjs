@@ -109,3 +109,27 @@ test('packageFileReader: フォルダは無いものとして扱い、index へ�
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('module.require のような、プロパティとして呼ぶ require を拾う', () => {
+  assert.deepEqual(moduleSpecifiers('exports.f = () => module.require("vscode");'), ['vscode']);
+  assert.deepEqual(moduleSpecifiers('exports.f = () => module.require.resolve("vscode");'), ['vscode']);
+});
+
+test('フォルダの package.json が main を持てば、index.js より先にたどる', () => {
+  const files = {
+    'dist/cjs/a.js': 'var c = require("./c");\n',
+    'dist/cjs/c/package.json': '{"main":"real.js"}',
+    'dist/cjs/c/real.js': 'var v = require("vscode");\n',
+    'dist/cjs/c/index.js': 'module.exports = 1;\n',
+  };
+  assert.deepEqual(hostModuleReferences('dist/cjs/a.js', reader(files), ['vscode']), [{ file: 'dist/cjs/c/real.js', module: 'vscode' }]);
+});
+
+test('main の無い package.json を持つフォルダは、index.js へ解決する', () => {
+  const files = {
+    'dist/cjs/a.js': 'var c = require("./c");\n',
+    'dist/cjs/c/package.json': '{"type":"commonjs"}',
+    'dist/cjs/c/index.js': 'var v = require("vscode");\n',
+  };
+  assert.deepEqual(hostModuleReferences('dist/cjs/a.js', reader(files), ['vscode']), [{ file: 'dist/cjs/c/index.js', module: 'vscode' }]);
+});

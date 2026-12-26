@@ -27,11 +27,17 @@ export function packageNameOf(specifier) {
   return specifier.startsWith('@') ? parts.slice(0, 2).join('/') : parts[0];
 }
 
+/** 式が、読み込みに使う関数か（`require`・`__require`・`module.require` のような `x.require`）。 */
+function isRequireFunction(expression) {
+  if (ts.isIdentifier(expression)) return REQUIRE_NAMES.has(expression.text);
+  return ts.isPropertyAccessExpression(expression) && REQUIRE_NAMES.has(expression.name.text);
+}
+
 /** 呼び出しが、モジュールを読み込むか解決するものか（`import()`・`require()`・`require.resolve()`）。 */
 function isModuleCall(callee) {
   if (callee.kind === ts.SyntaxKind.ImportKeyword) return true;
-  if (ts.isIdentifier(callee)) return REQUIRE_NAMES.has(callee.text);
-  return ts.isPropertyAccessExpression(callee) && callee.name.text === 'resolve' && ts.isIdentifier(callee.expression) && REQUIRE_NAMES.has(callee.expression.text);
+  if (isRequireFunction(callee)) return true;
+  return ts.isPropertyAccessExpression(callee) && callee.name.text === 'resolve' && isRequireFunction(callee.expression);
 }
 
 /**
@@ -70,10 +76,23 @@ export function packageFileReader(pkgDir) {
   };
 }
 
-/** 相対の指定子を、実在するファイルのパスへ解決する。CommonJS は拡張子とフォルダの index を省く。 */
+/** フォルダの `package.json` が `main` を持てば、その指す先を返す。 */
+function mainOfDirectory(dir, readFile) {
+  const manifest = readFile(`${dir}/package.json`);
+  if (manifest === undefined) return undefined;
+  const main = JSON.parse(manifest).main;
+  return typeof main === 'string' ? posix.join(dir, main) : undefined;
+}
+
+/**
+ * 相対の指定子を、実在するファイルのパスへ解決する。CommonJS は拡張子を省け、フォルダを指せる。
+ * フォルダは、`package.json` の `main`、`index.js` の順に調べる（Node.js の解決順）。
+ */
 function resolveRelative(fromFile, specifier, readFile) {
   const base = posix.join(posix.dirname(fromFile), specifier);
-  return [base, `${base}.js`, `${base}/index.js`].find((candidate) => readFile(candidate) !== undefined);
+  const main = mainOfDirectory(base, readFile);
+  const candidates = [base, `${base}.js`, `${base}.json`, ...(main ? [main, `${main}.js`, `${main}/index.js`] : []), `${base}/index.js`];
+  return candidates.find((candidate) => readFile(candidate) !== undefined);
 }
 
 /**
