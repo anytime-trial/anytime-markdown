@@ -13,6 +13,15 @@ function normalizePattern(pattern: string): string {
   return posix.normalize(pattern.endsWith('/') ? pattern.slice(0, -1) : pattern);
 }
 
+/**
+ * 照合に使えるパターンか。空、否定（`!x`。extglob の `!(x)` は否定ではない）、絶対パス、`..` の要素を含むものは使わない。
+ * 否定は「それ以外のすべて」に合い、除外に使うとほぼ全文書を除く。`..` と絶対パスは、フォルダの外を指す書き方である。
+ */
+function isUsablePattern(pattern: string): boolean {
+  if (pattern === '' || (pattern.startsWith('!') && pattern[1] !== '(')) return false;
+  return isInsideRelativePath(pattern);
+}
+
 /** フォルダの中を指す相対パスか（絶対パスでなく、`..` の要素を含まない）。 */
 function isInsideRelativePath(relativePath: string): boolean {
   return !isAbsolute(relativePath) && !relativePath.split('/').includes('..');
@@ -29,15 +38,18 @@ function selfAndAncestors(relativePath: string): string[] {
  * 対象は、フォルダの中を指し、documentGlob に合い、自身と祖先フォルダのどれも excludeGlobs に合わないパスである。
  *
  * golden と candidate の両方を、この 1 つの判定で絞る。片側を別の実装で絞ると、パターンの
- * 解釈の差で、同じ文書が片側にだけ残る。空のパターンは何にも合わない。
+ * 解釈の差で、同じ文書が片側にだけ残る。
+ *
+ * documentGlob が使えないパターン（isUsablePattern）なら、どのパスも対象にならないので undefined を返す。
+ * 使えない除外パターンは無視する。
  */
 function createDocumentMatcher(
   documentGlob: string,
   excludeGlobs: readonly string[],
-): (relativePath: string) => boolean {
-  if (documentGlob === '') return () => false;
+): ((relativePath: string) => boolean) | undefined {
+  if (!isUsablePattern(documentGlob)) return undefined;
   const isDocument = picomatch(normalizePattern(documentGlob), MATCH_OPTIONS);
-  const excludes = excludeGlobs.filter((pattern) => pattern !== '').map(normalizePattern);
+  const excludes = excludeGlobs.filter(isUsablePattern).map(normalizePattern);
   const isExcluded = excludes.length > 0 ? picomatch(excludes, MATCH_OPTIONS) : () => false;
   return (relativePath) =>
     isInsideRelativePath(relativePath) &&
@@ -54,7 +66,8 @@ export async function listDocuments(
   documentGlob: string,
   excludeGlobs: readonly string[],
 ): Promise<string[]> {
-  if (!existsSync(rootDir)) return [];
+  const isTarget = createDocumentMatcher(documentGlob, excludeGlobs);
+  if (!isTarget || !existsSync(rootDir)) return [];
 
   // tinyglobby には固定のパターンだけを渡し、rootDir 配下の走査にだけ使う。
   // 利用者のパターンを渡すと、`..` を含むパターンで rootDir の外まで列挙する。
@@ -67,7 +80,7 @@ export async function listDocuments(
     // リンクは辿らない。rootDir の外にあるファイルを、評価の対象として読まないためである。
     followSymbolicLinks: false,
   });
-  return entries.filter(createDocumentMatcher(documentGlob, excludeGlobs));
+  return entries.filter(isTarget);
 }
 
 /** golden のうち、評価の対象になるもの（listDocuments と同じ条件に合うもの）を返す。 */
@@ -77,7 +90,7 @@ export function selectGoldenFiles(
   excludeGlobs: readonly string[],
 ): GoldenFile[] {
   const isTarget = createDocumentMatcher(documentGlob, excludeGlobs);
-  return goldenFiles.filter((g) => isTarget(g.relativePath));
+  return isTarget ? goldenFiles.filter((g) => isTarget(g.relativePath)) : [];
 }
 
 /**

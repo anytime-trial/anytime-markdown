@@ -19,10 +19,12 @@ export interface EvaluateReverseSpecInput {
   /**
    * ペアリング対象ファイルの glob (省略時 "**\/*.ja.md")。
    * glob 構文（picomatch）。candidateDir からの相対パスと、golden の relativePath に当てる。
-   * 絶対パスと `..` を含むパターンは、どの文書にも合わない。ドットで始まる名前には、明示したときだけ合う。
+   * 空、否定（`!x`）、絶対パス、`..` を含むパターンは、どの文書にも合わない。ドットで始まる名前には、明示したときだけ合う。
    */
   documentGlob?: string;
-  /** ペアリング除外パターン (省略時 ["_eval/**"])。golden と candidate の両方に当てる。フォルダに合えば、その配下も除く。空のパターンは無視する */
+  /** ペアリング除外パターン (省略時 ["_eval/**"])。golden と candidate の両方に当てる。フォルダに合えば、その配下も除く。
+   * 空、否定（`!x`）、絶対パス、`..` を含むパターンは無視する
+   */
   excludeGlobs?: readonly string[];
   /** excerpt 切り出し上限 char 数 (省略時 15000) */
   maxExcerptChars?: number;

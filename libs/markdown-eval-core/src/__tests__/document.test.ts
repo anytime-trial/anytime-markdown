@@ -210,7 +210,8 @@ describe('selectGoldenFiles: candidate の列挙と同じ結果になる', () =>
     ['否定の除外パターン', '**/*.ja.md', ['!_eval/**']],
     ['ドットで始まるフォルダを明示した glob', '.h/*.ja.md', ['**/x.ja.md']],
     ['空の documentGlob', '', []],
-    ['正規化が要る documentGlob', './sub/../sub/*.ja.md', []],
+    ['./ で始まる documentGlob', './sub/*.ja.md', []],
+    ['.. を含む documentGlob', './sub/../sub/*.ja.md', []],
     ['固定のフォルダで始まる glob と、そのフォルダの除外', 'sub/*.ja.md', ['sub']],
     ['否定の documentGlob', '!**/b.ja.md', []],
   ];
@@ -262,5 +263,50 @@ describe('listDocuments: rootDir の外を列挙しない', () => {
     expect(await listDocuments(root, '**/*.ja.md', [join(root, '**'), '../candidate/**'])).toEqual(['in.ja.md']);
     const golden = [{ relativePath: 'in.ja.md', content: '' }];
     expect(selectGoldenFiles(golden, '**/*.ja.md', [join(root, '**'), '../candidate/**'])).toHaveLength(1);
+  });
+});
+
+describe('listDocuments: 対応しないパターンの扱い', () => {
+  let tmp: string;
+
+  beforeEach(() => {
+    tmp = mkdtempSync(join(tmpdir(), 'mdeval-pat-'));
+    for (const p of ['a.ja.md', '_eval/r.ja.md', 'sub/b.ja.md', '.h/x.ja.md']) {
+      mkdirSync(join(tmp, p, '..'), { recursive: true });
+      writeFileSync(join(tmp, p), p);
+    }
+  });
+
+  afterEach(() => {
+    rmSync(tmp, { recursive: true, force: true });
+  });
+
+  const list = async (documentGlob: string, excludeGlobs: string[]) =>
+    (await listDocuments(tmp, documentGlob, excludeGlobs)).toSorted();
+
+  it('否定の除外パターンは無視する（ほかの文書を除外しない）', async () => {
+    expect(await list('**/*.ja.md', ['_eval/**', '!_eval/r.ja.md'])).toEqual(['a.ja.md', 'sub/b.ja.md']);
+    expect(await list('**/*.ja.md', ['!_eval/**'])).toEqual(['_eval/r.ja.md', 'a.ja.md', 'sub/b.ja.md']);
+  });
+
+  it('否定の documentGlob は、どの文書にも合わない（隠しファイルにも合わない）', async () => {
+    expect(await list('!**/b.ja.md', [])).toEqual([]);
+  });
+
+  it('.. を含む documentGlob は、正規化すると中を指す場合でも、どの文書にも合わない', async () => {
+    expect(await list('sub/../*.ja.md', [])).toEqual([]);
+  });
+
+  it('.. を含む除外と絶対パスの除外は無視する', async () => {
+    expect(await list('*.ja.md', ['sub/../a.ja.md', join(tmp, 'a.ja.md')])).toEqual(['a.ja.md']);
+  });
+
+  it('./ で始まるパターンは、付けない場合と同じに扱う', async () => {
+    expect(await list('./sub/*.ja.md', ['./_eval/'])).toEqual(['sub/b.ja.md']);
+  });
+
+  it('ドットで始まる名前には、明示したときだけ合う', async () => {
+    expect(await list('**/*.ja.md', ['_eval'])).toEqual(['a.ja.md', 'sub/b.ja.md']);
+    expect(await list('.h/*.ja.md', [])).toEqual(['.h/x.ja.md']);
   });
 });
