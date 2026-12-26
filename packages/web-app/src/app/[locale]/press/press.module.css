@@ -770,14 +770,6 @@
     grid-template-columns: 2fr 1fr;
 }
 
-.briefingWithoutEmbed {
-    grid-template-columns: 1fr;
-}
-
-.briefingListActions {
-    margin-top: 16px;
-}
-
 .briefingReversed .briefingHeader {
     order: 1;
 }
@@ -873,6 +865,13 @@
 }
 
 /* ── Agent panel screenshot ───────────────────────────── */
+.trailIframe {
+    display: block;
+    width: 100%;
+    height: clamp(400px, 62vh, 760px);
+    border: 0;
+}
+
 .agentShot {
     display: block;
     width: 100%;

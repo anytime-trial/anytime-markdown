@@ -1,10 +1,14 @@
 import { useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
 
+import { type TrailView, trailViewerUrl } from '../../../../lib/trailSite';
+import { useLocaleSwitch } from '../../LocaleProvider';
 import styles from '../press.module.css';
+import { CtaActions } from './CtaStrip';
 import { PressFigure } from './PressFigure';
 import { ProcessFlow } from './ProcessFlow';
 import { ToolchainCaravan } from './ToolchainCaravan';
+import { TrailEmbed } from './TrailEmbed';
 
 interface BriefingItem {
   /** 連番。アイコンを出す節（プロセス節）では番号を出さない */
@@ -19,7 +23,7 @@ interface BriefingItem {
 interface BriefingWithEmbedProps {
   id?: string;
   items: BriefingItem[];
-  embed?: ReactNode;
+  embed: ReactNode;
   /** 図版の写真説明。未指定なら図版にせず、埋め込みを素の枠内に置く（自前の figure を持つフロー図） */
   embedCaption?: string;
   /** 埋め込みが静止画のとき true。網点の印刷写真として見せる */
@@ -40,10 +44,21 @@ interface BriefingEmbedProps {
 
 interface BriefingPrimaryProps {
   id?: string;
-  actions: ReactNode;
+  /** 埋め込むビューアの画面。「Open Viewer」も同じ画面を開く */
+  view: TrailView;
   subtitle?: string;
   trailKeys?: readonly (typeof TRAIL_KEYS[number])[];
 }
+
+const TRAIL_MARKETPLACE_URL =
+  'https://marketplace.visualstudio.com/items?itemName=anytime-trial.anytime-trail';
+const TRAIL_GITHUB_URL = 'https://github.com/anytime-trial/anytime-trail';
+/** 画面ごとの写真説明と iframe の名前（`press.briefing` のキー） */
+const TRAIL_VIEW_TEXT_KEYS = {
+  activity: { caption: 'trailActivityCaption', frameTitle: 'trailActivityFrameTitle' },
+  message: { caption: 'trailMessageCaption', frameTitle: 'trailMessageFrameTitle' },
+  model: { caption: 'trailModelCaption', frameTitle: 'trailModelFrameTitle' },
+} as const satisfies Record<TrailView, { caption: string; frameTitle: string }>;
 
 const TRAIL_KEYS = ['trail1', 'trail2', 'trail3', 'trail4', 'trail5', 'trail6', 'trail7', 'trail8', 'trail9', 'trail10', 'trail11', 'trail12', 'trail13', 'trail14', 'trail15', 'trail16', 'trail17', 'trail18', 'trail19', 'trail20', 'trail21', 'trail22', 'trail23', 'trail24', 'trail25', 'trail26', 'trail27', 'trail28', 'trail29'] as const;
 const MARKDOWN_KEYS = ['md3', 'md1', 'md2'] as const;
@@ -69,26 +84,24 @@ function BriefingWithEmbed({
 }: Readonly<BriefingWithEmbedProps>) {
   const sectionClass = reversed
     ? `${styles.briefingWithEmbed} ${styles.briefingReversed}`
-    : embed ? styles.briefingWithEmbed : `${styles.briefingWithEmbed} ${styles.briefingWithoutEmbed}`;
+    : styles.briefingWithEmbed;
   return (
     <section className={sectionClass} id={id}>
       <header className={styles.briefingHeader}>
         <span className={styles.briefingHeaderTitle}>{title}</span>
       </header>
-      {embed ? (
-        <div className={styles.briefingLeftStack}>
-          {embedCaption ? (
-            <PressFigure caption={embedCaption} halftone={embedHalftone}>
-              {embed}
-            </PressFigure>
-          ) : (
-            <div className={styles.briefingEmbed}>{embed}</div>
-          )}
-          {embedActions ? (
-            <div className={styles.briefingEmbedActions}>{embedActions}</div>
-          ) : null}
-        </div>
-      ) : null}
+      <div className={styles.briefingLeftStack}>
+        {embedCaption ? (
+          <PressFigure caption={embedCaption} halftone={embedHalftone}>
+            {embed}
+          </PressFigure>
+        ) : (
+          <div className={styles.briefingEmbed}>{embed}</div>
+        )}
+        {embedActions ? (
+          <div className={styles.briefingEmbedActions}>{embedActions}</div>
+        ) : null}
+      </div>
       <div className={styles.briefingMain}>
         {mainIntro}
         <ul className={`${styles.briefingList} ${styles.briefingListInline}`}>
@@ -108,9 +121,6 @@ function BriefingWithEmbed({
             </li>
           ))}
         </ul>
-        {!embed && embedActions ? (
-          <div className={styles.briefingListActions}>{embedActions}</div>
-        ) : null}
       </div>
     </section>
   );
@@ -141,9 +151,12 @@ export function BriefingProcess() {
   );
 }
 
-export function BriefingPrimary({ id, actions, subtitle, trailKeys = TRAIL_KEYS }: Readonly<BriefingPrimaryProps>) {
+export function BriefingPrimary({ id, view, subtitle, trailKeys = TRAIL_KEYS }: Readonly<BriefingPrimaryProps>) {
   const t = useTranslations('VsCode');
   const tBriefing = useTranslations('press.briefing');
+  const tCta = useTranslations('press.cta');
+  const { locale } = useLocaleSwitch();
+  const textKeys = TRAIL_VIEW_TEXT_KEYS[view];
   const items: BriefingItem[] = trailKeys.map((key, idx) => ({
     num: ROMAN[idx],
     head: t(`${key}Title`),
@@ -154,7 +167,19 @@ export function BriefingPrimary({ id, actions, subtitle, trailKeys = TRAIL_KEYS 
     <BriefingWithEmbed
       id={id}
       items={items}
-      embedActions={actions}
+      embedCaption={tBriefing(textKeys.caption)}
+      embed={<TrailEmbed view={view} title={tBriefing(textKeys.frameTitle)} />}
+      embedActions={
+        <CtaActions
+          primaryLabel={tCta('openViewer')}
+          secondaryLabel={tCta('vsCode')}
+          tertiaryLabel="GitHub"
+          primaryHref={trailViewerUrl(view, locale)}
+          secondaryHref={TRAIL_MARKETPLACE_URL}
+          tertiaryHref={TRAIL_GITHUB_URL}
+          primaryExternal
+        />
+      }
       title={
         <>
           {tBriefing('trailHeader')} <em>{tBriefing('trailHeaderEm')}</em>{subtitle ? ` ${subtitle}` : null}

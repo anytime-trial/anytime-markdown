@@ -2,6 +2,8 @@ import type { NextConfig } from 'next';
 import withBundleAnalyzerInit from '@next/bundle-analyzer';
 import withSerwistInit from '@serwist/next';
 import createNextIntlPlugin from 'next-intl/plugin';
+
+import { TRAIL_REDIRECTS } from './src/lib/trailSite';
 // @anytime-markdown/markdown-* → vendored ソースへの alias（共有ヘルパ）。webpack=next build 用 / Turbopack=dev 用。
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { buildWebpackAlias, buildTurbopackAlias } = require('../markdown-core/alias.cjs');
@@ -57,6 +59,9 @@ const nextConfig: NextConfig = {
     trailingSlash: true,
   }),
   ...(!isCapacitorBuild && {
+    async redirects() {
+      return TRAIL_REDIRECTS;
+    },
     async headers() {
       return [
         {
