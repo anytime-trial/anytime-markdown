@@ -5,8 +5,8 @@
  * 描画できず、要素を実体マウントして spec を設定する必要がある。
  */
 
-import "@anytime-markdown/chart-core/element"; // customElements.define の副作用
-import type { ChartSpec } from "@anytime-markdown/chart-core";
+import "@anytime-trial/chart-core/element"; // customElements.define の副作用
+import type { ChartSpec } from "@anytime-trial/chart-core";
 
 import {
   ANYTIME_CHART_PLACEHOLDER_HINT_JA,

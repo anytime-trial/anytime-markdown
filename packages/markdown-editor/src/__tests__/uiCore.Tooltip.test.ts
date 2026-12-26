@@ -25,7 +25,7 @@ jest.mock("@floating-ui/dom", () => ({
   shift: (o: unknown) => ({ name: "shift", o }),
 }));
 
-import { createTooltip } from "@anytime-markdown/ui-core/Tooltip";
+import { createTooltip } from "@anytime-trial/ui-core/Tooltip";
 
 beforeEach(() => {
   computePositionMock.mockReset();

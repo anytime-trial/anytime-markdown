@@ -5,8 +5,8 @@ import {
   reconcileMcpServerRegistration as reconcileCommon,
   registerMcpRegistrationCommand as registerCommandCommon,
   registerMcpServerToJson as registerToJsonCommon,
-} from '@anytime-markdown/vscode-common';
-import type { McpJsonRegistrationOptions, McpServerEntry } from '@anytime-markdown/vscode-common';
+} from '@anytime-trial/vscode-common';
+import type { McpJsonRegistrationOptions, McpServerEntry } from '@anytime-trial/vscode-common';
 
 import { MarkdownLogger } from '../utils/MarkdownLogger';
 

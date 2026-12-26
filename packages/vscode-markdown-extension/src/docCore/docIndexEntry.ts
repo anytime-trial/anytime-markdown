@@ -1,5 +1,5 @@
 /** フォルダ索引生成用の子プロセスエントリ。 */
-import { generateDocsRootIndexes } from '@anytime-markdown/markdown-catalog';
+import { generateDocsRootIndexes } from '@anytime-trial/markdown-catalog';
 
 async function main(): Promise<void> {
   const docsRoot = process.env.ANYTIME_MARKDOWN_DOCS_ROOT;

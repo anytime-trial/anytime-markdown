@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import * as path from 'node:path';
 import { MarkdownEditorProvider } from './providers/MarkdownEditorProvider';
 import { LinkValidationProvider } from './providers/LinkValidationProvider';
-import { TimelineProvider, TimelineItem } from '@anytime-markdown/vscode-common';
+import { TimelineProvider, TimelineItem } from '@anytime-trial/vscode-common';
 import { EditStatusWatcher } from './claude/EditStatusWatcher';
 import { WorkerStatusSource } from './claude/WorkerStatusSource';
 import { McpMarkdownServerProvider } from './providers/McpMarkdownServerProvider';

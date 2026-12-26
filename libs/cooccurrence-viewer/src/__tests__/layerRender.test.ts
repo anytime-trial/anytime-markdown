@@ -8,7 +8,7 @@ import {
   setCooccurrenceNodeSliceValue,
   type CooccurrenceEditResult,
   type CooccurrenceFile,
-} from '@anytime-markdown/graph-core';
+} from '@anytime-trial/graph-core';
 import { buildRenderGraph, type RenderLayerInput } from '../render/buildRenderGraph';
 import { computeLayerPlacements, layerPitch, unionBounds } from '../render/layerLayout';
 import { buildNodeLookup, linkEndpoints } from '../render/nodeLookup';

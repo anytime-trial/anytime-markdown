@@ -3,7 +3,7 @@ import {
   type CooccurrenceFile,
   type CooccurrenceFilterOptions,
   type CooccurrenceSubclusterRef,
-} from '@anytime-markdown/graph-core';
+} from '@anytime-trial/graph-core';
 
 export interface FilterModelInput {
   minFrequencyText: string;

@@ -31,7 +31,7 @@ jest.mock("@floating-ui/dom", () => ({
 import {
   createFloating,
   createVirtualAnchor,
-} from "@anytime-markdown/ui-core/floating";
+} from "@anytime-trial/ui-core/floating";
 
 /** computePosition を即解決させる（x/y/placement を返す）。 */
 function resolvePosition(

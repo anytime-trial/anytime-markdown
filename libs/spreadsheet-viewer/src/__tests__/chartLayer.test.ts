@@ -1,11 +1,11 @@
 /**
  * chartLayer ユニットテスト
  *
- * fromTable を内部で呼ぶため @anytime-markdown/chart-core の実装を使う。
+ * fromTable を内部で呼ぶため @anytime-trial/chart-core の実装を使う。
  * createMockAdapter で adapter を差し替えることでセル変更の伝播も検証する。
  */
 
-import type { SheetSnapshot } from "@anytime-markdown/spreadsheet-core";
+import type { SheetSnapshot } from "@anytime-trial/spreadsheet-core";
 import { createChartLayer } from "../vanilla/chartLayer";
 import { createMockAdapter } from "./support/createMockAdapter";
 

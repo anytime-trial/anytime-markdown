@@ -262,7 +262,7 @@ done
 
 **各コマンドの結果を個別に確認し、全て通過してから次のステップに進む。** graph 系のみのリリースでも全テスト・全ビルドを実行する（依存関係の影響を検出するため）。
 
-**共有パッケージの波及先を確認する。** `vscode-common` のような共有パッケージを変更した場合、それを import する拡張は自身の `src` に差分が無くてもバンドル内容が変わる。バージョンを上げない系統はタグ既存で publish がスキップされ、修正がユーザーに届かない。`grep -rn "from '@anytime-markdown/vscode-common'" packages/*/src libs/*/src` で import シンボルまで見て、変更した API を実際に使う系統を bump 対象に含めること。
+**共有パッケージの波及先を確認する。** `vscode-common` のような共有パッケージを変更した場合、それを import する拡張は自身の `src` に差分が無くてもバンドル内容が変わる。バージョンを上げない系統はタグ既存で publish がスキップされ、修正がユーザーに届かない。`grep -rn "from '@anytime-trial/vscode-common'" packages/*/src libs/*/src` で import シンボルまで見て、変更した API を実際に使う系統を bump 対象に含めること。
 
 - **lint エラー**がある場合は修正してから次のステップに進むこと（CI の `npm run lint` と同じチェック）。root の lint 対象は root `package.json` の `lint` に列挙したパスのみで、他パッケージは各自の lint を回す。
 - **e2e テスト**が失敗した場合は修正してから次のステップに進むこと（PR 作成前の必須ゲート）。

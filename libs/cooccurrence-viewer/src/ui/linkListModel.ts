@@ -1,4 +1,4 @@
-import { LINK_DIRECTION, readLink, type CooccurrenceLinkTuple, type LinkDirection } from '@anytime-markdown/graph-core';
+import { LINK_DIRECTION, readLink, type CooccurrenceLinkTuple, type LinkDirection } from '@anytime-trial/graph-core';
 
 export interface LinkRow {
   /** `spec.links` の添字。編集関数へ渡すため、表示順ではなく元の添字を保つ。 */

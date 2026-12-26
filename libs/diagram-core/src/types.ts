@@ -28,7 +28,7 @@ export type DiagramLineStyle = (typeof DIAGRAM_LINE_STYLES)[number];
 /**
  * 線の端の印。
  *
- * 綴りは兄弟パッケージ `@anytime-markdown/graph-core` の `EndpointShape` に合わせる
+ * 綴りは兄弟パッケージ `@anytime-trial/graph-core` の `EndpointShape` に合わせる
  * （あちらは `'none' | 'arrow' | 'circle' | 'diamond' | 'bar'`）。同じ概念を別の綴りで 2 か所に
  * 持つと、片方へ形を足した日にもう片方が取り残される。
  */

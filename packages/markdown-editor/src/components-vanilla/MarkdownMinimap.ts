@@ -16,7 +16,7 @@
  * 自動再評価される（再描画不要）。
  */
 import type { Editor } from "@anytime-markdown/markdown-core";
-import { createIconButton, svgIcon, type IconButtonHandle } from "@anytime-markdown/ui-core";
+import { createIconButton, svgIcon, type IconButtonHandle } from "@anytime-trial/ui-core";
 
 import { getChangedPositions } from "../extensions/changeGutterExtension";
 import type { TranslationFn } from "../types";

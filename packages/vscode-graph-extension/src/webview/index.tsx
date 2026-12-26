@@ -1,5 +1,5 @@
-import { mountCooccurrenceViewer, type CooccurrenceViewerHandle } from '@anytime-markdown/cooccurrence-viewer';
-import type { CooccurrenceFile } from '@anytime-markdown/graph-core';
+import { mountCooccurrenceViewer, type CooccurrenceViewerHandle } from '@anytime-trial/cooccurrence-viewer';
+import type { CooccurrenceFile } from '@anytime-trial/graph-core';
 
 type ThemeMode = 'dark' | 'light';
 

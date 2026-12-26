@@ -38,11 +38,11 @@
     "test": "jest"
   },
   "dependencies": {
-    "@anytime-markdown/diagram-core": "*",
+    "@anytime-trial/diagram-core": "*",
     "@anytime-markdown/markdown-core": "*",
     "@anytime-markdown/section-lock-core": "*",
-    "@anytime-markdown/spreadsheet-viewer": "*",
-    "@anytime-markdown/ui-core": "*",
+    "@anytime-trial/spreadsheet-viewer": "*",
+    "@anytime-trial/ui-core": "*",
     "@mozilla/readability": "0.6.0",
     "@xmldom/xmldom": "0.9.12",
     "encoding-japanese": "2.2.0",

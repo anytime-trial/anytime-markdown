@@ -1,7 +1,7 @@
 /**
  * @jest-environment jsdom
  */
-import type { CooccurrenceFile, CooccurrenceFilterOptions } from '@anytime-markdown/graph-core';
+import type { CooccurrenceFile, CooccurrenceFilterOptions } from '@anytime-trial/graph-core';
 import { createCooccurrenceT } from '../i18n/createCooccurrenceT';
 import { createFilterPanel } from '../ui/FilterPanel';
 

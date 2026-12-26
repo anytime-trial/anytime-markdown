@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import type { GraphDocument } from '@anytime-markdown/graph-core/types';
+import type { GraphDocument } from '@anytime-trial/graph-core/types';
 import { resolveSecurePath, validateGraphExtension } from '../utils/securePath';
 
 // Set up DOMParser for Node.js before importing graph-core's importFromDrawio
@@ -24,7 +24,7 @@ export async function importDrawio(input: ImportDrawioInput, rootDir: string): P
   await fs.mkdir(dir, { recursive: true });
 
   setupDomParser();
-  const { importFromDrawio } = await import('@anytime-markdown/graph-core/io/importDrawio');
+  const { importFromDrawio } = await import('@anytime-trial/graph-core/io/importDrawio');
   const doc = importFromDrawio(input.drawioContent);
 
   await fs.writeFile(filePath, JSON.stringify(doc, null, 2), 'utf-8');

@@ -460,8 +460,8 @@
     "test": "jest --maxWorkers=1"
   },
   "dependencies": {
-    "@anytime-markdown/process-core": "*",
-    "@anytime-markdown/vscode-common": "*",
+    "@anytime-trial/process-core": "*",
+    "@anytime-trial/vscode-common": "*",
     "typescript": "6.0.3"
   },
   "devDependencies": {

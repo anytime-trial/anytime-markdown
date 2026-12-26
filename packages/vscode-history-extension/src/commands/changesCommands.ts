@@ -3,7 +3,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { ChangesProvider, ChangesFileItem } from '../providers/ChangesProvider';
 import { resolveGitRootArg } from '../providers/changes/types';
-import { TimelineProvider, TimelineItem } from '@anytime-markdown/vscode-common';
+import { TimelineProvider, TimelineItem } from '@anytime-trial/vscode-common';
 import { isMarkdownFile } from '../utils/markdownPath';
 import { gitExec, GitExecError } from '../utils/gitExec';
 import { GitLogger } from '../utils/GitLogger';

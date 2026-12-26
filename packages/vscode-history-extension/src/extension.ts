@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { TimelineProvider } from '@anytime-markdown/vscode-common';
+import { TimelineProvider } from '@anytime-trial/vscode-common';
 import { GraphProvider } from './providers/GraphProvider';
 import { ChangesProvider } from './providers/ChangesProvider';
 import { SpecDocsProvider, SpecDocsDragAndDrop } from './providers/SpecDocsProvider';

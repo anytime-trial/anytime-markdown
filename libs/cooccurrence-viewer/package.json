@@ -1,5 +1,5 @@
 {
-  "name": "@anytime-markdown/cooccurrence-viewer",
+  "name": "@anytime-trial/cooccurrence-viewer",
   "version": "0.1.0",
   "description": "3D co-occurrence network viewer built on three.js.",
   "license": "MIT",
@@ -15,8 +15,8 @@
     "test": "jest"
   },
   "dependencies": {
-    "@anytime-markdown/graph-core": "*",
-    "@anytime-markdown/ui-core": "*",
+    "@anytime-trial/graph-core": "*",
+    "@anytime-trial/ui-core": "*",
     "@types/three": "0.185.1",
     "three": "0.185.1"
   },

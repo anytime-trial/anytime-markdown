@@ -1,4 +1,4 @@
-import { BARNES_HUT_LAYOUT_ALGORITHM_VERSION, computeSpecHash, type CooccurrenceFile } from '@anytime-markdown/graph-core';
+import { BARNES_HUT_LAYOUT_ALGORITHM_VERSION, computeSpecHash, type CooccurrenceFile } from '@anytime-trial/graph-core';
 import type { CacheDecision } from '../types';
 
 export interface CacheEvaluation {

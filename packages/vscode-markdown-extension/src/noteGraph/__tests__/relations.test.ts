@@ -4,7 +4,7 @@ import {
   coerceRelationType,
   isRelationType,
 } from '../relations';
-import { RELATION_TYPES as CORE_RELATION_TYPES } from '@anytime-markdown/graph-core';
+import { RELATION_TYPES as CORE_RELATION_TYPES } from '@anytime-trial/graph-core';
 
 describe('relations (host mirror)', () => {
   it('stays in sync with the graph-core vocabulary (single source)', () => {

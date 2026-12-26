@@ -9,9 +9,9 @@
     "declaration": true,
     "jsx": "react-jsx",
     "paths": {
-      "@anytime-markdown/graph-core": ["../graph-core/src/index.ts"],
-      "@anytime-markdown/graph-core/engine": ["../graph-core/src/engine/index.ts"],
-      "@anytime-markdown/graph-core/state": ["../graph-core/src/state/index.ts"]
+      "@anytime-trial/graph-core": ["../graph-core/src/index.ts"],
+      "@anytime-trial/graph-core/engine": ["../graph-core/src/engine/index.ts"],
+      "@anytime-trial/graph-core/state": ["../graph-core/src/state/index.ts"]
     }
   },
   "include": ["src/**/*"]

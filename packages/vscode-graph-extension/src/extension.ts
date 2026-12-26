@@ -8,7 +8,7 @@ import {
 	parseCoocFile,
 	serializeCoocFile,
 	type CooccurrenceFile,
-} from '@anytime-markdown/graph-core/presets/cooccurrenceFile';
+} from '@anytime-trial/graph-core/presets/cooccurrenceFile';
 import { CooccurrenceEditorProvider } from './providers/CooccurrenceEditorProvider';
 import { CooccurrenceListProvider } from './providers/CooccurrenceListProvider';
 import { GraphMigrationProvider } from './providers/GraphMigrationProvider';

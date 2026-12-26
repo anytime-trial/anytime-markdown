@@ -45,14 +45,14 @@ test('publicEntries: exports が無ければ拒否する', () => {
 });
 
 const SOURCE = {
-  name: '@anytime-markdown/chart-core',
+  name: '@anytime-trial/chart-core',
   version: '0.1.0',
   description: 'chart',
   license: 'MIT',
   private: true,
   main: 'src/index.ts',
   scripts: { test: 'jest' },
-  dependencies: { '@anytime-markdown/ui-core': '*', three: '0.185.1' },
+  dependencies: { '@anytime-trial/ui-core': '*', three: '0.185.1' },
   peerDependencies: { react: '>=18' },
   devDependencies: { jest: '30.5.2' },
 };
@@ -62,7 +62,7 @@ const ENTRIES = [
 ];
 const CONTEXT = {
   directory: 'libs/chart-core',
-  libraryVersions: new Map([['@anytime-markdown/ui-core', '0.2.0']]),
+  libraryVersions: new Map([['@anytime-trial/ui-core', '0.2.0']]),
 };
 
 test('buildPublishManifest: 入口ごとに型・ESM・CommonJS を出す', () => {
@@ -98,15 +98,15 @@ test('buildPublishManifest: private・scripts・devDependencies を持たず、p
 
 test('buildPublishManifest: 公開ライブラリ同士の依存をキャレットにし、外部依存はそのまま残す', () => {
   const manifest = buildPublishManifest(SOURCE, ENTRIES, CONTEXT);
-  assert.deepEqual(manifest.dependencies, { '@anytime-markdown/ui-core': '^0.2.0', three: '0.185.1' });
+  assert.deepEqual(manifest.dependencies, { '@anytime-trial/ui-core': '^0.2.0', three: '0.185.1' });
   assert.deepEqual(manifest.peerDependencies, { react: '>=18' });
 });
 
 test('buildPublishManifest: 公開ライブラリへの依存の下限は、パッチ版に追従させない', () => {
   // パッチ版まで追従させると、ui-core のパッチ公開のたびに依存する側の package.json が変わり、
   // 全部の版を上げ直すことになる。
-  const context = { ...CONTEXT, libraryVersions: new Map([['@anytime-markdown/ui-core', '1.3.7']]) };
-  assert.equal(buildPublishManifest(SOURCE, ENTRIES, context).dependencies['@anytime-markdown/ui-core'], '^1.3.0');
+  const context = { ...CONTEXT, libraryVersions: new Map([['@anytime-trial/ui-core', '1.3.7']]) };
+  assert.equal(buildPublishManifest(SOURCE, ENTRIES, context).dependencies['@anytime-trial/ui-core'], '^1.3.0');
 });
 
 test('buildPublishManifest: 任意の peerDependencies の指定を引き継ぐ', () => {
@@ -163,7 +163,7 @@ test('outDirConflict: 重ならない出力先は undefined を返す', () => {
 
 test('renderReadme: 導入コマンドと公開入口の一覧を書く', () => {
   const readme = renderReadme(buildPublishManifest(SOURCE, ENTRIES, CONTEXT));
-  assert.match(readme, /npm install @anytime-markdown\/chart-core/);
-  assert.match(readme, /`@anytime-markdown\/chart-core`/);
-  assert.match(readme, /`@anytime-markdown\/chart-core\/engine`/);
+  assert.match(readme, /npm install @anytime-trial\/chart-core/);
+  assert.match(readme, /`@anytime-trial\/chart-core`/);
+  assert.match(readme, /`@anytime-trial\/chart-core\/engine`/);
 });

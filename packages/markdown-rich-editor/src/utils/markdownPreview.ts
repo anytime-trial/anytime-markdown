@@ -1,7 +1,7 @@
 import DOMPurify from "dompurify";
 import MarkdownIt from "markdown-it";
 
-import { ensureStyle } from "@anytime-markdown/ui-core/dom";
+import { ensureStyle } from "@anytime-trial/ui-core/dom";
 
 /**
  * markdown プレビュー専用の DOMPurify allowlist。

@@ -1,7 +1,7 @@
 /**
  * @jest-environment jsdom
  */
-import type { CooccurrenceFile } from '@anytime-markdown/graph-core';
+import type { CooccurrenceFile } from '@anytime-trial/graph-core';
 import { mountCooccurrenceViewer } from '../mountCooccurrenceViewer';
 
 function file(): CooccurrenceFile {

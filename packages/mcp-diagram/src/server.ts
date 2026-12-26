@@ -7,7 +7,7 @@ import {
   DIAGRAM_DIRECTIONS,
   DIAGRAM_SHAPES,
   DIAGRAM_SPACING_RANGE,
-} from '@anytime-markdown/diagram-core';
+} from '@anytime-trial/diagram-core';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 

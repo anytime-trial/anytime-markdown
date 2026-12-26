@@ -16,9 +16,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { PRIVATE_SCOPE, workspacePackageBaseName } from "./workspace-roots.mjs";
+
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(SCRIPT_DIR, "..");
-const WORKSPACE_SCOPE = "@anytime-markdown/";
+const WORKSPACE_SCOPE = PRIVATE_SCOPE;
 
 const LICENSE_FILE_NAMES = [
   "LICENSE", "LICENSE.md", "LICENSE.txt", "LICENCE", "LICENCE.md",
@@ -107,7 +109,7 @@ function collectDependencies(rootDir) {
       if (seen.has(id)) continue;
       seen.add(id);
 
-      const isWorkspace = depName.startsWith(WORKSPACE_SCOPE);
+      const isWorkspace = workspacePackageBaseName(depName) !== undefined;
       if (depName === `${WORKSPACE_SCOPE}markdown-core`) includesMarkdownCore = true;
 
       // first-party（workspace）は列挙せず依存だけ辿る。外部依存は notices へ収集。

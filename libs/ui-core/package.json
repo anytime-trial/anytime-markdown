@@ -1,5 +1,5 @@
 {
-  "name": "@anytime-markdown/ui-core",
+  "name": "@anytime-trial/ui-core",
   "version": "0.1.0",
   "description": "Framework-free DOM UI primitives (buttons, dialogs, menus, inputs) themed with CSS variables.",
   "license": "MIT",

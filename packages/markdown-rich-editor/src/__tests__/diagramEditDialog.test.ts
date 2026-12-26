@@ -3,7 +3,7 @@ import {
   type DiagramDocument,
   elementAnchor,
   serializeDiagramDocument,
-} from "@anytime-markdown/diagram-core";
+} from "@anytime-trial/diagram-core";
 import { mountDiagramViewer } from "@anytime-markdown/diagram-viewer";
 import { Schema } from "@anytime-markdown/markdown-pm/model";
 import { createCodeEditState } from "../vanilla/codeEditState";

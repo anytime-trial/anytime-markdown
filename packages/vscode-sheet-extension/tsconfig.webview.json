@@ -9,9 +9,9 @@
     "isolatedModules": true,
     "outDir": "out/webview",
     "paths": {
-      "@anytime-markdown/spreadsheet-core": ["../../libs/spreadsheet-core/src/index.ts"],
-      "@anytime-markdown/spreadsheet-viewer": ["../../libs/spreadsheet-viewer/src/index.ts"],
-      "@anytime-markdown/vscode-common/webview": ["../../libs/vscode-common/src/webview/index.ts"]
+      "@anytime-trial/spreadsheet-core": ["../../libs/spreadsheet-core/src/index.ts"],
+      "@anytime-trial/spreadsheet-viewer": ["../../libs/spreadsheet-viewer/src/index.ts"],
+      "@anytime-trial/vscode-common/webview": ["../../libs/vscode-common/src/webview/index.ts"]
     }
   },
   "include": [

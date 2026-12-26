@@ -1,5 +1,5 @@
 {
-  "name": "@anytime-markdown/vscode-common",
+  "name": "@anytime-trial/vscode-common",
   "version": "0.1.2",
   "description": "Shared helpers for VS Code extensions: MCP registration, skill installer, timeline, and locale.",
   "license": "MIT",

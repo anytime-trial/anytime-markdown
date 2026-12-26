@@ -25,10 +25,10 @@ export type { SpreadsheetViewerMessages } from "./i18n";
 export { getDivider } from "./ui/tokens";
 export type { SpreadsheetPalette, SpreadsheetThemeMode } from "./ui/tokens";
 
-export type { SheetAdapter, SheetSnapshot } from "@anytime-markdown/spreadsheet-core";
-export { createInMemorySheetAdapter, parseCsv, serializeCsv, parseMarkdownTable, serializeMarkdownTable } from "@anytime-markdown/spreadsheet-core";
-export type { CellAlign, SheetData, WorkbookAdapter, WorkbookSnapshot } from "@anytime-markdown/spreadsheet-core";
-export { createInMemoryWorkbookAdapter } from "@anytime-markdown/spreadsheet-core";
+export type { SheetAdapter, SheetSnapshot } from "@anytime-trial/spreadsheet-core";
+export { createInMemorySheetAdapter, parseCsv, serializeCsv, parseMarkdownTable, serializeMarkdownTable } from "@anytime-trial/spreadsheet-core";
+export type { CellAlign, SheetData, WorkbookAdapter, WorkbookSnapshot } from "@anytime-trial/spreadsheet-core";
+export { createInMemoryWorkbookAdapter } from "@anytime-trial/spreadsheet-core";
 
 // Web Component（クラスのみ。customElements.define の副作用は "./element" 側に置く）
 export { AnytimeSpreadsheetElement } from "./AnytimeSpreadsheetElement";

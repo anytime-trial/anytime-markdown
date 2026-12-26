@@ -1,5 +1,5 @@
 // gray-matter は `---js` の frontmatter を eval するため、直接の import を禁止する。
-// JavaScript を無効にした parseMatter（@anytime-markdown/markdown-catalog）を使う。
+// JavaScript を無効にした parseMatter（@anytime-trial/markdown-catalog）を使う。
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { test } from "node:test";

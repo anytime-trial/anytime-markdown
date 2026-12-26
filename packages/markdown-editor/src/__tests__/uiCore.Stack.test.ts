@@ -13,7 +13,7 @@
  * Stack はテーマ色を持たない純レイアウトのため、cssText の直接検証で十分。
  */
 
-import { createStack } from "@anytime-markdown/ui-core/Stack";
+import { createStack } from "@anytime-trial/ui-core/Stack";
 
 describe("createStack", () => {
   afterEach(() => {

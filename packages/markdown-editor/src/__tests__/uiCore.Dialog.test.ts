@@ -12,7 +12,7 @@ import {
   createDialogContentText,
   createDialogTitle,
   nextDialogTitleId,
-} from "@anytime-markdown/ui-core/Dialog";
+} from "@anytime-trial/ui-core/Dialog";
 
 describe("ui-core/Dialog", () => {
   afterEach(() => {

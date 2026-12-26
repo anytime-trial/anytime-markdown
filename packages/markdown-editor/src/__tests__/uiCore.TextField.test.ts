@@ -8,7 +8,7 @@
  * inherit の computed 検証はしない。代わりに el.style.cssText が var(--am-...) を含むことを検証する。
  */
 
-import { createTextField } from "@anytime-markdown/ui-core/TextField";
+import { createTextField } from "@anytime-trial/ui-core/TextField";
 
 describe("createTextField", () => {
   afterEach(() => {

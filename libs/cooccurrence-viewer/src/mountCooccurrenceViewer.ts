@@ -9,7 +9,7 @@ import {
   writeLink,
   type CooccurrenceFile,
   type CooccurrenceFilterCounts,
-} from '@anytime-markdown/graph-core';
+} from '@anytime-trial/graph-core';
 import type {
   CacheDecision,
   CardLayoutState,

@@ -7,10 +7,10 @@
  * React / JSX を import しない。
  */
 
-import { ensureStyle, svgIcon } from "@anytime-markdown/ui-core/dom";
-import { createSkeleton } from "@anytime-markdown/ui-core/Skeleton";
-import { createIconButton } from "@anytime-markdown/ui-core/IconButton";
-import { createTooltip } from "@anytime-markdown/ui-core/Tooltip";
+import { ensureStyle, svgIcon } from "@anytime-trial/ui-core/dom";
+import { createSkeleton } from "@anytime-trial/ui-core/Skeleton";
+import { createIconButton } from "@anytime-trial/ui-core/IconButton";
+import { createTooltip } from "@anytime-trial/ui-core/Tooltip";
 import type { EmbedProviders } from "../../types/embedProvider";
 import {
   DRAWIO_EMBED_ORIGIN,

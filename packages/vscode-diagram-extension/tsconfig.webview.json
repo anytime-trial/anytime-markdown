@@ -8,11 +8,11 @@
     "isolatedModules": true,
     "outDir": "out/webview",
     "paths": {
-      "@anytime-markdown/diagram-core": ["../../libs/diagram-core/src/index.ts"],
-      "@anytime-markdown/diagram-core/*": ["../../libs/diagram-core/*"],
+      "@anytime-trial/diagram-core": ["../../libs/diagram-core/src/index.ts"],
+      "@anytime-trial/diagram-core/*": ["../../libs/diagram-core/*"],
       "@anytime-markdown/diagram-viewer": ["../diagram-viewer/src/index.ts"],
       "@anytime-markdown/diagram-viewer/*": ["../diagram-viewer/*"],
-      "@anytime-markdown/ui-core/i18n": ["../../libs/ui-core/src/i18n.ts"]
+      "@anytime-trial/ui-core/i18n": ["../../libs/ui-core/src/i18n.ts"]
     }
   },
   "include": [

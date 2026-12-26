@@ -10,9 +10,9 @@
  * vanilla UI 規約: vanilla-ui-conventions.md に従う。
  */
 
-import "@anytime-markdown/chart-core/element"; // <anytime-chart> WC 登録
-import type { ChartKind } from "@anytime-markdown/chart-core";
-import type { ChartSpec } from "@anytime-markdown/chart-core";
+import "@anytime-trial/chart-core/element"; // <anytime-chart> WC 登録
+import type { ChartKind } from "@anytime-trial/chart-core";
+import type { ChartSpec } from "@anytime-trial/chart-core";
 
 export interface ChartPanelOptions {
   /** 現在のテーマを返す getter（静的キャプチャ禁止）。 */

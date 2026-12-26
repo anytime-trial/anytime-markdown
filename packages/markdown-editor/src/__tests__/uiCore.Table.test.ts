@@ -1,5 +1,5 @@
 /**
- * createTable（@anytime-markdown/ui-core/Table）の jsdom ユニットテスト。
+ * createTable（@anytime-trial/ui-core/Table）の jsdom ユニットテスト。
  *
  * 素 DOM の `<table>` ファクトリ。列定義 + 行データから thead/tbody を構築し、
  * テーマ色は `--am-color-*` CSS 変数で追従する。controller 形（update / destroy）。
@@ -9,7 +9,7 @@
 import {
   createTable,
   type TableColumn,
-} from "@anytime-markdown/ui-core/Table";
+} from "@anytime-trial/ui-core/Table";
 
 const columns: ReadonlyArray<TableColumn> = [
   { key: "name", header: "Name" },

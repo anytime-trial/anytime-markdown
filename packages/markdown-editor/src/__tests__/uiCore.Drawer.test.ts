@@ -10,7 +10,7 @@
  * inherit の computed 検証は行わず、el.style.cssText が var(--am-...) を含むことを検証する。
  */
 
-import { createDrawer } from "@anytime-markdown/ui-core/Drawer";
+import { createDrawer } from "@anytime-trial/ui-core/Drawer";
 
 describe("ui-core/Drawer", () => {
   afterEach(() => {

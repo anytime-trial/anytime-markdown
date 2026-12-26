@@ -8,11 +8,11 @@
     "isolatedModules": true,
     "outDir": "out/webview",
     "paths": {
-      "@anytime-markdown/graph-core": ["../../libs/graph-core/src/index.ts"],
-      "@anytime-markdown/graph-core/*": ["../../libs/graph-core/*"],
-      "@anytime-markdown/cooccurrence-viewer": ["../../libs/cooccurrence-viewer/src/index.ts"],
-      "@anytime-markdown/cooccurrence-viewer/*": ["../../libs/cooccurrence-viewer/*"],
-      "@anytime-markdown/vscode-common/webview": ["../../libs/vscode-common/src/webview/index.ts"]
+      "@anytime-trial/graph-core": ["../../libs/graph-core/src/index.ts"],
+      "@anytime-trial/graph-core/*": ["../../libs/graph-core/*"],
+      "@anytime-trial/cooccurrence-viewer": ["../../libs/cooccurrence-viewer/src/index.ts"],
+      "@anytime-trial/cooccurrence-viewer/*": ["../../libs/cooccurrence-viewer/*"],
+      "@anytime-trial/vscode-common/webview": ["../../libs/vscode-common/src/webview/index.ts"]
     }
   },
   "include": [

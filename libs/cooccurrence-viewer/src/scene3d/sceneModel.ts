@@ -1,4 +1,4 @@
-import { LINK_DIRECTION } from '@anytime-markdown/graph-core';
+import { LINK_DIRECTION } from '@anytime-trial/graph-core';
 import { computeNeighborhoodHighlight, isNodeLit, type HighlightSelection } from '../render/highlight';
 import { LINK_DIM_ALPHA, visibleAlpha } from '../render/drawGraph';
 import { buildNodeLookup, linkEndpoints } from '../render/nodeLookup';

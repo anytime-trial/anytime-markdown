@@ -12,7 +12,7 @@
  * - a11y: `role="img"` + `aria-label`（タイトル + 系列要約）
  */
 
-import { HTMLElementBase } from "@anytime-markdown/ui-core/ssrSafeElement";
+import { HTMLElementBase } from "@anytime-trial/ui-core/ssrSafeElement";
 
 import type { ChartSpec, PaletteKey } from "./types";
 import { ChartView } from "./viewer/ChartView";

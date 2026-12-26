@@ -30,7 +30,7 @@ import {
   createToggleButton,
   createToggleButtonGroup,
   svgIcon,
-} from "@anytime-markdown/ui-core";
+} from "@anytime-trial/ui-core";
 import {
   PAPER_MARGIN_MAX,
   PAPER_MARGIN_MIN,

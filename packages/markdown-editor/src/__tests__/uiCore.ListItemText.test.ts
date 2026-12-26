@@ -7,7 +7,7 @@
  * 色の computed 値は検証しない。代わりに el.style.cssText の内容を検証する。
  */
 
-import { createListItemText } from "@anytime-markdown/ui-core/ListItemText";
+import { createListItemText } from "@anytime-trial/ui-core/ListItemText";
 
 describe("ui-core/ListItemText", () => {
   afterEach(() => {

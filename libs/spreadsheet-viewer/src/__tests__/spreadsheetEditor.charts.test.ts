@@ -10,8 +10,8 @@
  */
 
 import { mountSpreadsheetEditor } from "../vanilla/spreadsheetEditor";
-import { createInMemorySheetAdapter } from "@anytime-markdown/spreadsheet-core";
-import type { TableRange } from "@anytime-markdown/chart-core";
+import { createInMemorySheetAdapter } from "@anytime-trial/spreadsheet-core";
+import type { TableRange } from "@anytime-trial/chart-core";
 import type { ChartDefinition } from "../vanilla/chartLayer.types";
 
 // canvas と ResizeObserver をモック（jsdom で未定義のため）

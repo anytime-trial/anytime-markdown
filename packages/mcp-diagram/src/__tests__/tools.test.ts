@@ -7,7 +7,7 @@ import { readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { DEFAULT_DIAGRAM_SPACING, parseDiagramFileStrict } from '@anytime-markdown/diagram-core';
+import { DEFAULT_DIAGRAM_SPACING, parseDiagramFileStrict } from '@anytime-trial/diagram-core';
 
 import { readDiagram } from '../tools/readDiagram';
 import { setDiagramLayout, writeDiagram } from '../tools/writeDiagram';

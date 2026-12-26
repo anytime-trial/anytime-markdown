@@ -1,4 +1,4 @@
-import type { SheetAdapter, SheetSnapshot } from "@anytime-markdown/spreadsheet-core";
+import type { SheetAdapter, SheetSnapshot } from "@anytime-trial/spreadsheet-core";
 
 export interface MockSheetAdapter extends SheetAdapter {
   readonly getCalls: ReadonlyArray<{ method: string; args: readonly unknown[] }>;

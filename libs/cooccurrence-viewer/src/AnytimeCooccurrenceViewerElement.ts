@@ -22,9 +22,9 @@
  * 必要なため既定では無効で、`options.capabilities` で明示的に有効化する。
  */
 
-import type { CooccurrenceFile } from '@anytime-markdown/graph-core';
-import { ensureStyle } from '@anytime-markdown/ui-core/dom';
-import { HTMLElementBase } from '@anytime-markdown/ui-core/ssrSafeElement';
+import type { CooccurrenceFile } from '@anytime-trial/graph-core';
+import { ensureStyle } from '@anytime-trial/ui-core/dom';
+import { HTMLElementBase } from '@anytime-trial/ui-core/ssrSafeElement';
 
 import { mountCooccurrenceViewer } from './mountCooccurrenceViewer';
 import type {

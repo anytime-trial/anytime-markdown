@@ -40,7 +40,7 @@ import {
   createTooltip,
   ensureStyle,
   svgIcon,
-} from "@anytime-markdown/ui-core";
+} from "@anytime-trial/ui-core";
 import {
   ICON,
   mkDivider,

@@ -1,7 +1,7 @@
 /**
  * @jest-environment jsdom
  */
-import type { CooccurrenceFile } from '@anytime-markdown/graph-core';
+import type { CooccurrenceFile } from '@anytime-trial/graph-core';
 import { createCooccurrenceT } from '../i18n/createCooccurrenceT';
 import { createAddElementPopup, type AddElementSubmitValues } from '../ui/AddElementPopup';
 

@@ -1,4 +1,4 @@
-// @anytime-markdown/markdown-catalog — フォルダ索引生成
+// @anytime-trial/markdown-catalog — フォルダ索引生成
 
 export { parseMatter, stringifyMatter } from './parseMatter';
 

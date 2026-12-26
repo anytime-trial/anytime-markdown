@@ -5,7 +5,7 @@ import {
   renameCooccurrenceSlice,
   type CooccurrenceEditResult,
   type CooccurrenceFile,
-} from '@anytime-markdown/graph-core';
+} from '@anytime-trial/graph-core';
 import type { CooccurrenceT } from '../i18n/createCooccurrenceT';
 import type { TimelineViewState } from '../types';
 import { createPanelButton, ensureButtonBaseStyles } from './buttonBaseStyle';

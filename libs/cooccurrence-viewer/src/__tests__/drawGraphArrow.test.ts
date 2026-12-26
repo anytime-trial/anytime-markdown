@@ -1,4 +1,4 @@
-import { LINK_DIRECTION, type LinkDirection } from '@anytime-markdown/graph-core';
+import { LINK_DIRECTION, type LinkDirection } from '@anytime-trial/graph-core';
 import { drawGraph } from '../render/drawGraph';
 import { ARROW_TIP_GAP } from '../render/scales';
 import type { CooccurrenceTheme } from '../theme/readTheme';

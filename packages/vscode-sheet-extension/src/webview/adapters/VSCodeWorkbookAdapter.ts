@@ -1,4 +1,4 @@
-import type { CellAlign, SheetSnapshot, WorkbookAdapter, WorkbookSnapshot } from '@anytime-markdown/spreadsheet-viewer';
+import type { CellAlign, SheetSnapshot, WorkbookAdapter, WorkbookSnapshot } from '@anytime-trial/spreadsheet-viewer';
 import { getVscodeApi } from './vscodeApi';
 
 const EMPTY_WORKBOOK: WorkbookSnapshot = {

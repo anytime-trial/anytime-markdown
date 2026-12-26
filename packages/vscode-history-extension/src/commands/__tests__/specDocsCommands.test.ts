@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { TimelineProvider } from '@anytime-markdown/vscode-common';
+import { TimelineProvider } from '@anytime-trial/vscode-common';
 import { ChangesProvider } from '../../providers/ChangesProvider';
 import { SpecDocsItem, SpecDocsProvider, SpecDocsRootItem } from '../../providers/SpecDocsProvider';
 import { registerSpecDocsCommands } from '../specDocsCommands';

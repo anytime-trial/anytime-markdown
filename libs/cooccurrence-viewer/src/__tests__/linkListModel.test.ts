@@ -1,4 +1,4 @@
-import { LINK_DIRECTION, type CooccurrenceLinkTuple } from '@anytime-markdown/graph-core';
+import { LINK_DIRECTION, type CooccurrenceLinkTuple } from '@anytime-trial/graph-core';
 import { directionSymbol, filterLinkRows } from '../ui/linkListModel';
 
 const nodes = [{ label: '納期遅延' }, { label: '仕様変更' }, { label: '人員不足' }];

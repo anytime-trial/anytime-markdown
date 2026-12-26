@@ -1,4 +1,4 @@
-import { BARNES_HUT_LAYOUT_ALGORITHM_VERSION } from '@anytime-markdown/graph-core';
+import { BARNES_HUT_LAYOUT_ALGORITHM_VERSION } from '@anytime-trial/graph-core';
 import { computeLayoutSync } from '../layout/runLayout';
 
 type LayoutWorkerRequest = {

@@ -45,7 +45,7 @@ for (const d of dirs) {
   counted++;
   for (const field of ["dependencies", "devDependencies"]) {
     for (const [name, version] of Object.entries(pkg[field] ?? {})) {
-      if (name.startsWith("@anytime-markdown/")) continue;
+      if (name.startsWith("@anytime-markdown/") || name.startsWith("@anytime-trial/")) continue;
       if (!modules.has(name)) modules.set(name, new Map());
       const versions = modules.get(name);
       versions.set(version, [...(versions.get(version) ?? []), d]);

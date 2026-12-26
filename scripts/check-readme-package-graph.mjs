@@ -21,7 +21,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { listWorkspaceDirs } from './workspace-roots.mjs';
+import { listWorkspaceDirs, workspacePackageBaseName } from './workspace-roots.mjs';
 
 /** 図のノード ID -> 実パッケージ名。複数を 1 ノードに束ねている場合は配列。 */
 export const ID_TO_PKG = {
@@ -59,8 +59,8 @@ export function collectInternalDeps(repoRoot) {
     if (!existsSync(manifest)) continue;
     const json = JSON.parse(readFileSync(manifest, 'utf8'));
     const deps = Object.keys({ ...json.dependencies, ...json.devDependencies })
-      .filter((name) => name.startsWith('@anytime-markdown/'))
-      .map((name) => name.slice('@anytime-markdown/'.length));
+      .map(workspacePackageBaseName)
+      .filter((name) => name !== undefined);
     map.set(entry, new Set(deps));
   }
   return map;

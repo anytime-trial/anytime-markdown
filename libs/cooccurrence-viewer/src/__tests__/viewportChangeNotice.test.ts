@@ -1,7 +1,7 @@
 /**
  * @jest-environment jsdom
  */
-import { computeSpecHash, type CooccurrenceFile } from '@anytime-markdown/graph-core';
+import { computeSpecHash, type CooccurrenceFile } from '@anytime-trial/graph-core';
 import { mountCooccurrenceViewer } from '../mountCooccurrenceViewer';
 import type { ViewportBounds } from '../types';
 

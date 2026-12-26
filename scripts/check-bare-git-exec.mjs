@@ -87,7 +87,7 @@ function main() {
   }
   if (violations.length > 0) {
     console.error(
-      "  → @anytime-markdown/process-core/gitExecutable の resolveGitExecutable() で絶対パスへ解決してから渡すこと",
+      "  → @anytime-trial/process-core/gitExecutable の resolveGitExecutable() で絶対パスへ解決してから渡すこと",
     );
     process.exit(1);
   }

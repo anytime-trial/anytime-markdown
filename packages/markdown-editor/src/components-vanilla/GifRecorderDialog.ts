@@ -33,7 +33,7 @@ import {
   svgIcon,
   type ProgressBarHandle,
   type TextFieldHandle,
-} from "@anytime-markdown/ui-core";
+} from "@anytime-trial/ui-core";
 import {
   type CropRect,
   encodeGif,

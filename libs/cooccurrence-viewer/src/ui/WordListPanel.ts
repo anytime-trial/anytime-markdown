@@ -14,7 +14,7 @@ import {
   setCooccurrenceNodeSliceValue,
   type CooccurrenceEditResult,
   type CooccurrenceFile,
-} from '@anytime-markdown/graph-core';
+} from '@anytime-trial/graph-core';
 import type { CooccurrenceT } from '../i18n/createCooccurrenceT';
 import { computeVisibleWindow } from './virtualList';
 import { createPanelButton, ensureButtonBaseStyles } from './buttonBaseStyle';

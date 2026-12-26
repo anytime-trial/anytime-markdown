@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import { randomBytes } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { resolveLocale } from '@anytime-markdown/vscode-common';
+import { resolveLocale } from '@anytime-trial/vscode-common';
 import { resolveRepositoryRoot, scanRepository, resolveDocPath } from '../noteGraph/scan';
 import { addRelatedEntry, isSafeRelPath } from '../noteGraph/frontmatter';
 import { coerceRelationType, type RelationType } from '../noteGraph/relations';

@@ -9,8 +9,8 @@
     "isolatedModules": true,
     "declaration": true,
     "paths": {
-      "@anytime-markdown/diagram-core": ["../../libs/diagram-core/src/index.ts"],
-      "@anytime-markdown/ui-core/i18n": ["../../libs/ui-core/src/i18n.ts"]
+      "@anytime-trial/diagram-core": ["../../libs/diagram-core/src/index.ts"],
+      "@anytime-trial/ui-core/i18n": ["../../libs/ui-core/src/i18n.ts"]
     }
   },
   "include": ["src/**/*"]

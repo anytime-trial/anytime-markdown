@@ -24,7 +24,7 @@ jest.mock("@anytime-markdown/markdown-editor", () => ({
   ...jest.requireActual("@anytime-markdown/markdown-editor/internal/chrome/blockChrome"),
   ...jest.requireActual("@anytime-markdown/markdown-editor/internal/chrome/vanillaToolbar"),
   ...jest.requireActual("@anytime-markdown/markdown-editor/internal/utils/embedInfoString"),
-  ...jest.requireActual("@anytime-markdown/ui-core"),
+  ...jest.requireActual("@anytime-trial/ui-core"),
   SCREENMOCK_SAMPLES: jest.requireActual("@anytime-markdown/markdown-editor/internal/constants/samples")
     .SCREENMOCK_SAMPLES,
   PREVIEW_MAX_HEIGHT: 400,

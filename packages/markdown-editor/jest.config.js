@@ -28,14 +28,14 @@ const config = {
     // マップは ui-core の exports から導出する。
     // （markdown-editor は graph-core を直接使わず ui-core のみ消費する。）
     ...buildModuleNameMapperFromExports({
-      packageName: "@anytime-markdown/ui-core",
+      packageName: "@anytime-trial/ui-core",
       exports: require("../../libs/ui-core/package.json").exports,
       rootToken: "<rootDir>/../../libs/ui-core",
       conditions: JSDOM_CONDITIONS,
     }),
     // diagram-core（系図の純ロジック）も src を直接公開する。ui-core と同じ理由で兄弟ソースへ明示マップする。
     ...buildModuleNameMapperFromExports({
-      packageName: "@anytime-markdown/diagram-core",
+      packageName: "@anytime-trial/diagram-core",
       exports: require("../../libs/diagram-core/package.json").exports,
       rootToken: "<rootDir>/../../libs/diagram-core",
       conditions: JSDOM_CONDITIONS,

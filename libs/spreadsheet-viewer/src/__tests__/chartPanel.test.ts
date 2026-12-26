@@ -57,7 +57,7 @@ afterAll(() => {
 });
 
 import { createChartPanel } from "../ui-vanilla/chartPanel";
-import type { ChartSpec } from "@anytime-markdown/chart-core";
+import type { ChartSpec } from "@anytime-trial/chart-core";
 
 const MOCK_SPEC: ChartSpec = {
   kind: "line",

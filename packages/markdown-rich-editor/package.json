@@ -17,15 +17,15 @@
     "test": "jest --passWithNoTests"
   },
   "dependencies": {
-    "@anytime-markdown/chart-core": "*",
-    "@anytime-markdown/diagram-core": "*",
+    "@anytime-trial/chart-core": "*",
+    "@anytime-trial/diagram-core": "*",
     "@anytime-markdown/diagram-viewer": "*",
-    "@anytime-markdown/graph-core": "*",
+    "@anytime-trial/graph-core": "*",
     "@anytime-markdown/markdown-core": "*",
     "@anytime-markdown/markdown-editor": "*",
-    "@anytime-markdown/spreadsheet-core": "*",
-    "@anytime-markdown/spreadsheet-viewer": "*",
-    "@anytime-markdown/ui-core": "*",
+    "@anytime-trial/spreadsheet-core": "*",
+    "@anytime-trial/spreadsheet-viewer": "*",
+    "@anytime-trial/ui-core": "*",
     "lowlight": "3.3.0",
     "markdown-it": "14.3.3"
   },

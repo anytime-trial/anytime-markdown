@@ -1,4 +1,4 @@
-import type { CooccurrenceSlice } from '@anytime-markdown/graph-core';
+import type { CooccurrenceSlice } from '@anytime-trial/graph-core';
 import type { EditableGroup } from './editableGroup';
 
 /**

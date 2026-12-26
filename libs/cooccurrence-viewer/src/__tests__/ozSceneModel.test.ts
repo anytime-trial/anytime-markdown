@@ -1,4 +1,4 @@
-import { LINK_DIRECTION } from '@anytime-markdown/graph-core';
+import { LINK_DIRECTION } from '@anytime-trial/graph-core';
 import { buildOzSceneModel, LAYER_Z_PITCH, PILL_MAX } from '../scene3d/sceneModel';
 import type { RenderGraph, RenderLayer, RenderLink, RenderNode, RenderTimeLink } from '../types';
 

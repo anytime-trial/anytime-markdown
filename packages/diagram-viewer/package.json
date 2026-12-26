@@ -16,8 +16,8 @@
     "build": "node esbuild.mjs"
   },
   "dependencies": {
-    "@anytime-markdown/diagram-core": "*",
-    "@anytime-markdown/ui-core": "*"
+    "@anytime-trial/diagram-core": "*",
+    "@anytime-trial/ui-core": "*"
   },
   "devDependencies": {
     "@types/jest": "30.0.0",

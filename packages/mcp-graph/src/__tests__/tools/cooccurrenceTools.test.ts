@@ -1,7 +1,7 @@
 import fs from 'fs/promises';
 import path from 'path';
 import os from 'os';
-import { parseCoocFile } from '@anytime-markdown/graph-core/presets/cooccurrenceFile';
+import { parseCoocFile } from '@anytime-trial/graph-core/presets/cooccurrenceFile';
 import { writeCooccurrence, type WriteCooccurrenceInput } from '../../tools/writeCooccurrence';
 import { readCooccurrence } from '../../tools/readCooccurrence';
 

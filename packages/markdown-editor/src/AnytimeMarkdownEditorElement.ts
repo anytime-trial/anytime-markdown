@@ -18,7 +18,7 @@
  * （markdown-rich-editor の `AnytimeMarkdownRichEditorElement`）。
  */
 
-import { HTMLElementBase } from "@anytime-markdown/ui-core/ssrSafeElement";
+import { HTMLElementBase } from "@anytime-trial/ui-core/ssrSafeElement";
 
 import {
   mountVanillaMarkdownEditor,

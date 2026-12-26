@@ -4,8 +4,8 @@ import type {
   DataRange,
   SheetAdapter,
   SheetSnapshot,
-} from "@anytime-markdown/spreadsheet-core";
-import type { TableRange } from "@anytime-markdown/chart-core";
+} from "@anytime-trial/spreadsheet-core";
+import type { TableRange } from "@anytime-trial/chart-core";
 
 import type { SpreadsheetT } from "../i18n/createSpreadsheetT";
 import { parseClipboardTsv, readTsvFromClipboard, writeTsvToClipboard } from "./clipboard";

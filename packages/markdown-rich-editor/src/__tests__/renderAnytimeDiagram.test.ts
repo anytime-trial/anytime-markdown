@@ -47,7 +47,7 @@ jest.mock("@anytime-markdown/markdown-editor", () => ({
 
 import { renderCodeBlockPreview } from "../components/codeblock/codeBlockPreview";
 
-import { createEmptyDiagramDocument } from "@anytime-markdown/diagram-core";
+import { createEmptyDiagramDocument } from "@anytime-trial/diagram-core";
 import { mountAnytimeDiagramPreview } from "../utils/anytimeDiagramPreview";
 import { extractDiagramAltText } from "../utils/diagramAltText";
 

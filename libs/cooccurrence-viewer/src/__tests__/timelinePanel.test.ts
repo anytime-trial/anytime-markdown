@@ -6,7 +6,7 @@ import {
   computeSpecHash,
   readCooccurrenceSliceValue,
   type CooccurrenceFile,
-} from '@anytime-markdown/graph-core';
+} from '@anytime-trial/graph-core';
 import { mountCooccurrenceViewer } from '../mountCooccurrenceViewer';
 import type { CooccurrenceViewerHandle } from '../types';
 

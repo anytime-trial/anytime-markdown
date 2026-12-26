@@ -1,11 +1,11 @@
-import { mountSpreadsheetGrid } from "@anytime-markdown/spreadsheet-viewer";
+import { mountSpreadsheetGrid } from "@anytime-trial/spreadsheet-viewer";
 import type { Editor } from "@anytime-markdown/markdown-core";
 
 import { createTiptapSheetAdapter } from "../spreadsheet/TiptapSheetAdapter";
 import type { TranslationFn } from "../types";
-import { createDialog, nextDialogTitleId } from "@anytime-markdown/ui-core/Dialog";
-import { confirmWithDialog } from "@anytime-markdown/ui-core/confirmDialog";
-import { createIconButton } from "@anytime-markdown/ui-core/IconButton";
+import { createDialog, nextDialogTitleId } from "@anytime-trial/ui-core/Dialog";
+import { confirmWithDialog } from "@anytime-trial/ui-core/confirmDialog";
+import { createIconButton } from "@anytime-trial/ui-core/IconButton";
 
 /**
  * 表の全画面スプレッドシート編集ダイアログ（旧 React TableDialogHost の vanilla 版）。

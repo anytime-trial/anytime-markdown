@@ -1,4 +1,4 @@
-import type { CooccurrenceSlice } from '@anytime-markdown/graph-core';
+import type { CooccurrenceSlice } from '@anytime-trial/graph-core';
 import type { LayerAxis, RenderLayer } from '../types';
 import type { Bounds } from '../viewport/viewport';
 

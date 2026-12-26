@@ -1,4 +1,4 @@
-import { LINK_DIRECTION } from '@anytime-markdown/graph-core';
+import { LINK_DIRECTION } from '@anytime-trial/graph-core';
 import type { RenderGraph, RenderNode } from '../types';
 import { computeNeighborhoodHighlight, isNodeLit, timeLinkLit } from '../render/highlight';
 

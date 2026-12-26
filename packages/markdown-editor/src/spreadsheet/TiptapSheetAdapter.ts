@@ -2,7 +2,7 @@ import type {
   CellAlign,
   SheetAdapter,
   SheetSnapshot,
-} from "@anytime-markdown/spreadsheet-viewer";
+} from "@anytime-trial/spreadsheet-viewer";
 import type { Node as PMNode } from "@anytime-markdown/markdown-pm/model";
 import type { Editor } from "@anytime-markdown/markdown-core";
 

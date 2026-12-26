@@ -29,7 +29,7 @@ const extensionConfig = {
     rules: [
       {
         test: /\.ts$/,
-        exclude: /node_modules[\\/](?!@anytime-markdown[\\/](graph-core|vscode-common))/,
+        exclude: /node_modules[\\/](?!@anytime-(?:markdown|trial)[\\/](graph-core|vscode-common))/,
         use: [{
           loader: 'ts-loader',
           options: {
@@ -62,7 +62,7 @@ const webviewConfig = {
     rules: [
       {
         test: /\.tsx?$/,
-        exclude: /node_modules[\\/](?!@anytime-markdown[\\/](graph-core|cooccurrence-viewer|vscode-common))/,
+        exclude: /node_modules[\\/](?!@anytime-(?:markdown|trial)[\\/](graph-core|cooccurrence-viewer|vscode-common))/,
         use: [
           {
             loader: 'ts-loader',
@@ -111,14 +111,14 @@ const mcpGraphServerConfig = {
       // 「ビルドは通るが取り込まれたソースが別ツリー」という発見の遅い壊れ方をする。
       // そのため graph-core の exports 全 subpath を漏れなく張る。
       // **graph-core の exports を変更したらここも更新すること。**
-      '@anytime-markdown/graph-core/types': path.resolve(__dirname, '../../libs/graph-core/src/types.ts'),
-      '@anytime-markdown/graph-core/engine': path.resolve(__dirname, '../../libs/graph-core/src/engine/index.ts'),
-      '@anytime-markdown/graph-core/state': path.resolve(__dirname, '../../libs/graph-core/src/state/index.ts'),
-      '@anytime-markdown/graph-core/viewer': path.resolve(__dirname, '../../libs/graph-core/src/viewer/index.ts'),
-      '@anytime-markdown/graph-core/element': path.resolve(__dirname, '../../libs/graph-core/src/element.ts'),
-      '@anytime-markdown/graph-core/io': path.resolve(__dirname, '../../libs/graph-core/src/io'),
-      '@anytime-markdown/graph-core/presets': path.resolve(__dirname, '../../libs/graph-core/src/presets'),
-      '@anytime-markdown/graph-core$': path.resolve(__dirname, '../../libs/graph-core/src/index.ts'),
+      '@anytime-trial/graph-core/types': path.resolve(__dirname, '../../libs/graph-core/src/types.ts'),
+      '@anytime-trial/graph-core/engine': path.resolve(__dirname, '../../libs/graph-core/src/engine/index.ts'),
+      '@anytime-trial/graph-core/state': path.resolve(__dirname, '../../libs/graph-core/src/state/index.ts'),
+      '@anytime-trial/graph-core/viewer': path.resolve(__dirname, '../../libs/graph-core/src/viewer/index.ts'),
+      '@anytime-trial/graph-core/element': path.resolve(__dirname, '../../libs/graph-core/src/element.ts'),
+      '@anytime-trial/graph-core/io': path.resolve(__dirname, '../../libs/graph-core/src/io'),
+      '@anytime-trial/graph-core/presets': path.resolve(__dirname, '../../libs/graph-core/src/presets'),
+      '@anytime-trial/graph-core$': path.resolve(__dirname, '../../libs/graph-core/src/index.ts'),
     },
   },
   module: {

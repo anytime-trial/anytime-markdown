@@ -33,7 +33,7 @@ jest.mock(
 const mockRenderThinkingDiagramSvg = jest.fn((_code: string, _isDark: boolean): string => {
   throw new Error("not a valid anytime-thinking-model DSL");
 });
-jest.mock("@anytime-markdown/graph-core", () => ({
+jest.mock("@anytime-trial/graph-core", () => ({
   renderThinkingDiagramSvg: (code: string, isDark: boolean) => mockRenderThinkingDiagramSvg(code, isDark),
 }));
 

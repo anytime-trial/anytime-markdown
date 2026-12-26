@@ -1,4 +1,4 @@
-import { BARNES_HUT_LAYOUT_ALGORITHM_VERSION, computeSpecHash, type CooccurrenceFile } from '@anytime-markdown/graph-core';
+import { BARNES_HUT_LAYOUT_ALGORITHM_VERSION, computeSpecHash, type CooccurrenceFile } from '@anytime-trial/graph-core';
 import { evaluateLayoutCache } from '../layout/cache';
 
 function baseFile(): CooccurrenceFile {

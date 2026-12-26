@@ -16,11 +16,11 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 
-import { listWorkspaceDirs } from '../workspace-roots.mjs';
+import { listWorkspaceDirs, workspacePackageBaseName } from '../workspace-roots.mjs';
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(SCRIPT_DIR, '..', '..');
-const SCOPE = '@anytime-markdown/';
+const isWorkspacePackage = (name) => workspacePackageBaseName(name) !== undefined;
 
 function log(message) {
   process.stdout.write(`[build-deps] ${message}\n`);
@@ -63,8 +63,8 @@ function loadWorkspacePackages() {
       log(`WARN: ${pkgPath} の読み込みに失敗: ${err.message}`);
       continue;
     }
-    if (!json.name || !json.name.startsWith(SCOPE)) continue;
-    const deps = Object.keys(json.dependencies || {}).filter((d) => d.startsWith(SCOPE));
+    if (!json.name || !isWorkspacePackage(json.name)) continue;
+    const deps = Object.keys(json.dependencies || {}).filter(isWorkspacePackage);
     byName.set(json.name, {
       name: json.name,
       dir,
@@ -115,7 +115,7 @@ function main() {
   }
 
   const extPkg = readJson(extPkgPath);
-  const rootDeps = Object.keys(extPkg.dependencies || {}).filter((d) => d.startsWith(SCOPE));
+  const rootDeps = Object.keys(extPkg.dependencies || {}).filter(isWorkspacePackage);
   const byName = loadWorkspacePackages();
 
   const ordered = topoOrderedClosure(rootDeps, byName);

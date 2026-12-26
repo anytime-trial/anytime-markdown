@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
+import { PUBLISHED_SCOPE, workspacePackageBaseName } from '../workspace-roots.mjs';
 import { publicEntries } from './manifest.mjs';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
@@ -24,7 +25,7 @@ for (const { name, manifest } of libraries) {
   });
 
   test(`${name}: 公開に要る name・version・description・license を持つ`, () => {
-    assert.equal(manifest.name, `@anytime-markdown/${name}`);
+    assert.equal(manifest.name, `${PUBLISHED_SCOPE}${name}`);
     assert.match(manifest.version, /^\d+\.\d+\.\d+$/);
     assert.ok(manifest.description?.length > 0);
     assert.equal(manifest.license, 'MIT');
@@ -38,7 +39,7 @@ for (const { name, manifest } of libraries) {
   });
 
   test(`${name}: 内部パッケージへの依存は libs/ の中だけ`, () => {
-    const internal = Object.keys(manifest.dependencies ?? {}).filter((dep) => dep.startsWith('@anytime-markdown/'));
+    const internal = Object.keys(manifest.dependencies ?? {}).filter((dep) => workspacePackageBaseName(dep) !== undefined);
     const outside = internal.filter((dep) => !libraries.some((lib) => lib.manifest.name === dep));
     assert.deepEqual(outside, []);
   });

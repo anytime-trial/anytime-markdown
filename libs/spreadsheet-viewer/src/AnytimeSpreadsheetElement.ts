@@ -20,8 +20,8 @@ import {
   serializeMarkdownTable,
   type SheetAdapter,
   type SheetSnapshot,
-} from "@anytime-markdown/spreadsheet-core";
-import { HTMLElementBase } from "@anytime-markdown/ui-core/ssrSafeElement";
+} from "@anytime-trial/spreadsheet-core";
+import { HTMLElementBase } from "@anytime-trial/ui-core/ssrSafeElement";
 
 import type { ChartDefinition } from "./vanilla/chartLayer.types";
 import {

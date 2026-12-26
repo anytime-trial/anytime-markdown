@@ -3,7 +3,7 @@
  * 旧 SpreadsheetContextMenu.test.tsx の検証項目を DOM 直検証へ移植する。
  */
 
-import type { ContextMenuState, DataRange } from "@anytime-markdown/spreadsheet-core";
+import type { ContextMenuState, DataRange } from "@anytime-trial/spreadsheet-core";
 
 import { openSpreadsheetContextMenu, type SpreadsheetContextMenuCallbacks } from "../vanilla/contextMenu";
 import { createMockAdapter, type MockSheetAdapter } from "./support/createMockAdapter";

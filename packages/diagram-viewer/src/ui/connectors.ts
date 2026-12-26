@@ -11,7 +11,7 @@
  * ならず、暗い背景で黒い矢尻になりうるため。
  */
 
-import { arrowHeadPath, type ConnectorPointAt, DIAGRAM_LINE_COLORS } from '@anytime-markdown/diagram-core';
+import { arrowHeadPath, type ConnectorPointAt, DIAGRAM_LINE_COLORS } from '@anytime-trial/diagram-core';
 
 import type { DiagramT } from '../i18n';
 import type { DiagramLink } from '../model';

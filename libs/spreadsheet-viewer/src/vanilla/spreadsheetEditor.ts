@@ -2,12 +2,12 @@ import type {
   SheetAdapter,
   SheetSnapshot,
   WorkbookAdapter,
-} from "@anytime-markdown/spreadsheet-core";
+} from "@anytime-trial/spreadsheet-core";
 import {
   createInMemorySheetAdapter,
   parseCsv,
   serializeCsv,
-} from "@anytime-markdown/spreadsheet-core";
+} from "@anytime-trial/spreadsheet-core";
 
 import { createSpreadsheetT, type SpreadsheetT } from "../i18n/createSpreadsheetT";
 import { themeCssVars } from "../ui/tokens";
@@ -43,7 +43,7 @@ function triggerDownload(filename: string, text: string, mime: string): void {
   URL.revokeObjectURL(url);
 }
 
-import type { ChartKind, TableRange } from "@anytime-markdown/chart-core";
+import type { ChartKind, TableRange } from "@anytime-trial/chart-core";
 import { createChartPanel, type ChartPanelHandle } from "../ui-vanilla/chartPanel";
 import { createChartLayer } from "./chartLayer";
 import type { ChartDefinition } from "./chartLayer.types";
@@ -259,7 +259,7 @@ export function mountSpreadsheetEditor(
     // charts 有効時はチャート作成をメニューに出す。状態は単一の chartLayer に集約し、
     // パネル表示は reconcileChartPanels が担う。options.onCreateChart は任意のホストフック。
     const onCreateChartForGrid = chartsEnabled
-      ? (range: import("@anytime-markdown/chart-core").TableRange) => {
+      ? (range: import("@anytime-trial/chart-core").TableRange) => {
           chartLayer?.addChart({ kind: "line", range });
           options.onCreateChart?.(range);
         }

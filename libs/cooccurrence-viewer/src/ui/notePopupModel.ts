@@ -1,4 +1,4 @@
-import { readCooccurrenceNote, readLink, type CooccurrenceFile } from '@anytime-markdown/graph-core';
+import { readCooccurrenceNote, readLink, type CooccurrenceFile } from '@anytime-trial/graph-core';
 import type { NotePopupState } from '../types';
 import type { CooccurrenceT } from '../i18n/createCooccurrenceT';
 import { directionSymbol } from './linkListModel';

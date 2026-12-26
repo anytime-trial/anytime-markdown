@@ -9,7 +9,7 @@
  * テーマ色は {@link themeCssVars} が UI ルート要素へ設定する `--sv-color-*` を参照する。
  */
 
-import { ensureStyle } from "@anytime-markdown/ui-core/dom";
+import { ensureStyle } from "@anytime-trial/ui-core/dom";
 
 const STYLE_ELEMENT_ID = "anytime-spreadsheet-ui-styles";
 

@@ -7,7 +7,7 @@ import fs from 'node:fs/promises';
 import { appendAgentEdit } from '../utils/agentEditLedger';
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
-import { parseMatter, stringifyMatter } from '@anytime-markdown/markdown-catalog';
+import { parseMatter, stringifyMatter } from '@anytime-trial/markdown-catalog';
 import { resolveSecurePath, validateFileExtension } from '../utils/securePath';
 import { assertNoLockViolation } from '../utils/sectionLockGuard';
 import { applyFrontmatterEdits } from './frontmatterText';
