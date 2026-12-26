@@ -25,8 +25,6 @@ const nextConfig: NextConfig = {
   },
   transpilePackages: [
     '@anytime-markdown/markdown-core',
-    '@anytime-markdown/database-core',
-    '@anytime-markdown/database-viewer',
     '@anytime-markdown/cooccurrence-viewer',
     '@anytime-markdown/diagram-core',
     '@anytime-markdown/diagram-viewer',

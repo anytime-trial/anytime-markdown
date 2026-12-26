@@ -1,6 +1,5 @@
 'use client';
 
-import { DatabaseI18nProvider } from '@anytime-markdown/database-viewer';
 import { MarkdownCoreI18nProvider } from '@anytime-markdown/markdown-react-islands';
 import { NextIntlClientProvider } from 'next-intl';
 import { createContext, useCallback, useContext, useMemo } from 'react';
@@ -70,11 +69,9 @@ export function LocaleProvider({ serverLocale, children }: Readonly<LocaleProvid
 
   return (
     <MarkdownCoreI18nProvider locale={locale}>
-      <DatabaseI18nProvider locale={locale}>
-        <NextIntlClientProvider locale={locale} messages={messagesByLocale[locale]} timeZone="UTC">
-          <LocaleSwitchProvider locale={locale}>{children}</LocaleSwitchProvider>
-        </NextIntlClientProvider>
-      </DatabaseI18nProvider>
+      <NextIntlClientProvider locale={locale} messages={messagesByLocale[locale]} timeZone="UTC">
+        <LocaleSwitchProvider locale={locale}>{children}</LocaleSwitchProvider>
+      </NextIntlClientProvider>
     </MarkdownCoreI18nProvider>
   );
 }
