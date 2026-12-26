@@ -16,6 +16,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `registerMcpServerInMcpJson`: registration is now a freshness-checked reconcile instead of a write-if-absent, so stale entries written by older extension versions are refreshed.
 - `mergeMcpJson`: reconciliation now performs a field-level update instead of replacing the whole server entry, preserving user-added fields (e.g. `cwd`) that the generated shape does not know about.
 
+## [0.1.3] - 2026-12-26
+
+### Added
+
+- Entry point `./atomic-write`, which exports only `writeFileAtomic` and does not load `vscode`. Scripts that run outside VS Code (such as a `vscode:uninstall` script) can use it. The entry `.` still exports the same function.
+
 ## [0.1.2] - 2026-05-04
 
 ### Added
