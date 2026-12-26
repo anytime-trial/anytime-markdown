@@ -19,9 +19,6 @@ jest.mock("@anytime-markdown/markdown-editor/i18n/messages", () => ({
 jest.mock("@anytime-markdown/spreadsheet-viewer", () => ({
   SpreadsheetI18nProvider: ({ children }: { children: React.ReactNode }) => children,
 }));
-jest.mock("@anytime-markdown/database-viewer", () => ({
-  DatabaseI18nProvider: ({ children }: { children: React.ReactNode }) => children,
-}));
 
 import { LocaleProvider, useLocaleSwitch } from "../app/[locale]/LocaleProvider";
 import {

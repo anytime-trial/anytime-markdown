@@ -235,7 +235,6 @@ flowchart TD
     WA --> MR
     WA --> MV
     WA --> TV
-    WA --> GV
     WA --> CV
     WA --> CC
     VME --> MR

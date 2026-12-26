@@ -37,9 +37,6 @@ jest.mock('@anytime-markdown/markdown-react-islands', () => ({
   ThemeModeProvider: ({ children }: { children: React.ReactNode }) => children,
   MarkdownCoreI18nProvider: ({ children }: { children: React.ReactNode }) => children,
 }));
-jest.mock('@anytime-markdown/database-viewer', () => ({
-  DatabaseI18nProvider: ({ children }: { children: React.ReactNode }) => children,
-}));
 jest.mock('@anytime-markdown/markdown-editor', () => {
   const preset = { label: 'p', fontFamily: 'sans-serif', displayFont: 'serif', borderRadius: { sm: 4, md: 8, lg: 12 } };
   const color = () => '#000000';

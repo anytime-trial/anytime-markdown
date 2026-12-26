@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Removed
+
+- Removed the graph editor (`/graph`), database viewer (`/database`) and genealogy diagram (`/diagram`) screens. These URLs now return 404. The genealogy fence preview in the Markdown editor is still available.
+
 ## [0.60.0] - 2026-12-26
 
 ### Changed
