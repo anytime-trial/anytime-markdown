@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import createMiddleware from "next-intl/middleware";
 
 import { routing } from "./i18n/routing";
+import { TRAIL_SITE_ORIGIN } from "./lib/trailSite";
 
 const handleI18nRouting = createMiddleware(routing);
 
@@ -63,7 +64,8 @@ export function proxy(request: NextRequest) {
     "worker-src 'self' blob:",
     // docs.google.com: Google Picker のファイル選択 UI は iframe で描画される
     // travel.anytime-trial.com: ランディングの街道マップ紹介欄が本番アプリをプレビュー埋め込みする
-    "frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com https://youtube.com https://www.figma.com https://embed.figma.com https://open.spotify.com https://platform.twitter.com https://viewer.diagrams.net https://app.diagrams.net https://docs.google.com https://drive.google.com https://travel.anytime-trial.com",
+    // trailSite: ランディングの紙面が Anytime Trail のビューアを埋め込む
+    `frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com https://youtube.com https://www.figma.com https://embed.figma.com https://open.spotify.com https://platform.twitter.com https://viewer.diagrams.net https://app.diagrams.net https://docs.google.com https://drive.google.com https://travel.anytime-trial.com ${TRAIL_SITE_ORIGIN}`,
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",

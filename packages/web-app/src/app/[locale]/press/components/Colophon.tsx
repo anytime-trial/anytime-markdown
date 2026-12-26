@@ -1,6 +1,8 @@
 import { Link } from '../../../../i18n/navigation';
 import { useTranslations } from 'next-intl';
 
+import { trailViewerUrl } from '../../../../lib/trailSite';
+import { useLocaleSwitch } from '../../LocaleProvider';
 import styles from '../press.module.css';
 
 const GITHUB_REPO_URL = 'https://github.com/anytime-trial/anytime-markdown';
@@ -9,6 +11,7 @@ const GITHUB_LICENSE_URL =
 
 export function Colophon() {
   const t = useTranslations('press.colophon');
+  const { locale } = useLocaleSwitch();
   const tLanding = useTranslations('Landing');
   const showDocsEdit = process.env.NEXT_PUBLIC_ENABLE_DOCS_EDIT === 'true';
   const showPlaylist = process.env.NEXT_PUBLIC_SHOW_PLAYLIST === '1';
@@ -54,6 +57,11 @@ export function Colophon() {
           <ul>
             <li>
               <Link href="/markdown">{t('onlineEditor')}</Link>
+            </li>
+            <li>
+              <a href={trailViewerUrl('activity', locale)} target="_blank" rel="noopener noreferrer">
+                {t('trailViewer')}
+              </a>
             </li>
             <li>
               <Link href="/report">{tLanding('reportPage')}</Link>

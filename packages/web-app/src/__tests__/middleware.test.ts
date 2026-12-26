@@ -172,6 +172,7 @@ describe("proxy", () => {
       // ランディングの街道マップ紹介欄が本番サイトを iframe で埋め込むため、
       // frame-src から外れると欄が空白のまま描画される（CSP 違反は画面に出ない）
       expect(csp).toContain("https://travel.anytime-trial.com");
+      expect(csp).toMatch(/frame-src [^;]*https:\/\/trail\.anytime-trial\.com(;| )/);
       expect(csp).toContain("object-src 'none'");
     });
   });

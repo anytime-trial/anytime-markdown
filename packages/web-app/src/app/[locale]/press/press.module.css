@@ -770,14 +770,6 @@
     grid-template-columns: 2fr 1fr;
 }
 
-.briefingWithoutEmbed {
-    grid-template-columns: 1fr;
-}
-
-.briefingListActions {
-    margin-top: 16px;
-}
-
 .briefingReversed .briefingHeader {
     order: 1;
 }
@@ -870,6 +862,14 @@
 .root[data-cp-mode='dark'] .plateHalftone::after {
     background-image: radial-gradient(circle at center, var(--rule) 0.5px, transparent 0.9px);
     opacity: 0.22;
+}
+
+/* ── Trail viewer embed ── */
+.trailIframe {
+    display: block;
+    width: 100%;
+    height: clamp(400px, 62vh, 760px);
+    border: 0;
 }
 
 /* ── Agent panel screenshot ───────────────────────────── */

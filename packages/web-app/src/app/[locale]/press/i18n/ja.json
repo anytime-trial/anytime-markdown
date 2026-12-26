@@ -94,6 +94,12 @@
     "caption": "地図（設計書）を読んでラクダ（AI エージェント）が歩き、足跡（Trail の記録）を残しながらオアシス（プロダクト）へ向かう。旅の全体は VS Code の中で起きる。"
   },
   "briefing": {
+    "trailActivityCaption": "作業の量と流れを映すアクティビティ画面。紙面の上でそのまま操作できる＝Anytime Trail",
+    "trailMessageCaption": "セッションのやり取りをたどるメッセージ画面。紙面の上でそのまま操作できる＝Anytime Trail",
+    "trailModelCaption": "コードから描いた C4 モデル図。紙面の上でそのまま操作できる＝Anytime Trail",
+    "trailActivityFrameTitle": "Anytime Trail のアクティビティ画面",
+    "trailMessageFrameTitle": "Anytime Trail のメッセージ画面",
+    "trailModelFrameTitle": "Anytime Trail の C4 モデル画面",
     "markdownCaption": "記法の見本を開いた Markdown ビューア。紙面の上でそのまま読み進められる＝Anytime Markdown",
     "agentCaption": "稼働中の Claude Code セッションを並べた Agent マッピングパネル＝Anytime Agent",
     "shipped": "— shipped",
@@ -173,6 +179,7 @@
     "item6": "EN ／ JA bilingual"
   },
   "cta": {
+    "openViewer": "Open Viewer",
     "onlineEditor": "Online Editor",
     "vsCode": "VS Code Extension",
     "chrome": "Chrome 拡張"
@@ -185,6 +192,7 @@
     "license": "License · MIT",
     "edit": "Edit",
     "onlineEditor": "Anytime Markdown",
+    "trailViewer": "Anytime Trail",
     "releaseTimeline": "Claude Code リリース年表",
     "testStatus": "テスト実施状況",
     "github": "Github",
