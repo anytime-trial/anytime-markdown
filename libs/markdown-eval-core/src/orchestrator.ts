@@ -1,6 +1,6 @@
-import { readFileSync } from 'node:fs';
+import { closeSync, constants, openSync, readFileSync } from 'node:fs';
 
-import { listDocuments, pairDocuments, resolveInside, selectGoldenFiles } from './document';
+import { assertDocumentGlob, listDocuments, pairDocuments, resolveInside, selectGoldenFiles } from './document';
 import { truncate } from './excerpt';
 import { scoreHeuristic } from './heuristic';
 import type { DocumentPair, EvaluateReverseSpecInput, EvaluateReverseSpecOutput, UnreadableDocument } from './types';
@@ -11,14 +11,30 @@ const DEFAULT_MAX_EXCERPT_CHARS = 15000;
 
 type ReadResult = { ok: true; content: string } | { ok: false; reason: string };
 
+/**
+ * 戻り値に載せる失敗の理由。Node のエラーコード（ENOENT など）だけを返す。
+ * エラーメッセージは返さない。candidateDir の絶対パスが入るためである。
+ */
+function errorReason(error: unknown): string {
+  // instanceof Error だけで判定しない。jest の VM など、別の実行環境で作られたエラーを取りこぼす。
+  if (typeof error === 'object' && error !== null && 'code' in error && typeof error.code === 'string') return error.code;
+  return error instanceof Error ? error.name : 'unknown error';
+}
+
 /** candidate の本文を読む。実パスが candidateDir の外にあるファイルは読まない。 */
 function readCandidate(candidateDir: string, relativePath: string): ReadResult {
   try {
     const realPath = resolveInside(candidateDir, relativePath);
     if (realPath === undefined) return { ok: false, reason: 'resolves outside candidateDir' };
-    return { ok: true, content: readFileSync(realPath, 'utf8') };
+    // 確かめた後でファイルがリンクへ差し替えられても、リンク先を読まない。O_NOFOLLOW が無い環境（Windows）では 0 になる。
+    const fd = openSync(realPath, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+    try {
+      return { ok: true, content: readFileSync(fd, 'utf8') };
+    } finally {
+      closeSync(fd);
+    }
   } catch (err) {
-    return { ok: false, reason: err instanceof Error ? err.message : String(err) };
+    return { ok: false, reason: errorReason(err) };
   }
 }
 
@@ -36,6 +52,7 @@ export async function evaluateReverseSpec(
   const documentGlob = input.documentGlob ?? DEFAULT_DOCUMENT_GLOB;
   const excludeGlobs = input.excludeGlobs ?? DEFAULT_EXCLUDE_GLOBS;
   const maxExcerptChars = input.maxExcerptChars ?? DEFAULT_MAX_EXCERPT_CHARS;
+  assertDocumentGlob(documentGlob);
 
   const candidatePaths = await listDocuments(input.candidateDir, documentGlob, excludeGlobs);
   const goldenFiles = selectGoldenFiles(input.goldenFiles, documentGlob, excludeGlobs);

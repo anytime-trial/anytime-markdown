@@ -148,9 +148,15 @@ function readFenceRun(line: string): { character: string; length: number; rest: 
   return { character, length: end - start, rest: line.slice(end) };
 }
 
+/** 半角の空白とタブだけでできているか。 */
+function isBlank(s: string): boolean {
+  for (const ch of s) if (ch !== ' ' && ch !== '\t') return false;
+  return true;
+}
+
 /**
  * 見出しを探す対象の行（コードフェンスと冒頭の frontmatter の外）を返す。
- * フェンスの規則は packages/mcp-markdown の getOutline に合わせる。
+ * フェンスの規則は CommonMark に従う。
  */
 function headingCandidateLines(text: string): string[] {
   const lines = text.split('\n').map((line) => (line.endsWith('\r') ? line.slice(0, -1) : line));
@@ -167,7 +173,7 @@ function headingCandidateLines(text: string): string[] {
     const run = readFenceRun(line);
     if (fence) {
       // 閉じるのは、同じ記号が開始以上の長さで並び、後ろに空白しか無い行である。
-      if (run?.character === fence.character && run.length >= fence.length && run.rest.trim() === '') fence = undefined;
+      if (run?.character === fence.character && run.length >= fence.length && isBlank(run.rest)) fence = undefined;
       continue;
     }
     // ` のフェンスは、情報文字列に ` を含むと開始にならない（インラインコードである）。

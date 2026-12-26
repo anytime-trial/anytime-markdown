@@ -183,3 +183,40 @@ describe('resolveInside', () => {
     expect(() => resolveInside(root, 'none.ja.md')).toThrow();
   });
 });
+
+describe('selectGoldenFiles: candidate の列挙と同じ結果になる', () => {
+  let tmp: string;
+  const paths = ['a.ja.md', '_eval/r.ja.md', 'sub/b.ja.md', 'sub/draft/d.ja.md', '.h/x.ja.md', '.h/y.ja.md'];
+
+  beforeEach(() => {
+    tmp = mkdtempSync(join(tmpdir(), 'mdeval-same-'));
+    for (const p of paths) {
+      mkdirSync(join(tmp, p, '..'), { recursive: true });
+      writeFileSync(join(tmp, p), p);
+    }
+  });
+
+  afterEach(() => {
+    rmSync(tmp, { recursive: true, force: true });
+  });
+
+  const cases: [string, string, string[]][] = [
+    ['既定の除外', '**/*.ja.md', ['_eval/**']],
+    ['フォルダ名だけの除外', '**/*.ja.md', ['_eval']],
+    ['末尾が / の除外', '**/*.ja.md', ['_eval/']],
+    ['深いフォルダの除外', '**/*.ja.md', ['**/draft']],
+    ['1 階層だけの除外', '**/*.ja.md', ['sub/*']],
+    ['空の除外パターン', '**/*.ja.md', ['']],
+    ['否定の除外パターン', '**/*.ja.md', ['!_eval/**']],
+    ['ドットで始まるフォルダを明示した glob', '.h/*.ja.md', ['**/x.ja.md']],
+    ['空の documentGlob', '', []],
+    ['正規化が要る documentGlob', './sub/../sub/*.ja.md', []],
+  ];
+
+  it.each(cases)('%s', async (_name, documentGlob, excludeGlobs) => {
+    const listed = await listDocuments(tmp, documentGlob, excludeGlobs);
+    const golden = paths.map((relativePath) => ({ relativePath, content: '' }));
+    const selected = selectGoldenFiles(golden, documentGlob, excludeGlobs).map((f) => f.relativePath);
+    expect(selected.toSorted()).toEqual(listed.toSorted());
+  });
+});

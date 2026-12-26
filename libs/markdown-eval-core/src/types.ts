@@ -19,9 +19,10 @@ export interface EvaluateReverseSpecInput {
   /**
    * ペアリング対象ファイルの glob (省略時 "**\/*.ja.md")。
    * glob 構文（tinyglobby / picomatch）。candidateDir からの相対。golden の relativePath にも当てる。
+   * 絶対パス、`..` を含むパターン、否定（`!x`）は例外になる。
    */
   documentGlob?: string;
-  /** ペアリング除外パターン (省略時 ["_eval/**"])。golden と candidate の両方に当てる */
+  /** ペアリング除外パターン (省略時 ["_eval/**"])。golden と candidate の両方に当てる。フォルダに合えば、その配下も除く */
   excludeGlobs?: readonly string[];
   /** excerpt 切り出し上限 char 数 (省略時 15000) */
   maxExcerptChars?: number;
@@ -52,7 +53,7 @@ export interface DocumentPair {
 export interface UnreadableDocument {
   /** candidateDir からの相対パス */
   file: string;
-  /** 読めなかった理由 */
+  /** 読めなかった理由。Node のエラーコード（`ENOENT` など）か、`resolves outside candidateDir` */
   reason: string;
 }
 

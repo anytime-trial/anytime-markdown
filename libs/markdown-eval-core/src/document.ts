@@ -1,5 +1,5 @@
 import { existsSync, realpathSync } from 'node:fs';
-import { join, sep } from 'node:path';
+import { isAbsolute, join, posix, sep } from 'node:path';
 
 import picomatch from 'picomatch';
 import { glob } from 'tinyglobby';
@@ -31,19 +31,55 @@ export async function listDocuments(
   return entries;
 }
 
+// tinyglobby が candidate の列挙で picomatch へ渡す設定と同じにする。
+const MATCH_OPTIONS = { dot: false, posix: true } as const;
+
+/** tinyglobby と同じ前処理（末尾の / を落とし、パスを正規化する）をパターンに掛ける。 */
+function normalizePattern(pattern: string): string {
+  return posix.normalize(pattern.endsWith('/') ? pattern.slice(0, -1) : pattern);
+}
+
+/** tinyglobby は否定のパターン（`!x`）を別の意味に読む。extglob の `!(x)` は否定ではない。 */
+function isNegated(pattern: string): boolean {
+  return pattern.startsWith('!') && pattern[1] !== '(';
+}
+
+/**
+ * documentGlob が candidateDir の中だけを指すことを確かめる。違えば例外を投げる。
+ * 絶対パスと `..` は candidateDir の外を列挙でき、否定は列挙の対象を持たない。
+ */
+export function assertDocumentGlob(documentGlob: string): void {
+  const escapesRoot = isAbsolute(documentGlob) || normalizePattern(documentGlob).split('/').includes('..');
+  if (escapesRoot || isNegated(documentGlob)) {
+    throw new Error(`documentGlob must be a relative, non-negated pattern inside candidateDir: ${documentGlob}`);
+  }
+}
+
+/** 相対パス自身と、その祖先フォルダを返す（`a/b/c.md` なら `a`、`a/b`、`a/b/c.md`）。 */
+function selfAndAncestors(relativePath: string): string[] {
+  const parts = relativePath.split('/');
+  return parts.map((_, index) => parts.slice(0, index + 1).join('/'));
+}
+
 /**
  * golden のうち、candidate の列挙と同じ条件（documentGlob に合い、excludeGlobs に合わない）のものを返す。
  * 片側だけを絞ると、除外した文書が「golden にだけある文書」として残る。
+ *
+ * tinyglobby は除外に合ったフォルダの配下を丸ごと飛ばすので、祖先フォルダも除外と照合する。
+ * 空のパターンと否定の除外は、tinyglobby と同じく無視する。
  */
 export function selectGoldenFiles(
   goldenFiles: readonly GoldenFile[],
   documentGlob: string,
   excludeGlobs: readonly string[],
 ): GoldenFile[] {
-  // 照合の設定は、tinyglobby が candidate の列挙で使うものに合わせる。
-  const isDocument = picomatch(documentGlob, { dot: false });
-  const isExcluded = excludeGlobs.length > 0 ? picomatch([...excludeGlobs], { dot: true }) : () => false;
-  return goldenFiles.filter((g) => isDocument(g.relativePath) && !isExcluded(g.relativePath));
+  if (documentGlob === '') return [];
+  const isDocument = picomatch(normalizePattern(documentGlob), MATCH_OPTIONS);
+  const excludes = excludeGlobs.filter((pattern) => pattern !== '' && !isNegated(pattern)).map(normalizePattern);
+  const isExcluded = excludes.length > 0 ? picomatch(excludes, MATCH_OPTIONS) : () => false;
+  return goldenFiles.filter(
+    (g) => isDocument(g.relativePath) && !selfAndAncestors(g.relativePath).some((path) => isExcluded(path)),
+  );
 }
 
 /**

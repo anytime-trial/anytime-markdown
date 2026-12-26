@@ -18,7 +18,7 @@ export {
   scoreHeuristic,
   tokenize,
 } from './heuristic';
-export { listDocuments, pairDocuments, resolveInside, selectGoldenFiles } from './document';
+export { listDocuments, pairDocuments, selectGoldenFiles } from './document';
 export type { MatchedPair, PairResult } from './document';
 export { truncate } from './excerpt';
 export type { TruncateResult } from './excerpt';

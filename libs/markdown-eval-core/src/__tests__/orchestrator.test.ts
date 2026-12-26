@@ -194,4 +194,47 @@ describe('evaluateReverseSpec', () => {
     const r = await evaluateReverseSpec({ goldenFiles: [], candidateDir: tmp });
     expect(r.unreadable).toEqual([]);
   });
+
+  it('列挙された文書の実パスがフォルダの外なら、読まずに unreadable へ返す', async () => {
+    const candidateDir = join(tmp, 'candidate');
+    mkdirSync(candidateDir);
+    writeFileSync(join(tmp, 'secret.txt'), 'TOP-SECRET');
+    symlinkSync(join(tmp, 'secret.txt'), join(candidateDir, 'a.ja.md'));
+    // リンクを辿る列挙に戻った場合や、列挙の後にリンクへ差し替えられた場合を、列挙の結果を固定して作る。
+    const listed = jest.spyOn(documentModule, 'listDocuments').mockResolvedValue(['a.ja.md']);
+    try {
+      const r = await evaluateReverseSpec({
+        goldenFiles: [{ relativePath: 'a.ja.md', content: '# a' }],
+        candidateDir,
+      });
+
+      expect(JSON.stringify(r)).not.toContain('TOP-SECRET');
+      expect(r.pairs).toEqual([]);
+      expect(r.unreadable).toEqual([{ file: 'a.ja.md', reason: 'resolves outside candidateDir' }]);
+    } finally {
+      listed.mockRestore();
+    }
+  });
+
+  it('unreadable の理由に、フォルダの絶対パスを含めない', async () => {
+    const listed = jest.spyOn(documentModule, 'listDocuments').mockResolvedValue(['b.ja.md']);
+    try {
+      const r = await evaluateReverseSpec({
+        goldenFiles: [{ relativePath: 'b.ja.md', content: '# b' }],
+        candidateDir: tmp,
+      });
+      expect(r.unreadable).toEqual([{ file: 'b.ja.md', reason: 'ENOENT' }]);
+    } finally {
+      listed.mockRestore();
+    }
+  });
+
+  it.each([['../*.ja.md'], ['sub/../../*.ja.md'], ['/etc/*.ja.md'], ['!**/*.ja.md']])(
+    'candidateDir の外を指せる documentGlob（%s）を拒否する',
+    async (documentGlob) => {
+      await expect(evaluateReverseSpec({ goldenFiles: [], candidateDir: tmp, documentGlob })).rejects.toThrow(
+        /documentGlob/,
+      );
+    },
+  );
 });
