@@ -19,7 +19,7 @@ interface BriefingItem {
 interface BriefingWithEmbedProps {
   id?: string;
   items: BriefingItem[];
-  embed: ReactNode;
+  embed?: ReactNode;
   /** 図版の写真説明。未指定なら図版にせず、埋め込みを素の枠内に置く（自前の figure を持つフロー図） */
   embedCaption?: string;
   /** 埋め込みが静止画のとき true。網点の印刷写真として見せる */
@@ -32,17 +32,16 @@ interface BriefingWithEmbedProps {
   title: ReactNode;
 }
 
-/** Trail ビューアの図版に付ける写真説明のキー。開くタブごとに説明が変わる */
-type TrailCaptionKey = 'trailActivityCaption' | 'trailMessageCaption' | 'trailModelCaption';
-
 interface BriefingEmbedProps {
   embed: ReactNode;
   embedActions?: ReactNode;
   subtitle?: string;
 }
 
-interface BriefingPrimaryProps extends BriefingEmbedProps {
-  captionKey: TrailCaptionKey;
+interface BriefingPrimaryProps {
+  id?: string;
+  actions: ReactNode;
+  subtitle?: string;
   trailKeys?: readonly (typeof TRAIL_KEYS[number])[];
 }
 
@@ -70,24 +69,26 @@ function BriefingWithEmbed({
 }: Readonly<BriefingWithEmbedProps>) {
   const sectionClass = reversed
     ? `${styles.briefingWithEmbed} ${styles.briefingReversed}`
-    : styles.briefingWithEmbed;
+    : embed ? styles.briefingWithEmbed : `${styles.briefingWithEmbed} ${styles.briefingWithoutEmbed}`;
   return (
     <section className={sectionClass} id={id}>
       <header className={styles.briefingHeader}>
         <span className={styles.briefingHeaderTitle}>{title}</span>
       </header>
-      <div className={styles.briefingLeftStack}>
-        {embedCaption ? (
-          <PressFigure caption={embedCaption} halftone={embedHalftone}>
-            {embed}
-          </PressFigure>
-        ) : (
-          <div className={styles.briefingEmbed}>{embed}</div>
-        )}
-        {embedActions ? (
-          <div className={styles.briefingEmbedActions}>{embedActions}</div>
-        ) : null}
-      </div>
+      {embed ? (
+        <div className={styles.briefingLeftStack}>
+          {embedCaption ? (
+            <PressFigure caption={embedCaption} halftone={embedHalftone}>
+              {embed}
+            </PressFigure>
+          ) : (
+            <div className={styles.briefingEmbed}>{embed}</div>
+          )}
+          {embedActions ? (
+            <div className={styles.briefingEmbedActions}>{embedActions}</div>
+          ) : null}
+        </div>
+      ) : null}
       <div className={styles.briefingMain}>
         {mainIntro}
         <ul className={`${styles.briefingList} ${styles.briefingListInline}`}>
@@ -107,6 +108,9 @@ function BriefingWithEmbed({
             </li>
           ))}
         </ul>
+        {!embed && embedActions ? (
+          <div className={styles.briefingListActions}>{embedActions}</div>
+        ) : null}
       </div>
     </section>
   );
@@ -137,7 +141,7 @@ export function BriefingProcess() {
   );
 }
 
-export function BriefingPrimary({ captionKey, embed, embedActions, subtitle, trailKeys = TRAIL_KEYS }: Readonly<BriefingPrimaryProps>) {
+export function BriefingPrimary({ id, actions, subtitle, trailKeys = TRAIL_KEYS }: Readonly<BriefingPrimaryProps>) {
   const t = useTranslations('VsCode');
   const tBriefing = useTranslations('press.briefing');
   const items: BriefingItem[] = trailKeys.map((key, idx) => ({
@@ -148,11 +152,9 @@ export function BriefingPrimary({ captionKey, embed, embedActions, subtitle, tra
   }));
   return (
     <BriefingWithEmbed
-      id="trail"
-      embedCaption={tBriefing(captionKey)}
+      id={id}
       items={items}
-      embed={embed}
-      embedActions={embedActions}
+      embedActions={actions}
       title={
         <>
           {tBriefing('trailHeader')} <em>{tBriefing('trailHeaderEm')}</em>{subtitle ? ` ${subtitle}` : null}
