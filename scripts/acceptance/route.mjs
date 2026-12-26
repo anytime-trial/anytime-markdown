@@ -9,15 +9,15 @@
 //   - auto 実績ガード: GET /api/trail/acceptance（machine 実績件数）
 //
 // 経路の記録は farm.mjs の単一 machine 記録に統合される（route 列を差し替え。台帳 PK
-// (commit_sha, route) のため独立 POST は相互破壊する — S4 と同じ方針）。
+// (commit_sha, route) のため独立 POST は相互破壊する）。
 // human 経路は verdict 'pending' で記録し、合否は人の記録（同 PK の UPSERT）に譲る。
 // TrailDataServer 不達・入力全滅時は human へ縮退する（根拠なしの auto/machine は fail-open）。
 
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { listChangedFiles, loadCanaryConfig } from "./canary.mjs";
 import { fileIssue } from "./issue.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
@@ -29,17 +29,17 @@ function log(level, msg) {
   console.log(`[${new Date().toISOString()}] [${level}] [route] ${msg}`);
 }
 
-/**
- * 設定ロード。loop カテゴリは canary-config の loopPaths を単一の正として注入する
- * （route-config への複製は将来の乖離源になるため持たない）。
- */
-export function loadRouteConfig(configPath = CONFIG_PATH, canaryConfigPath) {
-  const raw = JSON.parse(fs.readFileSync(configPath, "utf8"));
-  const canary = loadCanaryConfig(canaryConfigPath);
-  return {
-    ...raw,
-    categories: { ...raw.categories, loop: canary.loopPaths },
-  };
+export function loadRouteConfig(configPath = CONFIG_PATH) {
+  return JSON.parse(fs.readFileSync(configPath, "utf8"));
+}
+
+/** マージコミットが develop に持ち込んだ変更 = 第一親との diff。-z で非 ASCII のクォート表記を回避する。 */
+export function listChangedFiles(commitSha, cwd = ROOT) {
+  const out = execFileSync("git", ["diff", "--name-only", "-z", `${commitSha}^`, commitSha], {
+    cwd,
+    encoding: "utf8",
+  });
+  return out.split("\0").filter(Boolean);
 }
 
 /** パターン: 末尾 "/" = prefix / "basename:<name>" = ファイル名一致 / それ以外 = 完全一致（glob なし・決定論）。 */

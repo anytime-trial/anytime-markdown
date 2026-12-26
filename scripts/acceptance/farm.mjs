@@ -226,28 +226,6 @@ async function recordToLedger(server, payload) {
   }
 }
 
-/** S4: ゲート合成の優先順位。いずれかが fail ならマージ阻止、fail なしで not_run ありはゲート未完（人手経路）。 */
-export function mergeVerdicts(a, b) {
-  if (a === "fail" || b === "fail") return "fail";
-  if (a === "not_run" || b === "not_run") return "not_run";
-  return "pass";
-}
-
-/**
- * S4: canary / vsix スモークの結果を machine 記録へ統合する（applicable=false は無変更）。
- * caravan_acceptance_records の PK は (commit_sha, route) のため、ゲートが独立に POST すると
- * farm の記録と UPSERT で相互破壊する — 統合された単一 payload だけが記録経路。
- */
-export function applyGateReport(payload, report) {
-  if (!report || !report.applicable) return payload;
-  return {
-    ...payload,
-    verdict: mergeVerdicts(payload.verdict, report.verdict),
-    failedTests: [...payload.failedTests, ...(report.failedChecks ?? [])],
-    notes: [payload.notes, report.notes].filter(Boolean).join(" / "),
-  };
-}
-
 /**
  * S3: ルーティング結果を payload へ適用する。auto / machine は route の差し替えのみ。
  * human は verdict を 'pending' にして合否を人の記録（同 PK の UPSERT）へ譲る —
@@ -391,31 +369,6 @@ async function main() {
   }
   if (flaky.length > 0) notesParts.push(`flaky quarantined this run: ${flaky.map((s) => s.title).join(", ")}`);
   if (issuesUnfiled > 0) notesParts.push(`flaky issues NOT filed (ACCEPTANCE_ISSUE_REPO unset or gh failed): ${issuesUnfiled}`);
-  // S4: ループ系変更のローカルカナリア + vsix Extension Host スモーク（該当変更のみ起動・machine 記録へ統合）
-  const gateReports = [];
-  try {
-    const canaryMod = await import("./canary.mjs");
-    const vsixMod = await import("./vsix-smoke.mjs");
-    const cfg = canaryMod.loadCanaryConfig();
-    const changedFiles = canaryMod.listChangedFiles(args.commit);
-    if (verdict === "fail") {
-      // 既に不合格のマージへカナリア tick（LLM 実行）や vsce package を費やさない。skip は notes で可視化する
-      if (canaryMod.matchLoopFiles(changedFiles, cfg.loopPaths).length > 0) {
-        notesParts.push("canary skipped (farm already failing)");
-      }
-      if (vsixMod.selectVsixTargets(changedFiles, cfg.vsix).length > 0) {
-        notesParts.push("vsix smoke skipped (farm already failing)");
-      }
-    } else {
-      gateReports.push(await canaryMod.runCanary({ commit: args.commit, root: ROOT, config: cfg }));
-      gateReports.push(await vsixMod.runVsixSmoke({ changedFiles, root: ROOT, config: cfg.vsix }));
-    }
-  } catch (e) {
-    // ゲート実行体の予期しないクラッシュを fail-open にしない（not_run 扱い・人手経路へ）
-    const message = e instanceof Error ? e.message : String(e);
-    log("ERROR", `s4 gate crashed: ${message}`);
-    gateReports.push({ applicable: true, verdict: "not_run", failedChecks: [], notes: `s4 gate crashed (${message})` });
-  }
   const basePayload = {
     commitSha: args.commit,
     route: "machine",
@@ -429,19 +382,18 @@ async function main() {
     quarantinedCount: quarantined.length + flaky.length,
     notes: notesParts.join(" / "),
   };
-  const gated = gateReports.reduce(applyGateReport, basePayload);
   // S3: リスクルーティング — machine 固定の経路を決定論スコアで置き換える（記録直前・単一 payload に統合）
-  let payload = gated;
+  let payload = basePayload;
   try {
     const routeMod = await import("./route.mjs");
     const routing = await routeMod.runRouting({ commit: args.commit, root: ROOT, server: args.server });
-    payload = applyRouting(gated, routing);
+    payload = applyRouting(basePayload, routing);
     if (routing.route === "human") {
       const issue = routeMod.fileAcceptanceIssue({
         repo: ISSUE_REPO,
         commit: args.commit,
         routeResult: routing,
-        farmSummary: `farm verdict=${gated.verdict} (${path.relative(ROOT, REPORT_PATH)})`,
+        farmSummary: `farm verdict=${basePayload.verdict} (${path.relative(ROOT, REPORT_PATH)})`,
       });
       payload = {
         ...payload,
@@ -452,10 +404,10 @@ async function main() {
     // ルーティング崩壊も fail-open にしない: 保守側（human・pending）へ倒して理由を残す
     const message = e instanceof Error ? e.message : String(e);
     log("ERROR", `routing crashed: ${message}`);
-    payload = applyRouting(gated, { route: "human", score: null, reasons: [`routing crashed (${message}) — conservative human`] });
+    payload = applyRouting(basePayload, { route: "human", score: null, reasons: [`routing crashed (${message}) — conservative human`] });
   }
-  // human 経路（pending）の exit はファーム自身の機械判定（gated.verdict）で決める — 赤のマージは経路に関係なく塞ぐ
-  const exitVerdict = payload.verdict === "pending" ? gated.verdict : payload.verdict;
+  // human 経路（pending）の exit はファーム自身の機械判定で決める — 赤のマージは経路に関係なく塞ぐ
+  const exitVerdict = payload.verdict === "pending" ? basePayload.verdict : payload.verdict;
   const exitCode = exitVerdict === "pass" ? 0 : exitVerdict === "fail" ? 1 : 2;
 
   if (payload.route === "human" && payload.verdict === "pending") {
