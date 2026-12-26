@@ -66,6 +66,11 @@ test.describe('HTTP status', () => {
     });
   }
 
+  test('/trail は先読みのリクエストでも転送する', async ({ request }) => {
+    const res = await request.get('/trail', { maxRedirects: 0, headers: { purpose: 'prefetch' } });
+    expect(res.status()).toBe(307);
+  });
+
   test('404 のときも 404 ページの本文が返る', async ({ request }) => {
     // ステータスだけ直して本文が空になっていないことを見る（逆方向の退行）
     const res = await request.get('/markdown/unknown', { maxRedirects: 0 });

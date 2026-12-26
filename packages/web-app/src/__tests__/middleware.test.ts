@@ -129,6 +129,7 @@ describe("proxy", () => {
       ["/trail", "", "https://trail.anytime-trial.com/"],
       ["/en/trail", "", "https://trail.anytime-trial.com/en"],
       ["/ja/trail", "", "https://trail.anytime-trial.com/"],
+      ["/trail/", "", "https://trail.anytime-trial.com/"],
       ["/trail", "?tab=4&c4level=2", "https://trail.anytime-trial.com/?tab=4&c4level=2"],
     ])("redirects %s%s to the viewer", (pathname, search, expected) => {
       proxy(createMockRequest(pathname, search));
@@ -283,6 +284,12 @@ describe("config", () => {
     for (const path of ["/", "/markdown", "/en/markdown", "/report/first-post", "/docs/view"]) {
       expect([path, matches(path)]).toEqual([path, true]);
     }
+  });
+
+  it("handles /trail even for prefetch requests", () => {
+    // proxy を通らない先読みは、ロケールを解決できず 404 になる
+    const unconditional = config.matcher.filter((m: unknown) => typeof m === "string");
+    expect(unconditional).toEqual(["/trail", "/ja/trail", "/en/trail"]);
   });
 
   it("excludes prefetch requests", () => {
