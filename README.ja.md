@@ -174,7 +174,6 @@ flowchart TD
     end
 
     subgraph viewer ["ビューア (Web 埋め込み)"]
-        GV["graph-viewer"]
         SV["spreadsheet-viewer"]
         CV["cooccurrence-viewer"]
     end
@@ -198,7 +197,6 @@ flowchart TD
 
     MR --> MV
     MV --> MC
-    GV --> GC
     SV --> SC
     CV --> GC
     WA --> MR

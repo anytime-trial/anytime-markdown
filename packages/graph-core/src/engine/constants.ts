@@ -238,8 +238,7 @@ export const THICK_EDGE_STROKE_WIDTH = 4;
 /**
  * ミニマップに収めるコンテンツ境界の余白（ワールド単位）。
  *
- * graph-core の GraphView・graph-viewer の簡易ミニマップ・trail-viewer の
- * mountMinimapCanvas が同じ見た目になるよう、3 実装で本定数を共有する。
+ * GraphView がミニマップの表示範囲を計算するときに使う。
  */
 export const MINIMAP_BOUNDS_PAD = 10;
 

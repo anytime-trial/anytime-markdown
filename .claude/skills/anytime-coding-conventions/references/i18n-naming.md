@@ -9,14 +9,13 @@ anytime-markdown の i18n でキーを追加・変更する際の命名規則。
 | 対象 | パス | 形式 |
 | --- | --- | --- |
 | trail-viewer | `packages/trail-viewer/src/i18n/{types,ja,en}.ts` | ドット区切り階層キー（本ルール全面適用）。`types.ts` でインタフェース定義 |
-| graph-viewer | `packages/graph-viewer/src/i18n/{en,ja}.json` | フラット単一 namespace（`createGraphT.ts` で参照）。`types.ts` なし・ドット階層不可 |
 | spreadsheet-viewer | `packages/spreadsheet-viewer/src/i18n/{en,ja}.json` | フラット単一 namespace（`createSpreadsheetT.ts` で参照）。`types.ts` なし・ドット階層不可 |
 | markdown-editor | `packages/markdown-editor/src/i18n/{en,ja}.json` | フラット単一 namespace・**camelCase キー必須**（`createMarkdownT.ts` で参照）。`types.ts` なし・ドット階層不可 |
 | web-app | `packages/web-app/src/i18n/messages.ts` | next-intl 方式。`src/i18n/messages.ts` が `app/**/i18n/{en,ja}.json`（例: `app/[locale]/press/i18n/`）を名前空間ごとに集約する単一の真実源。`en.ts`/`ja.ts` は存在しない |
 | VS Code NLS | `packages/<ext>/package.nls{,.ja}.json` (基本原則のみ参考) | table-driven（NLS 独自） |
 
 > [!IMPORTANT]
-> 以下 1〜8 節のドット区切り階層・`.description` 等のサフィックス規則・チェックリストの `ja.ts`/`en.ts`/`types.ts` 項目は **trail-viewer 系のみ対象**。graph-viewer / spreadsheet-viewer / markdown-editor のフラット `{en,ja}.json` にはドット階層原則は適用されない（単一 namespace 内のフラットキーで、markdown-editor は camelCase 単語列のみ、例: `mdEmbedOpen`）。web-app は next-intl の namespace 構造（`messages.ts` 集約）に従う。
+> 以下 1〜8 節のドット区切り階層・`.description` 等のサフィックス規則・チェックリストの `ja.ts`/`en.ts`/`types.ts` 項目は **trail-viewer 系のみ対象**。spreadsheet-viewer / markdown-editor のフラット `{en,ja}.json` にはドット階層原則は適用されない（単一 namespace 内のフラットキーで、markdown-editor は camelCase 単語列のみ、例: `mdEmbedOpen`）。web-app は next-intl の namespace 構造（`messages.ts` 集約）に従う。
 
 ## 1. 階層構造（trail-viewer 対象）
 

@@ -1,7 +1,7 @@
 /**
  * React 非依存の translator ファクトリ（vanilla UI 共通）。
  *
- * 各パッケージ（markdown-editor / graph-viewer / cooccurrence-viewer /
+ * 各パッケージ（markdown-editor / cooccurrence-viewer /
  * spreadsheet-viewer）が個別に持っていた `createXxxT` の解決ロジック
  * （locale 正規化・fallback locale・`{var}` 置換）を 1 実装へ集約したもの。
  * メッセージ辞書の型は各パッケージが持つため、辞書を型引数で受け取る。

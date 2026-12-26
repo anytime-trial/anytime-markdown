@@ -50,7 +50,6 @@
     "packages/vscode-history-extension",
     "packages/vscode-extension-pack",
     "packages/web-app",
-    "packages/graph-viewer",
     "packages/cooccurrence-viewer",
     "packages/markdown-catalog",
     "packages/process-core",
