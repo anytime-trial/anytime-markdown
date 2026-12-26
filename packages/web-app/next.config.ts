@@ -33,7 +33,7 @@ const nextConfig: NextConfig = {
     '@anytime-trial/graph-core',
     '@anytime-markdown/markdown-editor',
     '@anytime-markdown/markdown-react-islands',
-    '@anytime-markdown/section-lock-core',
+    '@anytime-trial/section-lock-core',
     '@anytime-markdown/markdown-engine',
     '@anytime-trial/spreadsheet-core',
     '@anytime-trial/spreadsheet-viewer',

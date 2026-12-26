@@ -4,7 +4,7 @@ import {
   listSections,
   removeLockedSection,
   upsertLockedSection,
-} from "@anytime-markdown/section-lock-core";
+} from "@anytime-trial/section-lock-core";
 
 import {
   SECTION_LOCK_REFRESH_META,

@@ -58,7 +58,7 @@
     "libs/markdown-catalog",
     "libs/markdown-eval-core",
     "libs/process-core",
-    "packages/section-lock-core",
+    "libs/section-lock-core",
     "libs/diagram-core",
     "packages/diagram-viewer",
     "packages/mcp-diagram",

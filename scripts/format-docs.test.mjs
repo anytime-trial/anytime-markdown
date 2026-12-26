@@ -29,7 +29,7 @@ function makeTempDir() {
 /** section-lock-core で「タイトル > 設計」をロックした文書を作る（tsx 子プロセスで生成）。 */
 function makeLockedDoc(dir, body) {
   const helper = path.join(dir, 'lock-helper.mts');
-  const core = path.join(REPO_ROOT, 'packages', 'section-lock-core', 'src', 'index.ts');
+  const core = path.join(REPO_ROOT, 'libs', 'section-lock-core', 'src', 'index.ts');
   fs.writeFileSync(
     helper,
     [
