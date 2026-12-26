@@ -3,7 +3,7 @@ import ts from 'typescript';
 import { SequenceAnalyzer } from '../SequenceAnalyzer';
 import type { C4Model } from '../../c4/types';
 import type { TrailGraph } from '../../model/types';
-import type { SequenceFragment, SequenceStep } from '@anytime-markdown/trace-core/c4Sequence';
+import type { SequenceFragment, SequenceStep } from '../../c4/sequence';
 
 const ROOT = 'pkg_root';
 const TARGET_OUT = 'pkg_target';

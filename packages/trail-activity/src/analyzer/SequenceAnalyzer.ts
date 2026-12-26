@@ -12,7 +12,7 @@ import type {
   SequenceModel,
   SequenceParticipant,
   SequenceStep,
-} from '@anytime-markdown/trace-core/c4Sequence';
+} from '../c4/sequence';
 import { findFunctionNode } from '@anytime-markdown/code-analysis-typescript/analyzer';
 import { extractCfg } from './cfg/TsCfgExtractor';
 import { sequenceStepsFromCfg } from './cfg/sequenceStepsFromCfg';

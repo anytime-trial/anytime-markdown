@@ -132,12 +132,8 @@ export const ARCHITECTURE_LAYERS: readonly ArchLayer[] = [
         nodes: [
           { id: 'graph-core', label: 'graph-core', pkg: 'graph-core' },
           { id: 'graph-viewer', label: 'graph-viewer', pkg: 'graph-viewer' },
-          { id: 'graph-react-islands', label: 'graph-react-islands', pkg: 'graph-react-islands' },
           { id: 'cooccurrence-viewer', label: 'cooccurrence-viewer', pkg: 'cooccurrence-viewer' },
           { id: 'chart-core', label: 'chart-core', pkg: 'chart-core' },
-          { id: 'trace-core', label: 'trace-core', pkg: 'trace-core' },
-          { id: 'trace-viewer', label: 'trace-viewer', pkg: 'trace-viewer' },
-          { id: 'trace-agent-node', label: 'trace-agent-node', pkg: 'trace-agent-node' },
         ],
       },
       {

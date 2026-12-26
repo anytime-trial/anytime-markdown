@@ -82,7 +82,7 @@ describe('シンボリックリンク', () => {
     expect(resolveInside(root, 'alias/a.ts')).toBe(path.join(root, 'alias', 'a.ts'));
   });
 
-  // trace はソースを実体パスで記録する。フォルダをリンク経由で開いていても配下として扱う
+  // ビューアは実体パスを送ることがある。フォルダをリンク経由で開いていても配下として扱う
   it('ルートがリンクで、対象が実体パスで届いても通す', () => {
     const linkedRoot = path.join(tmp, 'linked-root');
     fs.symlinkSync(root, linkedRoot);

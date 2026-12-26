@@ -1,4 +1,4 @@
-import type { SequenceModel } from '@anytime-markdown/trace-core/c4Sequence';
+import type { SequenceModel } from '@anytime-markdown/trail-activity/c4/sequence';
 
 export async function fetchC4SequenceApi(
   serverUrl: string,

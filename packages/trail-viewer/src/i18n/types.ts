@@ -10,7 +10,6 @@ export interface TrailI18n {
   'viewer.tab.matrix': string;
   'viewer.tab.graph': string;
   'viewer.tab.scatter': string;
-  'viewer.tab.trace': string;
   'viewer.tab.functionTree': string;
   'viewer.loading': string;
   'viewer.selectSession': string;

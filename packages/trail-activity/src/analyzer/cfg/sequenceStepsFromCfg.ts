@@ -4,7 +4,7 @@
 // (walkBody/visitStmt/visitExpression/visitCallExpression/tryVisitIteratorCall) と
 // 等価な出力を IR から生成する。横断チェーン機構は SequenceAnalyzer 側に残る。
 
-import type { SequenceStep, SequenceAltBranch } from '@anytime-markdown/trace-core/c4Sequence';
+import type { SequenceStep, SequenceAltBranch } from '../../c4/sequence';
 import type { CfgBlock, CfgStmt, CfgCall } from './cfgTypes';
 
 const ITERATOR_METHODS = new Set(['forEach', 'map', 'filter', 'reduce', 'flatMap', 'find', 'some', 'every']);

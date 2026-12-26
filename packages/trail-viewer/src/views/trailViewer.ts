@@ -8,14 +8,12 @@
  *  - Owns tab bar (createTabs from ui-core), visitedTabs Set, and popup state.
  *  - Lazily mounts sub-views on first tab visit.
  *  - Messages popup owns FilterBar / SessionList / MessageTimeline / TraceTree / StatsBar.
- *  - TraceViewer and PromptManager (React components) are mounted via
+ *  - PromptManager (React component) is mounted via
  *    `mountReactIsland` (vanilla→React bridge in reactIsland.tsx).
  */
 
 import { createTabs } from '@anytime-markdown/ui-core';
 import { mountReactIsland } from './reactIsland';
-import { TraceViewer } from '@anytime-markdown/trace-viewer';
-import type { TraceViewerProps } from '@anytime-markdown/trace-viewer';
 import { PromptManagerIsland } from './PromptManagerIsland';
 import type { PromptManagerIslandProps } from './PromptManagerIsland';
 import type { VanillaViewHandle } from '../shared/vanillaIsland';
@@ -153,11 +151,10 @@ export function mountTrailViewer(
 
   // ── Derived layout options ──
   const hasC4 = () => !!props.c4;
-  const hasTrace = () => !!(props.traceFiles || props.c4);
 
   // ── Tab state ──
-  const tabDefs = () => getTrailViewerTabDefs({ hasC4: hasC4(), hasTrace: hasTrace() });
-  let activeTab: number = normalizeTrailInitialTab(props.initialTab, { hasC4: hasC4(), hasTrace: hasTrace() });
+  const tabDefs = () => getTrailViewerTabDefs({ hasC4: hasC4() });
+  let activeTab: number = normalizeTrailInitialTab(props.initialTab, { hasC4: hasC4() });
   const visitedTabs = new Set<number>([activeTab]);
 
   // ── Popup state ──
@@ -217,7 +214,6 @@ export function mountTrailViewer(
   let callHierarchyHandle: ReturnType<typeof mountCallHierarchyPanel> | null = null;
 
   // ── React island handles ──
-  let traceIsland: ReturnType<typeof mountReactIsland<TraceViewerProps>> | null = null;
   let promptsIsland: ReturnType<typeof mountReactIsland<PromptManagerIslandProps>> | null = null;
 
   // Panel containers for each tab (keyed by tab index)
@@ -314,15 +310,6 @@ export function mountTrailViewer(
         : '';
   }
 
-  // ── Derive TraceViewer props ──
-  function buildTraceProps(): TraceViewerProps {
-    return {
-      traceFiles: props.traceFiles ?? [],
-      isDark: props.isDark ?? true,
-      onJumpToSource: props.onJumpToSource,
-    };
-  }
-
   // ── Derive analytics panel props ──
   function buildAnalyticsProps(): AnalyticsPanelViewProps {
     return {
@@ -364,10 +351,6 @@ export function mountTrailViewer(
       ...props.c4,
       isDark: props.isDark,
       containerHeight: '100%',
-      onShowSequence: (_elementId: string) => {
-        // Activate trace tab
-        visitTab(5);
-      },
       onOpenFunctionTree: (filePath: string, fnName: string, startLine?: number) => {
         selectedFunctionForTree = { filePath, fnName, startLine };
         visitTab(7);
@@ -788,13 +771,6 @@ export function mountTrailViewer(
         }
         break;
       }
-      case 5: {
-        if (!traceIsland && (props.traceFiles || props.c4)) {
-          const traceProps = buildTraceProps();
-          traceIsland = mountReactIsland(panelEl, TraceViewer, traceProps);
-        }
-        break;
-      }
       case 6: {
         if (!caravanHandle) {
           caravanHandle = mountCaravanPanel(panelEl, buildCaravanProps());
@@ -841,14 +817,12 @@ export function mountTrailViewer(
     if (destroyed) return;
 
     const prevC4 = !!props.c4;
-    const prevTrace = !!(props.traceFiles || props.c4);
     props = newProps;
 
     const newC4 = !!props.c4;
-    const newTrace = !!(props.traceFiles || props.c4);
 
-    // Rebuild tab bar if c4/trace availability changed
-    if (prevC4 !== newC4 || prevTrace !== newTrace) {
+    // Rebuild tab bar if c4 availability changed
+    if (prevC4 !== newC4) {
       buildTabBar();
       // Re-normalize active tab if needed
       const validTabs = tabDefs().map((t) => t.value);
@@ -882,9 +856,6 @@ export function mountTrailViewer(
     }
     if (callHierarchyHandle) {
       callHierarchyHandle.update(buildCallHierarchyProps());
-    }
-    if (traceIsland) {
-      traceIsland.update(buildTraceProps());
     }
     if (promptsIsland) {
       const pmProps: PromptManagerIslandProps = {
@@ -922,8 +893,6 @@ export function mountTrailViewer(
     knowledgeGraphHandle?.destroy();
     knowledgeGraphHandle = null;
     callHierarchyHandle?.destroy();
-    traceIsland?.destroy();
-    traceIsland = null;
     promptsIsland?.destroy();
     promptsIsland = null;
 

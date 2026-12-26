@@ -49,8 +49,6 @@ export { createEvaluation, isValidEvaluation } from './domain/parser/evaluationS
 export { EvaluationPanel } from './components/EvaluationPanel';
 
 export { useTrailDataSource } from './hooks/useTrailDataSource';
-export { useTraceFiles } from './hooks/useTraceFiles';
-export type { TraceFileListing } from './hooks/useTraceFiles';
 export type { TrailDataSourceResult } from './hooks/useTrailDataSource';
 export { SupabaseTrailReader } from './hooks/SupabaseTrailReader';
 // SupabaseC4ModelStore は server-safe 用に '@anytime-markdown/trail-viewer/supabase' から import する

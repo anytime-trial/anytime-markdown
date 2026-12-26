@@ -9,7 +9,6 @@ export const ja: TrailI18n = {
   'viewer.tab.matrix': 'Matrix',
   'viewer.tab.graph': 'Graph',
   'viewer.tab.scatter': '散布図',
-  'viewer.tab.trace': 'トレース',
   'viewer.tab.functionTree': '関数ツリー',
   'viewer.loading': '読み込み中...',
   'viewer.selectSession': 'セッションを選択してください',

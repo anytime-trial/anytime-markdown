@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- Moved the C4 sequence model types (`SequenceModel` and others) from the removed `trace-core` package to `@anytime-markdown/trail-activity/c4/sequence`.
+
 ## [2.3.0] - 2026-12-26
 
 ### Removed

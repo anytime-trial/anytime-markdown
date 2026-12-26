@@ -5,7 +5,7 @@ import { createRoot, type Root } from 'react-dom/client';
  * Mount a React component as an island inside vanilla DOM (vanilla→React bridge).
  *
  * Used when the vanilla trailViewer shell needs to host React components that
- * cannot be trivially ported (TraceViewer, PromptManager).
+ * cannot be trivially ported (PromptManager, CodeGraphPanel).
  */
 export function mountReactIsland<P extends object>(
   container: HTMLElement,

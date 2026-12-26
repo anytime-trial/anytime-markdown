@@ -1,7 +1,7 @@
 import ts from 'typescript';
 import { extractCfg } from '../TsCfgExtractor';
 import { sequenceStepsFromCfg, type SeqWalkOptions } from '../sequenceStepsFromCfg';
-import type { SequenceStep } from '@anytime-markdown/trace-core/c4Sequence';
+import type { SequenceStep } from '../../../c4/sequence';
 
 function stepsFor(code: string, calleeNames: string[]): SequenceStep[] {
   const sf = ts.createSourceFile('t.ts', code, ts.ScriptTarget.Latest, true);

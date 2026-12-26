@@ -189,7 +189,7 @@ flowchart TD
         GC["graph-core<br/>(Graph engine)"]
         TC["trail-activity<br/>(TypeScript analysis · C4 · DSM)"]
         CC["cms-core<br/>(S3 client)"]
-        SC["spreadsheet-core<br/>trace-core"]
+        SC["spreadsheet-core"]
         DC["database-core<br/>(SQLite access)"]
     end
 

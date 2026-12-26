@@ -27,6 +27,7 @@
     "./c4": "./src/c4/index.ts",
     "./c4/services": "./src/c4/services/catalog.ts",
     "./c4/callHierarchy": "./src/c4/callHierarchy/index.ts",
+    "./c4/sequence": "./src/c4/sequence.ts",
     "./codeGraph": "./src/codeGraph.ts",
     "./codeGraphDiff": "./src/codeGraphDiff.ts",
     "./codeGraphNodeId": "./src/codeGraphNodeId.ts",

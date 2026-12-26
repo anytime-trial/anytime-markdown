@@ -5,7 +5,7 @@
  * `mountTrailViewerApp(container, props)` → VanillaViewHandle<TrailViewerAppViewProps>
  *
  * Owns:
- *  - TrailDataStore, C4DataStore, TraceFilesStore subscriptions
+ *  - TrailDataStore, C4DataStore subscriptions
  *  - Category map fetch (commit/tool/skill)
  *  - Token + i18n resolution
  *  - Delegates all UI to mountTrailViewer
@@ -13,12 +13,10 @@
 
 import type { VanillaViewHandle } from '../shared/vanillaIsland';
 import type { DocLink } from '@anytime-markdown/trail-activity/c4';
-import type { SourceLocation } from '@anytime-markdown/trace-core/types';
 import type { TrailLocale } from '../i18n';
 import { getTokens } from '../theme/designTokens';
 import { createTrailDataStore } from '../hooks/stores/trailDataStore';
 import { createC4DataStore } from '../c4/hooks/stores/c4DataStore';
-import { createTraceFilesStore } from '../hooks/stores/traceFilesStore';
 
 import { DEFAULT_COMMIT_CATEGORIES, DEFAULT_COMMIT_CATEGORY_LABELS } from '@anytime-markdown/trail-activity/commitCategories';
 import { DEFAULT_TOOL_CATEGORIES, DEFAULT_TOOL_CATEGORY_LABELS, resolveToolCategory } from '@anytime-markdown/trail-activity/toolCategories';
@@ -157,11 +155,6 @@ export function mountTrailViewerApp(
   // ── Stores ──
   const trailStore = createTrailDataStore(props.serverUrl, { promptsEnabled });
   const c4Store = createC4DataStore(props.serverUrl, props.disableWebSocket ?? false, c4Enabled);
-  const traceStore = createTraceFilesStore(async () => {
-    const res = await fetch(`${props.serverUrl}/api/trace/list`);
-    if (!res.ok) throw new Error(`trace/list: ${res.status}`);
-    return res.json() as Promise<{ name: string; url: string }[]>;
-  });
 
   // ── Category config fetches ──
   let cancelCommit = false;
@@ -213,7 +206,6 @@ export function mountTrailViewerApp(
   // ── Subscribe to stores ──
   const unsubTrail = trailStore.subscribe(notifyUpdate);
   const unsubC4 = c4Store.subscribe(notifyUpdate);
-  const unsubTrace = traceStore.subscribe(notifyUpdate);
 
   // ── Build combined props ──
   function buildViewerProps(): TrailViewerViewProps {
@@ -223,7 +215,6 @@ export function mountTrailViewerApp(
 
     const trail = trailStore.getState();
     const c4 = c4Store.getState();
-    const traceFiles = traceStore.getState();
 
     const toolCategory = buildToolCategoryContext(toolCategories, toolCategoryLabels, tokens.toolCategoryColors, isDark);
     const skillCategory = buildSkillCategoryContext(skillCategories, skillCategoryLabels, tokens.skillCategoryColors, isDark);
@@ -302,12 +293,6 @@ export function mountTrailViewerApp(
       fetchReleaseQuality: trail.fetchReleaseQuality,
       sessionsLoading: trail.sessionsLoading,
       c4: c4Props,
-      traceFiles: traceFiles.length > 0 ? traceFiles : undefined,
-      // TRC-5: シーケンス図のノードクリック → ホスト（VS Code 拡張）が該当行を開く。
-      // C4 の「ファイルを開く」と同じ open-file コマンドへ行番号を添えて送る。
-      onJumpToSource: (loc: SourceLocation) => {
-        c4.sendCommand('open-file', { filePath: loc.file, line: loc.line });
-      },
       initialTab: props.initialTab,
       onTabVisit: (tab: number) => {
         if (isC4RelatedTab(tab)) {
@@ -373,10 +358,8 @@ export function mountTrailViewerApp(
       cancelSkill = true;
       unsubTrail();
       unsubC4();
-      unsubTrace();
       trailStore.dispose();
       c4Store.dispose();
-      traceStore.dispose();
       innerHandle.destroy();
     },
   };

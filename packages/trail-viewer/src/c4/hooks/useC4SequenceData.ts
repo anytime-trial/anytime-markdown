@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { SequenceModel } from '@anytime-markdown/trace-core/c4Sequence';
+import type { SequenceModel } from '@anytime-markdown/trail-activity/c4/sequence';
 import { fetchC4SequenceApi } from './fetchC4SequenceApi';
 
 export interface UseC4SequenceDataResult {

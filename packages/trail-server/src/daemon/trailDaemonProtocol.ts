@@ -138,12 +138,6 @@ export interface SerializableHttpServerOptions {
     readonly metricsThresholds?: string;
   };
   /**
-   * trace 一覧/取得が読む trace ディレクトリの絶対パス。extension が writer (traceCommands) と
-   * 同じ `TRAIL_HOME ?? <wsRoot>/.anytime/trail` + `/trace` で解決して渡す。省略時は
-   * daemon 側で `<gitRoot>/.anytime/trail/trace` にフォールバック。
-   */
-  readonly traceDir?: string;
-  /**
    * code graph / C4 解析の除外ルート (`.anytime/trail/analyze-exclude` を読むディレクトリ)。
    * extension が lep.json `workspace.excludeRoot` を `resolveExcludeRoot` で解決して渡す。
    * 省略 (空文字解決で undefined) 時は daemon 側で `opts.gitRoot` にフォールバックする。

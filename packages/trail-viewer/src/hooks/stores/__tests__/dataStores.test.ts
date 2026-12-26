@@ -6,7 +6,6 @@
  */
 
 import { createTrailDataStore } from '../trailDataStore';
-import { createTraceFilesStore } from '../traceFilesStore';
 import { createC4DataStore } from '../../../c4/hooks/stores/c4DataStore';
 
 // ---------------------------------------------------------------------------
@@ -258,72 +257,6 @@ describe('createTrailDataStore', () => {
     expect(promptsFetched()).toBe(true);
     expect(store.getState().prompts.length).toBeGreaterThan(0);
     store.dispose();
-  });
-});
-
-// ---------------------------------------------------------------------------
-// createTraceFilesStore
-// ---------------------------------------------------------------------------
-
-describe('createTraceFilesStore', () => {
-  it('returns [] immediately when fetchList is null', () => {
-    const store = createTraceFilesStore(null);
-    expect(store.getState()).toEqual([]);
-    store.dispose();
-  });
-
-  it('returns sources after fetchList resolves', async () => {
-    const fetchList = jest.fn(async () => [
-      { name: 'trace1.json', url: 'http://localhost/trace1.json' },
-    ]);
-    globalThis.fetch = jest.fn(async () => makeJsonResponse('{}')) as typeof globalThis.fetch;
-    const store = createTraceFilesStore(fetchList);
-
-    await new Promise<void>((resolve) => {
-      const unsub = store.subscribe(() => {
-        if (store.getState().length > 0) {
-          unsub();
-          resolve();
-        }
-      });
-    });
-
-    const sources = store.getState();
-    expect(sources).toHaveLength(1);
-    expect(sources[0].name).toBe('trace1.json');
-    expect(typeof sources[0].load).toBe('function');
-    store.dispose();
-  });
-
-  it('subscribe fires when sources are loaded', async () => {
-    const fetchList = jest.fn(async () => [{ name: 'a.json', url: 'http://localhost/a.json' }]);
-    let fired = false;
-    const store = createTraceFilesStore(fetchList);
-    const unsub = store.subscribe(() => { fired = true; });
-
-    await new Promise<void>((resolve) => {
-      const inner = store.subscribe(() => {
-        if (store.getState().length > 0) { inner(); resolve(); }
-      });
-    });
-
-    expect(fired).toBe(true);
-    unsub();
-    store.dispose();
-  });
-
-  it('dispose cancels in-flight fetch', async () => {
-    let resolveList!: (v: readonly { name: string; url: string }[]) => void;
-    const fetchList = jest.fn(() => new Promise<readonly { name: string; url: string }[]>((res) => { resolveList = res; }));
-    const store = createTraceFilesStore(fetchList);
-    let called = false;
-    store.subscribe(() => { called = true; });
-    store.dispose();
-
-    // Resolve after dispose — should NOT notify
-    resolveList([{ name: 'x.json', url: 'http://localhost/x.json' }]);
-    await new Promise((r) => setTimeout(r, 20));
-    expect(called).toBe(false);
   });
 });
 

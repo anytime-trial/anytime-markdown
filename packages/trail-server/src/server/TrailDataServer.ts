@@ -360,7 +360,7 @@ export class TrailDataServer {
     /**
      * extension が lep.json / ワークスペースルートから解決して注入する表示用パス群。
      * daemon は fork 時 cwd 未指定でワークスペースを確実に知らないため、これらを明示注入して
-     * categories / metrics / trace / デフォルト repo 名を gitRoot 非依存にする。未指定キーは
+     * categories / metrics / デフォルト repo 名を gitRoot 非依存にする。未指定キーは
      * 従来どおり `<gitRoot>/.anytime/<file>` 等にフォールバックする (後方互換)。
      */
     private readonly options?: {
@@ -373,8 +373,6 @@ export class TrailDataServer {
       };
       /** 表示エンドポイントが `?repo=` 未指定時に使うデフォルト repo 名 (`basename(wsRootForDb)`)。 */
       defaultRepoName?: string;
-      /** trace 一覧/取得が読む trace ディレクトリの絶対パス (`<trailHome>/trace`)。 */
-      traceDir?: string;
     },
     // HTTP refresh での release 解析関数。daemon が analyze-child へ fork する
     // 実装を注入する (typescript を TrailDataServer 経由で静的 import しないため)。
@@ -891,11 +889,9 @@ export class TrailDataServer {
     });
   }
 
-  /** ログ・設定・トレースファイル。 */
+  /** ログ・設定。 */
   private registerOpsRoutes(t: RouteTable): void {
     t.exact('POST', '/api/logs', ({ req, res }) => this.handlePostLogsRoute(req, res));
-    t.exact('GET', '/api/trace/list', ({ res }) => this.handleTraceList(res));
-    t.exact('GET', '/api/trace/file', (ctx) => this.handleTraceFile(ctx.res, ctx.query('name', '')));
     t.exact('GET', '/api/config/commit-categories', ({ res }) =>
       this.respondCategories(res, this.options?.configPaths?.commitCategories,
         loadCommitCategories, loadCommitCategoriesFromFile, loadCommitCategoryLabels, loadCommitCategoryLabelsFromFile));
@@ -1456,72 +1452,6 @@ export class TrailDataServer {
     } catch (e) {
       const err = e instanceof Error ? e : new Error(String(e));
       this.logger.error(`/api/activity-trend failed: ${err.message}\n${err.stack ?? ''}`);
-      this.sendError(res, 500, err.message);
-    }
-  }
-
-  private resolveTraceDir(): string {
-    // extension が writer (traceCommands) と同じロジックで解決した trace dir を優先する。
-    // daemon は fork 時 cwd 未指定でワークスペースを知らず、gitRoot fallback は writer の
-    // wsRoot とズレ得るため、注入値を最優先にする。
-    if (this.options?.traceDir) return this.options.traceDir;
-    const trailHome = process.env['TRAIL_HOME'] ?? path.join(this.gitRoot ?? process.cwd(), '.anytime', 'trail');
-    return path.join(trailHome, 'trace');
-  }
-
-  private handleTraceList(res: http.ServerResponse): void {
-    const traceDir = this.resolveTraceDir();
-    try {
-      const files = fs.readdirSync(traceDir)
-        .filter(f => f.endsWith('.json'))
-        .map(f => {
-          const stat = fs.statSync(path.join(traceDir, f));
-          return { name: f, mtime: stat.mtime.toISOString() };
-        })
-        .sort((a, b) => b.mtime.localeCompare(a.mtime));
-      const result = files.map(({ name, mtime }) => ({
-        name,
-        url: `/api/trace/file?name=${encodeURIComponent(name)}`,
-        mtime,
-      }));
-      res.writeHead(200, JSON_HEADERS);
-      res.end(JSON.stringify(result));
-    } catch (e) {
-      const code = (e as NodeJS.ErrnoException).code;
-      if (code === 'ENOENT') {
-        res.writeHead(200, JSON_HEADERS);
-        res.end('[]');
-        return;
-      }
-      const err = e instanceof Error ? e : new Error(String(e));
-      this.logger.error(`/api/trace/list failed: ${err.message}\n${err.stack ?? ''}`);
-      this.sendError(res, 500, err.message);
-    }
-  }
-
-  private handleTraceFile(res: http.ServerResponse, name: string): void {
-    if (!name || name.includes('..') || name.includes('/') || !name.endsWith('.json')) {
-      this.sendError(res, 400, 'Invalid file name');
-      return;
-    }
-    const traceDir = this.resolveTraceDir();
-    // defense-in-depth: 上の name ガード (.. / / / 非.json を reject) に加え、
-    // 解決後の絶対パスが traceDir 配下に収まることを検証する (path injection / S2083)。
-    const resolvedDir = path.resolve(traceDir);
-    const filePath = path.resolve(resolvedDir, name);
-    if (!filePath.startsWith(resolvedDir + path.sep)) {
-      this.sendError(res, 400, 'Invalid file name');
-      return;
-    }
-    try {
-      const content = fs.readFileSync(filePath, 'utf-8');
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(content);
-    } catch (e) {
-      const code = (e as NodeJS.ErrnoException).code;
-      if (code === 'ENOENT') { this.sendError(res, 404, 'File not found'); return; }
-      const err = e instanceof Error ? e : new Error(String(e));
-      this.logger.error(`/api/trace/file failed: ${filePath}: ${err.message}\n${err.stack ?? ''}`);
       this.sendError(res, 500, err.message);
     }
   }

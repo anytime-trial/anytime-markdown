@@ -14,8 +14,7 @@
       "@anytime-markdown/graph-core/state": ["../graph-core/src/state/index.ts"],
       "@anytime-markdown/trail-activity/c4": ["../trail-activity/src/c4/index.ts"],
       "@anytime-markdown/trail-activity/c4/services": ["../trail-activity/src/c4/services/catalog.ts"],
-      "@anytime-markdown/trail-activity/domain/metrics": ["../trail-activity/src/domain/metrics/index.ts"],
-      "@anytime-markdown/trace-core/c4Sequence": ["../trace-core/src/c4Sequence.ts"]
+      "@anytime-markdown/trail-activity/domain/metrics": ["../trail-activity/src/domain/metrics/index.ts"]
     }
   },
   "include": ["src/**/*"]

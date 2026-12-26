@@ -880,38 +880,6 @@ describe('GET /api/c4/tree — defaultRepoName 注入 (gitRoot basename 非依�
   });
 });
 
-describe('GET /api/trace/list — traceDir 注入 (gitRoot 非依存)', () => {
-  let server: TrailDataServer;
-  let db: TrailDatabase;
-  let port: number;
-  let tmpDir: string;
-
-  beforeEach(async () => {
-    db = await createTestTrailDatabase();
-    tmpDir = mkdtempSync(join(tmpdir(), 'trail-tracedir-'));
-    // gitRoot とは無関係な trace dir を注入し、そこに trace ファイルを置く。
-    const traceDir = join(tmpDir, 'custom-trace');
-    mkdirSync(traceDir, { recursive: true });
-    writeFileSync(join(traceDir, 'sample.json'), JSON.stringify({ ok: true }), 'utf-8');
-    server = new TrailDataServer('/tmp', db, makeMockLogger(), '/tmp/wrong-repo', undefined, { traceDir });
-    await server.start(0);
-    port = server.port;
-  });
-
-  afterEach(async () => {
-    await server.stop();
-    db.close();
-    rmSync(tmpDir, { recursive: true, force: true });
-  });
-
-  it('注入 traceDir のファイルを一覧する (gitRoot basename ではなく)', async () => {
-    const res = await fetch(`http://127.0.0.1:${port}/api/trace/list`);
-    expect(res.status).toBe(200);
-    const body = (await res.json()) as Array<{ name: string }>;
-    expect(body.some((t) => t.name === 'sample.json')).toBe(true);
-  });
-});
-
 describe('GET /api/code-graph/releases', () => {
   let server: TrailDataServer;
   let db: TrailDatabase;

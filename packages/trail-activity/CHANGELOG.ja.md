@@ -6,6 +6,10 @@
 
 ## [Unreleased]
 
+### 変更
+
+- C4 シーケンスモデルの型（`SequenceModel` など）を、削除した `trace-core` から `@anytime-markdown/trail-activity/c4/sequence` へ移しました。
+
 ## [2.3.0] - 2026-12-26
 
 ### 削除
