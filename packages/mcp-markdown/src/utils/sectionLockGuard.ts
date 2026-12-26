@@ -2,7 +2,7 @@
 // PreToolUse フックが無効な環境（他 MCP クライアント・フック未設定セッション）でも
 // ロック節への変更をエラー返却で拒否する。判定はゲートと同一（section-lock-core の前後比較）。
 
-import { evaluateLockChange, hasLockedSections } from '@anytime-markdown/section-lock-core';
+import { evaluateLockChange, hasLockedSections } from '@anytime-trial/section-lock-core';
 
 /**
  * before → after の変更がロック節に違反していれば throw する（MCP SDK が isError に変換）。

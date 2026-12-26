@@ -22,6 +22,7 @@ const LIBRARY_PACKAGES: ReadonlySet<string> = new Set([
   'markdown-catalog',
   'markdown-eval-core',
   'process-core',
+  'section-lock-core',
   'spreadsheet-core',
   'spreadsheet-viewer',
   'ui-core',

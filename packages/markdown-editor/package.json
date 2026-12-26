@@ -40,7 +40,7 @@
   "dependencies": {
     "@anytime-trial/diagram-core": "*",
     "@anytime-markdown/markdown-core": "*",
-    "@anytime-markdown/section-lock-core": "*",
+    "@anytime-trial/section-lock-core": "*",
     "@anytime-trial/spreadsheet-viewer": "*",
     "@anytime-trial/ui-core": "*",
     "@mozilla/readability": "0.6.0",

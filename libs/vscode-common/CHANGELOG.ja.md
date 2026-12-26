@@ -1,10 +1,25 @@
 # 変更履歴
 
-`@anytime-markdown/vscode-common` に対するすべての重要な変更をこのファイルに記録します。
+`@anytime-trial/vscode-common` に対するすべての重要な変更をこのファイルに記録します。
 
 フォーマットは [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) に基づいています。
 
 ## [Unreleased]
+
+## [0.1.3] - 2026-12-26
+
+### 追加
+
+- 公開入口 `./atomic-write` を足した。`writeFileAtomic` だけを出し、`vscode` を読み込まない。VS Code の外で動くスクリプト（`vscode:uninstall` など）から使える。入口 `.` も、これまでどおり同じ関数を出す。
+
+## [0.1.2] - 2026-05-04
+
+npm への初回の公開は 2026-12-26。
+
+### 追加
+
+- `TimelineProvider` を `vscode-history-extension` から移植し共有化
+- JST 日付整形用 `jstDateString` ヘルパーを抽出
 
 ### 変更
 
@@ -12,19 +27,9 @@
 
 ### 修正
 
+- 今日の統計計算の効率を改善
 - `registerMcpServerInMcpJson`: 登録を「無ければ書く」から鮮度検証つきの再登録（reconcile）へ変更。旧版の拡張が書いた古いエントリが更新されるようにした。
 - `mergeMcpJson`: reconcile の更新をエントリ全置換からフィールド単位の部分更新へ変更。生成側の型に無い利用者追記フィールド（`cwd` 等）を保持する。
-
-## [0.1.2] - 2026-05-04
-
-### 追加
-
-- `TimelineProvider` を `vscode-history-extension` から移植し共有化
-- JST 日付整形用 `jstDateString` ヘルパーを抽出
-
-### 修正
-
-- 今日の統計計算の効率を改善
 
 ## [0.1.1] - 2026-04-18
 

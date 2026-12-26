@@ -5,7 +5,7 @@ import {
   computeSectionHash,
   listSections,
   upsertLockedSection,
-} from '@anytime-markdown/section-lock-core';
+} from '@anytime-trial/section-lock-core';
 import { assertNoLockViolation } from '../../utils/sectionLockGuard';
 import { updateSection } from '../../tools/updateSection';
 import { updateFrontmatter } from '../../tools/frontmatter';

@@ -5,6 +5,7 @@
 // 作業ツリーからの誤公開も防ぐ。公開用は入口ごとに型・ESM・CommonJS を指す形へ作り直す。
 
 import { isWorkspacePackage } from '../workspace-roots.mjs';
+import { HOST_MODULES, packageNameOf } from './host-free.mjs';
 
 const REPOSITORY_URL = 'git+https://github.com/anytime-trial/anytime-markdown.git';
 const HOMEPAGE = 'https://github.com/anytime-trial/anytime-markdown';
@@ -127,15 +128,6 @@ export function buildPublishManifest(source, entries, context) {
   return Object.fromEntries(Object.entries(manifest).filter(([, value]) => value !== undefined));
 }
 
-// 実行環境が渡すため、依存に宣言しないモジュール。`vscode` は VS Code が拡張へ渡す。
-const HOST_PROVIDED = new Set(['vscode']);
-
-/** import 指定子からパッケージ名を得る（`@scope/name/sub` は `@scope/name`）。 */
-function packageNameOf(specifier) {
-  const parts = specifier.split('/');
-  return specifier.startsWith('@') ? parts.slice(0, 2).join('/') : parts[0];
-}
-
 /**
  * 配布物が外部として import するのに、公開用 package.json の依存に宣言していないパッケージを返す。
  * 宣言が漏れると、リポジトリ内では workspace のリンクで動き、導入先でだけ解決に失敗する。
@@ -147,10 +139,12 @@ function packageNameOf(specifier) {
 export function undeclaredImports(specifiers, manifest, builtinModules) {
   const declared = new Set([...Object.keys(manifest.dependencies ?? {}), ...Object.keys(manifest.peerDependencies ?? {})]);
   const builtins = new Set(builtinModules);
+  // 実行環境が渡すモジュールは、依存に宣言しない。
+  const hostProvided = new Set(HOST_MODULES);
   const missing = specifiers
     .filter((specifier) => !specifier.startsWith('node:'))
     .map(packageNameOf)
-    .filter((name) => !builtins.has(name) && !HOST_PROVIDED.has(name) && !declared.has(name));
+    .filter((name) => !builtins.has(name) && !hostProvided.has(name) && !declared.has(name));
   return [...new Set(missing)].sort((a, b) => a.localeCompare(b));
 }
 

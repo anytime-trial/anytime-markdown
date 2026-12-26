@@ -10,6 +10,8 @@
 //   3. 全入口の型が、moduleResolution の bundler・node16・node10 で解決する。配布した型定義の中の
 //      import も解決する（skipLibCheck を切って確かめる）
 //   4. ui-core が 1 つの版に解決される
+//   5. `vscode` を読み込まないと決めた入口（host-free.mjs）が、`vscode` の無い Node.js で読め、
+//      たどれる配布物のどれも `vscode` を参照しない
 // 全部通ったら <out>/verified.json を書く。lib:publish は、これが無いと公開しない。
 //
 // Why not: リポジトリ内の workspace へ入れて確かめない。workspace ではソース側の
@@ -21,6 +23,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { PUBLISHED_SCOPE } from '../workspace-roots.mjs';
+import { HOST_FREE_ENTRIES, HOST_MODULES, hostModuleReferences, packageFileReader } from './host-free.mjs';
 import { mismatchedTarballs, parseCliArgs, readLibsJson, REPO_ROOT, sha256OfFile } from './state.mjs';
 
 const TSC_BIN = join(REPO_ROOT, 'node_modules', 'typescript', 'bin', 'tsc');
@@ -53,14 +56,53 @@ function createProject(outDir, libraries) {
   const devDependencies = Object.fromEntries(['@types/node', '@types/vscode'].map((name) => [name, installedVersion(name)]));
   writeFileSync(join(projectDir, 'package.json'), `${JSON.stringify({ name: 'lib-verify', private: true, dependencies, devDependencies }, null, 2)}\n`);
   execFileSync('npm', ['install', '--no-audit', '--no-fund', '--ignore-scripts'], { cwd: projectDir, stdio: 'inherit' });
-  // vscode-common は VS Code が実行時に渡す `vscode` を import する。読み込みだけを確かめるための代役を置く。
-  // 読み込み時に評価されるのはクラスの継承元（TreeItem）だけなので、クラスだけを持たせる。
-  // npm install は依存に無いパッケージを消すので、インストールの後に置く。
+  return projectDir;
+}
+
+/**
+ * `vscode` を読み込まないと決めた入口を確かめる。失敗を返す。`vscode` の代役を置く前に呼ぶ。
+ *
+ * 配布物の走査と、実際の読み込みの両方を行う。走査だけでは、読み込み時に落ちる別の原因を見逃す。
+ * 読み込みだけでは、関数の中に残った参照（バンドラが解決しようとする）を見逃す。
+ */
+function checkHostFreeEntries(projectDir, libraries) {
+  const failures = [];
+  for (const [name, subpaths] of Object.entries(HOST_FREE_ENTRIES)) {
+    const lib = libraries.find((candidate) => candidate.name === name);
+    const readFile = packageFileReader(join(projectDir, 'node_modules', name));
+    for (const subpath of subpaths) {
+      const specifier = `${name}${subpath.slice(1)}`;
+      if (!lib?.entries.includes(subpath)) {
+        failures.push(`${specifier}: ${HOST_MODULES.join('・')} を読み込まないと決めた入口が、配布物に無い`);
+        continue;
+      }
+      const target = JSON.parse(readFile('package.json')).exports[subpath];
+      for (const file of [target.import, target.require]) {
+        const hits = hostModuleReferences(file.slice(2), readFile, HOST_MODULES);
+        failures.push(...hits.map((hit) => `${specifier}: ${file} からたどれる ${hit.file} が ${hit.module} を参照している`));
+      }
+      for (const [kind, code] of [['import', `await import(${JSON.stringify(specifier)})`], ['require', `require(${JSON.stringify(specifier)})`]]) {
+        try {
+          execFileSync(process.execPath, ['--input-type=module', '-e', `import { createRequire } from 'node:module'; const require = createRequire(process.cwd() + '/'); ${code};`], { cwd: projectDir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+        } catch (error) {
+          failures.push(`${specifier}: ${HOST_MODULES.join('・')} の無い Node.js で ${kind} できない: ${String(error.stderr ?? error.message).split('\n').find((line) => /Error/.test(line)) ?? ''}`);
+        }
+      }
+    }
+  }
+  return failures;
+}
+
+/**
+ * vscode-common は VS Code が実行時に渡す `vscode` を import する。読み込みだけを確かめるための代役を置く。
+ * 読み込み時に評価されるのはクラスの継承元（TreeItem）だけなので、クラスだけを持たせる。
+ * npm install は依存に無いパッケージを消すので、インストールの後に置く。
+ */
+function placeVscodeStandIn(projectDir) {
   const vscodeDir = join(projectDir, 'node_modules', 'vscode');
   mkdirSync(vscodeDir, { recursive: true });
   writeFileSync(join(vscodeDir, 'package.json'), `${JSON.stringify({ name: 'vscode', version: '0.0.0', main: 'index.js' })}\n`);
   writeFileSync(join(vscodeDir, 'index.js'), 'exports.TreeItem = class {};\nexports.EventEmitter = class {};\n');
-  return projectDir;
 }
 
 /** 全入口を import と require で読む。失敗した入口を返す。 */
@@ -141,7 +183,10 @@ function main() {
   log(`${libraries.length} 本、入口 ${specifiers.length} 件を確かめる`);
   const projectDir = createProject(outDir, libraries);
   try {
-    const failures = [...loadAllEntries(projectDir, specifiers), ...checkTypes(projectDir, specifiers), ...checkSingleUiCore(projectDir)];
+    // 代役を置く前に確かめる。置いた後では、`vscode` を読み込む入口も通ってしまう。
+    const hostFreeFailures = checkHostFreeEntries(projectDir, libraries);
+    placeVscodeStandIn(projectDir);
+    const failures = [...hostFreeFailures, ...loadAllEntries(projectDir, specifiers), ...checkTypes(projectDir, specifiers), ...checkSingleUiCore(projectDir)];
     if (failures.length > 0) {
       process.stderr.write(`[lib-verify] 失敗 ${failures.length} 件:\n${failures.join('\n')}\n`);
       process.exitCode = 1;
@@ -149,6 +194,7 @@ function main() {
     }
     writeFileSync(verifiedPath, `${JSON.stringify({ libsSha256: sha256OfFile(join(outDir, 'libs.json')) }, null, 2)}\n`);
     log('全入口の import・require・型解決（bundler / node16 / node10）が通り、ui-core は 1 つの版に解決された');
+    log(`${HOST_MODULES.join('・')} を読み込まない入口: ${Object.entries(HOST_FREE_ENTRIES).flatMap(([name, subpaths]) => subpaths.map((subpath) => `${name}${subpath.slice(1)}`)).join(', ')}`);
   } finally {
     rmSync(projectDir, { recursive: true, force: true });
   }
