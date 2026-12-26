@@ -35,13 +35,13 @@ No install, no sign-up: [the Markdown editor runs on the web](https://www.anytim
 
 ### 2. Install the VS Code extensions
 
-All seven at once, via the extension pack:
+Four of them at once (Markdown, Trail, Agent, and Graph), via the extension pack:
 
 ```bash
 code --install-extension anytime-trial.anytime-extension-pack
 ```
 
-Or pick individual ones:
+Or install them one by one. History, Sheet, and Database are not in the pack:
 
 | Extension | What it does | Install |
 | --- | --- | --- |

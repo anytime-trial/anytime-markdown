@@ -31,13 +31,13 @@ Markdown の WYSIWYG 編集・差分レビュー、TypeScript プロジェクト
 
 ### 2. VS Code 拡張をインストールする
 
-拡張パックで 7 つまとめて:
+拡張パックで 4 つ（Markdown・Trail・Agent・Graph）をまとめて:
 
 ```bash
 code --install-extension anytime-trial.anytime-extension-pack
 ```
 
-個別に入れる場合:
+個別に入れる場合（History・Sheet・Database は拡張パックに含まれない）:
 
 | 拡張 | 機能 | インストール |
 | --- | --- | --- |
