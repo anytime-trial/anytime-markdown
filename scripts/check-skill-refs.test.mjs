@@ -159,15 +159,19 @@ test('lintSkillsDir: packages/vscode-markdown-extension/skills の同梱 only �
 });
 
 test('lintSkillsDir: SKILL.md 実在スキルは対象・SKILL.md.template のみのスキルは対象外', () => {
-  // anytime-note(SKILL.md.template のみ)は packages/vscode-agent-extension/skills 配下にある。
-  // SKILL.md 実在の anytime-dev-cycle と同居する dir を対象にし、包含/除外の両方を実質検証する。
-  const results = lintSkillsDir(
-    join(repoRoot, 'packages', 'vscode-agent-extension', 'skills'),
-    new Set(),
-  );
-  const skillNames = results.map((r) => r.skill);
-  assert.ok(skillNames.includes('anytime-dev-cycle'));
-  assert.ok(!skillNames.includes('anytime-note'));
+  // SKILL.md 実在のスキルと template のみのスキルを同じ dir に置き、包含/除外の両方を検証する。
+  const dir = mkdtempSync(join(tmpdir(), 'skill-refs-'));
+  try {
+    mkdirSync(join(dir, 'with-skill-md'), { recursive: true });
+    mkdirSync(join(dir, 'template-only'), { recursive: true });
+    writeFileSync(join(dir, 'with-skill-md', 'SKILL.md'), '# sample\n\n更新日: 2026-07-13\n');
+    writeFileSync(join(dir, 'template-only', 'SKILL.md.template'), '# sample\n\n更新日: 2026-07-13\n');
+    const skillNames = lintSkillsDir(dir, new Set(), { docsRootAvailable: false }).map((r) => r.skill);
+    assert.ok(skillNames.includes('with-skill-md'));
+    assert.ok(!skillNames.includes('template-only'));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('/Shared 欠落 typo パスは typoPath として検出され missingRefs で fail する', () => {
@@ -242,7 +246,7 @@ test('lintSkillsDir: canonical 不在(CI)でも packages 正本にあるスキ�
   const dir = mkdtempSync(join(tmpdir(), 'skill-refs-'));
   try {
     mkdirSync(join(dir, 'sample-skill'), { recursive: true });
-    // packages/vscode-agent-extension/skills/anytime-dev-cycle/references/delegation.md は git 正本に実在する。
+    // packages/vscode-trail-extension/skills/anytime-dev-retro/SKILL.md は git 正本に実在する。
     // .claude/skills/ 側は gitignore で CI に存在しないが、参照は解決できなければならない。
     writeFileSync(
       join(dir, 'sample-skill', 'SKILL.md'),
@@ -251,7 +255,7 @@ test('lintSkillsDir: canonical 不在(CI)でも packages 正本にあるスキ�
         '',
         '更新日: 2026-07-13',
         '',
-        '`.claude/skills/anytime-dev-cycle/references/delegation.md` を参照する。',
+        '`.claude/skills/anytime-dev-retro/SKILL.md` を参照する。',
       ].join('\n'),
     );
     const [res] = lintSkillsDir(dir, new Set(), { docsRootAvailable: false, canonicalAvailable: false });
@@ -262,14 +266,14 @@ test('lintSkillsDir: canonical 不在(CI)でも packages 正本にあるスキ�
 });
 
 test('skillRefCandidates: canonicalAvailable=false なら canonical を候補から外す（seam が実際に効く）', () => {
-  const value = '.claude/skills/anytime-dev-cycle/references/delegation.md';
-  const withCanonical = skillRefCandidates(value, ['vscode-agent-extension'], true);
-  const withoutCanonical = skillRefCandidates(value, ['vscode-agent-extension'], false);
+  const value = '.claude/skills/anytime-dev-retro/SKILL.md';
+  const withCanonical = skillRefCandidates(value, ['vscode-trail-extension'], true);
+  const withoutCanonical = skillRefCandidates(value, ['vscode-trail-extension'], false);
 
   assert.ok(withCanonical.includes(value), 'canonical が候補に含まれていない');
   assert.ok(!withoutCanonical.includes(value), 'canonicalAvailable=false でも canonical が候補に残っている');
   assert.deepEqual(withoutCanonical, [
-    'packages/vscode-agent-extension/skills/anytime-dev-cycle/references/delegation.md',
+    'packages/vscode-trail-extension/skills/anytime-dev-retro/SKILL.md',
   ]);
 });
 

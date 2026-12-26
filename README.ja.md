@@ -96,7 +96,7 @@ VS Code から離れずにキャラバン全体の隊列を把握できる。
 - **同梱スキル**: ワークスペースの `.claude/skills/` へ `anytime-note` ・ `anytime-cross-review` ・ `anytime-dev-cycle` 等の Claude Code スキルを自動配置
 - **トークン予算**: 日次・セッション単位のトークン上限と警告閾値を設定可能
 
-> [**Anytime Agent をインストール**](https://marketplace.visualstudio.com/items?itemName=anytime-trial.anytime-agent) · [詳細](packages/vscode-agent-extension/README.ja.md)
+> [**Anytime Agent をインストール**](https://marketplace.visualstudio.com/items?itemName=anytime-trial.anytime-agent) · [詳細](https://github.com/anytime-trial/anytime-agent/blob/main/packages/vscode-agent-extension/README.ja.md)
 
 ## MCP サーバー
 
@@ -177,7 +177,6 @@ flowchart TD
         GC["graph-core<br/>(グラフエンジン)"]
         TC["trail-activity<br/>(TypeScript 解析・C4・DSM)"]
         CC["cms-core<br/>(S3 クライアント)"]
-        AC["agent-core<br/>(AI セッション状態)"]
         SC["spreadsheet-core<br/>trace-core"]
         DC["database-core<br/>(SQLite アクセス)"]
     end
@@ -201,7 +200,6 @@ flowchart TD
     subgraph ext ["VS Code 拡張機能"]
         VME["vscode-markdown-extension"]
         VTE["vscode-trail-extension"]
-        VAE["vscode-agent-extension"]
         VGE["vscode-graph-extension"]
         VDE["vscode-database-extension"]
         VSE["vscode-sheet-extension<br/>vscode-history-extension"]
@@ -234,7 +232,6 @@ flowchart TD
     VGE --> CV
     VTE --> TC
     VTE --> TV
-    VAE --> AC
     VDE --> DV
     VDE --> TC
     VSE --> SV

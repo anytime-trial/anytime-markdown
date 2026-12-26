@@ -108,7 +108,7 @@ export function PressBody() {
             primaryLabel={tCta('vsCode')}
             secondaryLabel="GitHub"
             primaryHref="https://marketplace.visualstudio.com/items?itemName=anytime-trial.anytime-agent"
-            secondaryHref="https://github.com/anytime-trial/anytime-markdown/tree/master/packages/vscode-agent-extension"
+            secondaryHref="https://github.com/anytime-trial/anytime-agent"
             primaryExternal
           />
         }

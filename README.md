@@ -105,7 +105,7 @@ See the whole caravan without leaving VS Code.
 - **Bundled skills**: Automatically install Claude Code skills such as `anytime-note`, `anytime-cross-review`, and `anytime-dev-cycle` into the workspace `.claude/skills/`
 - **Token budget**: Configure daily and per-session token limits with an alert threshold
 
-> [**Install Anytime Agent**](https://marketplace.visualstudio.com/items?itemName=anytime-trial.anytime-agent) · [Details](packages/vscode-agent-extension/README.md)
+> [**Install Anytime Agent**](https://marketplace.visualstudio.com/items?itemName=anytime-trial.anytime-agent) · [Details](https://github.com/anytime-trial/anytime-agent/blob/main/packages/vscode-agent-extension/README.md)
 
 
 ## MCP Servers
@@ -189,7 +189,6 @@ flowchart TD
         GC["graph-core<br/>(Graph engine)"]
         TC["trail-activity<br/>(TypeScript analysis · C4 · DSM)"]
         CC["cms-core<br/>(S3 client)"]
-        AC["agent-core<br/>(AI session state)"]
         SC["spreadsheet-core<br/>trace-core"]
         DC["database-core<br/>(SQLite access)"]
     end
@@ -213,7 +212,6 @@ flowchart TD
     subgraph ext ["VS Code Extensions"]
         VME["vscode-markdown-extension"]
         VTE["vscode-trail-extension"]
-        VAE["vscode-agent-extension"]
         VGE["vscode-graph-extension"]
         VDE["vscode-database-extension"]
         VSE["vscode-sheet-extension<br/>vscode-history-extension"]
@@ -246,7 +244,6 @@ flowchart TD
     VGE --> CV
     VTE --> TC
     VTE --> TV
-    VAE --> AC
     VDE --> DV
     VDE --> TC
     VSE --> SV

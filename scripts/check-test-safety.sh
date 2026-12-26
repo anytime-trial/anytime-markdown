@@ -35,8 +35,7 @@ cd "$(git rev-parse --show-toplevel)"
 MARKER_ALLOWED_FILES=(
   "packages/trail-db/src/__tests__/TrailDatabase.guard.test.ts"
   "packages/vscode-trail-extension/src/__tests__/no-side-effects.meta.test.ts"
-  # 登録・削除するフックのコマンド文字列を照合する（HOME は一時ディレクトリへ差し替える）。
-  "packages/vscode-agent-extension/src/hooks/__tests__/memoryHookSetup.test.ts"
+  # 削除するフックのコマンド文字列を照合する（HOME は一時ディレクトリへ差し替える）。
   "packages/vscode-trail-extension/src/hooks/__tests__/removeTrailHooks.test.ts"
 )
 

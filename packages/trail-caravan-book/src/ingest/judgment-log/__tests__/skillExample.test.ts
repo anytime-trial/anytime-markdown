@@ -6,11 +6,10 @@ import { parseJudgmentLog } from '../parseJudgmentLog';
 
 // agent 拡張の anytime-dev-cycle の references/review-log.md は、レビュー結果を log.md に書く書式の例を示す。
 // 例が取り込みの書式とずれると、例どおりに書いた記録が黙って落ちるため、実際に読んで確かめる。
+// スキルの正本は別リポジトリ（anytime-agent）にあり、ここからは読めない。fixtures/review-log.md はその写しで、
+// スキルの側で例を変えたら写しも差し替える。
 
-const REVIEW_LOG_MD = path.resolve(
-  __dirname,
-  '../../../../../vscode-agent-extension/skills/anytime-dev-cycle/references/review-log.md',
-);
+const REVIEW_LOG_MD = path.resolve(__dirname, 'fixtures/review-log.md');
 
 function readExample(): string {
   const example = /```markdown\n([\s\S]*?)```/.exec(fs.readFileSync(REVIEW_LOG_MD, 'utf8'))?.[1];

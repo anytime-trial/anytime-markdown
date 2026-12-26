@@ -66,7 +66,7 @@ export const ARCHITECTURE_LAYERS: readonly ArchLayer[] = [
           { id: 'ext-markdown', label: 'Anytime Markdown', pkg: 'vscode-markdown-extension', icon: 'vscodeExtension' },
           { id: 'ext-graph', label: 'Anytime Graph', pkg: 'vscode-graph-extension', icon: 'vscodeExtension' },
           { id: 'ext-trail', label: 'Anytime Trail', pkg: 'vscode-trail-extension', icon: 'vscodeExtension' },
-          { id: 'ext-agent', label: 'Anytime Agent', pkg: 'vscode-agent-extension', icon: 'vscodeExtension' },
+          { id: 'ext-agent', label: 'Anytime Agent', icon: 'vscodeExtension' },
           { id: 'ext-database', label: 'Anytime Database', pkg: 'vscode-database-extension', icon: 'vscodeExtension' },
           { id: 'ext-history', label: 'Anytime History', pkg: 'vscode-history-extension', icon: 'vscodeExtension' },
           { id: 'ext-sheet', label: 'Anytime Sheet', pkg: 'vscode-sheet-extension', icon: 'vscodeExtension' },
@@ -159,13 +159,6 @@ export const ARCHITECTURE_LAYERS: readonly ArchLayer[] = [
           { id: 'trail-db', label: 'trail-db', pkg: 'trail-db' },
           { id: 'trail-server', label: 'trail-server', pkg: 'trail-server' },
           { id: 'trail-viewer', label: 'trail-viewer', pkg: 'trail-viewer' },
-        ],
-      },
-      {
-        id: 'core-agent',
-        labelKey: 'agent',
-        nodes: [
-          { id: 'agent-core', label: 'agent-core', pkg: 'agent-core' },
         ],
       },
       {

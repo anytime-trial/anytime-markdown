@@ -25,7 +25,7 @@ packages/web-app/anytime-trial-*.json
 .claude/skills/anytime-markdown-usage/
 .claude/skills/anytime-mermaid/
 .claude/skills/anytime-spec-lookup/
-# agent 拡張が activate 時に配置する生成物（ソースは packages/vscode-agent-extension/skills/）
+# agent 拡張が activate 時に配置する生成物（ソースは anytime-agent リポジトリ）
 .claude/skills/anytime-cross-review/
 .claude/skills/anytime-doc-authoring/
 .claude/skills/anytime-test-spec/
@@ -36,6 +36,8 @@ packages/web-app/anytime-trial-*.json
 .claude/skills/anytime-impl-test-design/
 .claude/skills/anytime-note/
 .claude/skills/anytime-analysis/
+.claude/skills/anytime-loop-start/
+.claude/skills/anytime-loop-stop/
 .claude/skills/anytime-ux-archeologist/
 # trail 拡張が activate 時に配置する生成物（ソースは packages/vscode-trail-extension/skills/）
 .claude/skills/anytime-dev-retro/
