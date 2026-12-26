@@ -1,4 +1,4 @@
-import { TRAIL_REDIRECTS, trailEmbedUrl, trailViewerUrl } from "../lib/trailSite";
+import { trailEmbedUrl, trailRedirectUrl, trailViewerUrl } from "../lib/trailSite";
 
 describe("trailSite", () => {
   it("ビューアは日本語を /、英語を /en で開き、画面をクエリで選ぶ", () => {
@@ -16,9 +16,7 @@ describe("trailSite", () => {
   });
 
   it("移設前の URL を同じ言語の画面へ転送する", () => {
-    expect(TRAIL_REDIRECTS.map(({ source, destination }) => [source, destination])).toEqual([
-      ["/trail", "https://trail.anytime-trial.com/"],
-      ["/en/trail", "https://trail.anytime-trial.com/en"],
-    ]);
+    expect(trailRedirectUrl("", "")).toBe("https://trail.anytime-trial.com/");
+    expect(trailRedirectUrl("en", "?tab=1")).toBe("https://trail.anytime-trial.com/en?tab=1");
   });
 });
