@@ -13,11 +13,7 @@
  * simple-icons から解決する。手で名前リストを二重管理しない
  * (anytime-trail リポジトリの trail-activity の gen-service-icons.mjs と同じ方式)。
  *
- * SHORTCUT: simple-icons を web-app の devDependencies へ宣言していない。宣言元だった
- * trail-activity を anytime-trail リポジトリへ移したので、本リポジトリの node_modules には無い。
- * ceiling: このままでは実行できない（ERR_MODULE_NOT_FOUND）。生成済みの
- * architectureIcons.generated.ts はコミット済みで、画面とビルドには影響しない。
- * upgrade: アイコンを増減するときに、simple-icons を web-app の devDependencies へ固定版で足す。
+ * simple-icons は web-app の devDependencies に固定版で宣言している。版を上げたら再生成する。
  * 実測 2026-08-25: .github/workflows/ から本スクリプトを起動する経路は無く、手動実行のみ。
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
