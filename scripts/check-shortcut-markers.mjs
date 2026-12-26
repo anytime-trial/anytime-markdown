@@ -3,9 +3,9 @@
 // 規約(~/.claude/rules/code-quality.md 2.1)の 3 要素(<内容>. ceiling: ... upgrade: ...)を検査し、
 // ceiling / upgrade 欠落(no-trigger 含む)を検出したら exit 1 でブロックする。
 // dev-retro grounding の台帳(観測・デルタ追跡)と対になるゲート側。判定ロジックは
-// anytime-dev-retro スキルの shortcutMarkers.cjs に一本化し意味ズレを防ぐ。
-// 参照するのは git 正本(packages/vscode-trail-extension/skills/)であって
-// .claude/skills/ の実行時コピーではない。後者は .gitignore 済みで CI に存在しない。
+// scripts/lib/shortcutMarkers.cjs に置く。anytime-dev-retro スキル(anytime-trail リポジトリ)の
+// 同名ファイルの写しで、スキルの側で判定を変えたら写しも差し替える。
+// .claude/skills/ の実行時コピーは参照しない。.gitignore 済みで CI に存在しない。
 //
 // 使い方: node scripts/check-shortcut-markers.mjs [rootDir]
 //   rootDir 省略時はリポジトリルート。終了コード: 欠落検出時のみ 1。
@@ -17,14 +17,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const require = createRequire(import.meta.url);
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 const { collectShortcutMarkers, MARKER_NEEDLE } = require(
-  join(
-    repoRoot,
-    'packages',
-    'vscode-trail-extension',
-    'skills',
-    'anytime-dev-retro',
-    'shortcutMarkers.cjs',
-  ),
+  join(repoRoot, 'scripts', 'lib', 'shortcutMarkers.cjs'),
 );
 
 // 走査対象・除外は grounding.cjs の techDebt 走査と同一基準(台帳とゲートの母集団を揃える)。

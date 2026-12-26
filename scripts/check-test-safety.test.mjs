@@ -15,8 +15,9 @@ const NEW_TRAIL_DB = 'new ' + 'TrailDatabase';
 const TMPDIR_CALL = 'os.' + 'tmpdir()';
 const MKDTEMP_CALL = 'fs.' + 'mkdtempSync()';
 
-// マーカー例外が許されるファイル（スクリプト側 MARKER_ALLOWED_FILES と同じパス）。
-const ALLOWED_FILE = 'packages/trail-db/src/__tests__/TrailDatabase.guard.test.ts';
+// スクリプト側の MARKER_ALLOWED_FILES は空で、マーカー例外が効くファイルは無い。
+// 例外を足したら、そのファイルで理由つきマーカーが効くことのテストもここへ足す。
+const GUARD_TEST_FILE = 'packages/sample/src/__tests__/guard.test.ts';
 
 /** 一時 git リポジトリを作り、fixture を index に登録して返す。 */
 function createRepo(files) {
@@ -93,7 +94,7 @@ test('未知の引数は usage エラーで終了する', () => {
 
 test('理由のない裸の test-safety-allow は例外として認めない', () => {
   const root = createRepo({
-    [ALLOWED_FILE]: `const p = ${HOMEDIR_CALL}; // test-safety-allow\n`,
+    [GUARD_TEST_FILE]: `const p = ${HOMEDIR_CALL}; // test-safety-allow\n`,
   });
   const r = run(root, ['--all']);
   assert.equal(r.status, 1);
@@ -108,14 +109,6 @@ test('allowlist 外のファイルではマーカーが効かない', () => {
   const r = run(root, ['--all']);
   assert.equal(r.status, 1);
   assert.match(r.out, /sneaky\.test\.ts/);
-  rmSync(root, { recursive: true, force: true });
-});
-
-test('allowlist のファイルでは理由つきマーカーが効く', () => {
-  const root = createRepo({
-    [ALLOWED_FILE]: `const p = ${HOMEDIR_CALL}; // test-safety-allow: ガードの検証に要る\n`,
-  });
-  assert.equal(run(root, ['--all']).status, 0);
   rmSync(root, { recursive: true, force: true });
 });
 
@@ -165,18 +158,6 @@ test('正規表現リテラル中のエスケープされたスラッシュで�
   const r = run(root, ['--all']);
   assert.equal(r.status, 1);
   assert.match(r.out, /regex\.test\.ts/);
-  rmSync(root, { recursive: true, force: true });
-});
-
-test('リポジトリルート以外から実行しても allowlist が効く', () => {
-  const root = createRepo({
-    [ALLOWED_FILE]: `const p = ${HOMEDIR_CALL}; // test-safety-allow: ガードの検証に要る\n`,
-  });
-  const r = spawnSync('bash', [SCRIPT, '--all'], {
-    cwd: join(root, 'packages/trail-db'),
-    encoding: 'utf8',
-  });
-  assert.equal(r.status, 0, r.stdout + r.stderr);
   rmSync(root, { recursive: true, force: true });
 });
 
