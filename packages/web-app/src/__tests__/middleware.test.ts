@@ -118,6 +118,29 @@ describe("proxy", () => {
     });
   });
 
+  // Netlify では proxy が next.config の redirects より先に動く。proxy が /trail を
+  // /ja/trail へ書き換えると転送表に当たらず 404 になるため、proxy 自身が転送する
+  describe("/trail redirect", () => {
+    beforeEach(() => {
+      capturedRedirectUrl = null;
+    });
+
+    it.each([
+      ["/trail", "", "https://trail.anytime-trial.com/"],
+      ["/en/trail", "", "https://trail.anytime-trial.com/en"],
+      ["/ja/trail", "", "https://trail.anytime-trial.com/"],
+      ["/trail", "?tab=4&c4level=2", "https://trail.anytime-trial.com/?tab=4&c4level=2"],
+    ])("redirects %s%s to the viewer", (pathname, search, expected) => {
+      proxy(createMockRequest(pathname, search));
+      expect(capturedRedirectUrl).toBe(expected);
+    });
+
+    it.each(["/trailer", "/trail/other", "/docs/trail"])("does not redirect %s", (pathname) => {
+      proxy(createMockRequest(pathname));
+      expect(capturedRedirectUrl).toBeNull();
+    });
+  });
+
   describe("CSP header", () => {
     it("sets CSP on response headers", () => {
       proxy(createMockRequest());

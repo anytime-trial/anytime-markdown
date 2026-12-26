@@ -55,6 +55,17 @@ test.describe('HTTP status', () => {
     });
   }
 
+  for (const [path, location] of [
+    ['/trail', 'https://trail.anytime-trial.com/'],
+    ['/en/trail?tab=1', 'https://trail.anytime-trial.com/en?tab=1'],
+  ]) {
+    test(`${path} は公開先へ転送する`, async ({ request }) => {
+      const res = await request.get(path, { maxRedirects: 0 });
+      expect(res.status()).toBe(307);
+      expect(res.headers().location).toBe(location);
+    });
+  }
+
   test('404 のときも 404 ページの本文が返る', async ({ request }) => {
     // ステータスだけ直して本文が空になっていないことを見る（逆方向の退行）
     const res = await request.get('/markdown/unknown', { maxRedirects: 0 });
