@@ -2,7 +2,7 @@
   "name": "anytime-markdown",
   "displayName": "%displayName%",
   "description": "%description%",
-  "version": "1.30.0",
+  "version": "1.30.1",
   "license": "MIT",
   "publisher": "anytime-trial",
   "repository": {
@@ -353,6 +353,7 @@
     "watch-tests": "tsc -p . -w --outDir out",
     "pretest": "npm run compile-tests && npm run compile && npm run lint",
     "lint": "eslint src",
+    "type-check": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.webview.json",
     "test": "node ./scripts/run-tests.mjs || echo \"vscode-test skipped (headless environment)\""
   },
   "devDependencies": {
@@ -378,6 +379,7 @@
     "@anytime-markdown/markdown-editor": "*",
     "@anytime-markdown/markdown-rich-editor": "*",
     "@anytime-markdown/mcp-markdown": "*",
+    "@anytime-markdown/process-core": "*",
     "@anytime-markdown/vscode-common": "*",
     "@emotion/react": "11.14.0",
     "@emotion/styled": "11.14.0",

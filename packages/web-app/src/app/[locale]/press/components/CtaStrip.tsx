@@ -4,7 +4,7 @@ import styles from '../press.module.css';
 
 interface CtaActionsProps {
   primaryHref: string;
-  secondaryHref: string;
+  secondaryHref?: string;
   primaryLabel?: string;
   secondaryLabel?: string;
   primaryExternal?: boolean;
@@ -21,7 +21,7 @@ export function CtaActions({
   tertiaryHref,
   tertiaryLabel,
 }: Readonly<CtaActionsProps>) {
-  const primaryClassName = `${styles.btn} ${styles.btnStamp}`;
+  const primaryClassName = secondaryHref || tertiaryHref ? `${styles.btn} ${styles.btnStamp}` : styles.btn;
   return (
     <div className={styles.ctaActions}>
       {primaryExternal ? (
@@ -38,14 +38,16 @@ export function CtaActions({
           {primaryLabel} <span className={styles.btnArrow}>→</span>
         </Link>
       )}
-      <a
-        className={styles.btn}
-        href={secondaryHref}
-        target="_blank"
-        rel="noopener noreferrer"
-      >
-        {secondaryLabel} <span className={styles.btnArrow}>→</span>
-      </a>
+      {secondaryHref ? (
+        <a
+          className={styles.btn}
+          href={secondaryHref}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          {secondaryLabel} <span className={styles.btnArrow}>→</span>
+        </a>
+      ) : null}
       {tertiaryHref ? (
         <a
           className={styles.btn}

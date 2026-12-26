@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- `TimelineProvider`: the constructor now requires a function that runs git (`GitRunner`) as its second argument, and no longer calls `execFile('git', ...)` itself. Starting git by name alone can run a `git.exe` in the cwd on Windows. Callers pass an implementation that resolves git to an absolute path.
+
 ### Fixed
 
 - `registerMcpServerInMcpJson`: registration is now a freshness-checked reconcile instead of a write-if-absent, so stale entries written by older extension versions are refreshed.

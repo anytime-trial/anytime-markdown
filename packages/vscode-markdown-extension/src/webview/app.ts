@@ -320,7 +320,11 @@ function handleVanillaModeChange(modeState: {
   vscode.postMessage({ type: 'modeChanged', mode });
 }
 
+// 比較モードを開いているか。エディタを作り直す時に、ホストへ終了を知らせるために持つ
+let compareModeOpen = false;
+
 function handleCompareModeChange(active: boolean): void {
+  compareModeOpen = active;
   vscode.postMessage({ type: 'compareModeChanged', active });
   if (active && historicalContent != null && latestContent != null) {
     // 比較モード切替: 左=最新、右=選択コミット。再 mount 時の再トリガーを防ぐためクリアする。
@@ -437,6 +441,12 @@ function remountEditor(): void {
 /** ルート DOM を状態に基づき再構築する。 */
 function renderApp(): void {
   if (!rootEl) return;
+  // エディタの破棄は比較ビューを閉じるが、終了は通知されない。知らせないと、ホストに前の保存先が
+  // 残り、開き直した空の比較の保存がそのファイルを上書きする
+  if (compareModeOpen) {
+    compareModeOpen = false;
+    vscode.postMessage({ type: 'compareModeChanged', active: false });
+  }
   editorHandle?.destroy();
   editorHandle = null;
   bannerEl = null;
@@ -777,6 +787,10 @@ export function startApp(container: HTMLElement): void {
   window.addEventListener('vscode-save-compare-file', (e: Event) => {
     const content = (e as CustomEvent<string>).detail;
     vscode.postMessage({ type: 'saveCompareFile', content });
+  });
+  // 右側がドロップやファイル選択で差し替わった。ホストが持つ前の保存先を消させる
+  window.addEventListener('vscode-compare-file-replaced', () => {
+    vscode.postMessage({ type: 'compareFileReplaced' });
   });
   for (const type of USER_ACTION_EVENTS) {
     document.addEventListener(type, () => contentOrigin.onUserAction(), { capture: true, passive: true });

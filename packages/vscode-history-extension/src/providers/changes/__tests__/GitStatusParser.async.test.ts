@@ -1,4 +1,4 @@
-import { getChanges, getSyncInfo, getRepoInfo, expandUntrackedDir } from '../GitStatusParser';
+import { getChanges, getChangesOrThrow, getSyncInfo, getRepoInfo, expandUntrackedDir } from '../GitStatusParser';
 
 // Mock gitExec
 jest.mock('../../../utils/gitExec', () => ({
@@ -22,11 +22,11 @@ describe('expandUntrackedDir', () => {
   beforeEach(() => jest.clearAllMocks());
 
   it('returns ParsedChange entries for files in dir', async () => {
-    mockGitExec.mockResolvedValueOnce({ stdout: 'new-dir/file1.ts\nnew-dir/file2.ts\n', stderr: '' });
+    mockGitExec.mockResolvedValueOnce({ stdout: 'new-dir/file1.ts\0new-dir/file2.ts\0', stderr: '' });
     const result = await expandUntrackedDir('/repo', 'new-dir/');
 
     expect(mockGitExec).toHaveBeenCalledWith(
-      ['ls-files', '--others', '--exclude-standard', '--', 'new-dir/'],
+      ['ls-files', '--others', '--exclude-standard', '-z', '--', 'new-dir/'],
       { cwd: '/repo' },
     );
     expect(result).toHaveLength(2);
@@ -41,8 +41,8 @@ describe('expandUntrackedDir', () => {
     expect(result).toEqual([]);
   });
 
-  it('filters empty lines from output', async () => {
-    mockGitExec.mockResolvedValueOnce({ stdout: 'dir/a.ts\n\n  \ndir/b.ts\n', stderr: '' });
+  it('filters empty entries from output', async () => {
+    mockGitExec.mockResolvedValueOnce({ stdout: 'dir/a.ts\0\0dir/b.ts\0', stderr: '' });
     const result = await expandUntrackedDir('/repo', 'dir/');
     expect(result).toHaveLength(2);
   });
@@ -53,7 +53,7 @@ describe('getChanges', () => {
 
   it('returns staged and unstaged changes', async () => {
     mockGitExec.mockResolvedValueOnce({
-      stdout: 'M  src/a.ts\n M src/b.ts\n?? src/new.ts\n',
+      stdout: 'M  src/a.ts\0 M src/b.ts\0?? src/new.ts\0',
       stderr: '',
     });
     const { staged, unstaged } = await getChanges('/repo');
@@ -70,8 +70,8 @@ describe('getChanges', () => {
 
   it('expands untracked directories', async () => {
     mockGitExec
-      .mockResolvedValueOnce({ stdout: '?? new-dir/\n', stderr: '' }) // status
-      .mockResolvedValueOnce({ stdout: 'new-dir/file.ts\n', stderr: '' }); // ls-files
+      .mockResolvedValueOnce({ stdout: '?? new-dir/\0', stderr: '' }) // status
+      .mockResolvedValueOnce({ stdout: 'new-dir/file.ts\0', stderr: '' }); // ls-files
 
     const { unstaged } = await getChanges('/repo');
     expect(unstaged).toHaveLength(1);
@@ -84,20 +84,61 @@ describe('getChanges', () => {
     expect(result).toEqual({ staged: [], unstaged: [] });
   });
 
-  it('skips lines shorter than 4 characters', async () => {
-    mockGitExec.mockResolvedValueOnce({ stdout: 'M  a\n\nAB\n', stderr: '' });
+  it('skips entries shorter than 4 characters', async () => {
+    mockGitExec.mockResolvedValueOnce({ stdout: 'M  a\0\0AB\0', stderr: '' });
     const { staged } = await getChanges('/repo');
     // 'M  a' is exactly 4 chars so valid, 'AB' is 2 chars and skipped
     expect(staged).toHaveLength(1);
   });
 
   it('handles mixed staged and unstaged on same file', async () => {
-    mockGitExec.mockResolvedValueOnce({ stdout: 'MM src/both.ts\n', stderr: '' });
+    mockGitExec.mockResolvedValueOnce({ stdout: 'MM src/both.ts\0', stderr: '' });
     const { staged, unstaged } = await getChanges('/repo');
     expect(staged).toHaveLength(1);
     expect(unstaged).toHaveLength(1);
     expect(staged[0].filePath).toBe('src/both.ts');
     expect(unstaged[0].filePath).toBe('src/both.ts');
+  });
+});
+
+describe('getChanges（NUL 区切りの出力）', () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  it('status を -z 付きで呼ぶ', async () => {
+    mockGitExec.mockResolvedValueOnce({ stdout: '', stderr: '' });
+    await getChanges('/repo');
+    expect(mockGitExec).toHaveBeenCalledWith(['status', '--porcelain', '-z'], { cwd: '/repo' });
+  });
+
+  it('空白・日本語を含むパスを、そのまま返す', async () => {
+    mockGitExec.mockResolvedValueOnce({ stdout: ' M 仕様書.md\0??  lead space.md\0', stderr: '' });
+    const { unstaged } = await getChanges('/repo');
+    expect(unstaged.map(c => c.filePath)).toEqual(['仕様書.md', ' lead space.md']);
+    expect(unstaged[1].absPath).toBe('/repo/ lead space.md');
+  });
+
+  it('リネームは変更後のパスを filePath に、元のパスを origPath に持つ', async () => {
+    mockGitExec.mockResolvedValueOnce({ stdout: 'RM new.md\0old.md\0 M other.md\0', stderr: '' });
+    const { staged, unstaged } = await getChanges('/repo');
+    expect(staged).toHaveLength(1);
+    expect(staged[0]).toMatchObject({ filePath: 'new.md', origPath: 'old.md' });
+    expect(unstaged.map(c => c.filePath)).toEqual(['new.md', 'other.md']);
+  });
+
+  it('未マージのエントリに unmerged を立てる', async () => {
+    mockGitExec.mockResolvedValueOnce({ stdout: 'UU conflict.md\0 M plain.md\0', stderr: '' });
+    const { unstaged } = await getChanges('/repo');
+    expect(unstaged[0].unmerged).toBe(true);
+    expect(unstaged[1].unmerged).toBeUndefined();
+  });
+});
+
+describe('getChangesOrThrow', () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  it('git の失敗を呼び出し元へ投げる', async () => {
+    mockGitExec.mockRejectedValueOnce(new Error('fatal: not a git repository'));
+    await expect(getChangesOrThrow('/not-a-repo')).rejects.toThrow('not a git repository');
   });
 });
 

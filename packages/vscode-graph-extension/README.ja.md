@@ -10,8 +10,6 @@
 
 Anytime Graph なら、共起ネットワーク（`*.cooc.json`）を VS Code のカスタムエディタで直接編集でき、**AI に生成させてから人が手で整える**流れがそのまま回せます。
 
-[**オンラインエディタで試す**](https://www.anytime-trial.com/cooccurrence)
-
 
 ## 1. できること
 

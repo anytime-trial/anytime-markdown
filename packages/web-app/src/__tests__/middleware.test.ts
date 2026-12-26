@@ -250,7 +250,6 @@ describe("config", () => {
       "/camel_face.png",
       "/images/camel_transparent.png",
       "/icons/icon-192.png",
-      "/sql/sql-wasm.wasm",
     ]) {
       expect([path, matches(path)]).toEqual([path, false]);
     }

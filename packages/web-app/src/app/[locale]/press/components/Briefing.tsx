@@ -2,7 +2,7 @@ import { useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
 
 import styles from '../press.module.css';
-import { TRAFFIC_LIGHT_COLORS } from './constants';
+import { PressFigure } from './PressFigure';
 import { ProcessFlow } from './ProcessFlow';
 import { ToolchainCaravan } from './ToolchainCaravan';
 
@@ -19,9 +19,11 @@ interface BriefingItem {
 interface BriefingWithEmbedProps {
   id?: string;
   items: BriefingItem[];
-  embed: ReactNode;
-  /** 未指定ならウィンドウ枠（トラフィックライト）を出さず、埋め込みを素の枠内に置く */
-  embedTitle?: string;
+  embed?: ReactNode;
+  /** 図版の写真説明。未指定なら図版にせず、埋め込みを素の枠内に置く（自前の figure を持つフロー図） */
+  embedCaption?: string;
+  /** 埋め込みが静止画のとき true。網点の印刷写真として見せる */
+  embedHalftone?: boolean;
   embedActions?: ReactNode;
   /** 箇条書きの上に置く補足。プロセス節では関係図（隊商のイラスト）を差し込む */
   mainIntro?: ReactNode;
@@ -33,6 +35,12 @@ interface BriefingWithEmbedProps {
 interface BriefingEmbedProps {
   embed: ReactNode;
   embedActions?: ReactNode;
+  subtitle?: string;
+}
+
+interface BriefingPrimaryProps {
+  id?: string;
+  actions: ReactNode;
   subtitle?: string;
   trailKeys?: readonly (typeof TRAIL_KEYS[number])[];
 }
@@ -52,7 +60,8 @@ function BriefingWithEmbed({
   id,
   items,
   embed,
-  embedTitle,
+  embedCaption,
+  embedHalftone,
   embedActions,
   mainIntro,
   reversed,
@@ -60,33 +69,26 @@ function BriefingWithEmbed({
 }: Readonly<BriefingWithEmbedProps>) {
   const sectionClass = reversed
     ? `${styles.briefingWithEmbed} ${styles.briefingReversed}`
-    : styles.briefingWithEmbed;
+    : embed ? styles.briefingWithEmbed : `${styles.briefingWithEmbed} ${styles.briefingWithoutEmbed}`;
   return (
     <section className={sectionClass} id={id}>
       <header className={styles.briefingHeader}>
         <span className={styles.briefingHeaderTitle}>{title}</span>
       </header>
-      <div className={styles.briefingLeftStack}>
-        <div className={styles.briefingEmbed}>
-          {embedTitle ? (
-            <div className={styles.trailFrameBar}>
-              {TRAFFIC_LIGHT_COLORS.map((color) => (
-                <span
-                  key={color}
-                  className={styles.trailFrameDot}
-                  style={{ background: color }}
-                  aria-hidden="true"
-                />
-              ))}
-              <span className={styles.trailFrameTitle}>{embedTitle}</span>
-            </div>
+      {embed ? (
+        <div className={styles.briefingLeftStack}>
+          {embedCaption ? (
+            <PressFigure caption={embedCaption} halftone={embedHalftone}>
+              {embed}
+            </PressFigure>
+          ) : (
+            <div className={styles.briefingEmbed}>{embed}</div>
+          )}
+          {embedActions ? (
+            <div className={styles.briefingEmbedActions}>{embedActions}</div>
           ) : null}
-          <div className={styles.trailFrameBody}>{embed}</div>
         </div>
-        {embedActions ? (
-          <div className={styles.briefingEmbedActions}>{embedActions}</div>
-        ) : null}
-      </div>
+      ) : null}
       <div className={styles.briefingMain}>
         {mainIntro}
         <ul className={`${styles.briefingList} ${styles.briefingListInline}`}>
@@ -106,6 +108,9 @@ function BriefingWithEmbed({
             </li>
           ))}
         </ul>
+        {!embed && embedActions ? (
+          <div className={styles.briefingListActions}>{embedActions}</div>
+        ) : null}
       </div>
     </section>
   );
@@ -136,7 +141,7 @@ export function BriefingProcess() {
   );
 }
 
-export function BriefingPrimary({ embed, embedActions, subtitle, trailKeys = TRAIL_KEYS }: Readonly<BriefingEmbedProps>) {
+export function BriefingPrimary({ id, actions, subtitle, trailKeys = TRAIL_KEYS }: Readonly<BriefingPrimaryProps>) {
   const t = useTranslations('VsCode');
   const tBriefing = useTranslations('press.briefing');
   const items: BriefingItem[] = trailKeys.map((key, idx) => ({
@@ -147,11 +152,9 @@ export function BriefingPrimary({ embed, embedActions, subtitle, trailKeys = TRA
   }));
   return (
     <BriefingWithEmbed
-      id="trail"
-      embedTitle={tBriefing('trailEmbedTitle')}
+      id={id}
       items={items}
-      embed={embed}
-      embedActions={embedActions}
+      embedActions={actions}
       title={
         <>
           {tBriefing('trailHeader')} <em>{tBriefing('trailHeaderEm')}</em>{subtitle ? ` ${subtitle}` : null}
@@ -179,7 +182,8 @@ export function BriefingAgent({ embed, embedActions, subtitle }: Readonly<Briefi
   return (
     <BriefingWithEmbed
       id="agent"
-      embedTitle={tBriefing('agentEmbedTitle')}
+      embedCaption={tBriefing('agentCaption')}
+      embedHalftone
       items={items}
       embed={embed}
       embedActions={embedActions}
@@ -252,7 +256,7 @@ export function BriefingSecondary({ embed, embedActions }: Readonly<BriefingEmbe
   return (
     <BriefingWithEmbed
       id="markdown"
-      embedTitle={tBriefing('markdownEmbedTitle')}
+      embedCaption={tBriefing('markdownCaption')}
       items={items}
       embed={embed}
       embedActions={embedActions}

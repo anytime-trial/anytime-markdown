@@ -25,7 +25,7 @@
     - `code_change` 以外（`dependency_change` / `destructive_git` / `remote_push` / `production_release` / `persistent_data_write`）は、ゲートが `always_human_operation` で必ず `escalate` する。パッケージの追加・push・リリース・破壊的 git はパスに現れず、`target_paths` では表せないためである。
     - ワークスペース内の設定と依存マニフェスト（`package.json` / `package-lock.json` / `.mcp.json` / `.claude/settings*` / `.git/` / `.github/`）は制限領域として扱い、`restricted_area` で `escalate` する。これらはパスで表せるためである。
 4. ゲートの評価に失敗した場合（mcp-trail の未起動など）は、人に聞く側へ倒す。失敗した事実は応答に 1 行残す。
-5. **always 段階の MCP ツールを呼ぶ前の申告**: `upload_doc` / `delete_doc` / `create_ticket` / tags を省いた `analyze_release_code` などが対象で、分類表は `spec/35.mcp/04.tool-irreversibility` にある。
+5. **always 段階の MCP ツールを呼ぶ前の申告**: `upload_doc` / `delete_doc` / tags を省いた `analyze_release_code` などが対象で、分類表は `spec/35.mcp/04.tool-irreversibility` にある。
     - 呼ぶ前に、`evaluate_doctrine_gate` へ `tool_name` と `action_scope`（何をどこへ行うかの 1 行）を申告する。`operation_kind` には、`persistent_data_write` など常に人に聞く種別を申告する。
     - 人の承認を得てから実行する。
 6. **プランの照合**（任意）: プランに沿って複数のタスクを実行するときは、着手時に `record_plan_snapshot` で節の指紋を記録する。各タスクの前には `verify_plan_snapshot` で照合する。changed / removed / added があれば、続行せず差分を示して確認し直す。

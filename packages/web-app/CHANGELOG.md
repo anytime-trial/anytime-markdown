@@ -6,6 +6,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Removed
+
+- Removed the graph editor (`/graph`), database viewer (`/database`) and genealogy diagram (`/diagram`) screens. These URLs now return 404. The co-occurrence network screen (`/cooccurrence`) is removed as well, and the `NEXT_PUBLIC_SHOW_GRAPH` and `NEXT_PUBLIC_SHOW_DIAGRAM` environment variables, which toggled the footer links, are no longer used. The spreadsheet editor screen (`/sheet`) is removed as well, and the `NEXT_PUBLIC_SHOW_SHEET` environment variable is no longer used. The trace viewer screens (`/report/trace`) and `/api/trace` are removed too. The genealogy fence preview in the Markdown editor is still available.
+
+## [0.60.0] - 2026-12-26
+
+### Changed
+
+- Pictures on the press page are now laid out as newspaper figures: a thin-ruled frame with a running figure number and caption below. The Agent screenshot is shown as a halftone print.
+
+### Removed
+
+- Removed the task completion rate (`taskCompletionRate`) from the Trail viewer cards and the quality metrics API (`/api/trail/quality-metrics`).
+- Removed the discontinued `tickets-core` and `.tickets/*.md` from the diagram on the architecture page.
+
+### Security
+
+- Screen mocks (`screenmock`) no longer let elements other than plain links (image maps and SVG links) navigate the frame to external pages.
+
 ## [0.59.0] - 2026-12-22
 
 ### Removed

@@ -34,7 +34,7 @@ export async function generateMetadata({
   return {
     metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? 'https://www.anytime-trial.com'),
     // 各ページは素のタイトルだけを持ち、サフィックスは template が付ける。
-    // 二重付与を避けたいページ（/ と Anytime Trail 系）は title.absolute を使う。
+    // 二重付与を避けたいページは title.absolute を使う。
     title: {
       default: SITE_DEFAULT_TITLES[locale],
       template: TITLE_TEMPLATE,

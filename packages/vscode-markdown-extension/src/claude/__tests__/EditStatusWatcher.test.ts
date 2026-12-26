@@ -192,4 +192,35 @@ describe('EditStatusWatcher', () => {
     expect(query).toHaveBeenCalledTimes(2);
     expect(cb.mock.calls).toEqual([[true, '/ws/a.ts']]);
   });
+
+  // Bash の実行は editing=true を file なしで送る。直前に編集したファイルをロックしていた
+  it('Bash の実行（file が空の editing=true）ではロックしない', async () => {
+    const t0 = new Date().toISOString();
+    source.rows = [row({ sessionId: 's1', editing: false, file: '', updatedAt: t0 })];
+    const cb = jest.fn();
+    watcher = new EditStatusWatcher(source);
+    watcher.onStatusChange(cb);
+    await tick();
+    cb.mockClear();
+
+    source.rows = [row({ sessionId: 's1', editing: true, file: '', updatedAt: new Date(Date.parse(t0) + 1000).toISOString() })];
+    await (watcher as unknown as { handlePoll(): Promise<void> }).handlePoll();
+    source.rows = [row({ sessionId: 's1', editing: false, file: '', updatedAt: new Date(Date.parse(t0) + 2000).toISOString() })];
+    await (watcher as unknown as { handlePoll(): Promise<void> }).handlePoll();
+    expect(cb).not.toHaveBeenCalled();
+  });
+
+  it('編集中のファイルは、続く Bash の実行で解除する', async () => {
+    const t0 = new Date().toISOString();
+    source.rows = [row({ sessionId: 's1', editing: true, file: '/ws/a.md', updatedAt: t0 })];
+    const cb = jest.fn();
+    watcher = new EditStatusWatcher(source);
+    watcher.onStatusChange(cb);
+    await tick();
+    cb.mockClear();
+
+    source.rows = [row({ sessionId: 's1', editing: true, file: '', updatedAt: new Date(Date.parse(t0) + 1000).toISOString() })];
+    await (watcher as unknown as { handlePoll(): Promise<void> }).handlePoll();
+    expect(cb.mock.calls).toEqual([[false, '/ws/a.md']]);
+  });
 });

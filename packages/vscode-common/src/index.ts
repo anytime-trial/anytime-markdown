@@ -18,6 +18,7 @@ export {
   resolveLocalTimeZone,
 } from './dateFormat';
 export { TimelineProvider, TimelineItem } from './git/TimelineProvider';
+export type { GitRunner } from './git/TimelineProvider';
 export {
   installStaticSkillDir,
   readSkillVersionMarker,

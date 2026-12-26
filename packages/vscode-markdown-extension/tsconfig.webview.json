@@ -7,6 +7,7 @@
 		"baseUrl": ".",
 		"paths": {
 			"@anytime-markdown/markdown-editor": ["../markdown-editor/src/index.ts"],
+			"@anytime-markdown/markdown-editor/internal/*": ["../markdown-editor/src/*"],
 			"@anytime-markdown/markdown-editor/*": ["../markdown-editor/*"],
 			"@anytime-markdown/markdown-rich-editor": ["../markdown-rich-editor/src/index.ts"],
 			"@anytime-markdown/markdown-rich-editor/*": ["../markdown-rich-editor/*"],

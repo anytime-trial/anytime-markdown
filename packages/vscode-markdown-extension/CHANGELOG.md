@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.30.1] - 2026-12-26
+
+### Security
+
+- The Timeline started Git by name only. On Windows, a `git.exe` placed in the opened folder could run instead. It now uses Git resolved to an absolute path.
+- Screen mocks (`screenmock`) no longer let elements other than plain links (image maps and SVG links) navigate the frame to external pages.
+
+### Fixed
+
+- Math was drawn in a fallback font, and embedded cards (YouTube, Spotify, Figma, draw.io) and the GIF recording preview were not shown. The editor's content security policy blocked the math fonts, the embedded frames and `blob:` images. Frames are allowed only for those four embed sources.
+- Markdown files in an encoding other than UTF-8 (such as Shift_JIS): the editor's own save was taken for an external change and garbled content was loaded.
+- Compare mode: saving the right side could overwrite a file compared earlier. The save destination is now forgotten when the comparison ends and when the right side is replaced by a dropped or picked file. The compared file is read and written in its own encoding.
+- With auto reload off, "Reload" dropped changes that arrived while the notification was visible.
+- Opening a Git diff replaced every other tab with the landing page.
+- Scrolling one tab scrolled every other tab.
+- Overwriting an image is now limited to existing image files under the document folder. Cropping an image with a URL-encoded path (such as `a%20b.png`) no longer creates a separate file.
+- Formatting on save (`editor.formatOnSave` and similar) was treated as an external change and raised a conflict prompt.
+- In the second and later folders of a multi-root workspace, relative links and embedded Markdown could not be opened.
+- Each Bash command run by Claude Code locked the Markdown file edited just before. This also needs the updated Anytime Agent extension.
+- After "Compare with Commit" on a tab that was already open, a diff of the same file did not show the landing page.
+- An embedded Markdown file could not be saved while a Git diff of the same file was open.
+- Adding a relation in the note graph wrote to disk and ignored unsaved content of the open document.
+- The mcp-markdown server registered in the VS Code MCP list did not start on desktop VS Code.
+
 ## [1.30.0] - 2026-12-22
 
 ### Changed

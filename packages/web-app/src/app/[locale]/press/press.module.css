@@ -30,6 +30,9 @@
     --gutter: 24px;
     --column-gap: 28px;
 
+    /* 図版（.plate）の通し番号。図の増減・並べ替えで番号を付け直さずに済ませる */
+    counter-reset: plate;
+
     font-family: var(--font-body);
     font-size: var(--fs-body);
     line-height: 1.65;
@@ -744,7 +747,7 @@
     font-weight: 600;
 }
 
-/* ── Briefing (Trail Viewer 埋め込み版) ────────────── */
+/* ── Briefing ────────────── */
 .briefingWithEmbed {
     padding: 36px var(--gutter);
     border-bottom: var(--rule-bold) solid var(--ink);
@@ -767,6 +770,14 @@
     grid-template-columns: 2fr 1fr;
 }
 
+.briefingWithoutEmbed {
+    grid-template-columns: 1fr;
+}
+
+.briefingListActions {
+    margin-top: 16px;
+}
+
 .briefingReversed .briefingHeader {
     order: 1;
 }
@@ -787,42 +798,78 @@
     }
 }
 
+/* 写真説明を持たない埋め込み（自前の figure を持つフロー図）の素の枠 */
 .briefingEmbed {
     border: var(--rule-thin) solid var(--ink);
     background: var(--paper);
     overflow: hidden;
-    display: flex;
-    flex-direction: column;
 }
 
-.trailFrameBar {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 8px 12px;
-    background: var(--paper-fold);
-    border-bottom: var(--rule-thin) solid var(--ink-light);
+/* ── Plate (紙面の図版: 細罫の枠＋下の写真説明) ────────── */
+.plate {
+    margin: 0;
+    min-width: 0;
 }
 
-.trailFrameDot {
-    width: 10px;
-    height: 10px;
-    border-radius: 50%;
-    flex-shrink: 0;
-    display: inline-block;
+.plateFrame {
+    position: relative;
+    border: var(--rule-thin) solid var(--ink);
+    background: var(--paper);
+    overflow: hidden;
 }
 
-.trailFrameTitle {
-    margin-left: 8px;
+.plateCaption {
+    margin-top: 8px;
+    padding-bottom: 8px;
+    border-bottom: var(--rule-hair) solid var(--ink-light);
+    font-family: var(--font-body);
+    font-size: var(--fs-caption);
+    line-height: 1.55;
+    /* 図の内容を伝える可視テキスト。ダークで --ink-light は AA 未達のため 1 段濃くする */
+    color: var(--ink-faded);
+}
+
+.plateNo {
+    counter-increment: plate;
+    margin-right: 0.75em;
     font-family: var(--font-mono);
     font-size: var(--fs-footnote);
-    color: var(--ink-faded);
-    letter-spacing: 0.02em;
+    letter-spacing: 0.08em;
+    color: var(--vermilion);
 }
 
-.trailFrameBody {
-    flex: 1;
-    min-height: 0;
+.plateNo::before {
+    content: 'Fig. ' counter(plate);
+}
+
+:lang(ja) .plateNo::before {
+    content: '第' counter(plate) '図';
+}
+
+/*
+ * 静止画を網点の印刷写真として見せる。画像は墨一色へ落とし、紙色の点を規則的に抜く。
+ *
+ * Why not: 操作できる埋め込みには当てない（色が意味を運ぶ）。点を墨色で「足す」方式も
+ * 採らない。暗い画面写真では沈んで見えず、文字の上に乗ると判読を落とすため。
+ */
+.plateHalftone img {
+    filter: grayscale(1) contrast(1.12);
+}
+
+.plateHalftone::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background-image: radial-gradient(circle at center, var(--paper) 0.5px, transparent 0.9px);
+    background-size: 3px 3px;
+    opacity: 0.5;
+}
+
+/* ダークは紙色が画面写真と同じ暗さで、紙色の点では網点が見えない。明るい点を薄く乗せる */
+.root[data-cp-mode='dark'] .plateHalftone::after {
+    background-image: radial-gradient(circle at center, var(--rule) 0.5px, transparent 0.9px);
+    opacity: 0.22;
 }
 
 /* ── Agent panel screenshot ───────────────────────────── */
@@ -1103,10 +1150,10 @@
     gap: 12px;
 }
 
-.toolchainFrame {
-    border: var(--rule-thin) solid var(--ink);
-    background: var(--paper);
-    overflow: hidden;
+/* 直前の写真説明が下罫を持つ。帰還の説明の上罫を残すと罫が 2 本並ぶ */
+.toolchain .processReturn {
+    padding-top: 0;
+    border-top: 0;
 }
 
 .toolchainScene {
@@ -2390,14 +2437,6 @@
     min-width: 0;
 }
 
-.travelPreview {
-    border: var(--rule-thin) solid var(--ink);
-    background: var(--paper);
-    overflow: hidden;
-    display: flex;
-    flex-direction: column;
-}
-
 .travelPreviewBody {
     height: clamp(320px, 46vh, 560px);
 }
@@ -2407,15 +2446,6 @@
     width: 100%;
     height: 100%;
     border: 0;
-}
-
-.travelPreviewNote {
-    margin: 0;
-    font-family: var(--font-mono);
-    font-size: var(--fs-footnote);
-    /* プレビューを触れない理由を伝える唯一の可視テキスト。ダークで --ink-light は
-       約 3.1:1 と AA 未達のため、装飾扱いのクレジットより 1 段濃いトークンを使う */
-    color: var(--ink-faded);
 }
 
 .travelMain {

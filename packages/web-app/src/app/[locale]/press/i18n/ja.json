@@ -82,7 +82,6 @@
     "ext3Body": "目的地までの地図＝設計書を描きます。図・表・差分を備えたエディタで、AI の成果物を人が承認できる形に整える、ループ A の入口です。"
   },
   "toolchain": {
-    "host": "Visual Studio Code — 隊商が旅する場所",
     "figureLabel": "隊商の比喩による関係図。設計書は目的地までの地図、AI エージェント（Claude Code / Codex）は地図を読んで進むラクダ、その足跡が Anytime Trail の記録、目的地のオアシスがプロダクト。3 つの拡張機能はいずれも VS Code の中で動く。",
     "specTitle": "設計書",
     "specSub": "目的地までの地図",
@@ -95,9 +94,8 @@
     "caption": "地図（設計書）を読んでラクダ（AI エージェント）が歩き、足跡（Trail の記録）を残しながらオアシス（プロダクト）へ向かう。旅の全体は VS Code の中で起きる。"
   },
   "briefing": {
-    "trailEmbedTitle": "anytime-trail — trail viewer",
-    "markdownEmbedTitle": "anytime-markdown — markdown editor",
-    "agentEmbedTitle": "anytime-agent — agent panel",
+    "markdownCaption": "記法の見本を開いた Markdown ビューア。紙面の上でそのまま読み進められる＝Anytime Markdown",
+    "agentCaption": "稼働中の Claude Code セッションを並べた Agent マッピングパネル＝Anytime Agent",
     "shipped": "— shipped",
     "partial": "— partial",
     "planned": "— planned",
@@ -145,7 +143,7 @@
     "label": "TRAVEL · 街道",
     "heading": "街道マップ",
     "previewTitle": "街道マップのプレビュー",
-    "previewNote": "プレビューは表示のみ。地図を動かすにはアプリを開く。",
+    "previewCaption": "街道マップの画面。表示のみで、地図を動かすにはアプリを開く＝{host}",
     "lede": "旧東海道・旧中山道・熊野古道など 9 本の街道を、宿場と一里塚、標高プロファイルつきで辿る地図アプリ。歩いた距離ではなく、道そのものの起伏と間合いを読むために作った。",
     "feature1Head": "9 本の街道",
     "feature1Body": "旧東海道・旧中山道・京街道・西国街道・東高野街道・西高野街道・高野街道・熊野古道 紀伊路・中辺路。東海道は五十三次の宿場を宿間距離つきで並べる。",
@@ -175,7 +173,6 @@
     "item6": "EN ／ JA bilingual"
   },
   "cta": {
-    "openViewer": "Open Viewer",
     "onlineEditor": "Online Editor",
     "vsCode": "VS Code Extension",
     "chrome": "Chrome 拡張"
@@ -188,7 +185,6 @@
     "license": "License · MIT",
     "edit": "Edit",
     "onlineEditor": "Anytime Markdown",
-    "trailArchitecture": "Anytime Trail · architecture",
     "releaseTimeline": "Claude Code リリース年表",
     "testStatus": "テスト実施状況",
     "github": "Github",

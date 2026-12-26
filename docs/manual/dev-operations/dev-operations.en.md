@@ -1,7 +1,7 @@
 ---
 title: "Development Operations for New Apps (Trail Integration)"
 date: "2026-07-17"
-updated: "2026-12-22"
+updated: "2026-12-23"
 type: "manual"
 lang: "en"
 author: "Claude Code v2.1.212"
@@ -53,10 +53,10 @@ flowchart TD
         MergeLocal --> Acc["§4 Acceptance testing (human)<br/>(manual-only tests, pass/fail verdict)"]
         Acc --> Rel["Release instruction & approval (human)<br/>→ run production-release"]
         Direct -.minor tasks go straight.-> Plan
-        Ticket["§5 Ticket-driven automation (optional)<br/>(anytime-loop-start · automated stand-in for §1)"] -.replaces the instruction.-> Spec
+        Ticket["§5 Issue-driven automation (optional)<br/>(anytime-loop-start · automated stand-in for §1)"] -.replaces the instruction.-> Spec
         Ticket -.minor tasks go straight.-> Plan
     end
-    Retro["§6 Retrospective (periodic, automatic)<br/>(anytime-dev-retro + anytime-dev-audit)"] -.files improvement tickets.-> Ticket
+    Retro["§6 Retrospective (periodic, automatic)<br/>(anytime-dev-retro + anytime-dev-audit)"] -.files improvement issues.-> Ticket
 
     classDef human fill:#fff3cd,stroke:#b8860b,stroke-width:2px,color:#333333
     class Direct,Approve,Acc,Rel human
@@ -192,27 +192,34 @@ AI completes everything up to the local merge into develop; acceptance testing a
 3. **Acceptance testing (human)**: against the artifacts merged into develop, run the manual-only tests (real devices, IME, print, subjective quality) and give the pass/fail verdict. AI goes only as far as test design (execution and verdict columns are filled by the human). Failures go back to the development cycle (Loop A)
 4. **Release (only on explicit human instruction)**: only candidates that passed acceptance testing proceed to the production release (version bump, publishing, deploy) after the human's release instruction and approval. AI never initiates remote pushes or publishing on its own
 
-### 5. Ticket-driven automation (optional)
+### 5. Issue-driven automation (optional)
 
-**Skills used**: `anytime-loop-start` (starts the ticket loop; subsequent firings self-scheduled via cron), `anytime-loop-stop` (stops it).
+**Skills used**: `anytime-loop-start` (starts the issue loop; subsequent firings self-scheduled via cron), `anytime-loop-stop` (stops it).
 
-Use this to let the AI consume the backlog automatically.
+Use this to let the AI consume the backlog automatically. The loop works on the issues of the GitHub repository that the workspace `origin` points to. It requires an authenticated `gh` CLI that can read and write issues and edit labels.
 
-1. File tickets as one Markdown file per ticket (YAML frontmatter) under `.tickets/`. Set the **assignee (**`assignee`**) to** `agent` **and the workspace (**`workspace`**) to the target project** — only tickets with both are eligible for execution
-2. Trigger `/anytime-loop-start` once; each tick then re-schedules its own next firing via cron (`/loop` is not needed). It selects tickets whose assignee is `agent` and whose workspace matches its own, one at a time, and drives them through execution and state-transition commits
-3. Each time the AI releases a ticket, the assignee returns to `user` and the actual effort (`actual`, in minutes) is accumulated. The AI does not pick up tickets assigned to `user`, so review the content and set the assignee back to `agent` to let it continue
-4. Questions and approval requests from the AI arrive as ticket Comments (the assignee returning to `user` is the signal). Append your answer, set the assignee back to `agent`, and work resumes on the next tick
+1. Create an issue on GitHub and add the `agent` **label**. Only open issues labeled `agent` are eligible. Set the priority with a `priority:urgent` / `priority:high` / `priority:medium` / `priority:low` label (`medium` when absent). When an issue depends on another, write `Depends on: #<number>` in its body
+2. Trigger `/anytime-loop-start` once; each tick then re-schedules its own next firing via cron (`/loop` is not needed). A tick picks one issue, adds `in-progress`, and delegates it to a child session
+3. Each time the AI releases an issue, `agent` **is removed and** `needs-human` **is added**. The AI does not pick up issues without `agent`, so review the content and add `agent` again to let it continue
+4. Questions, approval requests and completion reports from the AI arrive as issue comments (`needs-human` is the signal; GitHub notifications deliver them too). Answer in a comment, add `agent` again, and work resumes on the next tick
+5. After reviewing the completion report, a human closes the issue. The AI never closes it
+
+(Notes)
+
+- Anyone can write issues and comments on a public repository. The loop only picks up issues created by people associated with the repository (OWNER / MEMBER / COLLABORATOR), and never treats comments from others as answers or approvals
+- The AI only edits code files. The changes stay uncommitted in the working tree. Read the changed files and the verification commands listed in the completion report, then run the tests and commit yourself. Deliverable documents (under docsRoot) are the exception: the AI commits and pushes them
+- Run the loop for a repository in one place only. Loops on different machines do not exclude each other
 
 ### 6. Retrospective (weekly + incidents)
 
-**Skills used** (the periodic-review group: Trail-record analysis + environment/settings diagnosis): `anytime-dev-retro` (cross-cutting health analysis / retrospective over the two Trail databases; covers behavior/quality plus the session-level cost analysis absorbed from the former `anytime-token-budget` — Opus share, cache_read blowup, session hygiene; escalated signals file both a proposal and a ticket), `anytime-dev-audit` (read-only diagnosis of the PC environment and Claude Code settings — CLAUDE.md / rules / skills / hooks / settings / MCP; the environment/settings side rather than development activity; presents an impact × effort matrix and an optimization plan), `anytime-proposal` (drafting improvement/recurrence-prevention proposals), `anytime-dev-cycle` (§6, session completion report: describes the outcome in plain text).
+**Skills used** (the periodic-review group: Trail-record analysis + environment/settings diagnosis): `anytime-dev-retro` (cross-cutting health analysis / retrospective over the two Trail databases; covers behavior/quality plus the session-level cost analysis absorbed from the former `anytime-token-budget` — Opus share, cache_read blowup, session hygiene; escalated signals file both a proposal and an issue), `anytime-dev-audit` (read-only diagnosis of the PC environment and Claude Code settings — CLAUDE.md / rules / skills / hooks / settings / MCP; the environment/settings side rather than development activity; presents an impact × effort matrix and an optimization plan), `anytime-proposal` (drafting improvement/recurrence-prevention proposals), `anytime-dev-cycle` (§6, session completion report: describes the outcome in plain text).
 
 This is the operation of Loop C, feeding improvements back from actual results and incidents. **Behavior, cost, and quality are confirmed here — through this section's periodic, automatic analysis (the retrospective report) — rather than by on-demand Trail Viewer inspection.** `anytime-dev-retro` cross-analyzes the Trail data (behavior, cost, quality) and escalates only signals above the threshold.
 
 1. **Closing a session**: when wrapping up, ask for a debrief; `anytime-dev-cycle` (§6) reports achievement, open items, and next concerns. If you use Trail, also write the completion to the task `log.md` (the skill does not cover this)
 2. **When an incident occurs**: the human decides severity and recovery policy → AI drafts the root-cause analysis (why-why-why, 3 levels or more) and prevention measures with `anytime-proposal` → the human decides adoption
-3. **Weekly (development activity)**: `anytime-dev-retro` cross-analyzes the Trail records (behavior, cost, quality, review findings, drift), outputs a health report plus cost detail, promotes only signals above the threshold into improvement proposals via `anytime-proposal`, and **files one ticket per proposal** (`backlog` / assignee `user` / workspace `anytime-markdown`). The human decides whether to adopt each ticket and switches the assignee to `agent` to start work. As an exception, a **checklist-gap cluster** ticket (similar `none`-key review findings persisting across two consecutive retrospectives) lands, once approved, not in requirements/design documents but as a **new clause in the global `code-review-checklist` skill** (with the source finding_id inlined; the clause's effect is observed in later reports via per-chapter 30-day finding counts)
-4. **Environment/settings check**: use `anytime-dev-audit` to read-only diagnose drift in the PC environment and Claude Code settings (CLAUDE.md / rules / skills / hooks / settings / MCP). It is a periodic check on a different layer from dev-retro (development activity), yielding an impact × effort matrix and a phased optimization plan (improvements can likewise become proposals and tickets)
+3. **Weekly (development activity)**: `anytime-dev-retro` cross-analyzes the Trail records (behavior, cost, quality, review findings, drift), outputs a health report plus cost detail, promotes only signals above the threshold into improvement proposals via `anytime-proposal`, and **files one GitHub issue per proposal** (label `retro`, without `agent`). The human decides whether to adopt each issue and adds the `agent` label to start work. As an exception, a **checklist-gap cluster** issue (similar `none`-key review findings persisting across two consecutive retrospectives) lands, once approved, not in requirements/design documents but as a **new clause in the global `code-review-checklist` skill** (with the source finding_id inlined; the clause's effect is observed in later reports via per-chapter 30-day finding counts)
+4. **Environment/settings check**: use `anytime-dev-audit` to read-only diagnose drift in the PC environment and Claude Code settings (CLAUDE.md / rules / skills / hooks / settings / MCP). It is a periodic check on a different layer from dev-retro (development activity), yielding an impact × effort matrix and a phased optimization plan (improvements can likewise become proposals and issues)
 5. **Adopted proposals are reflected as requirements/design doc revisions** (fed back into the development cycle; technology and design decisions are likewise recorded with `anytime-proposal`)
 
 ### 7. Data management

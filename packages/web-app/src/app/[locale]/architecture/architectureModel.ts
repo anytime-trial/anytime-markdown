@@ -3,7 +3,7 @@
  *
  * 要件: spec/10.web-app/system-architecture-page/system-architecture-page.ja.md
  *
- * Why not: Trail の `/api/c4/model` から動的取得しない。あちらは Supabase 経由のため
+ * Why not: Trail の C4 モデルの API から動的取得しない。あちらは Supabase 経由のため
  * 外部サービスの可用性に画面の成否が従属する。構成の更新頻度（パッケージ新設は月に数件）
  * に対し、静的定義の手動更新コストのほうが安い。
  *
@@ -65,9 +65,9 @@ export const ARCHITECTURE_LAYERS: readonly ArchLayer[] = [
         nodes: [
           { id: 'ext-markdown', label: 'Anytime Markdown', pkg: 'vscode-markdown-extension', icon: 'vscodeExtension' },
           { id: 'ext-graph', label: 'Anytime Graph', pkg: 'vscode-graph-extension', icon: 'vscodeExtension' },
-          { id: 'ext-trail', label: 'Anytime Trail', pkg: 'vscode-trail-extension', icon: 'vscodeExtension' },
-          { id: 'ext-agent', label: 'Anytime Agent', pkg: 'vscode-agent-extension', icon: 'vscodeExtension' },
-          { id: 'ext-database', label: 'Anytime Database', pkg: 'vscode-database-extension', icon: 'vscodeExtension' },
+          { id: 'ext-trail', label: 'Anytime Trail', icon: 'vscodeExtension' },
+          { id: 'ext-agent', label: 'Anytime Agent', icon: 'vscodeExtension' },
+          { id: 'ext-database', label: 'Anytime Database', icon: 'vscodeExtension' },
           { id: 'ext-history', label: 'Anytime History', pkg: 'vscode-history-extension', icon: 'vscodeExtension' },
           { id: 'ext-sheet', label: 'Anytime Sheet', pkg: 'vscode-sheet-extension', icon: 'vscodeExtension' },
           { id: 'ext-pack', label: 'Extension Pack', pkg: 'vscode-extension-pack', icon: 'vscodeExtension' },
@@ -97,7 +97,6 @@ export const ARCHITECTURE_LAYERS: readonly ArchLayer[] = [
         nodes: [
           { id: 'mcp-markdown', label: 'mcp-markdown', pkg: 'mcp-markdown', icon: 'mcp' },
           { id: 'mcp-graph', label: 'mcp-graph', pkg: 'mcp-graph', icon: 'mcp' },
-          { id: 'mcp-trail', label: 'mcp-trail', pkg: 'mcp-trail', icon: 'mcp' },
           { id: 'mcp-cms', label: 'mcp-cms', pkg: 'mcp-cms', icon: 'mcp' },
           { id: 'mcp-cms-remote', label: 'mcp-cms-remote', pkg: 'mcp-cms-remote', icon: 'mcp' },
         ],
@@ -122,7 +121,6 @@ export const ARCHITECTURE_LAYERS: readonly ArchLayer[] = [
           { id: 'markdown-view-lite', label: 'markdown-view-lite', pkg: 'markdown-view-lite' },
           { id: 'markdown-react-islands', label: 'markdown-react-islands', pkg: 'markdown-react-islands' },
           { id: 'markdown-catalog', label: 'markdown-catalog', pkg: 'markdown-catalog' },
-          { id: 'markdown-eval-core', label: 'markdown-eval-core', pkg: 'markdown-eval-core' },
           { id: 'section-lock-core', label: 'section-lock-core', pkg: 'section-lock-core' },
         ],
       },
@@ -131,13 +129,8 @@ export const ARCHITECTURE_LAYERS: readonly ArchLayer[] = [
         labelKey: 'visualization',
         nodes: [
           { id: 'graph-core', label: 'graph-core', pkg: 'graph-core' },
-          { id: 'graph-viewer', label: 'graph-viewer', pkg: 'graph-viewer' },
-          { id: 'graph-react-islands', label: 'graph-react-islands', pkg: 'graph-react-islands' },
           { id: 'cooccurrence-viewer', label: 'cooccurrence-viewer', pkg: 'cooccurrence-viewer' },
           { id: 'chart-core', label: 'chart-core', pkg: 'chart-core' },
-          { id: 'trace-core', label: 'trace-core', pkg: 'trace-core' },
-          { id: 'trace-viewer', label: 'trace-viewer', pkg: 'trace-viewer' },
-          { id: 'trace-agent-node', label: 'trace-agent-node', pkg: 'trace-agent-node' },
         ],
       },
       {
@@ -146,42 +139,12 @@ export const ARCHITECTURE_LAYERS: readonly ArchLayer[] = [
         nodes: [
           { id: 'spreadsheet-core', label: 'spreadsheet-core', pkg: 'spreadsheet-core' },
           { id: 'spreadsheet-viewer', label: 'spreadsheet-viewer', pkg: 'spreadsheet-viewer' },
-          { id: 'database-core', label: 'database-core', pkg: 'database-core' },
-          { id: 'database-viewer', label: 'database-viewer', pkg: 'database-viewer' },
-        ],
-      },
-      {
-        id: 'core-trail',
-        labelKey: 'trail',
-        nodes: [
-          { id: 'trail-activity', label: 'trail-activity', pkg: 'trail-activity' },
-          { id: 'trail-caravan-book', label: 'trail-caravan-book', pkg: 'trail-caravan-book' },
-          { id: 'trail-db', label: 'trail-db', pkg: 'trail-db' },
-          { id: 'trail-server', label: 'trail-server', pkg: 'trail-server' },
-          { id: 'trail-viewer', label: 'trail-viewer', pkg: 'trail-viewer' },
-        ],
-      },
-      {
-        id: 'core-agent',
-        labelKey: 'agent',
-        nodes: [
-          { id: 'agent-core', label: 'agent-core', pkg: 'agent-core' },
-        ],
-      },
-      {
-        id: 'core-analysis',
-        labelKey: 'analysis',
-        nodes: [
-          { id: 'code-analysis-core', label: 'code-analysis-core', pkg: 'code-analysis-core' },
-          { id: 'code-analysis-typescript', label: 'code-analysis-typescript', pkg: 'code-analysis-typescript', icon: 'typescript' },
-          { id: 'code-analysis-python', label: 'code-analysis-python', pkg: 'code-analysis-python', icon: 'python' },
         ],
       },
       {
         id: 'core-business',
         labelKey: 'business',
         nodes: [
-          { id: 'tickets-core', label: 'tickets-core', pkg: 'tickets-core' },
           { id: 'cms-core', label: 'cms-core', pkg: 'cms-core' },
         ],
       },
@@ -214,7 +177,6 @@ export const ARCHITECTURE_LAYERS: readonly ArchLayer[] = [
         labelKey: 'files',
         nodes: [
           { id: 'file-docs', label: 'docsRoot Markdown', icon: 'markdown' },
-          { id: 'file-tickets', label: '.tickets/*.md', icon: 'markdown' },
           { id: 'file-lep', label: '.anytime/lep.json', icon: 'json' },
         ],
       },

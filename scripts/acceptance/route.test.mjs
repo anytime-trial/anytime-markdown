@@ -5,14 +5,14 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
-import { parseTicketFrontmatter } from "./canary.mjs";
 import {
   classifyCategories,
   computeRiskScore,
   countMachineDecided,
   decideRoute,
   extractCouplingFiles,
-  fileAcceptanceTicket,
+  buildAcceptanceIssue,
+  fileAcceptanceIssue,
   loadRouteConfig,
   matchCategoryFiles,
   runRouting,
@@ -55,11 +55,10 @@ const TEST_CONFIG = {
     schema: ["packages/trail-activity/src/domain/schema/"],
     packages: ["basename:package.json"],
     security: [".github/workflows/"],
-    loop: [".claude/skills/anytime-loop-start/"],
   },
   highSeverityCategories: ["persistence", "schema", "security"],
   weights: { bugDensity: 0.35, centrality: 0.25, cochange: 0.15, category: 0.25 },
-  categoryWeights: { ui: 0.3, packages: 0.5, loop: 0.5, persistence: 1, schema: 1, security: 1 },
+  categoryWeights: { ui: 0.3, packages: 0.5, persistence: 1, schema: 1, security: 1 },
   thresholds: { machine: 0.2, human: 0.6 },
   autoRouteEnabled: false,
   minAutoRecords: 30,
@@ -78,15 +77,13 @@ test("matchCategoryFiles: prefix / basename: / 完全一致の 3 形式", () => 
   assert.deepEqual(matchCategoryFiles(files, ["scripts/"]), ["scripts/x.mjs"]);
 });
 
+test("loadRouteConfig: 本番の設定では auto 経路が既定で無効", () => {
+  assert.equal(loadRouteConfig().autoRouteEnabled, false);
+});
+
 test("classifyCategories: ヒットしたカテゴリのみ返す", () => {
   const r = classifyCategories(["packages/trail-db/src/TrailDatabase.ts", "docs/readme.md"], TEST_CONFIG);
   assert.deepEqual(Object.keys(r), ["persistence"]);
-});
-
-test("loadRouteConfig: loop カテゴリは canary-config の loopPaths が注入される（単一の正）", () => {
-  const cfg = loadRouteConfig();
-  assert.ok(cfg.categories.loop.includes(".claude/skills/anytime-loop-start/"));
-  assert.equal(cfg.autoRouteEnabled, false);
 });
 
 test("extractCouplingFiles: pairs / edges の揺れを吸収し、未知形は空", () => {
@@ -171,27 +168,79 @@ test("decideRoute: Level Gate — missRate null（実績なし）と minAccepted
   assert.equal(decideRoute({ score: 0.3, categories: {}, missRates: fewAccepted, machineDecidedCount: 0, config: TEST_CONFIG }).route, "machine");
 });
 
-// --- 受入チケット起票 ---
+// --- 受入確認 issue の起票 ---
 
-test("fileAcceptanceTicket: 起票内容が ticketModel 形式で、同一コミットは冪等", () => {
-  const dir = mkTmpDir("route-tickets-");
-  const commit = "abcdef0123456789";
-  const routeResult = { route: "human", reasons: ["high-severity categories: persistence"] };
-  const first = fileAcceptanceTicket({ ticketsDir: dir, commit, routeResult, farmSummary: "verdict=pass" });
-  assert.equal(first.filed, true);
-  const fm = parseTicketFrontmatter(fs.readFileSync(first.file, "utf8"));
-  assert.equal(fm.status, "up_next");
-  assert.equal(fm.assignee, "user");
-  assert.equal(fm.workspace, "anytime-markdown");
-  const second = fileAcceptanceTicket({ ticketsDir: dir, commit, routeResult, farmSummary: "verdict=pass" });
-  assert.equal(second.filed, false);
-  assert.equal(second.reason, "already filed");
-  assert.equal(fs.readdirSync(dir).length, 1);
+/** gh の代役。呼び出しごとの argv と stdin を calls.jsonl へ残し、list は LIST_JSON、create は URL を返す。 */
+function writeGhShim(dir, { listJson = "[]", createExit = 0 } = {}) {
+  const shim = path.join(dir, "gh");
+  const calls = path.join(dir, "calls.jsonl");
+  fs.writeFileSync(
+    shim,
+    `#!/usr/bin/env node
+const fs = require("node:fs");
+const args = process.argv.slice(2);
+let input = "";
+if (args.includes("-")) input = fs.readFileSync(0, "utf8");
+fs.appendFileSync(${JSON.stringify(calls)}, JSON.stringify({ args, input }) + "\\n");
+if (args[1] === "list") { process.stdout.write(${JSON.stringify(listJson)}); process.exit(0); }
+if (args[1] === "create") {
+  if (${createExit} !== 0) { process.stderr.write("HTTP 403: Resource not accessible"); process.exit(${createExit}); }
+  process.stdout.write("https://github.com/o/r/issues/7\\n"); process.exit(0);
+}
+process.exit(1);
+`,
+    { mode: 0o755 },
+  );
+  const readCalls = () =>
+    fs.existsSync(calls) ? fs.readFileSync(calls, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)) : [];
+  return { shim, readCalls };
+}
+
+const ROUTE_RESULT = { route: "human", reasons: ["high-severity categories: persistence"] };
+
+test("buildAcceptanceIssue: 件名はコミットで決まり、本文に判定理由と人手の確認項目を書く", () => {
+  const issue = buildAcceptanceIssue({ commit: "abcdef0123456789", routeResult: ROUTE_RESULT, farmSummary: "verdict=pass" });
+  assert.equal(issue.title, "受入確認（human 経路）: abcdef012345");
+  assert.match(issue.body, /high-severity categories: persistence/);
+  assert.match(issue.body, /verdict=pass/);
+  assert.match(issue.body, /- \[ \] 台帳へ合否を記録/);
 });
 
-test("fileAcceptanceTicket: 起票先未設定・不在は skip（本番への暗黙フォールバック禁止）", () => {
-  assert.equal(fileAcceptanceTicket({ ticketsDir: "", commit: "x", routeResult: { reasons: [] }, farmSummary: "" }).filed, false);
-  assert.equal(fileAcceptanceTicket({ ticketsDir: "/nonexistent/dir", commit: "x", routeResult: { reasons: [] }, farmSummary: "" }).filed, false);
+test("fileAcceptanceIssue: 明示したリポジトリへ本文を stdin で渡して起票し、ラベル agent は付けない", () => {
+  const { shim, readCalls } = writeGhShim(mkTmpDir("route-gh-"));
+  const res = fileAcceptanceIssue({ repo: "o/r", commit: "abcdef0123456789", routeResult: ROUTE_RESULT, farmSummary: "verdict=pass", ghBin: shim });
+  assert.deepEqual(res, { filed: true, url: "https://github.com/o/r/issues/7" });
+  const create = readCalls().find((c) => c.args[1] === "create");
+  assert.deepEqual(create.args.slice(0, 4), ["issue", "create", "-R", "o/r"]);
+  assert.ok(!create.args.includes("--label"));
+  assert.match(create.input, /high-severity categories: persistence/);
+});
+
+test("fileAcceptanceIssue: 同じ件名の issue があれば起票しない（冪等）", () => {
+  const listJson = JSON.stringify([{ title: "受入確認（human 経路）: abcdef012345", url: "https://github.com/o/r/issues/3" }]);
+  const { shim, readCalls } = writeGhShim(mkTmpDir("route-gh-"), { listJson });
+  const res = fileAcceptanceIssue({ repo: "o/r", commit: "abcdef0123456789", routeResult: ROUTE_RESULT, farmSummary: "", ghBin: shim });
+  assert.equal(res.filed, false);
+  assert.equal(res.reason, "already filed");
+  assert.equal(res.url, "https://github.com/o/r/issues/3");
+  assert.equal(readCalls().some((c) => c.args[1] === "create"), false);
+});
+
+test("fileAcceptanceIssue: 起票先の未設定・不正は gh を呼ばずに skip する（origin への暗黙フォールバック禁止）", () => {
+  const { shim, readCalls } = writeGhShim(mkTmpDir("route-gh-"));
+  for (const repo of ["", "not-a-repo", "o/r; rm -rf x"]) {
+    assert.equal(fileAcceptanceIssue({ repo, commit: "x", routeResult: { reasons: [] }, farmSummary: "", ghBin: shim }).filed, false);
+  }
+  assert.equal(readCalls().length, 0);
+});
+
+test("fileAcceptanceIssue: gh の失敗は例外にせず理由を返す", () => {
+  const { shim } = writeGhShim(mkTmpDir("route-gh-"), { createExit: 1 });
+  const res = fileAcceptanceIssue({ repo: "o/r", commit: "abcdef0123456789", routeResult: ROUTE_RESULT, farmSummary: "", ghBin: shim });
+  assert.equal(res.filed, false);
+  assert.match(res.reason, /create failed: HTTP 403/);
+  const missing = fileAcceptanceIssue({ repo: "o/r", commit: "abcdef0123456789", routeResult: ROUTE_RESULT, farmSummary: "", ghBin: "/nonexistent/gh" });
+  assert.match(missing.reason, /search failed/);
 });
 
 // --- 一気通貫（fetch スタブ） ---

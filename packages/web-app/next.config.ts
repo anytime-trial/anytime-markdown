@@ -25,8 +25,6 @@ const nextConfig: NextConfig = {
   },
   transpilePackages: [
     '@anytime-markdown/markdown-core',
-    '@anytime-markdown/database-core',
-    '@anytime-markdown/database-viewer',
     '@anytime-markdown/cooccurrence-viewer',
     '@anytime-markdown/diagram-core',
     '@anytime-markdown/diagram-viewer',
@@ -38,13 +36,8 @@ const nextConfig: NextConfig = {
     '@anytime-markdown/spreadsheet-core',
     '@anytime-markdown/spreadsheet-viewer',
     '@anytime-markdown/chart-core',
-    '@anytime-markdown/trace-core',
-    '@anytime-markdown/trace-viewer',
-    '@anytime-markdown/trail-viewer',
     '@anytime-markdown/ui-core',
   ],
-  // sql.js は Node 用 require('fs'/'path'/'crypto') を含むためサーバ側では external 扱い
-  serverExternalPackages: ['sql.js'],
   turbopack: {
     rules: {
       '*.md': {
@@ -57,11 +50,6 @@ const nextConfig: NextConfig = {
       ...buildTurbopackAlias(process.cwd()),
       // markdown-engine（フレームワーク非依存層）は alias.cjs(vendored)外のため明示配線
       '@anytime-markdown/markdown-engine': '../markdown-engine/src/index.ts',
-      // sql.js (WASM) は Node 用 require('fs'/'path'/'crypto') を含むため
-      // ブラウザバンドルでは noop に解決して dead code として除去する
-      fs: { browser: './src/lib/sqlJsNoopShim.ts' },
-      path: { browser: './src/lib/sqlJsNoopShim.ts' },
-      crypto: { browser: './src/lib/sqlJsNoopShim.ts' },
     },
   },
   ...(isCapacitorBuild && {
@@ -99,7 +87,7 @@ const nextConfig: NextConfig = {
       ];
     },
   }),
-  webpack: (config, { isServer }) => {
+  webpack: (config) => {
     config.module.rules.push({
       test: /\.md$/,
       type: 'asset/source',
@@ -113,15 +101,6 @@ const nextConfig: NextConfig = {
       // eslint-disable-next-line @typescript-eslint/no-require-imports
       '@anytime-markdown/markdown-engine$': require('node:path').resolve(process.cwd(), '../markdown-engine/src/index.ts'),
     };
-    // sql.js (WASM) は Node 用 fs/path/crypto API を持つため、ブラウザバンドルでは無効化
-    if (!isServer) {
-      config.resolve.fallback = {
-        ...(config.resolve.fallback ?? {}),
-        fs: false,
-        path: false,
-        crypto: false,
-      };
-    }
     return config;
   },
 };

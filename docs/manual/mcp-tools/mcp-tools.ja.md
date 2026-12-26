@@ -1,7 +1,7 @@
 ---
 title: "MCP ツールマニュアル（anytime 拡張が提供するサーバー）"
 date: "2026-08-19"
-updated: "2026-12-21"
+updated: "2026-12-23"
 type: "manual"
 lang: "ja"
 author: "Claude Code v2.1.235 (claude-opus-5[1m])"
@@ -59,7 +59,7 @@ Markdown / Trail / Graph の 3 拡張は、**起動時に `.mcp.json` を見て�
     "mcp-trail": {
       "command": "npx",
       "args": ["tsx", "packages/mcp-trail/src/stdio.ts"],
-      "cwd": "/path/to/workspace",
+      "cwd": "/path/to/anytime-trail",
       "env": { "TRAIL_WORKSPACE_PATH": "/path/to/workspace" }
     }
   }
@@ -227,7 +227,7 @@ C4 モデルの正は `analyze_current_code` の自動生成である。MCP か�
 
 **鍵ファイルをリポジトリへコミットしない。**
 
-リモート版（`mcp-cms-remote`）は同じ S3 機能を HTTP サーバーとして公開したもので、API キーによる認証が要る。加えて論文ランキングの収集（`get_unwritten_papers` / `mark_paper_written` / `list_paper_rankings`）とチケット起票（`create_ticket`）を持つが、いずれも対応する設定が揃っているときだけ登録される。
+リモート版（`mcp-cms-remote`）は同じ S3 機能を HTTP サーバーとして公開したもので、API キーによる認証が要る。加えて論文ランキングの収集（`get_unwritten_papers` / `mark_paper_written` / `list_paper_rankings`）を持つが、対応する設定が揃っているときだけ登録される。
 
 ## 7. 使い分けの原則
 

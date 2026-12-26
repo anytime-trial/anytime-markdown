@@ -16,20 +16,14 @@ import {
   Typography,
 } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
-import dynamic from 'next/dynamic';
 import Image from 'next/image';
 import { Link as NextLink } from '../../../i18n/navigation';
 import { useTranslations } from 'next-intl';
-import { Fragment, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 
 import LandingHeader from '../components/LandingHeader';
 import MarkdownViewer from '../components/MarkdownViewer';
 import SiteFooter from '../components/SiteFooter';
-
-const TrailViewerEmbed = dynamic(
-  () => import('../trail/components/TrailViewer').then((m) => ({ default: m.TrailViewer })),
-  { ssr: false },
-);
 
 const MARKDOWN_MARKETPLACE_URL =
   'https://marketplace.visualstudio.com/items?itemName=anytime-trial.anytime-markdown';
@@ -316,85 +310,13 @@ export default function VsCodeBody() {
 
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: { xs: 6, md: 8 } }}>
             {TRAIL_BENEFITS.map(({ key, icon }) => (
-              <Fragment key={key}>
-                <BenefitItem
-                  icon={icon}
-                  title={t(`${key}Title`)}
-                  body={t(`${key}Body`)}
-                  isDark={isDark}
-                />
-                {key === 'trail4' && (
-                  <>
-                  <Box
-                    sx={{
-                      mt: 4,
-                      borderRadius: 3,
-                      overflow: 'hidden',
-                      border: '1px solid',
-                      borderColor: 'divider',
-                      boxShadow: isDark
-                        ? '0 8px 40px rgba(0,0,0,0.5)'
-                        : '0 8px 40px rgba(0,0,0,0.12)',
-                    }}
-                  >
-                    {/* タイトルバー */}
-                    <Box
-                      sx={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 1,
-                        px: 2,
-                        py: 1.2,
-                        bgcolor: 'background.paper',
-                        borderBottom: '1px solid',
-                        borderColor: 'divider',
-                      }}
-                    >
-                      {(['#FF5F57', '#FFBD2E', '#28C840'] as const).map((color) => (
-                        <Box
-                          key={color}
-                          sx={{ width: 12, height: 12, borderRadius: '50%', bgcolor: color, flexShrink: 0 }}
-                        />
-                      ))}
-                      <Typography
-                        variant="caption"
-                        sx={{ ml: 1, color: 'text.secondary', fontFamily: 'monospace' }}
-                      >
-                        anytime-trail — trail viewer
-                      </Typography>
-                    </Box>
-                    <TrailViewerEmbed containerHeight="clamp(320px, 40vh, 550px)" />
-                  </Box>
-                  <Box sx={{ mt: 3, display: 'flex', justifyContent: 'center' }}>
-                    <Button
-                      component={NextLink}
-                      href="/trail"
-                      variant="outlined"
-                      size="medium"
-                      sx={{
-                        textTransform: 'none',
-                        fontWeight: 600,
-                        borderRadius: 2,
-                        borderColor: ACCENT_COLOR,
-                        color: ACCENT_COLOR,
-                        whiteSpace: 'nowrap',
-                        flexDirection: 'column',
-                        gap: 0.2,
-                        '&:hover': {
-                          borderColor: '#d4920e',
-                          bgcolor: isDark ? 'rgba(232,160,18,0.08)' : 'rgba(232,160,18,0.04)',
-                        },
-                      }}
-                    >
-                      {t('trailViewerLinkLabel')} →
-                      <Box component="span" sx={{ fontSize: '0.68rem', fontWeight: 400, color: ACCENT_COLOR, opacity: 0.7, lineHeight: 1 }}>
-                        {t('trailViewerLinkDescription')}
-                      </Box>
-                    </Button>
-                  </Box>
-                  </>
-                )}
-              </Fragment>
+              <BenefitItem
+                key={key}
+                icon={icon}
+                title={t(`${key}Title`)}
+                body={t(`${key}Body`)}
+                isDark={isDark}
+              />
             ))}
           </Box>
         </Container>

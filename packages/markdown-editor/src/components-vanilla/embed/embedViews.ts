@@ -12,6 +12,13 @@ import { createSkeleton } from "@anytime-markdown/ui-core/Skeleton";
 import { createIconButton } from "@anytime-markdown/ui-core/IconButton";
 import { createTooltip } from "@anytime-markdown/ui-core/Tooltip";
 import type { EmbedProviders } from "../../types/embedProvider";
+import {
+  DRAWIO_EMBED_ORIGIN,
+  type EmbedIframeSrcOrigin,
+  FIGMA_EMBED_ORIGIN,
+  SPOTIFY_EMBED_ORIGIN,
+  YOUTUBE_EMBED_ORIGIN,
+} from "../../embedFrameOrigins";
 import { getDivider, getBgPaper, getTextPrimary, getTextSecondary, getWarningMain } from "../../constants/colors";
 import { DEFAULT_EMBED_BASELINE, type EmbedBaseline } from "../../utils/embedInfoString";
 import { markEmbedSeen } from "../../utils/embedSeenStore";
@@ -112,8 +119,13 @@ function extractFileName(urlOrPath: string): string {
   }
 }
 
+/**
+ * 埋め込みの iframe を作る。読み込み先のオリジンは `EmbedIframeSrcOrigin` に限る。
+ * 一覧に無い先は VS Code の webview の CSP（frame-src）に遮断されるので、型で止める。
+ */
 function makeIframe(
-  src: string,
+  origin: EmbedIframeSrcOrigin,
+  pathAndQuery: string,
   opts: {
     title: string;
     allow?: string;
@@ -124,7 +136,7 @@ function makeIframe(
   },
 ): HTMLIFrameElement {
   const iframe = document.createElement("iframe");
-  iframe.src = src;
+  iframe.src = `${origin}${pathAndQuery}`;
   iframe.title = opts.title;
   if (opts.allow) iframe.allow = opts.allow;
   if (opts.allowFullscreen) iframe.allowFullscreen = true;
@@ -201,7 +213,8 @@ export function createYouTubeView(
   el.style.backgroundColor = "var(--am-color-bg-paper)";
 
   const iframe = makeIframe(
-    `https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}`,
+    YOUTUBE_EMBED_ORIGIN,
+    `/embed/${encodeURIComponent(videoId)}`,
     {
       title: `YouTube: ${videoId}`,
       allow: "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture",
@@ -240,7 +253,7 @@ export function createSpotifyView(
   }
 
   const height = iframeHeightForSpotify(spotifyType);
-  const embedSrc = `https://open.spotify.com/embed/${encodeURIComponent(spotifyType)}/${encodeURIComponent(spotifyId)}`;
+  const embedPath = `/embed/${encodeURIComponent(spotifyType)}/${encodeURIComponent(spotifyId)}`;
 
   const el = document.createElement("div");
   el.style.width = widthOverride ?? "100%";
@@ -248,7 +261,7 @@ export function createSpotifyView(
   el.style.borderRadius = "4px";
   el.style.overflow = "hidden";
 
-  const iframe = makeIframe(embedSrc, {
+  const iframe = makeIframe(SPOTIFY_EMBED_ORIGIN, embedPath, {
     title: `Spotify ${spotifyType}: ${spotifyId}`,
     allow: "autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture",
     referrerPolicy: "strict-origin-when-cross-origin",
@@ -281,7 +294,7 @@ export function createFigmaView(
     return { el, destroy() { /* nothing */ } };
   }
 
-  const embedSrc = `https://www.figma.com/embed?embed_host=anytime-markdown&url=${encodeURIComponent(canonical)}`;
+  const embedPath = `/embed?embed_host=anytime-markdown&url=${encodeURIComponent(canonical)}`;
 
   const el = document.createElement("div");
   el.style.position = "relative";
@@ -292,7 +305,7 @@ export function createFigmaView(
   el.style.overflow = "hidden";
   el.style.border = `1px solid ${getDivider(isDark)}`;
 
-  const iframe = makeIframe(embedSrc, {
+  const iframe = makeIframe(FIGMA_EMBED_ORIGIN, embedPath, {
     title: `Figma: ${fileName}`,
     allowFullscreen: true,
     referrerPolicy: "strict-origin-when-cross-origin",
@@ -324,7 +337,7 @@ export function createDrawioView(
     return { el, destroy() { /* nothing */ } };
   }
 
-  const embedSrc = `https://viewer.diagrams.net/?embed=1&ui=min&lightbox=0#U${encodeURIComponent(url)}`;
+  const embedPath = `/?embed=1&ui=min&lightbox=0#U${encodeURIComponent(url)}`;
 
   const el = document.createElement("div");
   el.style.position = "relative";
@@ -335,7 +348,7 @@ export function createDrawioView(
   el.style.overflow = "hidden";
   el.style.border = `1px solid ${getDivider(isDark)}`;
 
-  const iframe = makeIframe(embedSrc, {
+  const iframe = makeIframe(DRAWIO_EMBED_ORIGIN, embedPath, {
     title: `Draw.io: ${fileName}`,
     referrerPolicy: "strict-origin-when-cross-origin",
     style: { position: "absolute", inset: "0", width: "100%", height: "100%" },

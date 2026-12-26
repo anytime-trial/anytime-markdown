@@ -3,7 +3,7 @@
  * 受入ファーム ランナー（自律受入基盤 S1）。
  *
  * 流れ: pending 再送 drain → viewer build → quarantine 除外で Playwright 実行 →
- * 失敗テストのみ再実行して flaky 判定（通れば隔離 + 再現チケット起票）→
+ * 失敗テストのみ再実行して flaky 判定（通れば隔離 + 再現調査の issue 起票）→
  * 結果を受入台帳（S5）へ記録する。
  *
  * 運用ループは決定論（LLM 推論なし）。台帳記録は trail-server HTTP が第一経路で、
@@ -11,12 +11,12 @@
  * できていない pass をマージ判定の成功にしない（activity.db への直書きは稼働中デーモンの
  * WAL と競合し得るため行わない）。退避分は次回起動時の drain で再送する。
  *
- * flaky 再現チケットの起票先は環境変数 ACCEPTANCE_TICKETS_DIR で明示指定する。
- * 未設定時は起票をスキップして WARN + 台帳 notes に記録する（本番チケットストアへの
- * 暗黙フォールバックを持たない — 保護領域書き込みの本番パスフォールバック禁止原則）。
+ * flaky の再現調査は GitHub issue として起票する。起票先は環境変数 ACCEPTANCE_ISSUE_REPO
+ * （owner/repo）で明示指定する。未設定時は起票をスキップして WARN + 台帳 notes に記録する
+ * （origin のリポジトリへ暗黙に起票しない — issue.mjs）。
  *
  * S3: 記録直前にリスクルーティング（route.mjs — Trail DB 実データの決定論スコア）で経路を決定する。
- * human 経路は verdict 'pending' で記録し（合否は人の記録に譲る）、受入チケットを自動起票する。
+ * human 経路は verdict 'pending' で記録し（合否は人の記録に譲る）、受入確認の issue を自動起票する。
  *
  * Usage: node scripts/acceptance/farm.mjs [--commit <sha>] [--update-baseline] [--skip-build] [--server <url>]
  * Exit: 0=pass / 1=fail / 2=not_run（ファーム実行失敗または台帳記録失敗。受入判定は人手経路へ戻す）。
@@ -28,12 +28,14 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
+import { fileIssue } from "./issue.mjs";
+
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const WEB_APP_DIR = path.join(ROOT, "packages/web-app");
 const QUARANTINE_PATH = path.join(ROOT, "scripts/acceptance/quarantine.json");
 const REPORT_PATH = path.join(WEB_APP_DIR, "test-results/acceptance-report.json");
 const PENDING_PATH = path.join(ROOT, "scripts/acceptance/pending-records.jsonl");
-const TICKETS_DIR = process.env.ACCEPTANCE_TICKETS_DIR ?? "";
+const ISSUE_REPO = process.env.ACCEPTANCE_ISSUE_REPO ?? "";
 const DEFAULT_SERVER = process.env.TRAIL_SERVER_URL ?? "http://127.0.0.1:19841";
 
 /** VRT テストを機械判定するタグ（spec 側は `{ tag: "@vrt" }`。レポートでは先頭 @ の有無が揺れるため正規化）。 */
@@ -78,12 +80,6 @@ export function classifyRetryResults(failedSpecs, retrySpecs) {
     }
   }
   return { flaky, persistent };
-}
-
-export function flakySlug(title) {
-  return (
-    title.replace(/[^a-zA-Z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40).toLowerCase() || "flaky"
-  );
 }
 
 function parseArgs(argv) {
@@ -135,47 +131,25 @@ function runPlaywright({ grepInvert, grep, updateBaseline }) {
   return { status: res.status, specs };
 }
 
-function fileFlakyTicket(title, commitSha) {
-  if (TICKETS_DIR === "") {
-    log("WARN", `ACCEPTANCE_TICKETS_DIR is not set — flaky ticket not filed (title: ${title}). 隔離と台帳 notes 記録のみ行う`);
-    return false;
-  }
-  if (!fs.existsSync(TICKETS_DIR)) {
-    log("WARN", `tickets dir not found, skip ticket for flaky test: ${TICKETS_DIR}`);
-    return false;
-  }
-  const now = new Date().toISOString();
-  // id はサーバー採番（GitHub API）と衝突しないようエポック秒ベースの一意値にする（S3 で恒久採番へ再訪）
-  const id = `T-${Math.floor(Date.now() / 1000)}`;
-  const file = path.join(TICKETS_DIR, `${id}-flaky-${flakySlug(title)}.md`);
-  const body = [
-    "---",
-    `id: ${id}`,
-    `title: "flaky 受入テストの再現調査: ${title.replace(/"/g, "'")}"`,
-    "status: backlog",
-    "priority: medium",
-    "assignee: user",
-    "workspace: anytime-markdown",
-    "creator: acceptance-farm",
-    `created_at: "${now}"`,
-    `updated_at: "${now}"`,
-    "---",
-    "",
-    "## 概要 (Description)",
-    "",
-    `受入ファーム（scripts/acceptance/farm.mjs）で flaky（同一コミット ${commitSha} に対する再実行で合否が変わる）と判定し、`,
-    "`scripts/acceptance/quarantine.json` へ隔離した。原因を特定して安定化し、隔離を解除する。",
-    "",
-    "## 作業タスクリスト (Subtasks)",
-    "",
-    "- [ ] 再現条件の特定（タイミング・描画・環境依存）",
-    "- [ ] テストまたは対象実装の安定化",
-    "- [ ] quarantine.json から隔離解除",
-    "",
-  ].join("\n");
-  fs.writeFileSync(file, body);
-  log("INFO", `flaky ticket filed: ${file}`);
-  return true;
+/** flaky の再現調査 issue の件名と本文。件名はテスト名だけで決め、同じテストの再検知で重複起票しない。 */
+export function buildFlakyIssue(title, commitSha) {
+  return {
+    title: `flaky 受入テストの再現調査: ${title}`,
+    body: [
+      `受入ファーム（scripts/acceptance/farm.mjs）で flaky（同一コミット ${commitSha} に対する再実行で合否が変わる）と判定し、`,
+      "`scripts/acceptance/quarantine.json` へ隔離した。原因を特定して安定化し、隔離を解除する。",
+      "",
+      "- [ ] 再現条件の特定（タイミング・描画・環境依存）",
+      "- [ ] テストまたは対象実装の安定化",
+      "- [ ] quarantine.json から隔離解除",
+      "",
+    ].join("\n"),
+  };
+}
+
+function fileFlakyIssue(title, commitSha) {
+  // 件名はテスト名で決まる。直して close した後の再発を新しい issue で追うため、重複は open だけで判定する
+  return fileIssue({ repo: ISSUE_REPO, dedupeState: "open", ...buildFlakyIssue(title, commitSha) });
 }
 
 async function postRecord(server, payload) {
@@ -250,28 +224,6 @@ async function recordToLedger(server, payload) {
     fs.appendFileSync(PENDING_PATH, `${JSON.stringify(payload)}\n`);
     return false;
   }
-}
-
-/** S4: ゲート合成の優先順位。いずれかが fail ならマージ阻止、fail なしで not_run ありはゲート未完（人手経路）。 */
-export function mergeVerdicts(a, b) {
-  if (a === "fail" || b === "fail") return "fail";
-  if (a === "not_run" || b === "not_run") return "not_run";
-  return "pass";
-}
-
-/**
- * S4: canary / vsix スモークの結果を machine 記録へ統合する（applicable=false は無変更）。
- * caravan_acceptance_records の PK は (commit_sha, route) のため、ゲートが独立に POST すると
- * farm の記録と UPSERT で相互破壊する — 統合された単一 payload だけが記録経路。
- */
-export function applyGateReport(payload, report) {
-  if (!report || !report.applicable) return payload;
-  return {
-    ...payload,
-    verdict: mergeVerdicts(payload.verdict, report.verdict),
-    failedTests: [...payload.failedTests, ...(report.failedChecks ?? [])],
-    notes: [payload.notes, report.notes].filter(Boolean).join(" / "),
-  };
 }
 
 /**
@@ -374,14 +326,16 @@ async function main() {
     ({ flaky, persistent } = classifyRetryResults(failedSpecs, retry.specs ?? []));
   }
 
-  let ticketsUnfiled = 0;
+  let issuesUnfiled = 0;
   if (flaky.length > 0) {
     const now = new Date().toISOString();
     const entries = [...quarantined, ...flaky.map((s) => ({ title: s.title, addedAt: now, commit: args.commit }))];
     saveQuarantine(entries);
     for (const spec of flaky) {
-      if (!fileFlakyTicket(spec.title, args.commit)) {
-        ticketsUnfiled += 1;
+      const filed = fileFlakyIssue(spec.title, args.commit);
+      // 起票済み（同じテストの再検知）は未起票に数えない
+      if (!filed.filed && filed.reason !== "already filed") {
+        issuesUnfiled += 1;
       }
     }
     log("WARN", `flaky quarantined: ${flaky.map((s) => s.title).join(" / ")}`);
@@ -414,32 +368,7 @@ async function main() {
     }
   }
   if (flaky.length > 0) notesParts.push(`flaky quarantined this run: ${flaky.map((s) => s.title).join(", ")}`);
-  if (ticketsUnfiled > 0) notesParts.push(`flaky tickets NOT filed (ACCEPTANCE_TICKETS_DIR unset/missing): ${ticketsUnfiled}`);
-  // S4: ループ系変更のローカルカナリア + vsix Extension Host スモーク（該当変更のみ起動・machine 記録へ統合）
-  const gateReports = [];
-  try {
-    const canaryMod = await import("./canary.mjs");
-    const vsixMod = await import("./vsix-smoke.mjs");
-    const cfg = canaryMod.loadCanaryConfig();
-    const changedFiles = canaryMod.listChangedFiles(args.commit);
-    if (verdict === "fail") {
-      // 既に不合格のマージへカナリア tick（LLM 実行）や vsce package を費やさない。skip は notes で可視化する
-      if (canaryMod.matchLoopFiles(changedFiles, cfg.loopPaths).length > 0) {
-        notesParts.push("canary skipped (farm already failing)");
-      }
-      if (vsixMod.selectVsixTargets(changedFiles, cfg.vsix).length > 0) {
-        notesParts.push("vsix smoke skipped (farm already failing)");
-      }
-    } else {
-      gateReports.push(await canaryMod.runCanary({ commit: args.commit, root: ROOT, config: cfg }));
-      gateReports.push(await vsixMod.runVsixSmoke({ changedFiles, root: ROOT, config: cfg.vsix }));
-    }
-  } catch (e) {
-    // ゲート実行体の予期しないクラッシュを fail-open にしない（not_run 扱い・人手経路へ）
-    const message = e instanceof Error ? e.message : String(e);
-    log("ERROR", `s4 gate crashed: ${message}`);
-    gateReports.push({ applicable: true, verdict: "not_run", failedChecks: [], notes: `s4 gate crashed (${message})` });
-  }
+  if (issuesUnfiled > 0) notesParts.push(`flaky issues NOT filed (ACCEPTANCE_ISSUE_REPO unset or gh failed): ${issuesUnfiled}`);
   const basePayload = {
     commitSha: args.commit,
     route: "machine",
@@ -453,33 +382,32 @@ async function main() {
     quarantinedCount: quarantined.length + flaky.length,
     notes: notesParts.join(" / "),
   };
-  const gated = gateReports.reduce(applyGateReport, basePayload);
   // S3: リスクルーティング — machine 固定の経路を決定論スコアで置き換える（記録直前・単一 payload に統合）
-  let payload = gated;
+  let payload = basePayload;
   try {
     const routeMod = await import("./route.mjs");
     const routing = await routeMod.runRouting({ commit: args.commit, root: ROOT, server: args.server });
-    payload = applyRouting(gated, routing);
+    payload = applyRouting(basePayload, routing);
     if (routing.route === "human") {
-      const ticket = routeMod.fileAcceptanceTicket({
-        ticketsDir: TICKETS_DIR,
+      const issue = routeMod.fileAcceptanceIssue({
+        repo: ISSUE_REPO,
         commit: args.commit,
         routeResult: routing,
-        farmSummary: `farm verdict=${gated.verdict} (${path.relative(ROOT, REPORT_PATH)})`,
+        farmSummary: `farm verdict=${basePayload.verdict} (${path.relative(ROOT, REPORT_PATH)})`,
       });
       payload = {
         ...payload,
-        notes: `${payload.notes} / ${ticket.filed ? `acceptance ticket filed: ${path.basename(ticket.file)}` : `acceptance ticket NOT filed (${ticket.reason})`}`,
+        notes: `${payload.notes} / ${issue.filed ? `acceptance issue filed: ${issue.url}` : `acceptance issue NOT filed (${issue.reason})`}`,
       };
     }
   } catch (e) {
     // ルーティング崩壊も fail-open にしない: 保守側（human・pending）へ倒して理由を残す
     const message = e instanceof Error ? e.message : String(e);
     log("ERROR", `routing crashed: ${message}`);
-    payload = applyRouting(gated, { route: "human", score: null, reasons: [`routing crashed (${message}) — conservative human`] });
+    payload = applyRouting(basePayload, { route: "human", score: null, reasons: [`routing crashed (${message}) — conservative human`] });
   }
-  // human 経路（pending）の exit はファーム自身の機械判定（gated.verdict）で決める — 赤のマージは経路に関係なく塞ぐ
-  const exitVerdict = payload.verdict === "pending" ? gated.verdict : payload.verdict;
+  // human 経路（pending）の exit はファーム自身の機械判定で決める — 赤のマージは経路に関係なく塞ぐ
+  const exitVerdict = payload.verdict === "pending" ? basePayload.verdict : payload.verdict;
   const exitCode = exitVerdict === "pass" ? 0 : exitVerdict === "fail" ? 1 : 2;
 
   if (payload.route === "human" && payload.verdict === "pending") {

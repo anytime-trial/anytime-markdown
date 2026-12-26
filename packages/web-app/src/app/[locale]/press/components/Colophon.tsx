@@ -11,12 +11,6 @@ export function Colophon() {
   const t = useTranslations('press.colophon');
   const tLanding = useTranslations('Landing');
   const showDocsEdit = process.env.NEXT_PUBLIC_ENABLE_DOCS_EDIT === 'true';
-  const showGraph = process.env.NEXT_PUBLIC_SHOW_GRAPH === '1';
-  const showSheet = process.env.NEXT_PUBLIC_SHOW_SHEET === '1';
-  // 系図は内部ツール（画面側で robots に index: false を宣言している）。兄弟の画面と同じく
-  // 旗で出し分ける — 旗が無いと「検索には出さないが本番のフッターからは誰でも辿れる」という
-  // 食い違った状態になり、隠す手段も無い。
-  const showDiagram = process.env.NEXT_PUBLIC_SHOW_DIAGRAM === '1';
   const showPlaylist = process.env.NEXT_PUBLIC_SHOW_PLAYLIST === '1';
   return (
     <footer>
@@ -62,9 +56,6 @@ export function Colophon() {
               <Link href="/markdown">{t('onlineEditor')}</Link>
             </li>
             <li>
-              <Link href="/trail">{t('trailArchitecture')}</Link>
-            </li>
-            <li>
               <Link href="/report">{tLanding('reportPage')}</Link>
             </li>
             <li>
@@ -73,26 +64,6 @@ export function Colophon() {
             <li>
               <Link href="/test-status">{t('testStatus')}</Link>
             </li>
-            {showGraph ? (
-              <li>
-                <Link href="/graph">{tLanding('graphPage')}</Link>
-              </li>
-            ) : null}
-            {showGraph ? (
-              <li>
-                <Link href="/cooccurrence">{tLanding('cooccurrencePage')}</Link>
-              </li>
-            ) : null}
-            {showDiagram ? (
-              <li>
-                <Link href="/diagram">{tLanding('diagramPage')}</Link>
-              </li>
-            ) : null}
-            {showSheet ? (
-              <li>
-                <Link href="/sheet">{tLanding('sheetPage')}</Link>
-              </li>
-            ) : null}
             {showPlaylist ? (
               <li>
                 <Link href="/playlist">{tLanding('playlistPage')}</Link>

@@ -82,7 +82,6 @@
     "ext3Body": "Draws the map — the spec. An editor with diagrams, tables, and diffs shapes AI output into something a human can approve. The entrance to loop A."
   },
   "toolchain": {
-    "host": "Visual Studio Code — where the caravan travels",
     "figureLabel": "The toolchain as a caravan: the spec is the map to the destination, the AI agent (Claude Code / Codex) is the camel that reads it and walks, its hoofprints are what Anytime Trail records, and the oasis at the end is the product. All three extensions run inside VS Code.",
     "specTitle": "Spec",
     "specSub": "map to the destination",
@@ -95,9 +94,8 @@
     "caption": "The camel (AI agent) reads the map (spec) and walks toward the oasis (product), leaving hoofprints (Trail's record) behind. The whole journey happens inside VS Code."
   },
   "briefing": {
-    "trailEmbedTitle": "anytime-trail — trail viewer",
-    "markdownEmbedTitle": "anytime-markdown — markdown editor",
-    "agentEmbedTitle": "anytime-agent — agent panel",
+    "markdownCaption": "The Markdown viewer, open on a sampler of the syntax. It is live: read on right on the page. — Anytime Markdown",
+    "agentCaption": "The Agent mapping panel, listing the Claude Code sessions in flight. — Anytime Agent",
     "shipped": "— shipped",
     "partial": "— partial",
     "planned": "— planned",
@@ -145,7 +143,7 @@
     "label": "TRAVEL · HIGHWAYS",
     "heading": "Kaido Map",
     "previewTitle": "Preview of the Kaido Map app",
-    "previewNote": "The preview is display-only — open the app to move the map.",
+    "previewCaption": "The Kaido Map app. Display only — open the app to move the map. — {host}",
     "lede": "A map app for tracing nine old Japanese highways — the Tokaido, the Nakasendo, the Kumano Kodo and more — with post towns, milestones and an elevation profile. Built to read the terrain and the spacing of a road, not the distance you walked.",
     "feature1Head": "Nine highways",
     "feature1Body": "Tokaido, Nakasendo, Kyokaido, Saigoku Kaido, the three Koya routes, and the Kiiji and Nakahechi of the Kumano Kodo. The Tokaido lists all fifty-three post towns with the distance between each.",
@@ -175,7 +173,6 @@
     "item6": "EN ／ JA bilingual"
   },
   "cta": {
-    "openViewer": "Open Viewer",
     "onlineEditor": "Online Editor",
     "vsCode": "VS Code Extension",
     "chrome": "Chrome Extension"
@@ -188,7 +185,6 @@
     "license": "License · MIT",
     "edit": "Edit",
     "onlineEditor": "Anytime Markdown",
-    "trailArchitecture": "Anytime Trail · architecture",
     "releaseTimeline": "Claude Code release timeline",
     "testStatus": "Test status",
     "github": "Github",
