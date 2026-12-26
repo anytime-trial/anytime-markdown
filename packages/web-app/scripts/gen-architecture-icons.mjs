@@ -11,12 +11,13 @@
  *
  * 生成元の真実: ArchitectureIcon.tsx 内で参照されている `siXxx` 識別子を走査し、その名前を
  * simple-icons から解決する。手で名前リストを二重管理しない
- * (packages/trail-activity/scripts/gen-service-icons.mjs と同じ方式)。
+ * (anytime-trail リポジトリの trail-activity の gen-service-icons.mjs と同じ方式)。
  *
- * SHORTCUT: simple-icons を web-app の devDependencies へ宣言せず、ワークスペース root へ
- * hoist された実体（宣言元は @anytime-markdown/trail-activity）に依存する。
- * ceiling: root に simple-icons が居ることが前提で、単独 install した web-app では動かない。
- * upgrade: web-app 単体で配布・CI 実行する必要が出たら devDependencies へ明示する。
+ * SHORTCUT: simple-icons を web-app の devDependencies へ宣言していない。宣言元だった
+ * trail-activity を anytime-trail リポジトリへ移したので、本リポジトリの node_modules には無い。
+ * ceiling: このままでは実行できない（ERR_MODULE_NOT_FOUND）。生成済みの
+ * architectureIcons.generated.ts はコミット済みで、画面とビルドには影響しない。
+ * upgrade: アイコンを増減するときに、simple-icons を web-app の devDependencies へ固定版で足す。
  * 実測 2026-08-25: .github/workflows/ から本スクリプトを起動する経路は無く、手動実行のみ。
  */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';

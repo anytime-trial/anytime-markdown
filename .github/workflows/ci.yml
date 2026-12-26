@@ -409,6 +409,31 @@ jobs:
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
 
+  # process-core の Git 実行ファイル探索を実 Windows で回す。表テストは platform を引数で受けて
+  # Linux でも win32 の期待を試すが、path.sep・realpath・child_process の実挙動は Windows 上でしか
+  # 確かめられない（Git Bash 形式 cwd の不具合は Linux CI を素通りした）。
+  # gitExecutable は POSIX 前提のテスト（chmod・`:` 区切りの PATH）を同じファイルに持つため、
+  # -t で Windows 向けの describe だけを選ぶ。
+  test-windows:
+    if: (github.event_name == 'pull_request' && github.base_ref == 'master') || github.ref == 'refs/heads/master'
+    runs-on: windows-2022
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: '.node-version'
+          cache: 'npm'
+      - name: Install dependencies
+        run: npm ci
+      - name: Run process tests on Windows
+        shell: bash
+        run: |
+          set -e
+          (cd packages/process-core && npx jest --maxWorkers=2 src/__tests__/gitExecutable.test.ts -t '^findGitExecutable win32')
+
   check-netlify:
     if: github.event_name == 'pull_request' && github.base_ref == 'master'
     runs-on: ubuntu-latest

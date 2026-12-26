@@ -253,9 +253,9 @@ done
 # 5-3: E2E・カバレッジ・ビルド
 cd packages/web-app && E2E_COVERAGE=1 npx playwright test --project=chromium
 cd packages/web-app && npx next build
-# 拡張機能のビルドは 3 本すべて（リリース対象外の系統も依存の影響を検出するため回す）
+# 拡張機能のビルドは 5 本すべて（リリース対象外の系統も依存の影響を検出するため回す）
 root=packages
-for p in vscode-markdown-extension vscode-graph-extension vscode-history-extension; do
+for p in vscode-markdown-extension vscode-graph-extension vscode-history-extension vscode-sheet-extension vscode-diagram-extension; do
   ( cd "$root/$p" && npx webpack --mode production ) || echo "FAIL $p"
 done
 ```
@@ -499,7 +499,7 @@ Marketplace に公開済みで問題が発覚した場合:
 [ ] e2e テスト通過（packages/web-app）
 [ ] E2E カバレッジ出力確認（coverage/coverage-final.json）
 [ ] next build 通過（packages/web-app）
-[ ] webpack ビルド通過（拡張機能 3 本）
+[ ] webpack ビルド通過（拡張機能 5 本）
 [ ] 新機能のテスト仕様書を人が確認し、仕様書と log.md の記録を docsRoot にコミットした（新機能が無ければ対象外）
 [ ] VSIX 生成済み（リリース対象の拡張機能・extension pack）
 [ ] ローカルインストール完了（動作確認依頼は不要）
