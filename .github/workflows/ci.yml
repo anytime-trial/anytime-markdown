@@ -19,7 +19,7 @@ concurrency:
 # "The variable '$VSCE_SPEC' cannot be retrieved because it has not been set." で落ちた）。
 # `${{ env.VSCE_SPEC }}` はシェルに渡る前に展開されるためどの runner でも同じに動く。
 env:
-  VSCE_SPEC: "@vscode/vsce@3.9.2"
+  VSCE_SPEC: "@vscode/vsce@4.1.1"
 
 jobs:
   ci:
@@ -503,6 +503,11 @@ jobs:
           echo "::warning::Timed out waiting for Netlify deploy (15 min)"
           exit 1
 
+  # Marketplace への公開（publish-*）。認証は Trusted Publishing（GitHub Actions の OIDC）で、PAT もシークレットも使わない。
+  # id-token: write は OIDC トークンの要求に要る。持つのは公開ジョブだけにする。
+  # Marketplace の publisher 側のポリシーは、このファイル名（ci.yml）に結び付いている。
+  # ファイル名を変えるか、公開ジョブに environment を付けるなら、ポリシーも作り直す。
+  # 記述は scripts/publish-workflow.test.mjs が固定する。
   publish-markdown:
     if: github.ref == 'refs/heads/master'
     needs: ci
@@ -510,6 +515,7 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
+      id-token: write
     steps:
       - uses: actions/checkout@v5
         with:
@@ -547,15 +553,13 @@ jobs:
       # Why not `npx vsce`: 別名の `vsce` は 2.15.0 で凍結された非推奨パッケージで、
       # 2026-09-13 の本番リリースで publish 6 件が全て `Request timeout: /_apis/gallery` で
       # 落ちた。同時刻に Marketplace の extensionquery API は 0.3 秒で 200 を返しており、
-      # 障害ではなく旧クライアント側の問題。維持されているのは `@vscode/vsce`（3.9.2）で、
-      # package / publish とも同版でローカル検証済み。exact 固定なのは、npx が毎回引く
+      # 障害ではなく旧クライアント側の問題。維持されているのは `@vscode/vsce` で、
+      # `--oidc` は 4.0.0 以上で使える。exact 固定なのは、npx が毎回引く
       # 最新版に暗黙追随して「触っていないのに壊れた」を再発させないため。
       - name: Publish to Marketplace
         if: steps.tag_check.outputs.exists == 'false'
-        run: npx "${{ env.VSCE_SPEC }}" publish --packagePath *.vsix --pat "$VSCE_PAT"
+        run: npx "${{ env.VSCE_SPEC }}" publish --oidc --packagePath *.vsix
         working-directory: packages/vscode-markdown-extension
-        env:
-          VSCE_PAT: ${{ secrets.VSCE_PAT }}
 
       - name: Create git tag
         if: steps.tag_check.outputs.exists == 'false'
@@ -579,6 +583,7 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
+      id-token: write
     steps:
       - uses: actions/checkout@v5
         with:
@@ -615,10 +620,8 @@ jobs:
 
       - name: Publish to Marketplace
         if: steps.tag_check.outputs.exists == 'false'
-        run: npx "${{ env.VSCE_SPEC }}" publish --packagePath *.vsix --pat "$VSCE_PAT"
+        run: npx "${{ env.VSCE_SPEC }}" publish --oidc --packagePath *.vsix
         working-directory: packages/vscode-graph-extension
-        env:
-          VSCE_PAT: ${{ secrets.VSCE_PAT }}
 
       - name: Create git tag
         if: steps.tag_check.outputs.exists == 'false'
@@ -642,6 +645,7 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
+      id-token: write
     steps:
       - uses: actions/checkout@v5
         with:
@@ -678,10 +682,8 @@ jobs:
 
       - name: Publish to Marketplace
         if: steps.tag_check.outputs.exists == 'false'
-        run: npx "${{ env.VSCE_SPEC }}" publish --packagePath *.vsix --pat "$VSCE_PAT"
+        run: npx "${{ env.VSCE_SPEC }}" publish --oidc --packagePath *.vsix
         working-directory: packages/vscode-history-extension
-        env:
-          VSCE_PAT: ${{ secrets.VSCE_PAT }}
 
       - name: Create git tag
         if: steps.tag_check.outputs.exists == 'false'
@@ -705,6 +707,7 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
+      id-token: write
     steps:
       - uses: actions/checkout@v5
         with:
@@ -741,10 +744,8 @@ jobs:
 
       - name: Publish to Marketplace
         if: steps.tag_check.outputs.exists == 'false'
-        run: npx "${{ env.VSCE_SPEC }}" publish --packagePath *.vsix --pat "$VSCE_PAT"
+        run: npx "${{ env.VSCE_SPEC }}" publish --oidc --packagePath *.vsix
         working-directory: packages/vscode-sheet-extension
-        env:
-          VSCE_PAT: ${{ secrets.VSCE_PAT }}
 
       - name: Create git tag
         if: steps.tag_check.outputs.exists == 'false'
@@ -768,6 +769,7 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
+      id-token: write
     steps:
       - uses: actions/checkout@v5
         with:
@@ -804,10 +806,8 @@ jobs:
 
       - name: Publish to Marketplace
         if: steps.tag_check.outputs.exists == 'false'
-        run: npx "${{ env.VSCE_SPEC }}" publish --packagePath *.vsix --pat "$VSCE_PAT"
+        run: npx "${{ env.VSCE_SPEC }}" publish --oidc --packagePath *.vsix
         working-directory: packages/vscode-diagram-extension
-        env:
-          VSCE_PAT: ${{ secrets.VSCE_PAT }}
 
       - name: Create git tag
         if: steps.tag_check.outputs.exists == 'false'
@@ -831,6 +831,7 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
+      id-token: write
     steps:
       - uses: actions/checkout@v5
         with:
@@ -867,10 +868,8 @@ jobs:
 
       - name: Publish to Marketplace
         if: steps.tag_check.outputs.exists == 'false'
-        run: npx "${{ env.VSCE_SPEC }}" publish --packagePath *.vsix --pat "$VSCE_PAT"
+        run: npx "${{ env.VSCE_SPEC }}" publish --oidc --packagePath *.vsix
         working-directory: packages/vscode-extension-pack
-        env:
-          VSCE_PAT: ${{ secrets.VSCE_PAT }}
 
       - name: Create git tag
         if: steps.tag_check.outputs.exists == 'false'

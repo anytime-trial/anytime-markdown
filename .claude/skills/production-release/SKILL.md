@@ -96,7 +96,7 @@ git diff --name-only origin/master...HEAD -- packages/ | cut -d/ -f2 | sort | un
 [graph 系] 0.1.0 → 変更: useCanvasBase の型エラー修正、選択矩形カラー定数削除
   → patch (0.1.1) / minor / major ?
 
-[web-app 系] 0.10.1 → 変更: C4 Viewer の GitHub 連携、/docs/view でのドキュメント表示
+[web-app 系] 0.10.1 → 変更: /docs/view でのドキュメント表示
   → patch / minor (0.11.0) / major ?
 ```
 
@@ -180,7 +180,7 @@ develop ブランチの最新コミットログを参照してエントリ内容
 | --- | --- | --- |
 | `packages/markdown-editor/CHANGELOG.md` | エディタコア機能（Tiptap、コンポーネント、拡張機能、スタイル、セキュリティ）。`markdown-rich-editor` 固有変更も含む | VS Code 固有、web-app 固有、CI/CD。`markdown-core`（vendored tiptap）は CHANGELOG なし |
 | `packages/vscode-markdown-extension/CHANGELOG.md` | VS Code 拡張固有（Custom Editor、treeview、webview、activationEvents、ステータスバー移行等）+ `### Editor Core (markdown-editor / markdown-rich-editor)` セクションにエディタコア更新の要約 | web-app 固有、CI/CD、git treeview、graph editor |
-| `packages/web-app/CHANGELOG.md` | web-app 固有（ランディングページ、CMS、/docs、C4 Viewer、Next.js、SEO、Auth.js、PWA、Dockerfile）+ CI/CD（GitHub Actions、SonarCloud、e2e テスト） | VS Code 固有、エディタコア |
+| `packages/web-app/CHANGELOG.md` | web-app 固有（ランディングページ、CMS、/docs、Next.js、SEO、Auth.js、PWA、Dockerfile）+ CI/CD（GitHub Actions、SonarCloud、e2e テスト） | VS Code 固有、エディタコア |
 | `packages/graph-core/CHANGELOG.md` | グラフエンジンコア（ノード、エッジ、キャンバス、レイアウト、エクスポート、アクセシビリティ） | VS Code 固有 |
 | `packages/vscode-graph-extension/CHANGELOG.md` | VS Code Graph 拡張固有（Custom Editor、テーマ、設定パネル）+ `### Graph Core (graph-core)` セクションに graph-core 更新の要約 | graph-core 詳細 |
 | `packages/cms-core/CHANGELOG.md` | CMS コア機能（S3 操作、ドキュメント管理、レポート管理） | web-app 固有、VS Code 固有 |
@@ -267,7 +267,7 @@ done
 - **lint エラー**がある場合は修正してから次のステップに進むこと（CI の `npm run lint` と同じチェック）。root の lint 対象は root `package.json` の `lint` に列挙したパスのみで、他パッケージは各自の lint を回す。
 - **e2e テスト**が失敗した場合は修正してから次のステップに進むこと（PR 作成前の必須ゲート）。
 - **VR（ビジュアル回帰）が失敗したら、まず `--update-snapshots` を打たない。** 祖先要素の小数高さ（例: ボタン行 39.39px）による sub-pixel ずれだと、見た目は変わっていないのに複数スナップショットが落ちる。`origin/master` を worktree に出して同じ VR を走らせ（node_modules は main へ symlink）、master で pass するならローカル環境差ではなくコード起因。差分画像を読み、要素の `getBoundingClientRect()` の `top` が整数かを確認してから、ベースライン更新か実装修正かを決める。
-- **E2E カバレッジ**: `e2e:coverage` は Chromium のみで実行し、`coverage/coverage-final.json`（Istanbul 形式）を出力する。出力されたカバレッジファイルのファイル数をコンソールで確認する（`E2E coverage: N files →` のログ）。C4 モデルビューアでカバレッジを読み込み、対象ファイルのカバレッジ状況を視覚的に確認する。
+- **E2E カバレッジ**: `e2e:coverage` は Chromium のみで実行し、`coverage/coverage-final.json`（Istanbul 形式）を出力する。出力されたカバレッジファイルのファイル数をコンソールで確認する（`E2E coverage: N files →` のログ）。
 - `next build` が失敗した場合は修正してから次のステップに進むこと（Netlify デプロイと同じビルドコマンド）。
 - e2e テストは Playwright + Chromium で実行される（dev サーバーが自動起動する）。
 - vscode-markdown-extension の `vscode-test` はコンテナ環境でネットワークエラーになる場合があるため無視してよい。
@@ -305,42 +305,42 @@ done
 **markdown 系:**
 ```bash
 cd packages/vscode-markdown-extension
-npx @vscode/vsce@3.9.2 package --no-dependencies
+npx @vscode/vsce@4.1.1 package --no-dependencies
 ```
 `anytime-markdown-<version>.vsix` が生成されることを確認する。
 
 **graph 系:**
 ```bash
 cd packages/vscode-graph-extension
-npx @vscode/vsce@3.9.2 package --no-dependencies
+npx @vscode/vsce@4.1.1 package --no-dependencies
 ```
 `anytime-graph-<version>.vsix` が生成されることを確認する。
 
 **sheet 系:**
 ```bash
 cd packages/vscode-sheet-extension
-npx @vscode/vsce@3.9.2 package --no-dependencies
+npx @vscode/vsce@4.1.1 package --no-dependencies
 ```
 `anytime-sheet-<version>.vsix` が生成されることを確認する。
 
 **diagram 系:**
 ```bash
 cd packages/vscode-diagram-extension
-npx @vscode/vsce@3.9.2 package --no-dependencies
+npx @vscode/vsce@4.1.1 package --no-dependencies
 ```
 `anytime-diagram-<version>.vsix` が生成されることを確認する。
 
 **history 系:**
 ```bash
 cd packages/vscode-history-extension
-npx @vscode/vsce@3.9.2 package --no-dependencies
+npx @vscode/vsce@4.1.1 package --no-dependencies
 ```
 `anytime-history-<version>.vsix` が生成されることを確認する。
 
 **extension pack 系:**
 ```bash
 cd packages/vscode-extension-pack
-npx @vscode/vsce@3.9.2 package
+npx @vscode/vsce@4.1.1 package
 ```
 `anytime-extension-pack-<version>.vsix` が生成されることを確認する。
 
@@ -427,35 +427,21 @@ GitHub Actions の実行結果を確認する:
 - `gh run list --repo anytime-trial/anytime-markdown --branch master --limit 1` で成功を確認
 - 失敗した場合はログを確認して対処
 
-**失敗時**: Actions が失敗した場合は `gh run view --log-failed` でエラーログを確認。VSCE_PAT の期限切れが多い。手動公開で対応する:
+**失敗時**: Actions が失敗した場合は `gh run view --log-failed` でエラーログを確認。公開のステップが認証で落ちた場合は、末尾の「Trusted Publishing のポリシー」の 4 項目と突き合わせ、人が直してから、失敗したジョブを再実行する。OIDC のトークンは 1 回しか交換できず、Marketplace の資格情報は 15 分で切れるため、ジョブごとやり直す。
+
+再実行の前に、`npx @vscode/vsce@4.1.1 show anytime-trial.<拡張名> --json` で版を確かめる。既に公開されていれば再実行しない（同じ版の再公開は拒まれる）。人の承認を得て、タグと GitHub Release を手で作る。
 
 > [!NOTE]
 > `gh run rerun --failed` はこのリポジトリの PAT では `Resource not accessible by personal access token` で拒否される。`ci.yml` に `workflow_dispatch` も無いため、**再実行はユーザーが GitHub UI の Re-run failed jobs を押すしかない**。Claude 側から再実行する手段は現状ない。
 
-**手動公開が必要な場合:**
+再実行は、その実行が始まったときのワークフロー定義で動く。`ci.yml` の公開の手順を直した後は、古い実行を再実行しても直らない。直した `develop` を `master` へマージし直す。
 
-**A. CLI で公開:**
-```bash
-# markdown 系
-cd packages/vscode-markdown-extension
-npx @vscode/vsce@3.9.2 publish --no-dependencies --pat <token>
+**手動公開が必要な場合（人が行う）:**
 
-# graph 系
-cd packages/vscode-graph-extension
-npx @vscode/vsce@3.9.2 publish --no-dependencies --pat <token>
+手元から CLI では公開しない。Trusted Publishing は GitHub Actions の中でしか使えないためである。CI を直せないときは、人が VSIX をアップロードする。
 
-# sheet / history 系
-cd packages/vscode-sheet-extension && npx @vscode/vsce@3.9.2 publish --no-dependencies --pat <token>
-cd packages/vscode-history-extension && npx @vscode/vsce@3.9.2 publish --no-dependencies --pat <token>
-
-# extension pack 系
-cd packages/vscode-extension-pack
-npx @vscode/vsce@3.9.2 publish --pat <token>
-```
-
-**B. 手動アップロード:**
 1. [Publisher 管理ページ](https://marketplace.visualstudio.com/manage) にアクセス
-2. New Extension → Visual Studio Code → `.vsix` ファイルをアップロード
+2. 新規の拡張は New Extension → Visual Studio Code、既存の拡張は該当の行の Update から `.vsix` ファイルをアップロード
 
 publisher: `anytime-trial`
 
@@ -517,16 +503,21 @@ Marketplace に公開済みで問題が発覚した場合:
 - **処理**:
   - `ci.yml`: CI ジョブ（テスト + ビルド + 拡張機能の VSIX 作成）→ publish-markdown / publish-graph / publish-history / publish-sheet / publish-diagram / publish-extension-pack ジョブ（並行実行、各 CI の VSIX を取得 → vsce publish → タグ作成 → GitHub Release 作成）
 - **スキップ条件**: 同一バージョンのタグが既に存在する場合はスキップ（markdown 系: `v<version>`、graph 系: `graph-v<version>`、history 系: `history-v<version>`、sheet 系: `sheet-v<version>`、diagram 系: `diagram-v<version>`、extension pack 系: `pack-v<version>`）
-- **必要な Secret**: `VSCE_PAT`（Azure DevOps Personal Access Token、全拡張機能で共有）
+- **認証**: Trusted Publishing（GitHub Actions の OIDC。`vsce publish --oidc`）。PAT とシークレットは使わない
 
-### VSCE_PAT の設定手順
+### Trusted Publishing のポリシー（人が行う）
 
-1. [Azure DevOps](https://dev.azure.com/) にアクセス
-2. User Settings → Personal Access Tokens → New Token
-3. Organization: `All accessible organizations`、Scopes: `Marketplace > Manage`
-4. トークンをコピー
-5. GitHub リポジトリ → Settings → Secrets and variables → Actions → New repository secret
-6. Name: `VSCE_PAT`、Value: コピーしたトークン
+[Publisher 管理ページ](https://marketplace.visualstudio.com/manage) で publisher `anytime-trial` を開き、「Trusted Publishing」に次のポリシーがあることを確かめる。
+
+| 項目 | 値 |
+| --- | --- |
+| Repository owner | `anytime-trial` |
+| Repository | `anytime-markdown` |
+| Workflow | `ci.yml` |
+| Environment | 空 |
+
+- 値は完全一致で照合される。`ci.yml` の名前を変えるか、公開ジョブに environment を付けたら、ポリシーも作り直す。
+- `@vscode/vsce` は 4.0.0 以上、Node.js は 22 以上が要る。
 
 ## 備考
 

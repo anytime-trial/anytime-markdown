@@ -15,7 +15,7 @@ on:
 # "The variable '$VSCE_SPEC' cannot be retrieved because it has not been set." で落ちた）。
 # `${{ env.VSCE_SPEC }}` はシェルに渡る前に展開されるためどの runner でも同じに動く。
 env:
-  VSCE_SPEC: "@vscode/vsce@3.9.2"
+  VSCE_SPEC: "@vscode/vsce@4.1.1"
 
 jobs:
   build:
