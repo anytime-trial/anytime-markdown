@@ -3,7 +3,8 @@
 //
 // 使い方: node scripts/lib-publish/build-libs.mjs [--out <dir>]
 //   出力先の既定は <repo>/.lib-publish。<out>/<pkg>/ に配布物、<out>/tarballs/ に .tgz、
-//   <out>/libs.json に公開順（依存される側が先）の一覧を書く。
+//   <out>/libs.json に、作った元のコミット・各 tarball の integrity・公開順（依存される側が先）を書く。
+//   出力先の下は毎回作り直す。ソースと重なる場所と、本コマンドが作っていない空でないフォルダは拒否する。
 //
 // 配布物の構成（<out>/<pkg>/）:
 //   package.json  公開用（manifest.mjs が導出）
@@ -18,14 +19,13 @@
 import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { builtinModules } from 'node:module';
-import { dirname, join, relative, resolve, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { dirname, join, relative, sep } from 'node:path';
 
 import { build } from 'esbuild';
 
-import { buildPublishManifest, publicEntries, renderReadme, undeclaredImports } from './manifest.mjs';
+import { buildPublishManifest, jsonDeclaration, outDirConflict, publicEntries, renderReadme, undeclaredImports } from './manifest.mjs';
+import { OUT_MARKER, parseCliArgs, REPO_ROOT, sourceState } from './state.mjs';
 
-const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const LIBS_DIR = join(REPO_ROOT, 'libs');
 const TSC_BIN = join(REPO_ROOT, 'node_modules', 'typescript', 'bin', 'tsc');
 const SKIP_DIRS = new Set(['__tests__', '__mocks__']);
@@ -40,10 +40,21 @@ function log(message) {
   process.stdout.write(`[lib-publish] ${message}\n`);
 }
 
-function parseArgs(argv) {
-  const index = argv.indexOf('--out');
-  if (index >= 0 && !argv[index + 1]) throw new Error('--out には出力先を指定する');
-  return { outDir: resolve(index >= 0 ? argv[index + 1] : join(REPO_ROOT, '.lib-publish')) };
+/**
+ * 出力先を空にして使える状態にする。
+ * 出力先の下は作り直すたびに削除するので、ソースと重なる場所と、本コマンドが作っていない
+ * 空でないフォルダは拒否する（`--out libs` でソースを消さないため）。
+ */
+function prepareOutDir(outDir) {
+  const protectedDirs = ['libs', 'packages', 'scripts', 'node_modules', '.git', '.github', '.claude'].map((name) => join(REPO_ROOT, name));
+  const conflict = outDirConflict(outDir, REPO_ROOT, protectedDirs);
+  if (conflict) throw new Error(`--out ${outDir} は使えない: ${conflict}`);
+  if (existsSync(outDir) && readdirSync(outDir).length > 0 && !existsSync(join(outDir, OUT_MARKER))) {
+    throw new Error(`--out ${outDir} は使えない: lib:pack が作ったフォルダではなく、空でもない`);
+  }
+  rmSync(outDir, { recursive: true, force: true });
+  mkdirSync(join(outDir, 'tarballs'), { recursive: true });
+  writeFileSync(join(outDir, OUT_MARKER), 'npm run lib:pack の出力先。中身は実行のたびに作り直される。\n');
 }
 
 /** パッケージ相対（`src/...`）で、テストとモックを除いたファイルを集める。 */
@@ -140,7 +151,6 @@ async function buildCjs(lib, stagingDir) {
  */
 function emitDeclarations(libraries, outDir) {
   const typesDir = join(outDir, '.types');
-  rmSync(typesDir, { recursive: true, force: true });
   mkdirSync(typesDir, { recursive: true });
   const tsconfigPath = join(typesDir, 'tsconfig.json');
   const tsconfig = {
@@ -157,12 +167,28 @@ function emitDeclarations(libraries, outDir) {
       rootDir: LIBS_DIR,
       outDir: join(typesDir, 'out'),
       types: ['node'],
+      // 設定ファイルは出力先に置く。出力先がリポジトリの外でも型定義を見つけられるよう、場所を固定する。
+      typeRoots: [join(REPO_ROOT, 'node_modules', '@types')],
     },
     files: libraries.flatMap((lib) => lib.tsFiles.map((file) => join(lib.pkgDir, file))),
   };
   writeFileSync(tsconfigPath, `${JSON.stringify(tsconfig, null, 2)}\n`);
   execFileSync(process.execPath, [TSC_BIN, '-p', tsconfigPath], { cwd: REPO_ROOT, stdio: 'inherit' });
   return join(typesDir, 'out');
+}
+
+/**
+ * 型定義を配布物へ置く。JSON を import する型定義のために、JSON と同じ形の `x.json.d.ts` を並べる
+ * （理由は manifest.mjs の jsonDeclaration）。
+ */
+function placeDeclarations(lib, typesRoot, stagingDir) {
+  const typesDir = join(stagingDir, 'dist', 'types');
+  cpSync(join(typesRoot, lib.name, 'src'), typesDir, { recursive: true });
+  for (const file of lib.files.filter((f) => f.endsWith('.json'))) {
+    const target = join(typesDir, `${file.slice('src/'.length)}.d.ts`);
+    mkdirSync(dirname(target), { recursive: true });
+    writeFileSync(target, jsonDeclaration(JSON.parse(readFileSync(join(lib.pkgDir, file), 'utf8'))));
+  }
 }
 
 /** 公開用 package.json の入口が、すべて配布物に実在することを確かめる。 */
@@ -180,17 +206,22 @@ function pack(lib, stagingDir, tarballDir) {
   });
   const [packed] = JSON.parse(stdout);
   const unexpected = packed.files.map((file) => file.path).filter((path) => !ALLOWED_TARBALL_FILE_RE.test(path));
-  if (unexpected.length > 0) throw new Error(`${lib.name}: tarball に想定外のファイルがある: ${unexpected.slice(0, 5).join(', ')}`);
-  return { tarball: packed.filename, fileCount: packed.files.length };
+  if (unexpected.length > 0) {
+    // 検査に落ちた tarball を残さない。残すと、次に公開コマンドが拾える場所に未検査の内容が置かれる。
+    rmSync(join(tarballDir, packed.filename), { force: true });
+    throw new Error(`${lib.name}: tarball に想定外のファイルがある: ${unexpected.slice(0, 5).join(', ')}`);
+  }
+  return { tarball: packed.filename, integrity: packed.integrity, fileCount: packed.files.length };
 }
 
 async function main() {
-  const { outDir } = parseArgs(process.argv.slice(2));
+  const { outDir } = parseCliArgs(process.argv.slice(2));
+  // 前回の libs.json と tarball を先に消す。途中で失敗したとき、古い一覧と新しい tarball が混ざらない。
+  prepareOutDir(outDir);
+  const source = sourceState();
   const libraries = sortByDependency(loadLibraries());
   const libraryVersions = new Map(libraries.map((lib) => [lib.source.name, lib.source.version]));
   const tarballDir = join(outDir, 'tarballs');
-  rmSync(tarballDir, { recursive: true, force: true });
-  mkdirSync(tarballDir, { recursive: true });
 
   log(`型定義を出力する（${libraries.length} 本）`);
   const typesRoot = emitDeclarations(libraries, outDir);
@@ -198,22 +229,22 @@ async function main() {
   const summary = [];
   for (const lib of libraries) {
     const stagingDir = join(outDir, lib.name);
-    rmSync(stagingDir, { recursive: true, force: true });
     mkdirSync(stagingDir, { recursive: true });
     const manifest = buildPublishManifest(lib.source, lib.entries, { directory: `libs/${lib.name}`, libraryVersions });
     await buildEsm(lib, manifest, stagingDir);
     await buildCjs(lib, stagingDir);
-    cpSync(join(typesRoot, lib.name, 'src'), join(stagingDir, 'dist', 'types'), { recursive: true });
+    placeDeclarations(lib, typesRoot, stagingDir);
     writeFileSync(join(stagingDir, 'package.json'), `${JSON.stringify(manifest, null, 2)}\n`);
     const readmePath = join(lib.pkgDir, 'README.md');
     writeFileSync(join(stagingDir, 'README.md'), existsSync(readmePath) ? readFileSync(readmePath, 'utf8') : renderReadme(manifest));
     cpSync(join(REPO_ROOT, 'LICENSE'), join(stagingDir, 'LICENSE'));
     assertExportsExist(lib, manifest, stagingDir);
-    const { tarball, fileCount } = pack(lib, stagingDir, tarballDir);
-    summary.push({ name: manifest.name, version: manifest.version, tarball, entries: lib.entries.map((entry) => entry.subpath) });
+    const { tarball, integrity, fileCount } = pack(lib, stagingDir, tarballDir);
+    summary.push({ name: manifest.name, version: manifest.version, tarball, integrity, entries: lib.entries.map((entry) => entry.subpath) });
     log(`${manifest.name}@${manifest.version}: 入口 ${lib.entries.length}、ファイル ${fileCount}、${tarball}`);
   }
-  writeFileSync(join(outDir, 'libs.json'), `${JSON.stringify(summary, null, 2)}\n`);
+  writeFileSync(join(outDir, 'libs.json'), `${JSON.stringify({ ...source, libraries: summary }, null, 2)}\n`);
+  if (source.dirty) log('注意: 未コミットの変更を含むソースから作った。この tarball は公開できない');
   log(`完了: ${tarballDir}`);
 }
 

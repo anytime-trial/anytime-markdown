@@ -70,7 +70,10 @@ function publishDependencies(dependencies, libraryVersions, packageName) {
     }
     const version = libraryVersions.get(name);
     if (!version) throw new Error(`${packageName} が、公開しない内部パッケージ ${name} に依存している`);
-    result[name] = `^${version}`;
+    // 下限はマイナー版までにする。パッチ版まで追従させると、依存される側のパッチ公開のたびに
+    // 依存する側の package.json が変わり、内容が同じでも版を上げ直すことになる。
+    const [major, minor] = version.split('.');
+    result[name] = `^${major}.${minor}.0`;
   }
   return result;
 }
@@ -115,6 +118,7 @@ export function buildPublishManifest(source, entries, context) {
     engines: { node: '>=22' },
     dependencies: publishDependencies(source.dependencies, context.libraryVersions, source.name),
     peerDependencies: source.peerDependencies,
+    peerDependenciesMeta: source.peerDependenciesMeta,
     publishConfig: { access: 'public' },
   };
   // undefined のキーを落とす（JSON.stringify は落とすが、テストと表示で差が出ないようにする）。
@@ -146,6 +150,47 @@ export function undeclaredImports(specifiers, manifest, builtinModules) {
     .map(packageNameOf)
     .filter((name) => !builtins.has(name) && !HOST_PROVIDED.has(name) && !declared.has(name));
   return [...new Set(missing)].sort((a, b) => a.localeCompare(b));
+}
+
+function jsonTypeOf(value) {
+  if (value === null) return 'null';
+  if (Array.isArray(value)) {
+    const members = [...new Set(value.map(jsonTypeOf))];
+    if (members.length === 0) return 'unknown[]';
+    return members.length === 1 ? `${members[0]}[]` : `(${members.join(' | ')})[]`;
+  }
+  if (typeof value === 'object') {
+    const fields = Object.entries(value).map(([key, child]) => `${JSON.stringify(key)}: ${jsonTypeOf(child)}`);
+    return fields.length === 0 ? '{}' : `{ ${fields.join('; ')} }`;
+  }
+  return typeof value;
+}
+
+/**
+ * JSON の値と同じ形を表す型定義（`x.json.d.ts` の中身）を作る。
+ *
+ * tsc の型定義は `import ja from './ja.json'` を残すが、JSON 自体は出力しない。JSON を並べて
+ * 置いても、導入先が `resolveJsonModule` を有効にしていなければ解決できない。`ja.json.d.ts` は
+ * どの設定でも解決される。
+ */
+export function jsonDeclaration(value) {
+  return `declare const value: ${jsonTypeOf(value)};\nexport default value;\n`;
+}
+
+/**
+ * 出力先が、消してはならないフォルダと重なる理由を返す（重ならなければ undefined）。
+ * 出力先の下は作り直すたびに削除するため、ソースを含む場所を指定させない。
+ *
+ * @param {string} outDir 出力先の絶対パス
+ * @param {string} repoRoot リポジトリルートの絶対パス
+ * @param {readonly string[]} protectedDirs 保護するフォルダの絶対パス
+ */
+export function outDirConflict(outDir, repoRoot, protectedDirs) {
+  const within = (child, parent) => child === parent || child.startsWith(parent.endsWith('/') ? parent : `${parent}/`);
+  if (outDir === repoRoot) return '出力先がリポジトリのルートである';
+  if (within(repoRoot, outDir)) return '出力先がリポジトリを含む';
+  const hit = protectedDirs.find((dir) => within(outDir, dir) || within(dir, outDir));
+  return hit ? `出力先が ${hit} と重なる` : undefined;
 }
 
 /** 公開用の README（導入方法と公開入口の一覧）を作る。 */

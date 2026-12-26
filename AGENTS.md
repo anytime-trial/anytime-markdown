@@ -84,7 +84,7 @@
 ## モノレポ構造
 
 - `packages/*` と `libs/*` の npm workspace 構成。`libs/` には npm へ公開する共通ライブラリを置き、`packages/` にはアプリ・拡張・MCP サーバーとその専用パッケージを置く。パッケージを走査するスクリプトは `scripts/workspace-roots.mjs` を通す。
-- `libs/*` は npm へ公開する。ソース側の `package.json` は `private: true` とソース参照（`./src/*.ts`）のままにし、公開用の配布物は `npm run lib:pack` が `.lib-publish/` へ作る。`npm run lib:verify` が tarball を空のプロジェクトへ入れて全入口を確かめる。`npm run lib:publish` は公開済みの版を飛ばして公開する（人の承認とログインが要る。CI からは実行しない）。公開入口は `exports` が正で、`src/` 直参照の入口は足さない。
+- `libs/*` は npm へ公開する。ソース側の `package.json` は `private: true` とソース参照（`./src/*.ts`）のままにし、公開用の配布物は `npm run lib:pack` が `.lib-publish/` へ作る。`npm run lib:verify` が tarball を空のプロジェクトへ入れて全入口を確かめる。`npm run lib:publish` は公開する版と飛ばす版を表示するだけで、`-- --publish` を付けたときだけ公開する（人の承認とログインが要る。CI からは実行しない）。公開できるのは、コミット済みのソースから作り、`lib:verify` が通った tarball だけである。内容を変えたライブラリは版を上げる。公開入口は `exports` が正で、`src/` 直参照の入口は足さない。
 - VS Code 拡張と Web アプリで使うロジック・UI は共通パッケージに配置し、確認なしに片側だけ実装・修正しない。
 - i18n キーの追加・変更は `.claude/skills/anytime-coding-conventions/references/i18n-naming.md` に従う。
 - 検証コマンドの実在確認: `jq -r '.scripts | keys[]' <packages|libs>/<pkg>/package.json`、`jq -r '.devDependencies | keys[]' <packages|libs>/<pkg>/package.json`、`<pkg>/jest.config.js` の `testMatch` が `.tsx` を含むか、root `package.json` に該当 script があるか。

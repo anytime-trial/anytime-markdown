@@ -19,5 +19,13 @@
     "@types/node": "22.15.21",
     "jest": "30.5.2",
     "ts-jest": "29.4.11"
+  },
+  "peerDependencies": {
+    "@types/node": ">=22"
+  },
+  "peerDependenciesMeta": {
+    "@types/node": {
+      "optional": true
+    }
   }
 }

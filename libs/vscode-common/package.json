@@ -20,5 +20,13 @@
   "scripts": {
     "build": "tsc",
     "test": "jest --maxWorkers=1"
+  },
+  "peerDependencies": {
+    "@types/vscode": ">=1.109.0"
+  },
+  "peerDependenciesMeta": {
+    "@types/vscode": {
+      "optional": true
+    }
   }
 }

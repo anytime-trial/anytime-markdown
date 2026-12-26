@@ -63,7 +63,7 @@ git pull origin develop     # 最新化
 - バージョン更新後は全パッケージのバージョンを一覧表示して整合性を確認する:
 
   ```bash
-  for dir in . packages/*/; do name=$(node -p "require('./$dir/package.json').name" 2>/dev/null) && ver=$(node -p "require('./$dir/package.json').version" 2>/dev/null) && printf "%-45s %s\n" "$name" "$ver"; done
+  for dir in . packages/*/ libs/*/; do name=$(node -p "require('./$dir/package.json').name" 2>/dev/null) && ver=$(node -p "require('./$dir/package.json').version" 2>/dev/null) && printf "%-45s %s\n" "$name" "$ver"; done
   
   
   
@@ -78,7 +78,7 @@ git pull origin develop     # 最新化
 ```bash
 # master との差分でパッケージごとの変更ファイル数を表示
 # --stat は長いパスを ... で省略し grep を取りこぼすため --name-only を使う
-git diff --name-only origin/master...HEAD -- packages/ | cut -d/ -f2 | sort | uniq -c | sort -rn
+git diff --name-only origin/master...HEAD -- packages/ libs/ | cut -d/ -f2 | sort | uniq -c | sort -rn
 ```
 
 変更が検出された系統のみをリリース対象とする。変更がない系統はスキップする。
@@ -240,7 +240,7 @@ bash scripts/check-test-safety.sh --all  # 保護領域書込のゲート。deve
 # 対象を固定列挙しない。jest 設定を持つワークスペースを実測列挙してから、各パッケージ自身の
 # test スクリプト（--passWithNoTests や NODE_OPTIONS の要否がパッケージごとに違う）で個別実行する。
 # 固定リストは変更パッケージを取りこぼす（vscode-common / 各 vscode-*-extension が漏れていた実績あり）。
-for d in packages/*/; do
+for d in packages/*/ libs/*/; do
   [ -f "$d/jest.config.js" ] || [ -f "$d/jest.config.ts" ] || [ -f "$d/jest.config.cjs" ] || continue
   node -p "require('./$d/package.json').scripts?.test || ''" | grep -q . || continue
   ( cd "$d" && npm test --silent ) || echo "FAIL $d"   # ← 失敗パッケージを必ず記録する
@@ -262,7 +262,7 @@ done
 
 **各コマンドの結果を個別に確認し、全て通過してから次のステップに進む。** graph 系のみのリリースでも全テスト・全ビルドを実行する（依存関係の影響を検出するため）。
 
-**共有パッケージの波及先を確認する。** `vscode-common` のような共有パッケージを変更した場合、それを import する拡張は自身の `src` に差分が無くてもバンドル内容が変わる。バージョンを上げない系統はタグ既存で publish がスキップされ、修正がユーザーに届かない。`grep -rn "from '@anytime-markdown/vscode-common'" packages/*/src` で import シンボルまで見て、変更した API を実際に使う系統を bump 対象に含めること。
+**共有パッケージの波及先を確認する。** `vscode-common` のような共有パッケージを変更した場合、それを import する拡張は自身の `src` に差分が無くてもバンドル内容が変わる。バージョンを上げない系統はタグ既存で publish がスキップされ、修正がユーザーに届かない。`grep -rn "from '@anytime-markdown/vscode-common'" packages/*/src libs/*/src` で import シンボルまで見て、変更した API を実際に使う系統を bump 対象に含めること。
 
 - **lint エラー**がある場合は修正してから次のステップに進むこと（CI の `npm run lint` と同じチェック）。root の lint 対象は root `package.json` の `lint` に列挙したパスのみで、他パッケージは各自の lint を回す。
 - **e2e テスト**が失敗した場合は修正してから次のステップに進むこと（PR 作成前の必須ゲート）。

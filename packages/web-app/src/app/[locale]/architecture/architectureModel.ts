@@ -13,7 +13,6 @@
 
 import type { ArchIconKey } from './icons/ArchitectureIcon';
 
-/** レイヤ識別子。表示順はこの配列（ARCHITECTURE_LAYERS）の順序が単一の正。 */
 /** `libs/` に置く、npm へ公開する共通ライブラリ。ほかの `pkg` は `packages/` にある。 */
 const LIBRARY_PACKAGES: ReadonlySet<string> = new Set([
   'chart-core',
@@ -33,6 +32,7 @@ export function packagePath(pkg: string): string {
   return `${LIBRARY_PACKAGES.has(pkg) ? 'libs' : 'packages'}/${pkg}`;
 }
 
+/** レイヤ識別子。表示順はこの配列（ARCHITECTURE_LAYERS）の順序が単一の正。 */
 export type LayerId = 'client' | 'mcp' | 'core' | 'storage' | 'external';
 
 /** 構成図の 1 ノード。ノード名は実装名をそのまま出すため i18n しない。 */

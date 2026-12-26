@@ -5,9 +5,12 @@
 //   --out は lib:pack の出力先（既定は <repo>/.lib-publish）。
 //
 // 確かめること:
-//   1. 全入口を Node.js の import と require で読める
-//   2. 全入口の型が、moduleResolution の bundler・node16・node10 で解決する
-//   3. ui-core が 1 つの版に解決される
+//   1. tarball が、lib:pack の記録した内容と同じである
+//   2. 全入口を Node.js の import と require で読める
+//   3. 全入口の型が、moduleResolution の bundler・node16・node10 で解決する。配布した型定義の中の
+//      import も解決する（skipLibCheck を切って確かめる）
+//   4. ui-core が 1 つの版に解決される
+// 全部通ったら <out>/verified.json を書く。lib:publish は、これが無いと公開しない。
 //
 // Why not: リポジトリ内の workspace へ入れて確かめない。workspace ではソース側の
 // package.json が先に解決され、配布物を通らないためである。
@@ -15,10 +18,10 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
 
-const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
+import { mismatchedTarballs, parseCliArgs, readLibsJson, REPO_ROOT, sha256OfFile } from './state.mjs';
+
 const TSC_BIN = join(REPO_ROOT, 'node_modules', 'typescript', 'bin', 'tsc');
 // 型の解決方式ごとの tsconfig。node10 は exports を読まず typesVersions に頼る。
 const RESOLUTIONS = {
@@ -31,10 +34,9 @@ function log(message) {
   process.stdout.write(`[lib-verify] ${message}\n`);
 }
 
-function parseArgs(argv) {
-  const index = argv.indexOf('--out');
-  if (index >= 0 && !argv[index + 1]) throw new Error('--out には lib:pack の出力先を指定する');
-  return { outDir: resolve(index >= 0 ? argv[index + 1] : join(REPO_ROOT, '.lib-publish')) };
+/** リポジトリに入っている版を返す。検証用プロジェクトへ同じ版の型定義を入れるために使う。 */
+function installedVersion(name) {
+  return JSON.parse(readFileSync(join(REPO_ROOT, 'node_modules', name, 'package.json'), 'utf8')).version;
 }
 
 function specifiersOf(libraries) {
@@ -45,7 +47,10 @@ function specifiersOf(libraries) {
 function createProject(outDir, libraries) {
   const projectDir = mkdtempSync(join(tmpdir(), 'lib-verify-'));
   const dependencies = Object.fromEntries(libraries.map((lib) => [lib.name, `file:${join(outDir, 'tarballs', lib.tarball)}`]));
-  writeFileSync(join(projectDir, 'package.json'), `${JSON.stringify({ name: 'lib-verify', private: true, dependencies }, null, 2)}\n`);
+  // @types/node と @types/vscode は、実行環境が渡す型である。各ライブラリは任意の peerDependencies として
+  // 宣言するだけなので、導入先の役として検証用プロジェクトが入れる。
+  const devDependencies = Object.fromEntries(['@types/node', '@types/vscode'].map((name) => [name, installedVersion(name)]));
+  writeFileSync(join(projectDir, 'package.json'), `${JSON.stringify({ name: 'lib-verify', private: true, dependencies, devDependencies }, null, 2)}\n`);
   execFileSync('npm', ['install', '--no-audit', '--no-fund', '--ignore-scripts'], { cwd: projectDir, stdio: 'inherit' });
   // vscode-common は VS Code が実行時に渡す `vscode` を import する。読み込みだけを確かめるための代役を置く。
   // 読み込み時に評価されるのはクラスの継承元（TreeItem）だけなので、クラスだけを持たせる。
@@ -80,20 +85,30 @@ function loadAllEntries(projectDir, specifiers) {
   );
 }
 
-/** 全入口を型として import し、解決方式ごとに tsc を通す。失敗した方式の出力を返す。 */
+/**
+ * 全入口を型として import し、解決方式ごとに tsc を通す。失敗した方式の出力を返す。
+ *
+ * skipLibCheck は切る。入れたままだと、配布した型定義の中の解決できない import（同梱し忘れた JSON、
+ * 宣言していない型の依存）が報告されず、型が any に落ちたまま「通った」ことになる。
+ * 第三者の型定義どうしの不整合で落ちないよう、失敗とするのは自分たちの配布物と検証用ファイルの診断だけにする。
+ */
 function checkTypes(projectDir, specifiers) {
   writeFileSync(join(projectDir, 'types.ts'), `${specifiers.map((s, i) => `import type * as m${i} from '${s}';`).join('\n')}\nexport type All = [${specifiers.map((_, i) => `typeof m${i}`).join(', ')}];\n`);
   const failures = [];
   for (const [name, options] of Object.entries(RESOLUTIONS)) {
     const tsconfig = {
-      compilerOptions: { ...options, target: 'ES2022', lib: ['ES2023', 'DOM', 'DOM.Iterable'], strict: true, noEmit: true, skipLibCheck: true, types: [] },
+      compilerOptions: { ...options, target: 'ES2022', lib: ['ES2023', 'DOM', 'DOM.Iterable'], strict: true, noEmit: true, skipLibCheck: false, types: ['node'] },
       files: ['types.ts'],
     };
     writeFileSync(join(projectDir, `tsconfig.${name}.json`), `${JSON.stringify(tsconfig, null, 2)}\n`);
     try {
       execFileSync(process.execPath, [TSC_BIN, '-p', `tsconfig.${name}.json`], { cwd: projectDir, encoding: 'utf8' });
     } catch (error) {
-      failures.push(`型（${name}）:\n${String(error.stdout ?? error.message).split('\n').slice(0, 15).join('\n')}`);
+      const own = String(error.stdout ?? error.message)
+        .split('\n')
+        .filter((line) => line.includes('node_modules/@anytime-markdown/') || line.startsWith('types.ts'));
+      // 診断を読めなかった場合（tsc 自体の失敗）も、通ったことにしない。
+      if (own.length > 0 || !error.stdout) failures.push(`型（${name}）:\n${(own.length > 0 ? own : [error.message]).slice(0, 15).join('\n')}`);
     }
   }
   return failures;
@@ -114,8 +129,13 @@ function checkSingleUiCore(projectDir) {
 }
 
 function main() {
-  const { outDir } = parseArgs(process.argv.slice(2));
-  const libraries = JSON.parse(readFileSync(join(outDir, 'libs.json'), 'utf8'));
+  const { outDir } = parseCliArgs(process.argv.slice(2));
+  const verifiedPath = join(outDir, 'verified.json');
+  // 前回の印を先に消す。今回の検証が落ちたとき、古い印で公開できないようにする。
+  rmSync(verifiedPath, { force: true });
+  const { libraries } = readLibsJson(outDir);
+  const mismatched = mismatchedTarballs(outDir, libraries);
+  if (mismatched.length > 0) throw new Error(`tarball が lib:pack の記録と違う: ${mismatched.join(', ')}`);
   const specifiers = specifiersOf(libraries);
   log(`${libraries.length} 本、入口 ${specifiers.length} 件を確かめる`);
   const projectDir = createProject(outDir, libraries);
@@ -126,10 +146,16 @@ function main() {
       process.exitCode = 1;
       return;
     }
+    writeFileSync(verifiedPath, `${JSON.stringify({ libsSha256: sha256OfFile(join(outDir, 'libs.json')) }, null, 2)}\n`);
     log('全入口の import・require・型解決（bundler / node16 / node10）が通り、ui-core は 1 つの版に解決された');
   } finally {
     rmSync(projectDir, { recursive: true, force: true });
   }
 }
 
-main();
+try {
+  main();
+} catch (error) {
+  process.stderr.write(`[lib-verify] 失敗: ${error.message}\n`);
+  process.exitCode = 1;
+}

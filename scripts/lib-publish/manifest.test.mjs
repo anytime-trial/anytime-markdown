@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { buildPublishManifest, publicEntries, renderReadme, undeclaredImports } from './manifest.mjs';
+import { buildPublishManifest, jsonDeclaration, outDirConflict, publicEntries, renderReadme, undeclaredImports } from './manifest.mjs';
 
 const SRC_FILES = ['src/index.ts', 'src/Button.ts', 'src/dom.ts', 'src/engine/index.ts', 'src/io/exportSvg.ts', 'src/io/exportSvg.test.ts', 'src/types.d.ts'];
 
@@ -102,6 +102,18 @@ test('buildPublishManifest: 公開ライブラリ同士の依存をキャレッ�
   assert.deepEqual(manifest.peerDependencies, { react: '>=18' });
 });
 
+test('buildPublishManifest: 公開ライブラリへの依存の下限は、パッチ版に追従させない', () => {
+  // パッチ版まで追従させると、ui-core のパッチ公開のたびに依存する側の package.json が変わり、
+  // 全部の版を上げ直すことになる。
+  const context = { ...CONTEXT, libraryVersions: new Map([['@anytime-markdown/ui-core', '1.3.7']]) };
+  assert.equal(buildPublishManifest(SOURCE, ENTRIES, context).dependencies['@anytime-markdown/ui-core'], '^1.3.0');
+});
+
+test('buildPublishManifest: 任意の peerDependencies の指定を引き継ぐ', () => {
+  const source = { ...SOURCE, peerDependenciesMeta: { react: { optional: true } } };
+  assert.deepEqual(buildPublishManifest(source, ENTRIES, CONTEXT).peerDependenciesMeta, { react: { optional: true } });
+});
+
 test('buildPublishManifest: 公開しない内部パッケージへの依存は拒否する', () => {
   const source = { ...SOURCE, dependencies: { '@anytime-markdown/markdown-editor': '*' } };
   assert.throws(() => buildPublishManifest(source, ENTRIES, CONTEXT), /markdown-editor/);
@@ -120,6 +132,33 @@ test('undeclaredImports: 依存に宣言していない外部 import を、パ�
   const manifest = { dependencies: { three: '1.0.0', '@scope/a': '1.0.0' }, peerDependencies: { react: '>=18' } };
   const imports = ['three/examples/jsm/x.js', '@scope/a/sub', 'react', 'node:fs', 'path', 'vscode', '@scope/b/sub', 'lodash'];
   assert.deepEqual(undeclaredImports(imports, manifest, ['fs', 'path']), ['@scope/b', 'lodash']);
+});
+
+test('jsonDeclaration: JSON の値から、同じ形の型定義を作る', () => {
+  const text = jsonDeclaration({ title: 'T', 'a-b': 1, nested: { on: true, none: null }, list: ['x', 2] });
+  assert.equal(
+    text,
+    'declare const value: { "title": string; "a-b": number; "nested": { "on": boolean; "none": null }; "list": (string | number)[] };\nexport default value;\n',
+  );
+});
+
+test('jsonDeclaration: 空の配列は unknown[] にする', () => {
+  assert.match(jsonDeclaration({ list: [] }), /"list": unknown\[\]/);
+});
+
+test('outDirConflict: 保護するフォルダと重なる出力先を理由つきで返す', () => {
+  const protectedDirs = ['/repo/libs', '/repo/packages'];
+  assert.match(outDirConflict('/repo/libs', '/repo', protectedDirs), /libs/);
+  assert.match(outDirConflict('/repo/libs/out', '/repo', protectedDirs), /libs/);
+  assert.match(outDirConflict('/repo', '/repo', protectedDirs), /リポジトリのルート/);
+  assert.match(outDirConflict('/', '/repo', protectedDirs), /含む/);
+});
+
+test('outDirConflict: 重ならない出力先は undefined を返す', () => {
+  const protectedDirs = ['/repo/libs', '/repo/packages'];
+  assert.equal(outDirConflict('/repo/.lib-publish', '/repo', protectedDirs), undefined);
+  assert.equal(outDirConflict('/tmp/out', '/repo', protectedDirs), undefined);
+  assert.equal(outDirConflict('/repo/libs-out', '/repo', protectedDirs), undefined);
 });
 
 test('renderReadme: 導入コマンドと公開入口の一覧を書く', () => {
