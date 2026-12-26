@@ -75,6 +75,7 @@
     "jest-environment-jsdom": "30.5.2",
     "raw-loader": "4.0.2",
     "serwist": "9.5.15",
+    "simple-icons": "16.17.0",
     "ts-jest": "29.4.11",
     "typescript": "6.0.3",
     "v8-to-istanbul": "9.3.0"
