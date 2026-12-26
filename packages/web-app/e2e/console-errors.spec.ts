@@ -23,6 +23,12 @@ test.describe("Console Errors", () => {
       }
     });
 
+    // 埋め込み先（trail-web）は本番以外のオリジンからの表示を frame-ancestors で拒否し、
+    // ブラウザがそれをエラーとして出す。外部サイトの設定に左右されないよう空のページへ差し替える
+    await page.route("https://trail.anytime-trial.com/**", (route) =>
+      route.fulfill({ contentType: "text/html", body: "<!doctype html><title>stub</title>" }),
+    );
+
     await page.goto(localePath("/"));
     // ページの描画完了を待機
     await page.getByRole("heading", { level: 1 }).first().waitFor({ state: "visible" });
