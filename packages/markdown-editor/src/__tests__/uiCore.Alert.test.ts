@@ -5,7 +5,7 @@
  * close イベント発火 / update / destroy のクリーンアップ。
  */
 
-import { createAlert } from "@anytime-markdown/ui-core/Alert";
+import { createAlert } from "@anytime-trial/ui-core/Alert";
 
 describe("createAlert", () => {
   afterEach(() => {

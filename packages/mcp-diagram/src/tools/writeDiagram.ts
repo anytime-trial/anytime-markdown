@@ -14,7 +14,7 @@ import {
   serializeDiagramDocument,
   validateDiagramDraft,
   validateDiagramLayout,
-} from '@anytime-markdown/diagram-core';
+} from '@anytime-trial/diagram-core';
 
 import { resolveSecurePath, validateDiagramExtension } from '../utils/securePath.js';
 import { readDiagram } from './readDiagram.js';

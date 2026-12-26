@@ -4,7 +4,7 @@ import {
   type SpreadsheetThemeMode,
   type WorkbookSnapshot,
   type ChartDefinition,
-} from '@anytime-markdown/spreadsheet-viewer';
+} from '@anytime-trial/spreadsheet-viewer';
 import { createVSCodeSheetAdapter } from './adapters/VSCodeSheetAdapter';
 import { createVSCodeWorkbookAdapter } from './adapters/VSCodeWorkbookAdapter';
 import { getVscodeApi } from './adapters/vscodeApi';

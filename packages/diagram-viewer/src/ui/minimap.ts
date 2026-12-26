@@ -20,7 +20,7 @@ import {
   type MinimapBox,
   minimapBox,
   visibleRect,
-} from '@anytime-markdown/diagram-core';
+} from '@anytime-trial/diagram-core';
 
 import type { DiagramT } from '../i18n';
 import { el, setAttr, svg } from './dom';

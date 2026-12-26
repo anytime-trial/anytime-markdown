@@ -1,4 +1,4 @@
-import { LINK_DIRECTION, type LinkDirection } from '@anytime-markdown/graph-core/src/presets/cooccurrenceFile';
+import { LINK_DIRECTION, type LinkDirection } from '@anytime-trial/graph-core/presets/cooccurrenceFile';
 
 /**
  * MCP の入出力で使う向きの名前。

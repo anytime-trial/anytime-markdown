@@ -1,5 +1,5 @@
-import type { SheetAdapter, SheetSnapshot } from '@anytime-markdown/spreadsheet-viewer';
-import { parseCsv, serializeCsv } from '@anytime-markdown/spreadsheet-viewer';
+import type { SheetAdapter, SheetSnapshot } from '@anytime-trial/spreadsheet-viewer';
+import { parseCsv, serializeCsv } from '@anytime-trial/spreadsheet-viewer';
 import { getVscodeApi } from './vscodeApi';
 
 const EMPTY: SheetSnapshot = { cells: [['']], alignments: [[null]], range: { rows: 1, cols: 1 } };

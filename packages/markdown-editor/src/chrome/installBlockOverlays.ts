@@ -37,7 +37,7 @@ import {
   createDialogActions,
   createIconButton,
   nextDialogTitleId,
-} from "@anytime-markdown/ui-core";
+} from "@anytime-trial/ui-core";
 import type { GifSettings } from "../utils/gifEncoder";
 import { parseAnnotations, serializeAnnotations } from "../types/imageAnnotation";
 

@@ -3,7 +3,7 @@ import DOMPurify from "dompurify";
 import { HTML_SANITIZE_CONFIG } from "./types";
 import { MATH_SANITIZE_CONFIG, renderKatexHtml } from "../../hooks/useKatexRender";
 import { getCachedMermaidSvg, requestMermaidRender } from "../../hooks/useMermaidRender";
-import { renderThinkingDiagramSvg, GraphDslError } from "@anytime-markdown/graph-core";
+import { renderThinkingDiagramSvg, GraphDslError } from "@anytime-trial/graph-core";
 import { GRAPH_SVG_SANITIZE_CONFIG } from "../../utils/graphSvgSanitize";
 import {
   isAnytimeGraphPlaceholder,

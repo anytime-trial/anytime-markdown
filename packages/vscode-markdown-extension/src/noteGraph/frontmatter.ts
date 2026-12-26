@@ -9,7 +9,7 @@
  * せず、related エントリを既存テキストへサージカルに追記して diff 汚染とキー順喪失を防ぐ。
  */
 
-import { parseMatter } from '@anytime-markdown/markdown-catalog';
+import { parseMatter } from '@anytime-trial/markdown-catalog';
 import { coerceRelationType, type RelatedRef, type RelationType } from './relations';
 import type { NoteDocInput } from './types';
 import { extractBodyLinks } from './bodyLinks';

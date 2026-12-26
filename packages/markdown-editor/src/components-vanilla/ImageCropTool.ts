@@ -30,7 +30,7 @@ import {
   createTooltip,
   svgIcon,
   type IconButtonHandle,
-} from "@anytime-markdown/ui-core";
+} from "@anytime-trial/ui-core";
 import {
   CHIP_FONT_SIZE,
   PANEL_BUTTON_FONT_SIZE,

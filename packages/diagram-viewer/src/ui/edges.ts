@@ -10,7 +10,7 @@ import {
   type ConnectorPointAt,
   DIAGRAM_LINE_COLORS,
   DIAGRAM_RELATIONS,
-} from '@anytime-markdown/diagram-core';
+} from '@anytime-trial/diagram-core';
 
 import type { DiagramT } from '../i18n';
 import type { FamilyConnector } from '../model';

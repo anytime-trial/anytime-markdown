@@ -12,7 +12,7 @@
 import {
   createToggleButton,
   createToggleButtonGroup,
-} from "@anytime-markdown/ui-core/ToggleButton";
+} from "@anytime-trial/ui-core/ToggleButton";
 
 describe("createToggleButton", () => {
   afterEach(() => {

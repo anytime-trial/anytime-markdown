@@ -8,7 +8,7 @@ module.exports = {
   roots: ['<rootDir>/src'],
   testMatch: ['**/__tests__/**/*.test.ts'],
   moduleNameMapper: {
-    '^@anytime-markdown/diagram-core$': '<rootDir>/../diagram-core/src/index.ts',
-    '^@anytime-markdown/ui-core/i18n$': '<rootDir>/../ui-core/src/i18n.ts',
+    '^@anytime-trial/diagram-core$': '<rootDir>/../../libs/diagram-core/src/index.ts',
+    '^@anytime-trial/ui-core/i18n$': '<rootDir>/../../libs/ui-core/src/i18n.ts',
   },
 };

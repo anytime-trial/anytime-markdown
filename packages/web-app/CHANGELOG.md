@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.62.0] - 2026-12-26
+
+### Added
+
+- The Trail sections of the press page embed the Anytime Trail viewer again, now served from <https://trail.anytime-trial.com/>, with buttons for the viewer, the Marketplace and the GitHub repository. The footer links to the viewer too.
+- `/trail` and `/en/trail` redirect to <https://trail.anytime-trial.com/>.
+
 ## [0.61.0] - 2026-12-26
 
 ### Removed

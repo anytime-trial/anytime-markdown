@@ -1,4 +1,4 @@
-import { computeSmartGuides } from '@anytime-markdown/graph-core/engine';
+import { computeSmartGuides } from '@anytime-trial/graph-core/engine';
 
 describe('computeSmartGuides', () => {
   const otherNodes = [

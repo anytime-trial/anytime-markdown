@@ -11,7 +11,7 @@
  * 軸を 1 本足した図でその軸だけ出ない）。
  */
 
-import type { DiagramGroupAxis } from '@anytime-markdown/diagram-core';
+import type { DiagramGroupAxis } from '@anytime-trial/diagram-core';
 
 import type { DiagramT } from '../i18n';
 import { el, setClass } from './dom';

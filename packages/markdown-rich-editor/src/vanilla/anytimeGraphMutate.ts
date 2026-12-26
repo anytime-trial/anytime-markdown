@@ -12,7 +12,7 @@ import {
   serializeGraphDsl,
   type ThinkingDiagramSpec,
   type TreeNodeSpec,
-} from "@anytime-markdown/graph-core";
+} from "@anytime-trial/graph-core";
 
 /** プレビュー操作の種別。path は graph-core が付与する metadata.path。 */
 export type AnytimeGraphOp =

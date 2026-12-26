@@ -17,7 +17,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { resolveGitExecutable } from '@anytime-markdown/process-core';
+import { resolveGitExecutable } from '@anytime-trial/process-core';
 
 import {
   countFixesByPackage,
@@ -43,7 +43,15 @@ function resolveRepoRoot(argv: readonly string[]): string {
 }
 
 const REPO_ROOT = resolveRepoRoot(process.argv.slice(2));
-const PACKAGES_DIR = join(REPO_ROOT, 'packages');
+// 共通ライブラリは libs/、それ以外は packages/ にある。
+const WORKSPACE_ROOT_DIRS = ['packages', 'libs'].map((root) => join(REPO_ROOT, root));
+
+/** フォルダ名から workspace パッケージのディレクトリを引く。 */
+function workspaceDir(name: string): string {
+  const dir = WORKSPACE_ROOT_DIRS.map((root) => join(root, name)).find((candidate) => existsSync(join(candidate, 'package.json')));
+  if (!dir) throw new Error(`workspace パッケージが見つからない: ${name}`);
+  return dir;
+}
 const OUTPUT_PATH = join(SCRIPT_DIR, '..', 'data', 'test-status', 'packages.json');
 const JEST_BIN = join(REPO_ROOT, 'node_modules', 'jest', 'bin', 'jest.js');
 const COVERAGE_ACTION = join(REPO_ROOT, '.github', 'actions', 'coverage-remaining', 'action.yml');
@@ -147,7 +155,7 @@ function readJestJson(outputFile: string, name: string): JestJson | null {
 }
 
 async function collectPackage(name: string, ctx: { ci: Set<string>; vm: Set<string>; fixes: Record<string, number>; home: string }): Promise<PackageTestRow> {
-  const dir = join(PACKAGES_DIR, name);
+  const dir = workspaceDir(name);
   const files = walk(dir).map((path) => relative(dir, path));
   const testFiles = files.filter(isTestFile);
   const srcFiles = files.filter((p) => /^src\/.*\.tsx?$/.test(p) && !isTestFile(p) && !p.includes('__tests__'));
@@ -189,9 +197,12 @@ async function main(): Promise<void> {
   );
   // SEC-02: テストが本物の HOME（~/.claude 等の保護領域）へ書かないよう使い捨ての HOME で回す
   const home = mkdtempSync(join(tmpdir(), 'test-status-home-'));
-  const names = readdirSync(PACKAGES_DIR, { withFileTypes: true })
-    .filter((e) => e.isDirectory() && existsSync(join(PACKAGES_DIR, e.name, 'package.json')))
-    .map((e) => e.name)
+  const names = WORKSPACE_ROOT_DIRS.filter((root) => existsSync(root))
+    .flatMap((root) =>
+      readdirSync(root, { withFileTypes: true })
+        .filter((e) => e.isDirectory() && existsSync(join(root, e.name, 'package.json')))
+        .map((e) => e.name),
+    )
     .sort((a, b) => a.localeCompare(b));
   const queue = [...names];
   const rows: PackageTestRow[] = [];

@@ -1,5 +1,5 @@
-import { screenToWorld, worldToScreen, pan, zoom, fitToContent } from '@anytime-markdown/graph-core/engine';
-import { Viewport } from '@anytime-markdown/graph-core';
+import { screenToWorld, worldToScreen, pan, zoom, fitToContent } from '@anytime-trial/graph-core/engine';
+import { Viewport } from '@anytime-trial/graph-core';
 
 describe('screenToWorld', () => {
   it('should convert with no offset/scale', () => {

@@ -16,10 +16,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 
+import { isWorkspacePackage, listWorkspaceDirs } from '../workspace-roots.mjs';
+
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(SCRIPT_DIR, '..', '..');
-const PACKAGES_DIR = path.join(REPO_ROOT, 'packages');
-const SCOPE = '@anytime-markdown/';
 
 function log(message) {
   process.stdout.write(`[build-deps] ${message}\n`);
@@ -49,11 +49,11 @@ function pointsToCompiledOutput(pkgJson) {
   return leaves.some((leaf) => COMPILED_RE.test(leaf));
 }
 
-// packages/* の workspace パッケージを名前で索引する。
+// packages/* と libs/* の workspace パッケージを名前で索引する。
 function loadWorkspacePackages() {
   const byName = new Map();
-  for (const entry of fs.readdirSync(PACKAGES_DIR)) {
-    const pkgPath = path.join(PACKAGES_DIR, entry, 'package.json');
+  for (const { dir } of listWorkspaceDirs(REPO_ROOT)) {
+    const pkgPath = path.join(dir, 'package.json');
     if (!fs.existsSync(pkgPath)) continue;
     let json;
     try {
@@ -62,11 +62,11 @@ function loadWorkspacePackages() {
       log(`WARN: ${pkgPath} の読み込みに失敗: ${err.message}`);
       continue;
     }
-    if (!json.name || !json.name.startsWith(SCOPE)) continue;
-    const deps = Object.keys(json.dependencies || {}).filter((d) => d.startsWith(SCOPE));
+    if (!json.name || !isWorkspacePackage(json.name)) continue;
+    const deps = Object.keys(json.dependencies || {}).filter(isWorkspacePackage);
     byName.set(json.name, {
       name: json.name,
-      dir: path.join(PACKAGES_DIR, entry),
+      dir,
       deps,
       hasBuild: Boolean(json.scripts && json.scripts.build),
       compiled: pointsToCompiledOutput(json),
@@ -75,7 +75,7 @@ function loadWorkspacePackages() {
   return byName;
 }
 
-// 与えた拡張の @anytime-markdown 依存を推移的閉包で集めつつ、
+// 与えた拡張の workspace 依存を推移的閉包で集めつつ、
 // 依存→被依存の順 (topological) で並べる。循環は訪問済みフラグで打ち切る。
 function topoOrderedClosure(rootDeps, byName) {
   const ordered = [];
@@ -114,7 +114,7 @@ function main() {
   }
 
   const extPkg = readJson(extPkgPath);
-  const rootDeps = Object.keys(extPkg.dependencies || {}).filter((d) => d.startsWith(SCOPE));
+  const rootDeps = Object.keys(extPkg.dependencies || {}).filter(isWorkspacePackage);
   const byName = loadWorkspacePackages();
 
   const ordered = topoOrderedClosure(rootDeps, byName);

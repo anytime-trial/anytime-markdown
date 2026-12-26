@@ -12,7 +12,7 @@
 import {
   createIconButton,
   type IconButtonHandle,
-} from "@anytime-markdown/ui-core/IconButton";
+} from "@anytime-trial/ui-core/IconButton";
 
 describe("createIconButton", () => {
   const root = document.documentElement;

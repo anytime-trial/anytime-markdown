@@ -1,4 +1,4 @@
-import { parseGraphDsl, serializeGraphDsl } from "@anytime-markdown/graph-core";
+import { parseGraphDsl, serializeGraphDsl } from "@anytime-trial/graph-core";
 import { applyAnytimeGraphOp, AnytimeGraphMutateError, describeNode } from "../vanilla/anytimeGraphMutate";
 import type { AnytimeGraphOp } from "../vanilla/anytimeGraphMutate";
 

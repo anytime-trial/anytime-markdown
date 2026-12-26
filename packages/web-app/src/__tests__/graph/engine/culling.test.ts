@@ -1,5 +1,5 @@
-import { getVisibleBounds, isNodeVisible, isEdgeVisible } from '@anytime-markdown/graph-core/engine';
-import { Viewport, GraphNode, GraphEdge, DEFAULT_NODE_STYLE, DEFAULT_EDGE_STYLE } from '@anytime-markdown/graph-core';
+import { getVisibleBounds, isNodeVisible, isEdgeVisible } from '@anytime-trial/graph-core/engine';
+import { Viewport, GraphNode, GraphEdge, DEFAULT_NODE_STYLE, DEFAULT_EDGE_STYLE } from '@anytime-trial/graph-core';
 
 function makeNode(id: string, x: number, y: number, w: number = 150, h: number = 100): GraphNode {
   return { id, type: 'rect', x, y, width: w, height: h, text: '', style: { ...DEFAULT_NODE_STYLE } };

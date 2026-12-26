@@ -9,19 +9,19 @@
     "isolatedModules": true,
     "outDir": "out/webview",
     "paths": {
-      "@anytime-markdown/spreadsheet-core": ["../spreadsheet-core/src/index.ts"],
-      "@anytime-markdown/spreadsheet-viewer": ["../spreadsheet-viewer/src/index.ts"],
-      "@anytime-markdown/vscode-common/webview": ["../vscode-common/src/webview/index.ts"]
+      "@anytime-trial/spreadsheet-core": ["../../libs/spreadsheet-core/src/index.ts"],
+      "@anytime-trial/spreadsheet-viewer": ["../../libs/spreadsheet-viewer/src/index.ts"],
+      "@anytime-trial/vscode-common/webview": ["../../libs/vscode-common/src/webview/index.ts"]
     }
   },
   "include": [
     "src/webview/**/*",
-    "../spreadsheet-core/src/**/*",
-    "../spreadsheet-viewer/src/**/*",
-    "../vscode-common/src/webview/**/*"
+    "../../libs/spreadsheet-core/src/**/*",
+    "../../libs/spreadsheet-viewer/src/**/*",
+    "../../libs/vscode-common/src/webview/**/*"
   ],
   "exclude": [
-    "../spreadsheet-core/src/__tests__/**/*",
-    "../spreadsheet-viewer/src/__tests__/**/*"
+    "../../libs/spreadsheet-core/src/__tests__/**/*",
+    "../../libs/spreadsheet-viewer/src/__tests__/**/*"
   ]
 }

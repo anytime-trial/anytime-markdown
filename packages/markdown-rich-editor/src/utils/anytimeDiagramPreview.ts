@@ -4,7 +4,7 @@
  * 本文は `*.diagram.json` と同じ `DiagramDocument` の JSON 全文。
  */
 
-import { validateDiagramDocument } from "@anytime-markdown/diagram-core";
+import { validateDiagramDocument } from "@anytime-trial/diagram-core";
 import { mountDiagramViewer } from "@anytime-markdown/diagram-viewer";
 
 /**

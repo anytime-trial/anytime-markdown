@@ -1,4 +1,4 @@
-import type { NoteGraphPanelHandle } from "@anytime-markdown/graph-core";
+import type { NoteGraphPanelHandle } from "@anytime-trial/graph-core";
 import type { NoteGraphSlot } from "@anytime-markdown/markdown-editor/host/mount";
 import { useEffect, useMemo, useRef } from "react";
 
@@ -92,7 +92,7 @@ export function useNoteGraphSlot(params: UseNoteGraphSlotParams): NoteGraphSlot 
     if (!slot || !repo || !branch) return undefined;
     let cancelled = false;
     void (async () => {
-      const { createNoteGraphPanel } = await import("@anytime-markdown/graph-core");
+      const { createNoteGraphPanel } = await import("@anytime-trial/graph-core");
       if (cancelled) return;
       const handle = createNoteGraphPanel({
         t: (key) => cbRef.current.t(key),

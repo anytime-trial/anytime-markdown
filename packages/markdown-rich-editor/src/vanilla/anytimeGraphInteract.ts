@@ -10,7 +10,7 @@
  * viewBox スケーリング（レスポンシブ）に追従し、重ね合わせが堅牢に成立する。
  */
 
-import { parseGraphDsl } from "@anytime-markdown/graph-core";
+import { parseGraphDsl } from "@anytime-trial/graph-core";
 import { applyAnytimeGraphOp, describeNode, type AnytimeGraphOp, type NodeDescriptor } from "./anytimeGraphMutate";
 import { ensureStyle } from "./dialogHelpers";
 

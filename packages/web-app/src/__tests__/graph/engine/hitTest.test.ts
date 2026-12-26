@@ -1,5 +1,5 @@
-import { hitTest, hitTestNode, hitTestEdge, hitTestResizeHandles } from '@anytime-markdown/graph-core/engine';
-import { GraphNode, GraphEdge, DEFAULT_NODE_STYLE, DEFAULT_EDGE_STYLE } from '@anytime-markdown/graph-core';
+import { hitTest, hitTestNode, hitTestEdge, hitTestResizeHandles } from '@anytime-trial/graph-core/engine';
+import { GraphNode, GraphEdge, DEFAULT_NODE_STYLE, DEFAULT_EDGE_STYLE } from '@anytime-trial/graph-core';
 
 const rectNode: GraphNode = {
   id: 'r1', type: 'rect', x: 100, y: 100, width: 200, height: 100,

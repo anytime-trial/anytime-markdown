@@ -145,7 +145,7 @@ describe('updateSection', () => {
 });
 
 import { parseAgentEditLedger, resolveAgentEditLedgerPath } from '../../utils/agentEditLedger';
-import { computeSectionHash, listSections, upsertLockedSection } from '@anytime-markdown/section-lock-core';
+import { computeSectionHash, listSections, upsertLockedSection } from '@anytime-trial/section-lock-core';
 
 describe('updateSection agent edit ledger', () => {
   let dir: string;

@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { resolveLocale } from '@anytime-markdown/vscode-common';
+import { resolveLocale } from '@anytime-trial/vscode-common';
 
 type Locale = 'ja' | 'en';
 

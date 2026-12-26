@@ -2,8 +2,8 @@
 const config = {
   projects: [
     "<rootDir>/packages/markdown-editor",
-    "<rootDir>/packages/spreadsheet-core",
-    "<rootDir>/packages/spreadsheet-viewer",
+    "<rootDir>/libs/spreadsheet-core",
+    "<rootDir>/libs/spreadsheet-viewer",
     "<rootDir>/packages/web-app",
   ],
 };

@@ -5,7 +5,10 @@
     "moduleResolution": "node",
     "outDir": "out",
     "lib": ["ES2022"],
-    "types": ["node"]
+    "types": ["node"],
+    "paths": {
+      "@anytime-trial/graph-core/presets/*": ["../../libs/graph-core/src/presets/*"]
+    }
   },
   "include": ["src/**/*.ts"],
   "exclude": ["src/webview/**", "src/**/__tests__/**/*", "src/**/__mocks__/**/*"]

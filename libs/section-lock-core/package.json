@@ -1,0 +1,21 @@
+{
+  "name": "@anytime-trial/section-lock-core",
+  "version": "0.1.0",
+  "description": "Section lock model for Markdown documents: lists sections, hashes them, and detects edits to locked sections. No runtime dependencies.",
+  "license": "MIT",
+  "private": true,
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "jest"
+  },
+  "devDependencies": {
+    "@types/jest": "30.0.0",
+    "@types/node": "22.15.21",
+    "jest": "30.5.2",
+    "ts-jest": "29.4.11"
+  }
+}

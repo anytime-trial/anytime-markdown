@@ -4,13 +4,13 @@
  * ChartSpec へ戻して setCode に反映する（JSON が正本・双方向同期）。
  */
 
-import { chartSpecToCells, cellsToChartSpec, type ChartKind, type ChartSpec } from "@anytime-markdown/chart-core";
+import { chartSpecToCells, cellsToChartSpec, type ChartKind, type ChartSpec } from "@anytime-trial/chart-core";
 import {
   createInMemorySheetAdapter,
   type CellAlign,
   type SheetSnapshot,
-} from "@anytime-markdown/spreadsheet-core";
-import { mountSpreadsheetEditor } from "@anytime-markdown/spreadsheet-viewer";
+} from "@anytime-trial/spreadsheet-core";
+import { mountSpreadsheetEditor } from "@anytime-trial/spreadsheet-viewer";
 
 /** string[][] から SheetSnapshot を組み立てる（alignment は未指定）。 */
 function cellsToSnapshot(cells: string[][]): SheetSnapshot {

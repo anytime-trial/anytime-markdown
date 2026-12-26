@@ -15,9 +15,9 @@
     "test": "jest"
   },
   "dependencies": {
-    "@anytime-markdown/markdown-catalog": "*",
+    "@anytime-trial/markdown-catalog": "*",
     "@anytime-markdown/markdown-editor": "*",
-    "@anytime-markdown/section-lock-core": "*",
+    "@anytime-trial/section-lock-core": "*",
     "@modelcontextprotocol/sdk": "1.32.1",
     "jsdom": "26.1.0",
     "markdown-it": "14.3.3",

@@ -21,7 +21,7 @@ import {
   listSections,
   parseLockedSections,
   type LockedSectionEntry,
-} from "@anytime-markdown/section-lock-core";
+} from "@anytime-trial/section-lock-core";
 import { getSectionRange } from "../utils/sectionHelpers";
 
 export const sectionLockKey = new PluginKey("sectionLock");

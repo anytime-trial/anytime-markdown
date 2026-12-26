@@ -7,11 +7,32 @@
  * 外部サービスの可用性に画面の成否が従属する。構成の更新頻度（パッケージ新設は月に数件）
  * に対し、静的定義の手動更新コストのほうが安い。
  *
- * `pkg` はリポジトリの `packages/<pkg>` に実在するディレクトリ名。
+ * `pkg` はリポジトリの `packages/<pkg>` か `libs/<pkg>` に実在するディレクトリ名。
  * `architectureModel.test.ts` が実在を機械検査するため、改名・削除は必ずここへ反映する。
  */
 
 import type { ArchIconKey } from './icons/ArchitectureIcon';
+
+/** `libs/` に置く、npm へ公開する共通ライブラリ。ほかの `pkg` は `packages/` にある。 */
+const LIBRARY_PACKAGES: ReadonlySet<string> = new Set([
+  'chart-core',
+  'cooccurrence-viewer',
+  'diagram-core',
+  'graph-core',
+  'markdown-catalog',
+  'markdown-eval-core',
+  'process-core',
+  'section-lock-core',
+  'spreadsheet-core',
+  'spreadsheet-viewer',
+  'ui-core',
+  'vscode-common',
+]);
+
+/** `pkg` のリポジトリ相対パス。 */
+export function packagePath(pkg: string): string {
+  return `${LIBRARY_PACKAGES.has(pkg) ? 'libs' : 'packages'}/${pkg}`;
+}
 
 /** レイヤ識別子。表示順はこの配列（ARCHITECTURE_LAYERS）の順序が単一の正。 */
 export type LayerId = 'client' | 'mcp' | 'core' | 'storage' | 'external';
@@ -22,7 +43,7 @@ export interface ArchNode {
   readonly id: string;
   /** 表示ラベル。VS Code 拡張は publisher 上の拡張名、それ以外はパッケージ名 */
   readonly label: string;
-  /** `packages/<pkg>` のディレクトリ名。リポジトリ外の要素（DB・外部サービス）は持たない */
+  /** `packages/<pkg>` か `libs/<pkg>` のディレクトリ名。リポジトリ外の要素（DB・外部サービス）は持たない */
   readonly pkg?: string;
   /** 差し色（アンバー）で強調するノード。デザインシステム §1 に従い図中で 1 つだけ */
   readonly accent?: boolean;

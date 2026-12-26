@@ -5,7 +5,7 @@
  * コメント・空行・フロー配列が消える）。set・removeKeys の対象キーの行範囲だけを置き換え、
  * それ以外の行はバイト単位で保つ。判定できない形なら null を返し、呼び出し元が全体の再生成へ戻る。
  */
-import { stringifyMatter } from '@anytime-markdown/markdown-catalog';
+import { stringifyMatter } from '@anytime-trial/markdown-catalog';
 
 /**
  * 対象キーの行だけを書き換えた文書を返す。frontmatter が無い・キーの範囲を判定できない場合は null。

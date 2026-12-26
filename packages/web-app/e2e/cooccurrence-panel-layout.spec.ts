@@ -3,7 +3,7 @@ import path from "node:path";
 import { test, expect } from "@playwright/test";
 
 /**
- * 共起ビューア（packages/cooccurrence-viewer）の右サイドパネルが、実ブラウザで
+ * 共起ビューア（libs/cooccurrence-viewer）の右サイドパネルが、実ブラウザで
  * 意図した高さ配分になるかを検査する。
  *
  * Why not jsdom（当該パッケージの jest）で済ませるか: jsdom はレイアウトを計算しないため、
@@ -19,7 +19,7 @@ import { test, expect } from "@playwright/test";
  * 取り出しに失敗したら例外で落とす（無言で空の CSS を当てて全部 pass する事故を防ぐ）。
  */
 
-const VIEWER_SRC = path.resolve(__dirname, "../../cooccurrence-viewer/src");
+const VIEWER_SRC = path.resolve(__dirname, "../../../libs/cooccurrence-viewer/src");
 
 /** `ensureStyles()` のテンプレートリテラルから注入 CSS を取り出す。 */
 function injectedCss(relativePath: string): string {

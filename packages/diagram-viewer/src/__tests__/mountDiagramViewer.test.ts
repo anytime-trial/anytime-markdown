@@ -1,13 +1,13 @@
 /**
  * 図の描画と編集の入口（jsdom）。
  *
- * 押下・ドラッグの**動きの判定**は `@anytime-markdown/diagram-core` の純粋関数で測ってある。
+ * 押下・ドラッグの**動きの判定**は `@anytime-trial/diagram-core` の純粋関数で測ってある。
  * ここで測るのは「操作要素が在るか・押せるか・何が描かれるか」— 配線が切れていないこと。
  *
  * 移植元は anytime-travel の `tests/genealogy*.test.tsx`（`renderToStaticMarkup` で測っていた節）。
  */
 
-import { DEFAULT_DIAGRAM_SPACING, type DiagramDocument, type DiagramLayout } from '@anytime-markdown/diagram-core';
+import { DEFAULT_DIAGRAM_SPACING, type DiagramDocument, type DiagramLayout } from '@anytime-trial/diagram-core';
 
 import { mountDiagramViewer } from '../mountDiagramViewer';
 import { avoiding, type Spec } from '../ui/gutter';
@@ -1904,7 +1904,7 @@ describe('ミニマップ', () => {
   /*
     ミニマップ上の囲みは pointer 系で受ける。jsdom は `setPointerCapture` も座標も持たないので、
     ここでは**呼び分け**（囲んだら倍率が変わる／叩いたら変わらない）だけを測る。囲んだ範囲から
-    見え方を出す計算そのものは `@anytime-markdown/diagram-core` の `viewForRect` で測ってある。
+    見え方を出す計算そのものは `@anytime-trial/diagram-core` の `viewForRect` で測ってある。
   */
   const pointer = (type: string, x: number, y: number): PointerEvent =>
     new MouseEvent(type, { bubbles: true, clientX: x, clientY: y, button: 0 }) as PointerEvent;

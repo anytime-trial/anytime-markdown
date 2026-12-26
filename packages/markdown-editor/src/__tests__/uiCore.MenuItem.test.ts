@@ -8,7 +8,7 @@
  * 色の computed 値は検証しない。代わりに el.style.cssText が var(--am-...) を含むことを検証する。
  */
 
-import { createMenuItem } from "@anytime-markdown/ui-core/MenuItem";
+import { createMenuItem } from "@anytime-trial/ui-core/MenuItem";
 
 describe("ui-core/MenuItem", () => {
   afterEach(() => {

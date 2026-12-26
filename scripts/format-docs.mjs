@@ -24,7 +24,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { formatMarkdown } from '../packages/markdown-engine/src/formatMarkdown.ts';
-import { evaluateLockChange, hasLockedSections } from '../packages/section-lock-core/src/index.ts';
+import { evaluateLockChange, hasLockedSections } from '../libs/section-lock-core/src/index.ts';
 
 export function collectMarkdownFiles(target) {
   const stat = fs.statSync(target);

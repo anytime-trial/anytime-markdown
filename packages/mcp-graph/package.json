@@ -15,7 +15,7 @@
     "test": "jest"
   },
   "dependencies": {
-    "@anytime-markdown/graph-core": "*",
+    "@anytime-trial/graph-core": "*",
     "@modelcontextprotocol/sdk": "1.32.1",
     "@xmldom/xmldom": "^0.9.10",
     "zod": "4.6.7"

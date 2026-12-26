@@ -1,3 +1,4 @@
+import { TRAIL_SITE_ORIGIN } from "../src/lib/trailSite";
 import { test, expect } from "./coverage.fixture";
 import { localePath } from "./helpers";
 
@@ -22,6 +23,12 @@ test.describe("Console Errors", () => {
         errors.push(text);
       }
     });
+
+    // 埋め込み先（trail-web）は本番以外のオリジンからの表示を frame-ancestors で拒否し、
+    // ブラウザがそれをエラーとして出す。外部サイトの設定に左右されないよう空のページへ差し替える
+    await page.route(`${TRAIL_SITE_ORIGIN}/**`, (route) =>
+      route.fulfill({ contentType: "text/html", body: "<!doctype html><title>stub</title>" }),
+    );
 
     await page.goto(localePath("/"));
     // ページの描画完了を待機

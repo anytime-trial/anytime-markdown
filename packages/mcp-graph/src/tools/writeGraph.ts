@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import type { GraphDocument } from '@anytime-markdown/graph-core/types';
+import type { GraphDocument } from '@anytime-trial/graph-core/types';
 import { resolveSecurePath, validateGraphExtension } from '../utils/securePath';
 
 export interface WriteGraphInput {

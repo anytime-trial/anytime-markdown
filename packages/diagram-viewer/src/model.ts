@@ -44,7 +44,7 @@ import {
   paintableExtent,
   type PlacedChart,
   rowPitch,
-} from '@anytime-markdown/diagram-core';
+} from '@anytime-trial/diagram-core';
 
 export interface FamilyConnector {
   readonly family: DiagramFamily;

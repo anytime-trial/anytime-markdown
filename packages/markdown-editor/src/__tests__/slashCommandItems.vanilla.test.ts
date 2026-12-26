@@ -29,7 +29,7 @@ import {
   createEmptyDiagramDocument,
   serializeDiagramDocument,
   validateDiagramDocument,
-} from "@anytime-markdown/diagram-core";
+} from "@anytime-trial/diagram-core";
 
 import { DEFAULT_SLASH_ITEMS } from "../components-vanilla/slashCommandItems";
 import { filterVanillaSlashItems } from "../components-vanilla/SlashCommandMenu";

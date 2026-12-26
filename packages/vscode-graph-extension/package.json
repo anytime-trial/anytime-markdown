@@ -127,9 +127,9 @@
     "webpack-cli": "6.0.1"
   },
   "dependencies": {
-    "@anytime-markdown/cooccurrence-viewer": "*",
-    "@anytime-markdown/graph-core": "*",
+    "@anytime-trial/cooccurrence-viewer": "*",
+    "@anytime-trial/graph-core": "*",
     "@anytime-markdown/mcp-graph": "*",
-    "@anytime-markdown/vscode-common": "*"
+    "@anytime-trial/vscode-common": "*"
   }
 }

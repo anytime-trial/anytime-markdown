@@ -6,7 +6,7 @@
  * mountSpreadsheetGrid + 復元した TiptapSheetAdapter で全画面編集が成立することを検証する。
  */
 
-import { createSpreadsheetT } from "@anytime-markdown/spreadsheet-viewer";
+import { createSpreadsheetT } from "@anytime-trial/spreadsheet-viewer";
 
 import { openTableEditDialog } from "../components-vanilla/TableEditDialog";
 import { createTiptapSheetAdapter } from "../spreadsheet/TiptapSheetAdapter";

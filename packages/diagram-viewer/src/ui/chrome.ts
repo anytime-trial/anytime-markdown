@@ -27,7 +27,7 @@ import {
   type DiagramSpacing,
   isDefaultDiagramSpacing,
   isEmptyLayout,
-} from '@anytime-markdown/diagram-core';
+} from '@anytime-trial/diagram-core';
 
 import type { DiagramT } from '../i18n';
 import { el, setClass, setText } from './dom';

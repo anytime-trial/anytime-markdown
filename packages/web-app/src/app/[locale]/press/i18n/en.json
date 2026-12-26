@@ -94,6 +94,12 @@
     "caption": "The camel (AI agent) reads the map (spec) and walks toward the oasis (product), leaving hoofprints (Trail's record) behind. The whole journey happens inside VS Code."
   },
   "briefing": {
+    "trailActivityCaption": "The activity view, charting how much work was done and when. It is live: operate it right on the page. — Anytime Trail",
+    "trailMessageCaption": "The message view, retracing the exchanges of a session. It is live: operate it right on the page. — Anytime Trail",
+    "trailModelCaption": "A C4 model diagram drawn from the code. It is live: operate it right on the page. — Anytime Trail",
+    "trailActivityFrameTitle": "Anytime Trail activity view",
+    "trailMessageFrameTitle": "Anytime Trail message view",
+    "trailModelFrameTitle": "Anytime Trail C4 model view",
     "markdownCaption": "The Markdown viewer, open on a sampler of the syntax. It is live: read on right on the page. — Anytime Markdown",
     "agentCaption": "The Agent mapping panel, listing the Claude Code sessions in flight. — Anytime Agent",
     "shipped": "— shipped",
@@ -173,6 +179,7 @@
     "item6": "EN ／ JA bilingual"
   },
   "cta": {
+    "openViewer": "Open Viewer",
     "onlineEditor": "Online Editor",
     "vsCode": "VS Code Extension",
     "chrome": "Chrome Extension"
@@ -185,6 +192,7 @@
     "license": "License · MIT",
     "edit": "Edit",
     "onlineEditor": "Anytime Markdown",
+    "trailViewer": "Anytime Trail",
     "releaseTimeline": "Claude Code release timeline",
     "testStatus": "Test status",
     "github": "Github",

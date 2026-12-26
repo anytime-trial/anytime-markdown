@@ -94,7 +94,7 @@ jobs:
       - name: Build vscode-common (for markdown extension checks)
         if: github.event_name == 'pull_request' || github.ref == 'refs/heads/develop'
         run: npm run build
-        working-directory: packages/vscode-common
+        working-directory: libs/vscode-common
 
       - name: Type check markdown extension
         if: github.event_name == 'pull_request' || github.ref == 'refs/heads/develop'
@@ -158,6 +158,13 @@ jobs:
         if: github.event_name == 'pull_request' || github.ref == 'refs/heads/develop'
         run: npm run check-skills
 
+      # libs/ の配布物（ESM・CommonJS・型定義）を作り、tarball を空のプロジェクトへ入れて全入口を確かめる。
+      # リポジトリ内はソースを直接参照するため、依存の宣言漏れや入口の指し間違いは、ここでしか見つからない。
+      # 公開（npm run lib:publish）は CI から実行しない。
+      - name: Check libraries are publishable
+        if: github.event_name == 'pull_request' || github.ref == 'refs/heads/develop'
+        run: npm run lib:pack && npm run lib:verify
+
       - name: Lint
         if: github.event_name == 'pull_request' || github.ref == 'refs/heads/develop'
         run: npm run lint
@@ -180,7 +187,7 @@ jobs:
       - name: Run graph-core tests with coverage
         if: github.event_name == 'pull_request' && github.base_ref == 'master'
         run: npx jest --maxWorkers=1 --coverage --coverageReporters=lcov
-        working-directory: packages/graph-core
+        working-directory: libs/graph-core
 
       - name: Run mcp-graph tests
         if: github.event_name == 'pull_request' && github.base_ref == 'master'
@@ -190,7 +197,7 @@ jobs:
       - name: Run diagram-core tests with coverage
         if: github.event_name == 'pull_request' && github.base_ref == 'master'
         run: npx jest --maxWorkers=1 --coverage --coverageReporters=lcov
-        working-directory: packages/diagram-core
+        working-directory: libs/diagram-core
 
       - name: Run diagram-viewer tests with coverage
         if: github.event_name == 'pull_request' && github.base_ref == 'master'
@@ -248,7 +255,7 @@ jobs:
       - name: Build vscode-common
         if: (github.event_name == 'pull_request' && github.base_ref == 'master') || github.ref == 'refs/heads/master'
         run: npm run build
-        working-directory: packages/vscode-common
+        working-directory: libs/vscode-common
 
       - name: Build markdown extension
         if: (github.event_name == 'pull_request' && github.base_ref == 'master') || github.ref == 'refs/heads/master'
@@ -433,7 +440,7 @@ jobs:
         shell: bash
         run: |
           set -e
-          (cd packages/process-core && npx jest --maxWorkers=2 src/__tests__/gitExecutable.test.ts -t '^findGitExecutable win32')
+          (cd libs/process-core && npx jest --maxWorkers=2 src/__tests__/gitExecutable.test.ts -t '^findGitExecutable win32')
 
   check-netlify:
     if: github.event_name == 'pull_request' && github.base_ref == 'master'

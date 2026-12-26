@@ -4,8 +4,8 @@ import {
 	parseDiagramFileStrict,
 	serializeDiagramDocument,
 	validateDiagramDocument,
-} from '@anytime-markdown/diagram-core';
-import { resolveLocale } from '@anytime-markdown/vscode-common';
+} from '@anytime-trial/diagram-core';
+import { resolveLocale } from '@anytime-trial/vscode-common';
 import * as vscode from 'vscode';
 
 import { DiagramLogger } from '../utils/DiagramLogger';

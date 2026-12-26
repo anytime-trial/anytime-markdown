@@ -8,8 +8,8 @@ import {
   getDivider, getHljsCssVars, getHljsTokenCss,
   FS_PANEL_HEADER_FONT_SIZE,
 } from "@anytime-markdown/markdown-editor";
-import { createDialog } from "@anytime-markdown/ui-core/Dialog";
-import { createMediaQuery } from "@anytime-markdown/ui-core/mediaQuery";
+import { createDialog } from "@anytime-trial/ui-core/Dialog";
+import { createMediaQuery } from "@anytime-trial/ui-core/mediaQuery";
 import { CODE_HELLO_SAMPLES } from "../constants/codeHelloSamples";
 import { renderCodeBlockPreview } from "../components/codeblock/codeBlockPreview";
 

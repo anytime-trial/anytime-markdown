@@ -4,8 +4,8 @@ import {
 	parseCoocFile,
 	serializeCoocFile,
 	type CooccurrenceFile,
-} from '@anytime-markdown/graph-core/src/presets/cooccurrenceFile';
-import { resolveLocale } from '@anytime-markdown/vscode-common';
+} from '@anytime-trial/graph-core/presets/cooccurrenceFile';
+import { resolveLocale } from '@anytime-trial/vscode-common';
 
 type Locale = 'ja' | 'en';
 type ThemeMode = 'dark' | 'light';

@@ -18,19 +18,19 @@ import {
   ensureStyle,
   nextId,
   svgIcon,
-} from "@anytime-markdown/ui-core/dom";
+} from "@anytime-trial/ui-core/dom";
 import {
   createIconButton,
-} from "@anytime-markdown/ui-core/IconButton";
+} from "@anytime-trial/ui-core/IconButton";
 import {
   createSlider,
-} from "@anytime-markdown/ui-core/Slider";
+} from "@anytime-trial/ui-core/Slider";
 import {
   createSpinner,
-} from "@anytime-markdown/ui-core/Spinner";
+} from "@anytime-trial/ui-core/Spinner";
 import {
   createTooltip,
-} from "@anytime-markdown/ui-core/Tooltip";
+} from "@anytime-trial/ui-core/Tooltip";
 
 import type { GraphMountHandle } from "../components/codeblock/previewContracts";
 import type { GraphExpr } from "../utils/latexToExpr";

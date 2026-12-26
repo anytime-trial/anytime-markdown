@@ -8,6 +8,6 @@ module.exports = {
   testMatch: ['**/__tests__/**/*.test.ts'],
   moduleNameMapper: {
     '^(\\.{1,2}/.*)\\.js$': '$1',
-    '^@anytime-markdown/diagram-core$': '<rootDir>/../diagram-core/src/index.ts',
+    '^@anytime-trial/diagram-core$': '<rootDir>/../../libs/diagram-core/src/index.ts',
   },
 };

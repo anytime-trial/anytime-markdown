@@ -44,7 +44,7 @@ import { applyWebviewTheme } from './webviewTheme';
 import { createContentOrigin, USER_ACTION_EVENTS } from './contentOrigin';
 import { createWebImportBridgeProvider } from './webImportBridge';
 import { createPlantUmlBridge, createPlantUmlRendererSwitch, type PlantUmlRendererSettings } from './plantUmlBridge';
-import { createNoteGraphPanel, type NoteGraphPanelHandle } from '@anytime-markdown/graph-core';
+import { createNoteGraphPanel, type NoteGraphPanelHandle } from '@anytime-trial/graph-core';
 
 const vscode = getVsCodeApi();
 // markdown-core の EditorContextMenu 等から VS Code API にアクセスするため公開

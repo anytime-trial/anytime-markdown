@@ -1,6 +1,6 @@
 {
   "name": "@anytime-markdown/web-app",
-  "version": "0.61.0",
+  "version": "0.62.0",
   "license": "MIT",
   "private": true,
   "scripts": {
@@ -24,12 +24,12 @@
   },
   "dependencies": {
     "@anytime-markdown/cms-core": "*",
-    "@anytime-markdown/diagram-core": "*",
+    "@anytime-trial/diagram-core": "*",
     "@anytime-markdown/diagram-viewer": "*",
     "@anytime-markdown/markdown-editor": "*",
     "@anytime-markdown/markdown-react-islands": "*",
     "@anytime-markdown/markdown-rich-editor": "*",
-    "@anytime-markdown/process-core": "*",
+    "@anytime-trial/process-core": "*",
     "@auth/core": "0.41.3",
     "@aws-sdk/client-s3": "3.1004.0",
     "@capacitor/core": "7.5.0",
@@ -60,7 +60,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@anytime-markdown/graph-core": "*",
+    "@anytime-trial/graph-core": "*",
     "@axe-core/playwright": "4.13.0",
     "@next/bundle-analyzer": "15.3.3",
     "@playwright/test": "1.60.0",

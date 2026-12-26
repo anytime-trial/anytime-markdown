@@ -1,12 +1,12 @@
 import fs from 'node:fs/promises';
-import { parseCoocFile, readLink } from '@anytime-markdown/graph-core/src/presets/cooccurrenceFile';
+import { parseCoocFile, readLink } from '@anytime-trial/graph-core/presets/cooccurrenceFile';
 import { resolveSecurePath, validateCooccurrenceExtension } from '../utils/securePath';
 import { directionNameOf, type CooccurrenceDirectionName } from './cooccurrenceDirection';
 import {
   readCooccurrenceNote,
   type CooccurrenceNoteTarget,
-} from '@anytime-markdown/graph-core/src/presets/cooccurrenceNotes';
-import type { CooccurrenceSlice } from '@anytime-markdown/graph-core/src/presets/cooccurrenceTimeline';
+} from '@anytime-trial/graph-core/presets/cooccurrenceNotes';
+import type { CooccurrenceSlice } from '@anytime-trial/graph-core/presets/cooccurrenceTimeline';
 import { sliceValuesField, type CooccurrenceSliceValueInput } from './writeCooccurrence';
 
 export interface ReadCooccurrenceInput {

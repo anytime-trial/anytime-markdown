@@ -107,37 +107,19 @@ export function PressBody() {
       />
       <BriefingPrimary
         id="trail"
+        view="activity"
         subtitle="- アクティビティ"
         trailKeys={['trail2', 'trail3', 'trail5', 'trail6']}
-        actions={
-          <CtaActions
-            primaryLabel={tCta('vsCode')}
-            primaryHref="https://marketplace.visualstudio.com/items?itemName=anytime-trial.anytime-trail"
-            primaryExternal
-          />
-        }
       />
       <BriefingPrimary
+        view="message"
         subtitle="- メッセージ"
         trailKeys={['trail3', 'trail7']}
-        actions={
-          <CtaActions
-            primaryLabel={tCta('vsCode')}
-            primaryHref="https://marketplace.visualstudio.com/items?itemName=anytime-trial.anytime-trail"
-            primaryExternal
-          />
-        }
       />
       <BriefingPrimary
+        view="model"
         subtitle="- モデル"
         trailKeys={['trail1', 'trail8', 'trail9', 'trail10', 'trail11']}
-        actions={
-          <CtaActions
-            primaryLabel={tCta('vsCode')}
-            primaryHref="https://marketplace.visualstudio.com/items?itemName=anytime-trial.anytime-trail"
-            primaryExternal
-          />
-        }
       />
       <BriefingRoadmap subtitle="- 将来対応" entries={ROADMAP_ENTRIES} />
       <BriefingSecondary

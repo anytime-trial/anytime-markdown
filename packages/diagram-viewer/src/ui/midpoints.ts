@@ -10,7 +10,7 @@
  * 取っ手そのものが入れ替わってポインタの捕捉が外れ、引きかけの線が指から離れる。
  */
 
-import { type ChartView, type DiagramAnchor, sameAnchor } from '@anytime-markdown/diagram-core';
+import { type ChartView, type DiagramAnchor, sameAnchor } from '@anytime-trial/diagram-core';
 
 import type { DiagramT } from '../i18n';
 import type { LineMidpoint } from '../model';

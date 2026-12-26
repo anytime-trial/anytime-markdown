@@ -46,7 +46,7 @@ jest.mock("@anytime-markdown/markdown-editor", () => ({
 }));
 
 import { renderCodeBlockPreview } from "../components/codeblock/codeBlockPreview";
-import type { ChartSpec } from "@anytime-markdown/chart-core";
+import type { ChartSpec } from "@anytime-trial/chart-core";
 
 const ctx = { isDark: false, fontSize: 16 };
 

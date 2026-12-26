@@ -8,8 +8,8 @@ module.exports = {
   testMatch: ['**/__tests__/**/*.test.ts'],
   moduleNameMapper: {
     '^vscode$': '<rootDir>/src/__mocks__/vscode.ts',
-    '^@anytime-markdown/vscode-common$': '<rootDir>/../vscode-common/src/index.ts',
-    '^@anytime-markdown/diagram-core$': '<rootDir>/../diagram-core/src/index.ts',
+    '^@anytime-trial/vscode-common$': '<rootDir>/../../libs/vscode-common/src/index.ts',
+    '^@anytime-trial/diagram-core$': '<rootDir>/../../libs/diagram-core/src/index.ts',
   },
   transform: {
     '^.+\\.tsx?$': ['ts-jest', { tsconfig: 'tsconfig.test.json' }],

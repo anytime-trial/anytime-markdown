@@ -1,4 +1,4 @@
-import type { DiagramDocument } from '@anytime-markdown/diagram-core';
+import type { DiagramDocument } from '@anytime-trial/diagram-core';
 
 /**
  * 宿主が要素へ添える項目 1 つ。

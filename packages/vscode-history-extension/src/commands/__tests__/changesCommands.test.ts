@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
-import { TimelineProvider } from '@anytime-markdown/vscode-common';
+import { TimelineProvider } from '@anytime-trial/vscode-common';
 
 import { ChangesGroupItem } from '../../providers/changes/types';
 import { GitOriginalContentProvider, registerChangesCommands } from '../changesCommands';

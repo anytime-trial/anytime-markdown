@@ -34,7 +34,7 @@ import {
   createText,
   createTooltip,
   svgIcon,
-} from "@anytime-markdown/ui-core";
+} from "@anytime-trial/ui-core";
 
 /** ファイル所在バッジのアイコン（Material / GitHub / Drive。他コンポーネントと同一パス）。 */
 const ORIGIN_ICON: Record<FileOrigin, string> = {
