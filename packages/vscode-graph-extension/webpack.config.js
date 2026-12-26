@@ -126,7 +126,7 @@ const mcpGraphServerConfig = {
       {
         // mcp-graph 本体（node_modules 外の sibling src）を取り込む。
         test: /\.ts$/,
-        exclude: /node_modules[\\/](?!@anytime-markdown)/,
+        exclude: /node_modules[\\/](?!@anytime-(?:markdown|trial)[\\/])/,
         use: [
           {
             loader: 'ts-loader',

@@ -212,7 +212,7 @@ flowchart TD
     MCM --> CC
 ```
 
-矢印は各 `package.json` の内部依存（`@anytime-markdown/*`）に基づく。
+矢印は各 `package.json` の内部依存（`@anytime-markdown/*` と `@anytime-trial/*`）に基づく。
 
 ### markdown 系パッケージの役割
 

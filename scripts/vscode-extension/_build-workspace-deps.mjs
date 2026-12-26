@@ -16,11 +16,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 
-import { listWorkspaceDirs, workspacePackageBaseName } from '../workspace-roots.mjs';
+import { isWorkspacePackage, listWorkspaceDirs } from '../workspace-roots.mjs';
 
 const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(SCRIPT_DIR, '..', '..');
-const isWorkspacePackage = (name) => workspacePackageBaseName(name) !== undefined;
 
 function log(message) {
   process.stdout.write(`[build-deps] ${message}\n`);
@@ -76,7 +75,7 @@ function loadWorkspacePackages() {
   return byName;
 }
 
-// 与えた拡張の @anytime-markdown 依存を推移的閉包で集めつつ、
+// 与えた拡張の workspace 依存を推移的閉包で集めつつ、
 // 依存→被依存の順 (topological) で並べる。循環は訪問済みフラグで打ち切る。
 function topoOrderedClosure(rootDeps, byName) {
   const ordered = [];

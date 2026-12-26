@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { PUBLISHED_SCOPE, workspacePackageBaseName } from '../workspace-roots.mjs';
+import { isWorkspacePackage, PUBLISHED_SCOPE } from '../workspace-roots.mjs';
 import { publicEntries } from './manifest.mjs';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
@@ -39,7 +39,7 @@ for (const { name, manifest } of libraries) {
   });
 
   test(`${name}: 内部パッケージへの依存は libs/ の中だけ`, () => {
-    const internal = Object.keys(manifest.dependencies ?? {}).filter((dep) => workspacePackageBaseName(dep) !== undefined);
+    const internal = Object.keys(manifest.dependencies ?? {}).filter(isWorkspacePackage);
     const outside = internal.filter((dep) => !libraries.some((lib) => lib.manifest.name === dep));
     assert.deepEqual(outside, []);
   });

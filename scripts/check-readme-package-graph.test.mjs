@@ -132,18 +132,18 @@ describe('parseMermaidGraph の fail-open 防止', () => {
 });
 
 describe('collectInternalDeps', () => {
-  it('@anytime-markdown スコープの依存だけを拾う', () => {
+  it('workspace パッケージ（2 つのスコープ）への依存だけを拾う', () => {
     const root = makeRepo({ ja: VALID });
     writeFileSync(
       join(root, 'packages', 'markdown-rich-editor', 'package.json'),
       JSON.stringify({
         name: '@anytime-markdown/markdown-rich-editor',
-        dependencies: { '@anytime-markdown/markdown-editor': '*', mermaid: '11.0.0' },
+        dependencies: { '@anytime-markdown/markdown-editor': '*', '@anytime-trial/graph-core': '*', mermaid: '11.0.0' },
         devDependencies: { '@anytime-markdown/markdown-editor': '*', jest: '30.0.0' },
       }),
     );
     const deps = collectInternalDeps(root);
-    assert.deepEqual([...deps.get('markdown-rich-editor')], ['markdown-editor']);
+    assert.deepEqual([...deps.get('markdown-rich-editor')].sort(), ['graph-core', 'markdown-editor']);
   });
 
   it('packages ディレクトリが無ければ空を返す', () => {

@@ -224,7 +224,7 @@ flowchart TD
     MCM --> CC
 ```
 
-Arrows reflect the internal dependencies (`@anytime-markdown/*`) declared in each `package.json`.
+Arrows reflect the internal dependencies (`@anytime-markdown/*` and `@anytime-trial/*`) declared in each `package.json`.
 
 ### The markdown-* packages
 

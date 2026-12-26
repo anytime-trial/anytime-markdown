@@ -19,6 +19,11 @@ export function workspacePackageBaseName(packageName) {
   return scope ? packageName.slice(scope.length) : undefined;
 }
 
+/** パッケージ名が workspace パッケージのものか。 */
+export function isWorkspacePackage(packageName) {
+  return workspacePackageBaseName(packageName) !== undefined;
+}
+
 /** repo 相対パスが属する workspace パッケージのフォルダ名を返す（属さなければ undefined）。 */
 export function workspaceNameOfPath(relPath) {
   return relPath.match(/^(?:packages|libs)\/([^/]+)\//)?.[1];
