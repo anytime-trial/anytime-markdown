@@ -1,6 +1,6 @@
 # 知見テーマのオーナー表
 
-更新日: 2026-09-23
+更新日: 2026-12-26
 
 週次調査のトピック 12（開発手法・スキルへの差分）が、知見を「どの規約・スキルと突き合わせるか」を引くための表。テーマ id は web-app の知見トラックの辞書（`packages/web-app/data/insight-timeline/themes.json`）と同じ値を使う。
 
@@ -9,6 +9,8 @@ Why not: オーナーを `themes.json` 側に持たせない。`themes.json` は
 ## 表
 
 オーナー欄のパスは Grep の対象。`~` はユーザーのホーム、それ以外はリポジトリルート相対。拡張同梱スキルは正本（`packages/*/skills/`）を書く。
+
+`.claude/skills/anytime-*` は anytime-agent 拡張の配置物で、Git の管理外にある。クラウド実行など配置物が無い環境では、正本の anytime-agent リポジトリ（<https://github.com/anytime-trial/anytime-agent>）の `packages/vscode-agent-extension/skills/<name>/` を読む。どちらも読めないオーナーは「差分なし」とせず、「未突合」と報告する。
 
 | テーマ id | オーナー（突合する規約・スキル） |
 | --- | --- |

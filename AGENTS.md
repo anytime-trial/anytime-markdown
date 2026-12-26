@@ -16,7 +16,7 @@
 
 ## 開発プロセス（Claude Code / Codex 共通）
 
-正本は `<docsRoot>/spec/01.process/anytime-development-process.ja.md` と `anytime-dev-cycle` 規約 `.claude/skills/anytime-dev-cycle/SKILL.md`。規約は anytime-agent 拡張が `.claude/skills/` へ配置する（Git の管理外。ソースは anytime-agent リポジトリ）。実装・修正・リファクタの指示を受けたら同規約 §0〜§6 を読んでから着手する。
+正本は `<docsRoot>/spec/01.process/anytime-development-process.ja.md` と `anytime-dev-cycle` 規約 `.claude/skills/anytime-dev-cycle/SKILL.md`。規約は anytime-agent 拡張が `.claude/skills/` へ配置する（Git の管理外。ソースは anytime-agent リポジトリ）。新しい clone や worktree で `.claude/skills/anytime-dev-cycle/` が無ければ、anytime-agent リポジトリ（<https://github.com/anytime-trial/anytime-agent>）の `packages/vscode-agent-extension/skills/anytime-dev-cycle/` を読む。それも読めなければ、縮退として報告して止める。実装・修正・リファクタの指示を受けたら同規約 §0〜§6 を読んでから着手する。
 
 ### 承認の対象（What を承認し、How は AI に委ねる）
 
