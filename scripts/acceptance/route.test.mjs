@@ -13,6 +13,7 @@ import {
   extractCouplingFiles,
   buildAcceptanceIssue,
   fileAcceptanceIssue,
+  loadRouteConfig,
   matchCategoryFiles,
   runRouting,
 } from "./route.mjs";
@@ -74,6 +75,10 @@ test("matchCategoryFiles: prefix / basename: / 完全一致の 3 形式", () => 
   assert.deepEqual(matchCategoryFiles(files, ["basename:package.json"]), ["packages/web-app/package.json"]);
   assert.deepEqual(matchCategoryFiles(files, ["scripts/x.mjs"]), ["scripts/x.mjs"]);
   assert.deepEqual(matchCategoryFiles(files, ["scripts/"]), ["scripts/x.mjs"]);
+});
+
+test("loadRouteConfig: 本番の設定では auto 経路が既定で無効", () => {
+  assert.equal(loadRouteConfig().autoRouteEnabled, false);
 });
 
 test("classifyCategories: ヒットしたカテゴリのみ返す", () => {

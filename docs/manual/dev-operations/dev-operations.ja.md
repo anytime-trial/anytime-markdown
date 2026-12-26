@@ -50,7 +50,7 @@ flowchart TD
         Plan --> Impl["§2 AI 実装<br/>(生成 ⇄ 検証の分単位反復)"]
         Impl --> Verify["§3 §4 検証・AI-to-AI レビュー・<br/>ドリフト確認"]
         Verify --> MergeLocal["develop へローカルマージ"]
-        MergeLocal --> Farm["§4 受入ファーム（AI）<br/>(E2E/VRT・IME/印刷前処理・カナリア・<br/>リスクルーティング → 台帳記録)"]
+        MergeLocal --> Farm["§4 受入ファーム（AI）<br/>(E2E/VRT・IME/印刷前処理・<br/>リスクルーティング → 台帳記録)"]
         Farm --> Acc["§4 受け入れ試験（人）<br/>(human 経路・抜き取りの実施・合否判定)"]
         Acc --> Rel["リリース指示・承認（人）<br/>→ production-release 実行"]
         Direct -.軽微なタスクは直接.-> Plan
@@ -196,7 +196,6 @@ develop へのローカルマージまでは AI が完結し、その先の受�
 
    - **E2E / VRT ファーム**: Playwright の受入シナリオとダーク/ライト両モードの視覚回帰。flaky は隔離（quarantine.json）+ 再現調査の issue 自動起票
    - **人手枠の機械前処理**: IME 合成 composition・印刷 PDF の画素比較・差分駆動のローカル VLM 前処理（ollama 未導入時は skip 縮退。合否権限なし）
-   - **ローカルカナリア + vsix スモーク**: ループ系機能に触れるマージのみ、sandbox で N tick のカナリア実行と vsix の Extension Host スモークを追加実施
    - **リスクルーティング**: 変更セットの決定論スコア（bug 履歴密度・中心性・cochange・カテゴリ）で受入経路を自動振り分けする。高重大度カテゴリ（永続データ・スキーマ・セキュリティ）と高スコアは `human` 経路 — 受入確認の issue が自動起票され（`ACCEPTANCE_ISSUE_REPO` 設定時）、台帳には `pending` で記録される（合否は人が同 PK へ記録）。それ以外は `machine` 経路（green + 人の抜き取り確認）。`auto` 経路（green のみで合格）は既定無効。経路別見逃し率が閾値を超えた経路は自動で `human` へ降格する（Level Gate）
 
    > [!NOTE]
@@ -271,4 +270,3 @@ develop へのローカルマージまでは AI が完結し、その先の受�
 | Supabase 同期直後の変更が trail-web に反映されない | API のサーバー内 TTL キャッシュ（既定 10 分） | TTL 経過を待つ。即時反映が必要な環境のみ `TRAIL_API_CACHE_TTL_MS=0` を設定してサーバーを再起動する |
 | Markdown エディタがロックされたまま | Claude Code の異常終了 | 30 秒で自動解除される。解除されない場合はエディタを開き直す |
 | 受入ファームが exit 2（not_run）で終わる | 環境要因（viewer ビルド失敗・Playwright レポート欠落・台帳不達）。fail-open にしない設計で合格でも不合格でもない | 原因解消後に再実行する。台帳不達分はローカルスプールから次回実行時に自動再送される。解消できない間の受入判定は人手経路で行う |
-| カナリア / vsix スモークが not_run | claude CLI 不在・テスト用 VS Code の取得不可・ハング（timeout kill） | 環境を整えて再実行するか、当該マージを人手経路で受け入れる |
