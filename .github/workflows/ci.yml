@@ -158,6 +158,13 @@ jobs:
         if: github.event_name == 'pull_request' || github.ref == 'refs/heads/develop'
         run: npm run check-skills
 
+      # libs/ の配布物（ESM・CommonJS・型定義）を作り、tarball を空のプロジェクトへ入れて全入口を確かめる。
+      # リポジトリ内はソースを直接参照するため、依存の宣言漏れや入口の指し間違いは、ここでしか見つからない。
+      # 公開（npm run lib:publish）は CI から実行しない。
+      - name: Check libraries are publishable
+        if: github.event_name == 'pull_request' || github.ref == 'refs/heads/develop'
+        run: npm run lib:pack && npm run lib:verify
+
       - name: Lint
         if: github.event_name == 'pull_request' || github.ref == 'refs/heads/develop'
         run: npm run lint

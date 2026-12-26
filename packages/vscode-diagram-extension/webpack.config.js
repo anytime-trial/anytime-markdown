@@ -114,7 +114,6 @@ const mcpDiagramServerConfig = {
       '@anytime-markdown/diagram-core/spacing': path.resolve(__dirname, '../../libs/diagram-core/src/spacing.ts'),
       '@anytime-markdown/diagram-core/types': path.resolve(__dirname, '../../libs/diagram-core/src/types.ts'),
       '@anytime-markdown/diagram-core/view': path.resolve(__dirname, '../../libs/diagram-core/src/view.ts'),
-      '@anytime-markdown/diagram-core/src': path.resolve(__dirname, '../../libs/diagram-core/src'),
       '@anytime-markdown/diagram-core$': path.resolve(__dirname, '../../libs/diagram-core/src/index.ts'),
     },
   },

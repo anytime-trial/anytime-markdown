@@ -1,6 +1,7 @@
 {
   "name": "@anytime-markdown/chart-core",
   "version": "0.1.0",
+  "description": "Chart rendering engine and web component with no framework dependency.",
   "license": "MIT",
   "private": true,
   "main": "src/index.ts",
@@ -10,8 +11,7 @@
     "./engine": "./src/engine/index.ts",
     "./theme": "./src/theme.ts",
     "./types": "./src/types.ts",
-    "./element": "./src/element.ts",
-    "./src/*": "./src/*"
+    "./element": "./src/element.ts"
   },
   "scripts": {
     "build": "node esbuild.mjs",

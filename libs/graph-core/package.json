@@ -1,6 +1,7 @@
 {
   "name": "@anytime-markdown/graph-core",
   "version": "1.3.7",
+  "description": "Graph editor engine: nodes, edges, layout, canvas rendering, and draw.io / SVG export.",
   "license": "MIT",
   "private": true,
   "main": "src/index.ts",
@@ -12,7 +13,12 @@
     "./types": "./src/types.ts",
     "./viewer": "./src/viewer/index.ts",
     "./element": "./src/element.ts",
-    "./src/*": "./src/*"
+    "./io/exportDrawio": "./src/io/exportDrawio.ts",
+    "./io/exportSvg": "./src/io/exportSvg.ts",
+    "./io/importDrawio": "./src/io/importDrawio.ts",
+    "./presets/cooccurrenceFile": "./src/presets/cooccurrenceFile.ts",
+    "./presets/cooccurrenceNotes": "./src/presets/cooccurrenceNotes.ts",
+    "./presets/cooccurrenceTimeline": "./src/presets/cooccurrenceTimeline.ts"
   },
   "scripts": {
     "build": "node esbuild.mjs",

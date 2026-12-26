@@ -58,6 +58,8 @@ next-env.d.ts
 .serena
 .vscode
 .worktrees
+# npm 公開用の配布物と tarball（npm run lib:pack の出力）
+/.lib-publish/
 .v8-coverage
 
 .vscode-test/

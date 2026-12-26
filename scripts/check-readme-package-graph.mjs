@@ -6,7 +6,7 @@
 // (markdown-core -> markdown-editor / tiptap-vendor -> markdown-core) に約 2 か月間
 // 追随しておらず、markdown-core を「エディタエンジン」と説明したまま放置されていた。
 // この乖離が markdown-editor と markdown-rich-editor の依存の向きを逆に読む誤解を生んだため、
-// 図の主張を packages/*/package.json の実依存と機械的に突合する。
+// 図の主張を packages/*・libs/* の package.json の実依存と機械的に突合する。
 //
 // 検査する 5 点:
 //   1. ja / en の図がノード集合・エッジ集合ともに一致するか(片方だけ更新する事故を防ぐ)
@@ -174,7 +174,7 @@ function main() {
     console.error('BUNDLER_ONLY を更新すること。');
     process.exit(1);
   }
-  console.log('OK: README の依存図は packages/*/package.json の実依存と整合している');
+  console.log('OK: README の依存図は packages/*・libs/* の package.json の実依存と整合している');
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

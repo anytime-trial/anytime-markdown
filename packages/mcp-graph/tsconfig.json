@@ -7,10 +7,6 @@
     "noEmit": true,
     "isolatedModules": true,
     "declaration": true,
-    "baseUrl": ".",
-    "paths": {
-      "@anytime-markdown/graph-core/src/*": ["../../libs/graph-core/src/*"]
-    },
     "skipLibCheck": true
   },
   "include": ["src/**/*"],

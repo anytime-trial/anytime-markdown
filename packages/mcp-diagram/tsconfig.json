@@ -9,8 +9,7 @@
     "declaration": true,
     "baseUrl": ".",
     "paths": {
-      "@anytime-markdown/diagram-core": ["../../libs/diagram-core/src/index.ts"],
-      "@anytime-markdown/diagram-core/src/*": ["../../libs/diagram-core/src/*"]
+      "@anytime-markdown/diagram-core": ["../../libs/diagram-core/src/index.ts"]
     },
     "skipLibCheck": true
   },
