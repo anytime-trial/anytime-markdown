@@ -1,8 +1,9 @@
 {
   "name": "@anytime-markdown/vscode-common",
   "version": "0.1.2",
-  "private": true,
+  "description": "Shared helpers for VS Code extensions: MCP registration, skill installer, timeline, and locale.",
   "license": "MIT",
+  "private": true,
   "main": "out/index.js",
   "types": "out/index.d.ts",
   "exports": {
@@ -14,11 +15,18 @@
     "./skill-installer": {
       "types": "./out/skill-installer/index.d.ts",
       "default": "./out/skill-installer/index.js"
-    },
-    "./src/*": "./src/*"
+    }
   },
   "scripts": {
     "build": "tsc",
     "test": "jest --maxWorkers=1"
+  },
+  "peerDependencies": {
+    "@types/vscode": ">=1.109.0"
+  },
+  "peerDependenciesMeta": {
+    "@types/vscode": {
+      "optional": true
+    }
   }
 }

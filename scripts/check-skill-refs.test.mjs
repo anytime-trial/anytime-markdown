@@ -319,7 +319,7 @@ const EXTERNAL_REPO_SKILL_MD = [
   '# gen-skill',
   '更新日: 2026-07-16',
   '',
-  '生成先で `npm run no-such-script` を実行し、`packages/no-such-pkg/file.ts` を作る。',
+  '生成先で `npm run no-such-script` を実行し、`packages/no-such-pkg/file.ts` と `libs/no-such-lib/file.ts` を作る。',
   'typo 参照 /anytime-markdown-docs/spec/x.md は引き続き検出されるべき。',
 ].join('\n');
 
@@ -349,6 +349,7 @@ test('lintSkillsDir: frontmatter に externalRepoRefs が無ければ従来ど�
     const [res] = lintSkillsDir(dir, new Set(), { docsRootAvailable: false, repoLocal: true });
     assert.deepEqual(res.missingScripts, ['no-such-script']);
     assert.ok(res.missingRefs.includes('packages/no-such-pkg/file.ts'));
+    assert.ok(res.missingRefs.includes('libs/no-such-lib/file.ts'));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

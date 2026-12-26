@@ -51,6 +51,9 @@ runs:
               continue
               ;;
           esac
+          # 共通ライブラリは libs/、それ以外は packages/ にある。
+          dir="packages/$p"
+          [ -d "$dir" ] || dir="libs/$p"
           echo "::group::coverage $p"
           case "$p" in
             vscode-*)
@@ -61,7 +64,7 @@ runs:
               test_home="$RUNNER_TEMP/test-home-$p"
               rm -rf "$test_home"
               mkdir -p "$test_home"
-              (cd "packages/$p" && HOME="$test_home" NODE_OPTIONS=--experimental-vm-modules npx jest --maxWorkers="$MAX_WORKERS" --coverage --coverageReporters=lcov)
+              (cd "$dir" && HOME="$test_home" NODE_OPTIONS=--experimental-vm-modules npx jest --maxWorkers="$MAX_WORKERS" --coverage --coverageReporters=lcov)
               if [ -e "$test_home/.claude" ] || [ -e "$test_home/.vscode-server" ]; then
                 echo "::error::Protected-path side effect detected under isolated HOME ($p)"
                 find "$test_home" -maxdepth 3 -type f | head -20
@@ -69,7 +72,7 @@ runs:
               fi
               ;;
             *)
-              (cd "packages/$p" && NODE_OPTIONS=--experimental-vm-modules npx jest --maxWorkers="$MAX_WORKERS" --coverage --coverageReporters=lcov)
+              (cd "$dir" && NODE_OPTIONS=--experimental-vm-modules npx jest --maxWorkers="$MAX_WORKERS" --coverage --coverageReporters=lcov)
               ;;
           esac
           echo "::endgroup::"

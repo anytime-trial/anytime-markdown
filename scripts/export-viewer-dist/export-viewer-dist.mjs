@@ -25,6 +25,8 @@ import {
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+import { resolveWorkspaceDir, WORKSPACE_ROOTS } from '../workspace-roots.mjs';
+
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 const USAGE =
@@ -54,7 +56,7 @@ export function parseArgs(argv) {
   if (!outDir) throw new Error(`--out is required. ${USAGE}`);
   const packageNames = [...new Set(requested.length > 0 ? requested : DEFAULT_PACKAGES)];
   for (const name of packageNames) {
-    // packages/ 直下の名前だけを受け付け、パス区切りで外へ出る解決を防ぐ。
+    // packages/・libs/ 直下の名前だけを受け付け、パス区切りで外へ出る解決を防ぐ。
     if (!/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(name)) {
       throw new Error(`invalid package name: ${name}. ${USAGE}`);
     }
@@ -100,14 +102,14 @@ function git(args) {
 }
 
 function exportPackage(packageName, outDir) {
-  const pkgDir = join(repoRoot, 'packages', packageName);
-  const pkgJsonPath = join(pkgDir, 'package.json');
-  if (!existsSync(pkgJsonPath)) {
-    throw new Error(`packages/${packageName} not found (${pkgJsonPath})`);
+  const pkgDir = resolveWorkspaceDir(repoRoot, packageName);
+  if (!pkgDir) {
+    throw new Error(`${packageName} not found under ${WORKSPACE_ROOTS.join(' / ')}`);
   }
+  const pkgJsonPath = join(pkgDir, 'package.json');
   const pkgJson = JSON.parse(readFileSync(pkgJsonPath, 'utf8'));
   if (!pkgJson.scripts?.build) {
-    throw new Error(`packages/${packageName} has no build script; nothing to export`);
+    throw new Error(`${packageName} has no build script; nothing to export`);
   }
 
   console.log(`[export-viewer-dist] building ${pkgJson.name} ...`);
@@ -146,8 +148,8 @@ function exportPackage(packageName, outDir) {
     // バンドルは workspace 依存（graph-core 等）のソースを内包するため、対象パッケージ
     // 単体で判定すると依存側だけが dirty のとき「clean な commit 由来」と偽ってしまう。
     // 依存グラフからの導出は申告揺れ（dependencies/devDependencies の不一致例あり）で
-    // 信頼できないため、バンドル入力の全域である packages/ で判定する（過剰側に倒す）。
-    dirty: git(['status', '--porcelain', '--', 'packages/']).length > 0,
+    // 信頼できないため、バンドル入力の全域である packages/ と libs/ で判定する（過剰側に倒す）。
+    dirty: git(['status', '--porcelain', '--', ...WORKSPACE_ROOTS.map((root) => `${root}/`)]).length > 0,
     generatedAt: new Date().toISOString(),
     files: fileEntries,
   });

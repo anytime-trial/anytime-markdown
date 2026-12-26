@@ -1,8 +1,9 @@
 {
   "name": "@anytime-markdown/process-core",
   "version": "0.1.0",
-  "private": true,
   "description": "Safe git executable resolution and process liveness checks with no runtime dependencies.",
+  "license": "MIT",
+  "private": true,
   "main": "src/index.ts",
   "types": "src/index.ts",
   "exports": {
@@ -18,5 +19,13 @@
     "@types/node": "22.15.21",
     "jest": "30.5.2",
     "ts-jest": "29.4.11"
+  },
+  "peerDependencies": {
+    "@types/node": ">=22"
+  },
+  "peerDependenciesMeta": {
+    "@types/node": {
+      "optional": true
+    }
   }
 }

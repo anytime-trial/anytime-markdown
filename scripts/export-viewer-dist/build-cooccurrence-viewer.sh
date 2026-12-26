@@ -4,7 +4,7 @@
 # フォルダへ書き出す。export-viewer-dist.mjs の出力先を自フォルダに固定するだけで、
 # ロジックは持たない。
 #
-# packages/cooccurrence-viewer/dist は .gitignore の `dist` に該当し、git status にも
+# libs/cooccurrence-viewer/dist は .gitignore の `dist` に該当し、git status にも
 # VS Code のソース管理ビューにも現れない。受け渡し用の成果物を追跡可能な場所へ出すのが目的。
 #
 # 使い方:

@@ -6,12 +6,12 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
-const ALLOWED = new Set(["packages/markdown-catalog/src/parseMatter.ts"]);
+const ALLOWED = new Set(["libs/markdown-catalog/src/parseMatter.ts"]);
 
 test("gray-matter を import するのは parseMatter.ts だけである", () => {
   const files = execFileSync(
     "git",
-    ["grep", "-lE", "(from|require\\(|import\\() *['\"]gray-matter['\"]", "--", "packages", ":!*.test.ts", ":!*.md"],
+    ["grep", "-lE", "(from|require\\(|import\\() *['\"]gray-matter['\"]", "--", "packages", "libs", ":!*.test.ts", ":!*.md"],
     { cwd: ROOT, encoding: "utf8" },
   )
     .split("\n")

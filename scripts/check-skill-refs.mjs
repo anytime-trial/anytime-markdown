@@ -26,7 +26,7 @@ export const DOCS_ROOT = '/Shared/anytime-markdown-docs';
 // パス参照の終端: 空白・バッククォート・引用符・括弧(全半角)・句読点・山括弧/角括弧/波括弧(プレースホルダ)・glob
 const PATH_STOP = String.raw`\s\`"'()（）、。<>\[\]{}|*`;
 const PATH_RE = new RegExp(
-  String.raw`(\/Shared\/anytime-markdown-docs(?:\/[^${PATH_STOP}]*)?|(?<![\w/.@-])(?:\.claude\/skills|scripts|packages)\/[^${PATH_STOP}]+)`,
+  String.raw`(\/Shared\/anytime-markdown-docs(?:\/[^${PATH_STOP}]*)?|(?<![\w/.@-])(?:\.claude\/skills|scripts|packages|libs)\/[^${PATH_STOP}]+)`,
   'g',
 );
 const PLACEHOLDER_CHARS = new Set(['<', '[', '{', '*']);

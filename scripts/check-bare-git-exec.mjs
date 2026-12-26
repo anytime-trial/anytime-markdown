@@ -16,6 +16,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, extname, join, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+import { isWorkspacePath } from './workspace-roots.mjs';
+
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 const SKIP_DIRS = new Set([
@@ -25,7 +27,7 @@ const SKIP_DIRS = new Set([
 const EXT = new Set(['.ts', '.tsx']);
 
 /**
- * 検査対象は `packages/*` の本番ソースのみ。
+ * 検査対象は `packages/*` と `libs/*` の本番ソースのみ。
  *
  * - テスト（`__tests__` / `*.test.*`）は使い捨ての一時リポジトリを自前で作って操作するだけで、
  *   信頼できないリポジトリを cwd にしない。
@@ -34,12 +36,12 @@ const EXT = new Set(['.ts', '.tsx']);
  *   process-core を import できないため本ゲートの対象外。別途の対処が要る（未対応）。
  */
 function isTargetFile(relPath) {
-  if (!relPath.startsWith('packages/')) return false;
+  if (!isWorkspacePath(relPath)) return false;
   if (!EXT.has(extname(relPath))) return false;
   if (relPath.includes('__tests__/')) return false;
   if (/\.(test|spec)\.tsx?$/.test(relPath)) return false;
   // 解決ユーティリティ本体は説明コメントで 'git' に言及する。
-  if (relPath.endsWith('packages/process-core/src/gitExecutable.ts')) return false;
+  if (relPath.endsWith('libs/process-core/src/gitExecutable.ts')) return false;
   return true;
 }
 

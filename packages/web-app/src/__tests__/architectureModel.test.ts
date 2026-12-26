@@ -5,6 +5,7 @@ import {
   ARCHITECTURE_LAYERS,
   countArchitectureNodes,
   flattenArchitectureNodes,
+  packagePath,
 } from '../app/[locale]/architecture/architectureModel';
 import { ARCH_ICON_KEYS } from '../app/[locale]/architecture/icons/ArchitectureIcon';
 import enMessages from '../app/[locale]/architecture/i18n/en.json';
@@ -43,10 +44,10 @@ describe('architectureModel', () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 
-  it('pkg を持つすべてのノードが実在する packages ディレクトリを指す', () => {
+  it('pkg を持つすべてのノードが実在する packages・libs ディレクトリを指す', () => {
     const missingPackages = flattenArchitectureNodes()
       .filter((node) => node.pkg !== undefined)
-      .filter((node) => !fs.existsSync(path.join(REPOSITORY_ROOT, 'packages', node.pkg ?? '')))
+      .filter((node) => !fs.existsSync(path.join(REPOSITORY_ROOT, packagePath(node.pkg ?? ''))))
       .map((node) => node.pkg);
 
     expect(missingPackages).toEqual([]);

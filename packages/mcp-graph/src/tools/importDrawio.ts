@@ -24,7 +24,7 @@ export async function importDrawio(input: ImportDrawioInput, rootDir: string): P
   await fs.mkdir(dir, { recursive: true });
 
   setupDomParser();
-  const { importFromDrawio } = await import('@anytime-markdown/graph-core/src/io/importDrawio');
+  const { importFromDrawio } = await import('@anytime-markdown/graph-core/io/importDrawio');
   const doc = importFromDrawio(input.drawioContent);
 
   await fs.writeFile(filePath, JSON.stringify(doc, null, 2), 'utf-8');

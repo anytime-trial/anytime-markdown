@@ -10,7 +10,7 @@ trail-viewer だけが対象だった規則（ドット区切りの階層キー�
 
 | 対象 | パス | 形式 |
 | --- | --- | --- |
-| spreadsheet-viewer | `packages/spreadsheet-viewer/src/i18n/{en,ja}.json` | フラット単一 namespace（`createSpreadsheetT.ts` で参照）。ドット階層不可 |
+| spreadsheet-viewer | `libs/spreadsheet-viewer/src/i18n/{en,ja}.json` | フラット単一 namespace（`createSpreadsheetT.ts` で参照）。ドット階層不可 |
 | markdown-editor | `packages/markdown-editor/src/i18n/{en,ja}.json` | フラット単一 namespace・**camelCase キー必須**（`createMarkdownT.ts` で参照）。ドット階層不可 |
 | web-app | `packages/web-app/src/i18n/messages.ts` | next-intl 方式。`messages.ts` が `app/**/i18n/{en,ja}.json`（例: `app/[locale]/press/i18n/`）を名前空間ごとに集約する単一の真実源 |
 | VS Code NLS | `packages/<ext>/package.nls{,.ja}.json` | table-driven（NLS 独自） |

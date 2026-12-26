@@ -4,7 +4,7 @@ import {
 	parseCoocFile,
 	serializeCoocFile,
 	type CooccurrenceFile,
-} from '@anytime-markdown/graph-core/src/presets/cooccurrenceFile';
+} from '@anytime-markdown/graph-core/presets/cooccurrenceFile';
 import { resolveLocale } from '@anytime-markdown/vscode-common';
 
 type Locale = 'ja' | 'en';

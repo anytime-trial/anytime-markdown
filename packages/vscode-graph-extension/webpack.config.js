@@ -49,7 +49,7 @@ const webviewConfig = {
   mode: 'none',
   entry: {
     webview: './src/webview/index.tsx',
-    layoutWorker: '../cooccurrence-viewer/src/worker/layoutWorker.ts',
+    layoutWorker: '../../libs/cooccurrence-viewer/src/worker/layoutWorker.ts',
   },
   output: {
     path: path.resolve(__dirname, 'dist'),
@@ -111,13 +111,14 @@ const mcpGraphServerConfig = {
       // 「ビルドは通るが取り込まれたソースが別ツリー」という発見の遅い壊れ方をする。
       // そのため graph-core の exports 全 subpath を漏れなく張る。
       // **graph-core の exports を変更したらここも更新すること。**
-      '@anytime-markdown/graph-core/types': path.resolve(__dirname, '../graph-core/src/types.ts'),
-      '@anytime-markdown/graph-core/engine': path.resolve(__dirname, '../graph-core/src/engine/index.ts'),
-      '@anytime-markdown/graph-core/state': path.resolve(__dirname, '../graph-core/src/state/index.ts'),
-      '@anytime-markdown/graph-core/viewer': path.resolve(__dirname, '../graph-core/src/viewer/index.ts'),
-      '@anytime-markdown/graph-core/element': path.resolve(__dirname, '../graph-core/src/element.ts'),
-      '@anytime-markdown/graph-core/src': path.resolve(__dirname, '../graph-core/src'),
-      '@anytime-markdown/graph-core$': path.resolve(__dirname, '../graph-core/src/index.ts'),
+      '@anytime-markdown/graph-core/types': path.resolve(__dirname, '../../libs/graph-core/src/types.ts'),
+      '@anytime-markdown/graph-core/engine': path.resolve(__dirname, '../../libs/graph-core/src/engine/index.ts'),
+      '@anytime-markdown/graph-core/state': path.resolve(__dirname, '../../libs/graph-core/src/state/index.ts'),
+      '@anytime-markdown/graph-core/viewer': path.resolve(__dirname, '../../libs/graph-core/src/viewer/index.ts'),
+      '@anytime-markdown/graph-core/element': path.resolve(__dirname, '../../libs/graph-core/src/element.ts'),
+      '@anytime-markdown/graph-core/io': path.resolve(__dirname, '../../libs/graph-core/src/io'),
+      '@anytime-markdown/graph-core/presets': path.resolve(__dirname, '../../libs/graph-core/src/presets'),
+      '@anytime-markdown/graph-core$': path.resolve(__dirname, '../../libs/graph-core/src/index.ts'),
     },
   },
   module: {

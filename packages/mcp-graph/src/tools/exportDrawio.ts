@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
 import type { GraphDocument } from '@anytime-markdown/graph-core/types';
-import { exportToDrawio } from '@anytime-markdown/graph-core/src/io/exportDrawio';
+import { exportToDrawio } from '@anytime-markdown/graph-core/io/exportDrawio';
 import { resolveSecurePath, validateGraphExtension } from '../utils/securePath';
 
 export interface ExportDrawioInput {

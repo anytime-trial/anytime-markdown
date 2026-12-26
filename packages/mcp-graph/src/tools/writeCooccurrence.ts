@@ -9,12 +9,12 @@ import {
   writeLink,
   type CooccurrenceFile,
   type ValidationError,
-} from '@anytime-markdown/graph-core/src/presets/cooccurrenceFile';
+} from '@anytime-markdown/graph-core/presets/cooccurrenceFile';
 import {
   readCooccurrenceNote,
   withCooccurrenceNote,
   type CooccurrenceNoteTarget,
-} from '@anytime-markdown/graph-core/src/presets/cooccurrenceNotes';
+} from '@anytime-markdown/graph-core/presets/cooccurrenceNotes';
 import {
   hasCooccurrenceTimeline,
   readCooccurrenceSliceValue,
@@ -22,8 +22,8 @@ import {
   withCooccurrenceSliceValue,
   type CooccurrenceSlice,
   type CooccurrenceSliceTarget,
-} from '@anytime-markdown/graph-core/src/presets/cooccurrenceTimeline';
-import { withDerivedTotals } from '@anytime-markdown/graph-core/src/presets/cooccurrenceFile';
+} from '@anytime-markdown/graph-core/presets/cooccurrenceTimeline';
+import { withDerivedTotals } from '@anytime-markdown/graph-core/presets/cooccurrenceFile';
 import { resolveSecurePath, validateCooccurrenceExtension } from '../utils/securePath';
 import { DIRECTION_BY_NAME, directionNameOf, type CooccurrenceDirectionName } from './cooccurrenceDirection';
 

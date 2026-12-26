@@ -1,30 +1,30 @@
 {
-  "name": "@anytime-markdown/graph-core",
-  "version": "1.3.7",
+  "name": "@anytime-markdown/spreadsheet-viewer",
+  "version": "0.8.5",
+  "description": "Framework-free spreadsheet viewer and editor UI with a web component.",
   "license": "MIT",
   "private": true,
   "main": "src/index.ts",
   "types": "src/index.ts",
   "exports": {
     ".": "./src/index.ts",
-    "./engine": "./src/engine/index.ts",
-    "./state": "./src/state/index.ts",
-    "./types": "./src/types.ts",
-    "./viewer": "./src/viewer/index.ts",
-    "./element": "./src/element.ts",
-    "./src/*": "./src/*"
+    "./element": "./src/element.ts"
   },
   "scripts": {
     "build": "node esbuild.mjs",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "jest"
   },
   "dependencies": {
+    "@anytime-markdown/chart-core": "*",
+    "@anytime-markdown/spreadsheet-core": "*",
     "@anytime-markdown/ui-core": "*"
   },
   "devDependencies": {
     "@types/jest": "30.0.0",
     "esbuild": "0.27.3",
     "jest": "30.5.2",
+    "jest-environment-jsdom": "30.5.2",
     "ts-jest": "29.4.11"
   }
 }

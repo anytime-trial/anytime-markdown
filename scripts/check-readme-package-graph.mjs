@@ -6,7 +6,7 @@
 // (markdown-core -> markdown-editor / tiptap-vendor -> markdown-core) に約 2 か月間
 // 追随しておらず、markdown-core を「エディタエンジン」と説明したまま放置されていた。
 // この乖離が markdown-editor と markdown-rich-editor の依存の向きを逆に読む誤解を生んだため、
-// 図の主張を packages/*/package.json の実依存と機械的に突合する。
+// 図の主張を packages/*・libs/* の package.json の実依存と機械的に突合する。
 //
 // 検査する 5 点:
 //   1. ja / en の図がノード集合・エッジ集合ともに一致するか(片方だけ更新する事故を防ぐ)
@@ -17,9 +17,11 @@
 //
 // 使い方: node scripts/check-readme-package-graph.mjs [repoRoot]
 //   repoRoot 省略時はリポジトリルート。終了コード: 乖離検出時のみ 1。
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+
+import { listWorkspaceDirs } from './workspace-roots.mjs';
 
 /** 図のノード ID -> 実パッケージ名。複数を 1 ノードに束ねている場合は配列。 */
 export const ID_TO_PKG = {
@@ -49,13 +51,11 @@ export const ORPHAN_OK = new Set(['VEP']);
 
 const EDGE_KEY = (from, to) => from + '->' + to;
 
-/** packages 配下の各 package.json から @anytime-markdown スコープの依存を集める。 */
+/** packages と libs 配下の各 package.json から @anytime-markdown スコープの依存を集める。 */
 export function collectInternalDeps(repoRoot) {
   const map = new Map();
-  const packagesDir = join(repoRoot, 'packages');
-  if (!existsSync(packagesDir)) return map;
-  for (const entry of readdirSync(packagesDir)) {
-    const manifest = join(packagesDir, entry, 'package.json');
+  for (const { name: entry, dir } of listWorkspaceDirs(repoRoot)) {
+    const manifest = join(dir, 'package.json');
     if (!existsSync(manifest)) continue;
     const json = JSON.parse(readFileSync(manifest, 'utf8'));
     const deps = Object.keys({ ...json.dependencies, ...json.devDependencies })
@@ -174,7 +174,7 @@ function main() {
     console.error('BUNDLER_ONLY を更新すること。');
     process.exit(1);
   }
-  console.log('OK: README の依存図は packages/*/package.json の実依存と整合している');
+  console.log('OK: README の依存図は packages/*・libs/* の package.json の実依存と整合している');
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

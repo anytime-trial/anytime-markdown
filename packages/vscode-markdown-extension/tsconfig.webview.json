@@ -11,11 +11,11 @@
 			"@anytime-markdown/markdown-editor/*": ["../markdown-editor/*"],
 			"@anytime-markdown/markdown-rich-editor": ["../markdown-rich-editor/src/index.ts"],
 			"@anytime-markdown/markdown-rich-editor/*": ["../markdown-rich-editor/*"],
-			"@anytime-markdown/vscode-common/webview": ["../vscode-common/src/webview/index.ts"],
+			"@anytime-markdown/vscode-common/webview": ["../../libs/vscode-common/src/webview/index.ts"],
 			"@anytime-markdown/markdown-core": ["../markdown-core/core/src/index.ts"],
 			"@anytime-markdown/markdown-engine": ["../markdown-engine/src/index.ts"],
-			"@anytime-markdown/graph-core": ["../graph-core/src/index.ts"],
-			"@anytime-markdown/graph-core/*": ["../graph-core/src/*"],
+			"@anytime-markdown/graph-core": ["../../libs/graph-core/src/index.ts"],
+			"@anytime-markdown/graph-core/*": ["../../libs/graph-core/src/*"],
 			"@anytime-markdown/markdown-core/*": ["../markdown-core/core/src/*"],
 			"@anytime-markdown/markdown-pm/*": ["../markdown-core/pm/*/index.ts"],
 			"@anytime-markdown/markdown-starter-kit": ["../markdown-core/starter-kit/src/index.ts"],
@@ -32,7 +32,7 @@
 		"src/webview/**/*",
 		"../markdown-editor/src/**/*",
 		"../markdown-rich-editor/src/**/*",
-		"../vscode-common/src/webview/**/*"
+		"../../libs/vscode-common/src/webview/**/*"
 	],
 	"exclude": [
 		"../markdown-editor/src/__tests__/**/*",
