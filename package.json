@@ -23,6 +23,7 @@
     "lib:pack": "node scripts/lib-publish/build-libs.mjs",
     "lib:verify": "node scripts/lib-publish/verify-tarballs.mjs",
     "lib:publish": "node scripts/lib-publish/publish-libs.mjs",
+    "lib:release": "bash scripts/lib-publish/release.sh",
     "postinstall": "rm -rf node_modules/next-auth/node_modules/@auth",
     "lint": "eslint packages/markdown-editor/src packages/web-app/src",
     "lint:fix": "eslint --fix packages/markdown-editor/src packages/web-app/src",
