@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.30.2] - 2026-12-26
+
+### Removed
+
+- Removed translation keys that are no longer needed, such as those for links to the removed web-app screens (`graphPage`, `sheetPage` and `trailViewerPage`).
+
 ## [1.30.1] - 2026-12-26
 
 ### Security

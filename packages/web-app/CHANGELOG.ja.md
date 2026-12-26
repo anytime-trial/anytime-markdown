@@ -6,9 +6,31 @@
 
 ## [Unreleased]
 
+## [0.61.0] - 2026-12-26
+
 ### 削除
 
-- グラフエディタ（`/graph`）、データベースビューア（`/database`）、系図（`/diagram`）の画面を削除しました。これらの URL は 404 を返します。共起ネットワーク（`/cooccurrence`）の画面も削除し、フッターのリンクを切り替えていた環境変数 `NEXT_PUBLIC_SHOW_GRAPH` と `NEXT_PUBLIC_SHOW_DIAGRAM` は使わなくなりました。スプレッドシートエディタ（`/sheet`）の画面も削除し、環境変数 `NEXT_PUBLIC_SHOW_SHEET` は使わなくなりました。トレースビューア（`/report/trace`）の画面と `/api/trace` も削除しました。Markdown エディタの系図フェンスのプレビューは引き続き使えます。
+- 次の画面を削除しました。これらの URL は 404 を返します。
+  - Trail ビューア（`/trail`）
+  - トレースビューア（`/report/trace`）
+  - グラフエディタ（`/graph`）
+  - 共起ネットワーク（`/cooccurrence`）
+  - 系図（`/diagram`）。Markdown エディタの系図フェンスのプレビューは引き続き使えます。
+  - データベースビューア（`/database`）
+  - スプレッドシートエディタ（`/sheet`）
+- Trail ビューアとトレースビューアが使っていた API を削除しました。対象は `/api/trail`、`/api/trace`、`/api/c4`、`/api/code-graph`、`/api/docs-index`、`/api/defect-risk`、`/api/hotspot`、`/api/temporal-coupling` です。
+- press ページから、Trail ビューアの埋め込みと、フッターの `/trail` へのリンクを削除しました。Trail の記事は、Marketplace へリンクします。
+- 次の環境変数は使わなくなりました。`NEXT_PUBLIC_SHOW_GRAPH`、`NEXT_PUBLIC_SHOW_DIAGRAM`、`NEXT_PUBLIC_SHOW_SHEET`、`NEXT_PUBLIC_SHOW_UNLIMITED`、`NEXT_PUBLIC_SUPABASE_URL`、`NEXT_PUBLIC_SUPABASE_ANON_KEY`。
+
+### 変更
+
+- アーキテクチャのページから、別リポジトリへ移したか削除した Trail・Agent・Database・トレースのパッケージを除きました。3 つの拡張の名前は図に残ります。
+- プライバシーのページから、Trail ビューアだけが使っていたバックエンドサービスの記述を除きました。
+- press ページの Agent のリンク先を、`anytime-agent` リポジトリに変えました。
+
+### CI/CD
+
+- VS Code 拡張の Marketplace への公開を、個人用アクセストークンから Trusted Publishing（OIDC）に変えました。
 
 ## [0.60.0] - 2026-12-26
 
