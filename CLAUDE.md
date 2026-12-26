@@ -47,7 +47,7 @@
 
 ## プロジェクト固有スキル
 
-90 日発火ゼロのスキル（`deploy-cms-remote` / `supabase-schema-sync` / `prosemirror-conventions` / `weekly-research` / `daily-research`）は `.claude/skills-archive/` に退避してあり自動発火しない。該当作業ではパス指定で Read する（起動時文脈の圧縮。2026-09-26）。
+90 日発火ゼロのスキル（`deploy-cms-remote` / `prosemirror-conventions` / `weekly-research` / `daily-research`）は `.claude/skills-archive/` に退避してあり自動発火しない。該当作業ではパス指定で Read する（起動時文脈の圧縮。2026-09-26）。
 
 <!-- anytime-agent:dev-cycle-guidance v3 -->
 ## 開発基本スキル（anytime-agent 拡張が管理・手動編集しない）
