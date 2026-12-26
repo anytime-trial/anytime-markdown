@@ -37,7 +37,6 @@ const PAGES = [
   "/timeline",
   "/test-status",
   "/report",
-  "/cooccurrence",
   "/sheet",
   "/architecture",
   "/privacy",

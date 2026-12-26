@@ -11,7 +11,6 @@ export function Colophon() {
   const t = useTranslations('press.colophon');
   const tLanding = useTranslations('Landing');
   const showDocsEdit = process.env.NEXT_PUBLIC_ENABLE_DOCS_EDIT === 'true';
-  const showGraph = process.env.NEXT_PUBLIC_SHOW_GRAPH === '1';
   const showSheet = process.env.NEXT_PUBLIC_SHOW_SHEET === '1';
   const showPlaylist = process.env.NEXT_PUBLIC_SHOW_PLAYLIST === '1';
   return (
@@ -69,11 +68,6 @@ export function Colophon() {
             <li>
               <Link href="/test-status">{t('testStatus')}</Link>
             </li>
-            {showGraph ? (
-              <li>
-                <Link href="/cooccurrence">{tLanding('cooccurrencePage')}</Link>
-              </li>
-            ) : null}
             {showSheet ? (
               <li>
                 <Link href="/sheet">{tLanding('sheetPage')}</Link>

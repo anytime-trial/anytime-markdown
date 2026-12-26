@@ -24,7 +24,6 @@
   },
   "dependencies": {
     "@anytime-markdown/cms-core": "*",
-    "@anytime-markdown/cooccurrence-viewer": "*",
     "@anytime-markdown/diagram-core": "*",
     "@anytime-markdown/diagram-viewer": "*",
     "@anytime-markdown/markdown-editor": "*",
