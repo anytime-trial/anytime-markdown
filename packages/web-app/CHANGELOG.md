@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.62.1] - 2026-12-26
+
+### Fixed
+
+- `/trail` returned 404 on the production site instead of redirecting to <https://trail.anytime-trial.com/>.
+
 ## [0.62.0] - 2026-12-26
 
 ### Added

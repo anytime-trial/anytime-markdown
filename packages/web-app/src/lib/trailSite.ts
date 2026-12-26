@@ -32,8 +32,9 @@ export function trailEmbedUrl(view: TrailView, locale: string, theme: 'light' | 
   return url.href;
 }
 
-/** 移設前の URL（/trail・/en/trail）からの転送。クエリは Next が引き継ぐ */
-export const TRAIL_REDIRECTS = [
-  { source: '/trail', destination: `${TRAIL_SITE_ORIGIN}/`, permanent: false },
-  { source: '/en/trail', destination: `${TRAIL_SITE_ORIGIN}/en`, permanent: false },
-];
+/** 移設前の URL（/trail・/en/trail）の転送先。クエリは引き継ぐ */
+export function trailRedirectUrl(locale: string, search: string): string {
+  const url = new URL(locale === 'en' ? '/en' : '/', TRAIL_SITE_ORIGIN);
+  url.search = search;
+  return url.href;
+}

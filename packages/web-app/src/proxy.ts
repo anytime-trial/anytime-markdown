@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import createMiddleware from "next-intl/middleware";
 
 import { routing } from "./i18n/routing";
-import { TRAIL_SITE_ORIGIN } from "./lib/trailSite";
+import { TRAIL_SITE_ORIGIN, trailRedirectUrl } from "./lib/trailSite";
 
 const handleI18nRouting = createMiddleware(routing);
 
@@ -35,6 +35,14 @@ export function proxy(request: NextRequest) {
     // クエリは引き継ぐ（?key=... を落とすと閲覧側で対象ドキュメントを失う）
     return NextResponse.redirect(
       new URL(`${localePrefix}/docs/view${request.nextUrl.search}`, request.url),
+    );
+  }
+
+  // Why not: next.config の redirects に置かない。Netlify では proxy が先に動き、
+  // /trail が /ja/trail へ書き換わって転送表に当たらず 404 になる
+  if (unprefixed === "/trail" || unprefixed === "/trail/") {
+    return NextResponse.redirect(
+      new URL(trailRedirectUrl(localePrefix.slice(1), request.nextUrl.search)),
     );
   }
 
@@ -103,5 +111,9 @@ export const config = {
         { type: "header", key: "purpose", value: "prefetch" },
       ],
     },
+    // 先読みでも転送する（上の missing は、先読みのリクエストを proxy から外す）
+    "/trail",
+    "/ja/trail",
+    "/en/trail",
   ],
 };
