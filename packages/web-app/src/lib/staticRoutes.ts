@@ -11,7 +11,7 @@ import { TOPIC_SLUGS, topicPath } from "../app/[locale]/markdown/topics";
  * robots へ書き忘れたパスもクロールはされ続ける）。実際 2026-08-03 に記法別 LP 5 本を
  * sitemap へ足したとき robots 側が取り残された。
  *
- * noindex のルート（/trail /sheet /cooccurrence /docs/edit
+ * noindex のルート（/trail /sheet /docs/edit
  * /auth/error）は載せない。noindex ページの sitemap 掲載は検索エンジンへの矛盾シグナルに
  * なる。`/docs` は `app/docs/` 直下に page.tsx が無く 404 になるため載せない。
  */
