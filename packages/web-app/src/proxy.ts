@@ -88,7 +88,7 @@ export const config = {
   matcher: [
     {
       // robots.txt / sitemap.xml / opengraph-image / twitter-image は app 直下の
-      // 特殊ファイルで、public/ 配下のアセット（icon.svg・images/**・sql/**.wasm）は
+      // 特殊ファイルで、public/ 配下のアセット（icon.svg・images/**）は
       // ロケールを持たない。除外しないと next-intl がロケール配下へ書き換えてしまい
       // 404 になる（middleware が rewrite する前は素通りしていたため、除外漏れが
       // 実害になるのはロケール書き換えを足した以降）。
