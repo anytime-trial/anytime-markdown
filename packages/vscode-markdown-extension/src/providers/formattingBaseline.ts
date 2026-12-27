@@ -49,8 +49,13 @@ export class FormattingBaseline {
       const text = withTrailingNewline(source);
       this.original = this.preserve(text) ?? text;
     }
-    this.baseline = withTrailingNewline(content);
-    this.preserve = createFormattingPreserver(this.original, this.baseline);
+    this.rebase(this.original, withTrailingNewline(content));
+  }
+
+  private rebase(original: string, baseline: string): void {
+    this.original = original;
+    this.baseline = baseline;
+    this.preserve = createFormattingPreserver(original, baseline);
   }
 
   /**
@@ -64,8 +69,7 @@ export class FormattingBaseline {
     const lockChanged = lockedSectionsBlock(edited) !== lockedSectionsBlock(this.baseline);
     if (format || lockChanged) {
       // 整形した本文を一度書いたら、それより前の表記へは戻さない
-      this.original = null;
-      this.preserve = null;
+      this.rebase(edited, edited);
       return edited;
     }
     const content = this.preserve(edited);
@@ -74,9 +78,7 @@ export class FormattingBaseline {
     if (sourceMode) {
       // ソースモードの表記は利用者が書いたもので、整形ではない。基準を進めないと、読み込み直後と
       // 同じ表記へ書き直した時に、編集が無いと見なされて元の表記へ戻る
-      this.original = content;
-      this.baseline = edited;
-      this.preserve = createFormattingPreserver(content, edited);
+      this.rebase(content, edited);
     }
     return content;
   }

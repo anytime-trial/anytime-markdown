@@ -82,6 +82,14 @@ describe('FormattingBaseline', () => {
     expect(state.resolveEdit('- a\n\n```\npara\n```\n\n- b\n', 1, false, true)).toBe('* a\n\n```\npara\n```\n\n* b\n');
   });
 
+  it('ロックを変えた後も、ソースモードで書いた表記を残す', () => {
+    const locked = `---\nlockedSections:\n  - path: "# A"\n---\n\n`;
+    const state = opened(original, baseline);
+    expect(state.resolveEdit(`${locked}${baseline}`, 1, false)).toBe(`${locked}${baseline}`);
+    state.setBaseline(`${locked}- a\n\n**b**\n`, 1, `${locked}* a\n\n__b__\n`);
+    expect(state.resolveEdit(`${locked}- a\n\n**b**\n\nnew\n`, 1, false)).toBe(`${locked}* a\n\n__b__\n\nnew\n`);
+  });
+
   it('ロックに触れないフロントマターの編集では、元の表記を残す', () => {
     const state = opened(`---\ntitle: x\n---\n\n${original}`, `---\ntitle: x\n---\n\n${baseline}`);
     expect(state.resolveEdit(`---\ntitle: y\n---\n\n${baseline}`, 1, false)).toBe(`---\ntitle: y\n---\n\n${original}`);

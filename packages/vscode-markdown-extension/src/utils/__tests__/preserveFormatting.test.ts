@@ -169,6 +169,12 @@ describe('preserveFormatting', () => {
       .toBe('[x][r]\n\nmiddle paragraph\n\ntail2\n\n[r]: https://e.com\n');
   });
 
+  it('同じラベルの定義が編集で加わったら、触っていない参照のリンク先を変えない', () => {
+    const baseline = '[x](https://old.com)\n\nmiddle paragraph\n\ntail\n';
+    const edited = baseline.replace('middle paragraph', '[R]: https://new.com');
+    expect(preserveFormatting('[x][r]\n\nmiddle paragraph\n\ntail\n\n[r]: https://old.com\n', baseline, edited)).toBe(edited);
+  });
+
   it('整形の差分が多い大きな文書でも、編集ごとの計算は短く、触っていない行を残す', () => {
     const original = '* a\n\np\n\n'.repeat(5000);
     const baseline = '- a\n\np\n\n'.repeat(5000);

@@ -69,6 +69,11 @@ function toLines(text: string): string[] {
   return text.replaceAll('\r\n', '\n').split('\n');
 }
 
+/** 参照リンクの定義のラベル。定義でなければ undefined。大文字と小文字は区別しない。 */
+function definitionLabel(line: string): string | undefined {
+  return LINK_DEFINITION.exec(line)?.[0].trim().replaceAll(/\s+/g, ' ').toLowerCase();
+}
+
 function isBlank(line: string | undefined): boolean {
   return line === undefined || line.trim() === '';
 }
@@ -395,6 +400,8 @@ export function createFormattingPreserver(original: string, baseline: string): (
   // 整形で消えた参照リンクの定義。参照だけが残ると、リンクが切れる
   const droppedDefinitions = originalLines.filter((line) => LINK_DEFINITION.test(line) && !formattedLines.has(line));
 
+  const droppedLabels = new Set(droppedDefinitions.map(definitionLabel));
+
   return (edited) => {
     const editedLines = toLines(edited);
     const asEdited = editedLines.join('\n');
@@ -428,6 +435,8 @@ export function createFormattingPreserver(original: string, baseline: string): (
     ].sort((x, y) => x.start - y.start || x.end - y.end);
     const merged = pieces.flatMap((piece) => piece.lines);
     if (droppedDefinitions.length > 0) {
+      // 同じラベルの定義が編集で加わると、触っていない参照のリンク先が変わりうる
+      if (editedLines.some((line) => droppedLabels.has(definitionLabel(line) ?? ''))) { return null; }
       const kept = new Set(merged);
       if (droppedDefinitions.some((line) => !kept.has(line))) { return null; }
     }
