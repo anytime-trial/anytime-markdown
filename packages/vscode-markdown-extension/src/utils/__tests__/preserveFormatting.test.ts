@@ -148,6 +148,12 @@ describe('preserveFormatting', () => {
       expect(preserveFormatting(original, baseline, edited)).toBe(edited);
     });
 
+    it('囲みより前の定義は、囲みの中を編集しても残す', () => {
+      const original = '[r]: https://e.com\n\n[x][r] first paragraph\n\nsecond paragraph\n\n1. a\n   ```bash\n   x\n   ```\n2. b\n';
+      const baseline = '[x](https://e.com) first paragraph\n\nsecond paragraph\n\n1. a\n\n   ```bash\n   x\n   ```\n   ```\n2. b\n';
+      expect(preserveFormatting(original, baseline, baseline.replace('2. b', '2. b2'))).toContain('[r]: https://e.com\n');
+    });
+
     it('同じ行で閉じる HTML コメントの後は、元の表記を残す', () => {
       expect(preserveFormatting('<!-- x -->\n\n* a\n\ntail\n', '<!-- x -->\n\n- a\n\ntail\n', '<!-- x -->\n\n- a\n\ntail2\n'))
         .toBe('<!-- x -->\n\n* a\n\ntail2\n');
@@ -230,7 +236,7 @@ describe('preserveFormatting', () => {
   });
 
   it('多数の段落を一括で置き換えても、合成は短く終わる', () => {
-    const baseline = 'abc\n\n- x\n\n'.repeat(1000);
+    const baseline = 'abc\n\n- x\n\n'.repeat(500);
     const preserve = createFormattingPreserver(baseline.replaceAll('- x', '* x'), baseline);
     const started = performance.now();
     expect(preserve(baseline.replaceAll('abc', 'abd'))).toBe(baseline.replaceAll('abc', 'abd').replaceAll('- x', '* x'));

@@ -466,8 +466,12 @@ export function createFormattingPreserver(original: string, baseline: string): (
     // 編集でコードブロックなどに囲まれた区間は、表記もデータの一部になる。閉じていない囲みは後ろをすべて含む
     const editedUnits = splitUnits(editedLines);
     const tail = unclosedTail(editedLines, editedUnits);
-    // 編集した囲みの後に、画面に出ない定義を戻すと、コードの中に入る
-    if (tail !== null && tail !== baseTail && (baseTail === null || droppedDefinitions.length > 0)) { return null; }
+    if (tail !== null && tail !== baseTail) {
+      // 編集した囲みの後に、画面に出ない定義を戻すと、コードの中に入る
+      const tailStart = editedUnits.at(-1)?.start ?? 0;
+      const swallowed = untouched.some((segment) => positions.after(segment.start) > tailStart && !segment.original.every(isBlank));
+      if (baseTail === null || swallowed) { return null; }
+    }
     const unitStarts = new Set(editedUnits.map((unit) => unit.start));
     const enclosed = untouched.some((segment) => {
       const first = baseLines.slice(segment.start, segment.end).findIndex((line) => !isBlank(line));
