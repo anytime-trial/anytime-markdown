@@ -36,7 +36,9 @@ Anytime Markdown なら、WYSIWYG エディタで Markdown をリッチに表示
 
 ## 2. はじめかた
 
-`.md` / `.markdown` ファイルを右クリックし、「Open with Anytime Markdown」を選択すると表示されます。
+`.md` / `.markdown` ファイルを右クリックし、「Anytime Markdown で開く」を選択すると表示されます。
+
+テキストエディタで Markdown ファイルを開いているときは、エディタのタイトルバーにある「Anytime Markdown で開く」ボタンからも開けます。既定のエディタにするには、コマンドパレットで「Anytime Markdown: 既定のエディタにする」を実行します。
 
 エクスプローラのコンテキストメニューまたはエディタタイトルバーのコンテキストメニューから開けます。
 
@@ -83,10 +85,10 @@ Claude Code がファイルを編集して自動再読み込みされた際、�
 
 ## 7. 履歴とコミット比較
 
-Markdown ファイルを開くと、**Anytime Markdown** サイドバーの **Timeline** ビューにそのファイルのコミット履歴が表示されます。\
-コミットを右クリックして **このコミットと比較** を選ぶと、その時点の内容と現在の内容を差分表示できます。
+Markdown ファイルを開くと、**Anytime Markdown** サイドバーの **タイムライン** ビューにそのファイルのコミット履歴が表示されます。\
+コミットをクリックすると、その時点の内容と現在の内容を比較できます。
 
-エディタタイトルバーの **Compare with Anytime Markdown** からは、通常の差分ビューを Anytime Markdown の表示で開けます。
+エクスプローラーの Markdown ファイルまたはエディタのタブを右クリックし、**Anytime Markdown で比較** を選ぶと、現在開いている Anytime Markdown のタブと選んだファイルを比較できます。
 
 
 ## 8. ショートカット
@@ -110,7 +112,8 @@ Markdown ファイルを開くと、**Anytime Markdown** サイドバーの **Ti
 
 | 設定 | デフォルト | 説明 |
 | --- | --- | --- |
-| `anytimeMarkdown.fontSize` | `0` | エディタのフォントサイズ（px）。0 = VS Code デフォルト |
+| `anytimeMarkdown.fontSize` | `0` | エディタのフォントサイズ（px）。0 のときはエディタの既定値（17px）を使用します。 |
+| `anytimeMarkdown.claudeIntegration.autoSetup` | `true` | 信頼済みのワークスペースを開いたときに、Claude Code 連携の `.mcp.json` を調整し、`.claude/skills/` にスキルを自動で配置します。オフにしてもコマンドから実行できます。 |
 | `anytimeMarkdown.measure` | `standard` | 本文カラム幅（行長）（focus / standard / wide / full） |
 | `anytimeMarkdown.language` | `auto` | エディタ UI の表示言語（auto / en / ja） |
 | `anytimeMarkdown.themeMode` | `auto` | カラーモード（auto / light / dark） |

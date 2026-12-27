@@ -7,6 +7,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- While a Markdown file is open in the standard text editor, the editor title bar shows an "Open with Anytime Markdown" button.
+- Added the command "Anytime Markdown: Set as Default Editor for Markdown". It adds `*.md` and `*.markdown` to your `workbench.editorAssociations` setting and keeps the associations for other file types.
+- Added the `anytimeMarkdown.claudeIntegration.autoSetup` setting. When it is off, opening a workspace no longer configures `.mcp.json` or installs skills into `.claude/skills/` automatically. The commands still work.
+
+### Changed
+
+- In Edit mode, links to other files open with Ctrl/Cmd+click or a double click. A plain click only places the cursor, so you can edit the link text. Review mode and read-only mode still open links with a plain click.
+- Notifications and the status bar now follow the `anytimeMarkdown.language` setting and the VS Code display language. They used to mix Japanese and English. Notifications about MCP server registration are still in Japanese.
+- All commands are now under the "Anytime Markdown" category. The editor appears as "Anytime Markdown" in the "Reopen Editor With" list.
+- "Compare with this commit" no longer appears in the Command Palette. Click a commit in the Timeline view to use it.
+
+### Fixed
+
+- The screen shown in place of a diff pointed to "GIT HISTORY", which does not exist. It now points to "Timeline".
+- "Reinstall Markdown Skills" reported success even when no workspace was open or the installation failed. It now reports success only when skills were installed, and shows a warning otherwise.
+- The description of `anytimeMarkdown.fontSize` said that 0 uses the VS Code default. It now says that 0 uses the editor default (17px), which is what happens.
+- The cursor position in the status bar had a "Go to Line" tooltip but did nothing when clicked. The tooltip was removed.
+- The "History and commit comparison" steps in the README now match the actual operations.
+
+### Editor Core (markdown-editor / markdown-rich-editor)
+
+- "Clear Screen" in the context menu now asks for confirmation before clearing.
+- Typing `/markdownAll` in the slash command menu now finds the full feature template. The welcome document mentioned it, but it did not match.
+- The welcome document now describes operations that also apply to VS Code.
+- Removed disabled and unassigned keys from the keyboard shortcut list definition.
+
 ## [1.30.2] - 2026-12-26
 
 ### Changed
