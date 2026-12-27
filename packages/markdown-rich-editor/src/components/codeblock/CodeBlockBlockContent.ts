@@ -164,7 +164,8 @@ export function createCodeBlockNodeView(
   previewEl.className = "rich-codeblock-preview";
   previewEl.contentEditable = "false";
   previewEl.style.cssText =
-    "position:relative;overflow:auto;background:var(--am-color-bg-default);" +
+    // 外側の枠が overflow:hidden なので、フォーカスの輪郭線を内側に描く
+    "position:relative;overflow:auto;outline-offset:-2px;background:var(--am-color-bg-default);" +
     `max-height:${PREVIEW_MAX_HEIGHT}px;`;
   const previewInner = document.createElement("div");
   previewEl.appendChild(previewInner);
@@ -274,6 +275,9 @@ export function createCodeBlockNodeView(
     if (kind === "embed") {
       // vanilla embed プレビューを直接マウント（providers は setEmbedProviders で注入）。
       if (!embedMount) {
+        // 数式や図から切り替えた時に、前の言語の役割と名前を残さない
+        previewInner.removeAttribute("role");
+        previewInner.removeAttribute("aria-label");
         embedMount = createEmbedPreview(previewInner, resolvedT);
       }
       embedMount.render(lang, codeText, getEmbedStoredWidth(lang) ?? undefined, onBaselineWrite);
@@ -376,6 +380,14 @@ export function createCodeBlockNodeView(
   const scrollObserver = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(updateScrollFocus);
   scrollObserver?.observe(previewEl);
   scrollObserver?.observe(previewInner);
+  // 編集と閲覧専用の切り替えでは大きさが変わらない。update は打鍵のたびに届くので、切り替えの時だけ測る
+  let wasEditable = editor?.isEditable;
+  const onEditorUpdate = (): void => {
+    if (editor?.isEditable === wasEditable) return;
+    wasEditable = editor?.isEditable;
+    updateScrollFocus();
+  };
+  editor?.on("update", onEditorUpdate);
 
   applyChrome();
   renderPreview();
@@ -422,6 +434,7 @@ export function createCodeBlockNodeView(
     destroy() {
       destroyed = true;
       scrollObserver?.disconnect();
+      editor?.off("update", onEditorUpdate);
       document.removeEventListener(EDITOR_CODE_VARS_CHANGED_EVENT, onCodeVarsChanged);
       previewCancel();
       disposeEmbed();

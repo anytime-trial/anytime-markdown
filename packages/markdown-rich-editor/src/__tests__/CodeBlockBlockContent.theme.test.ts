@@ -20,7 +20,7 @@ import { createCodeBlockNodeView } from "../components/codeblock/CodeBlockBlockC
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function makeMermaidView(): any {
   const editor = {
-    isEditable: true,
+    isEditable: true, on: jest.fn(), off: jest.fn(),
     commands: { setTextSelection: jest.fn() },
     chain: () => ({ command: () => ({ run: jest.fn() }) }),
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
