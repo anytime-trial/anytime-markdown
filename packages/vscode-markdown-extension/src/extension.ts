@@ -243,7 +243,11 @@ export function activate(context: vscode.ExtensionContext) {
 			// 比較は今表示しているタブで始まる（loadCompareFile はアクティブなパネルへ送る）
 			const activeUri = p.activeDocumentUri;
 			if (!activeUri) { return; }
-			p.compareTargets.for(activeUri.toString()).startWithFile(fileUri, compareDoc.encoding);
+			p.compareTargets.for(activeUri.toString()).startWithFile(
+				fileUri,
+				compareDoc.encoding,
+				compareDoc.eol === vscode.EndOfLine.CRLF ? '\r\n' : '\n',
+			);
 			p.postMessageToActivePanel({
 				type: 'loadCompareFile',
 				content,

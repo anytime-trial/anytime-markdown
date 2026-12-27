@@ -307,7 +307,9 @@ export async function getImageAnnotations(
   input: GetImageAnnotationsInput,
   rootDir: string,
 ): Promise<ImageAnnotationsResult> {
-  const { roots, mdPath, text } = await readMarkdown(rootDir, input.path);
+  const { roots, mdPath, text: rawText } = await readMarkdown(rootDir, input.path);
+  // 注記のブロックの目印は LF で探す。listBodyImages も同じ置き換えをするので、行番号は変わらない。
+  const text = rawText.replaceAll('\r\n', '\n');
   const { lines, malformed, body } = extractImageAnnotationBlock(text);
   const result: ImageAnnotationsResult = {
     path: input.path, images: [], unmatched: [], skipped: [], imageData: [], imageErrors: [],

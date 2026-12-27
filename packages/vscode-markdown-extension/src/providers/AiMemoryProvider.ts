@@ -35,7 +35,8 @@ function getIconForType(type: string): string {
 
 /** frontmatter からメタデータを抽出 */
 function parseFrontmatter(content: string): { name: string; type: string } {
-	const match = content.match(/^---\n([\s\S]*?)\n---/);
+	// Windows で保存したメモは CRLF になる。
+	const match = content.match(/^---\r?\n([\s\S]*?)\r?\n---/);
 	if (!match) { return { name: '', type: '' }; }
 	const fm = match[1];
 	const nameMatch = fm.match(/^name:\s*(.+)$/m);

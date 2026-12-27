@@ -23,7 +23,7 @@ import {
   type AgentEditTarget,
 } from '../utils/agentEditLedger';
 import { MarkdownLogger } from '../utils/MarkdownLogger';
-import { CompareTargets } from './compareTarget';
+import { CompareTargets, withLineEnding } from './compareTarget';
 import { EditorSyncState } from './editorSyncState';
 import { PanelStateRegistry, type PanelSettings } from './panelStateRegistry';
 import { DiffDetectionSkips, isDiffEditorSide, scrollSyncTargets, type TabInfo } from './diffEditorDetection';
@@ -553,7 +553,11 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
     };
 
     const handleStatusChanged = (message: Record<string, unknown>) => {
-      if (message.status) { this.onStatusChanged?.(message.status as { line: number; col: number; charCount: number; lineCount: number; lineEnding: string; encoding: string }); }
+      if (!message.status) { return; }
+      const status = message.status as { line: number; col: number; charCount: number; lineCount: number; lineEnding: string; encoding: string };
+      // webview は改行を LF で扱うので、改行コードは文書から取る。
+      const lineEnding = ctx.document.eol === vscode.EndOfLine.CRLF ? 'CRLF' : 'LF';
+      this.onStatusChanged?.({ ...status, lineEnding });
     };
 
     const handleSaveCompareFile = async (message: Record<string, unknown>) => {
@@ -568,9 +572,10 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
         try {
           // 読み込んだ時のエンコーディングで書く。保存先の設定から推すと、設定と違うエンコーディングの
           // ファイル（BOM 付き UTF-16 など）が保存で変わる
+          const content = withLineEnding(message.content, compareTarget.getSaveEol());
           const bytes = encoding === null
-            ? await vscode.workspace.encode(message.content, { uri: destination })
-            : await vscode.workspace.encode(message.content, { encoding });
+            ? await vscode.workspace.encode(content, { uri: destination })
+            : await vscode.workspace.encode(content, { encoding });
           await vscode.workspace.fs.writeFile(destination, bytes);
         } catch (err) {
           vscode.window.showErrorMessage(`Error saving compare file: ${err instanceof Error ? err.message : String(err)}`);
