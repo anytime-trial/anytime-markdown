@@ -78,7 +78,7 @@ import type {
 import type { CommentInfo } from "../utils/commentNotifications";
 import { onCommentStateChange } from "../utils/commentStateSubscription";
 import { readDraft, writeDraft } from "../utils/draftStorage";
-import { setTrailingNewline } from "../utils/editorContentLoader";
+import { restoreEditorDataBlocks, setTrailingNewline } from "../utils/editorContentLoader";
 import { type ExternalSaveKind, fileOriginFor } from "../utils/externalSaveKind";
 import { prependFrontmatter, preprocessMarkdown } from "../utils/frontmatterHelpers";
 import { getMarkdownFromEditorSafe } from "../utils/markdownSerializer";
@@ -731,9 +731,7 @@ export function mountVanillaMarkdownEditor(
       const applyAllSettings = (): void => appearance.applyAll();
       applyAllSettings();
       setTrailingNewline(editor, initialTrailingNewline);
-      if (pre.comments.size > 0) {
-        editor.commands.initComments(pre.comments);
-      }
+      restoreEditorDataBlocks(editor, pre, { initialLoad: true });
 
       // === 保存（debounce + frontmatter prepend・React useMarkdownEditor 相当） ==
       let saveTimer: ReturnType<typeof setTimeout> | null = null;
@@ -1379,7 +1377,12 @@ export function mountVanillaMarkdownEditor(
             statusBar?.update({ sourceText: body });
           },
           setFrontmatter,
-          onEditorApplied: () => compare.refreshBaselineIfWysiwyg(),
+          onEditorApplied: () => {
+            compare.refreshBaselineIfWysiwyg();
+            // ロックの判定は、本文の差し替えの途中（注釈と GIF 設定が戻る前）にも走る。
+            // 復元が済んだ内容で数え直さないと、変わっていない節が tampered のまま残る。
+            sectionLocks.refresh();
+          },
         }),
       );
 
