@@ -78,7 +78,7 @@ import type {
 import type { CommentInfo } from "../utils/commentNotifications";
 import { onCommentStateChange } from "../utils/commentStateSubscription";
 import { readDraft, writeDraft } from "../utils/draftStorage";
-import { setTrailingNewline } from "../utils/editorContentLoader";
+import { restoreEditorDataBlocks, setTrailingNewline } from "../utils/editorContentLoader";
 import { type ExternalSaveKind, fileOriginFor } from "../utils/externalSaveKind";
 import { prependFrontmatter, preprocessMarkdown } from "../utils/frontmatterHelpers";
 import { getMarkdownFromEditorSafe } from "../utils/markdownSerializer";
@@ -111,6 +111,9 @@ import {
   type VanillaEditorMode,
 } from "./sourceModeController";
 import { createVanillaEditorHost } from "./vanillaEditorHost";
+
+/** エディタのモード。ホスト（VS Code 拡張の webview など）が同じ定義を使えるよう公開する。 */
+export type { VanillaEditorMode } from "./sourceModeController";
 import {
   createAutoReloadController,
   installVSCodeContentSync,
@@ -277,6 +280,8 @@ export interface MountVanillaMarkdownEditorOptions {
   onLocaleChange?: (locale: string) => void;
   /** mode（source/readonly/review/outline/comment）変更通知。 */
   onModeChange?: (state: ToolbarModeState) => void;
+  /** source モードの本文をエディタへ読み込ませた直後の通知。markdown は読み込み後の書き出し結果。 */
+  onSourceSynced?: (markdown: string, sourceText: string) => void;
   /** 見出し一覧の変更通知（VS Code アウトライン連携）。 */
   onHeadingsChange?: (headings: HeadingItem[]) => void;
   /** コメントの変更通知（VS Code コメントパネル連携）。 */
@@ -320,6 +325,8 @@ export type VanillaMarkdownEditorUpdatePatch = Partial<
 export interface VanillaMarkdownEditorHandle {
   readonly editor: Editor;
   readonly root: HTMLElement;
+  /** フロントマターを含む全文を返す。source モードでは編集中のテキストを返す。 */
+  getMarkdown(): string;
   setAgentEdits(targets: AgentEditTarget[]): void;
   clearAgentEdits(): void;
   /**
@@ -699,6 +706,7 @@ export function mountVanillaMarkdownEditor(
 
   // installChrome 内で確定する live patch 適用関数（handle.update から呼ぶ）。
   let agentEdits: AgentEditController | null = null;
+  let getFullMarkdown = (): string => raw;
   let applyLivePatch: ((patch: VanillaMarkdownEditorUpdatePatch) => void) | null = null;
 
   const host = createVanillaEditorHost({
@@ -731,9 +739,7 @@ export function mountVanillaMarkdownEditor(
       const applyAllSettings = (): void => appearance.applyAll();
       applyAllSettings();
       setTrailingNewline(editor, initialTrailingNewline);
-      if (pre.comments.size > 0) {
-        editor.commands.initComments(pre.comments);
-      }
+      restoreEditorDataBlocks(editor, pre, { initialLoad: true });
 
       // === 保存（debounce + frontmatter prepend・React useMarkdownEditor 相当） ==
       let saveTimer: ReturnType<typeof setTimeout> | null = null;
@@ -912,6 +918,7 @@ export function mountVanillaMarkdownEditor(
           layout.liveRegion.textContent = t(key);
         },
       });
+      getFullMarkdown = () => fileOps.getFullMarkdown();
       // dirty 追跡 + 本文保存（A1）。doc 変更だけでなくコメントの resolve / 本文編集（meta のみ・
       // doc 非変更）も serialize 出力（コメントデータブロック）を変えるため、dirty 化と保存の双方が
       // 必要になる。共有プリミティブでコメント状態または doc の変化を一括して拾う
@@ -1066,6 +1073,12 @@ export function mountVanillaMarkdownEditor(
         getFrontmatter: () => frontmatter,
         setFrontmatter,
         onSourceSave: (md) => saveContent(() => md, false),
+        onSourceSynced: (sourceText) => {
+          const markdown = getMarkdownFromEditorSafe(editor);
+          if (markdown !== null) {
+            current.onSourceSynced?.(prependFrontmatter(markdown, frontmatter), sourceText);
+          }
+        },
         onModeApplied: (mode: VanillaEditorMode) => {
           modeState.sourceMode = mode === "source";
           modeState.reviewMode = mode === "review";
@@ -1379,7 +1392,12 @@ export function mountVanillaMarkdownEditor(
             statusBar?.update({ sourceText: body });
           },
           setFrontmatter,
-          onEditorApplied: () => compare.refreshBaselineIfWysiwyg(),
+          onEditorApplied: () => {
+            compare.refreshBaselineIfWysiwyg();
+            // ロックの判定は、本文の差し替えの途中（注釈と GIF 設定が戻る前）にも走る。
+            // 復元が済んだ内容で数え直さないと、変わっていない節が tampered のまま残る。
+            sectionLocks.refresh();
+          },
         }),
       );
 
@@ -1485,6 +1503,7 @@ export function mountVanillaMarkdownEditor(
   return {
     editor: host.editor,
     root,
+    getMarkdown: () => getFullMarkdown(),
     setAgentEdits: (targets) => agentEdits?.set(targets),
     clearAgentEdits: () => agentEdits?.clear(),
     update(patch: VanillaMarkdownEditorUpdatePatch): void {

@@ -57,6 +57,13 @@ describe("readTextFromClipboard", () => {
     expect(result).toBe("clipboard content");
   });
 
+  test("CRLF と単独の CR を LF にそろえて返す", async () => {
+    Object.assign(navigator, {
+      clipboard: { readText: jest.fn().mockResolvedValue("a\r\nb\rc\n") },
+    });
+    expect(await readTextFromClipboard()).toBe("a\nb\nc\n");
+  });
+
   test("Clipboard API が失敗した場合は null を返す", async () => {
     Object.assign(navigator, {
       clipboard: { readText: jest.fn().mockRejectedValue(new Error("denied")) },

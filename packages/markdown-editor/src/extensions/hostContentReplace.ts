@@ -16,10 +16,14 @@ export function setContentFromHost(
   content: Parameters<Editor["commands"]["setContent"]>[0],
   options?: Parameters<Editor["commands"]["setContent"]>[1],
 ): void {
-  editor
-    .chain()
-    .setMeta(SECTION_LOCK_ALLOW_META, true)
-    .setMeta(REVIEW_MODE_ALLOW_META, true)
-    .setContent(content, options)
-    .run();
+  allowHostChange(editor.chain()).setContent(content, options).run();
+}
+
+/**
+ * ホスト起点の変更に、セクションロックとレビューモードを通す meta を付ける。
+ * Why not: 呼び出し側で meta を並べない。通すべき仕組みが増えた時に 1 か所だけ直し忘れると、
+ * 本文は反映されるのに、続く復元（画像注釈・GIF 設定）だけが拒否される。
+ */
+export function allowHostChange<T extends { setMeta(key: string, value: unknown): T }>(target: T): T {
+  return target.setMeta(SECTION_LOCK_ALLOW_META, true).setMeta(REVIEW_MODE_ALLOW_META, true);
 }

@@ -1,27 +1,46 @@
 import * as vscode from 'vscode';
 
 import { reconcileMcpServerRegistration } from '../commands/mcpRegistrationCommand';
+import { hostLocale } from '../utils/hostLocale';
 import { MarkdownLogger } from '../utils/MarkdownLogger';
+import { hostText } from '../utils/hostText';
 import { installSkills } from './skillInstaller';
-
-const log = (level: 'info' | 'error', message: string): void =>
-  level === 'error' ? MarkdownLogger.error(message) : MarkdownLogger.info(message);
 
 function workspaceRoot(): string | undefined {
   return vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
 }
 
 /** 同梱した Claude Code スキルを .claude/skills/ へ配置する（manifest のバージョン差分で上書き）。 */
-function deploySkills(extensionFsPath: string, force: boolean): void {
+function deploySkills(extensionFsPath: string, force: boolean): 'installed' | 'noWorkspace' | 'failed' | 'upToDate' {
   const wsRoot = workspaceRoot();
   if (!wsRoot) {
     MarkdownLogger.info('スキル配置スキップ: ワークスペース未オープン');
-    return;
+    return 'noWorkspace';
   }
-  const result = installSkills({ extensionFsPath, workspaceFsPath: wsRoot, force, log });
+  let failed = false;
+  const result = installSkills({
+    extensionFsPath,
+    workspaceFsPath: wsRoot,
+    force,
+    log: (level, message) => {
+      if (level === 'error') {
+        failed = true;
+        MarkdownLogger.error(message);
+      } else {
+        MarkdownLogger.info(message);
+      }
+    },
+  });
   if (result.removedOld.length > 0) {
     MarkdownLogger.info(`廃止スキルを削除しました: ${result.removedOld.join(', ')}`);
   }
+  if (failed) {
+    return 'failed';
+  }
+  if (result.installed.length > 0) {
+    return 'installed';
+  }
+  return force ? 'failed' : 'upToDate';
 }
 
 /**
@@ -37,24 +56,35 @@ export function registerWorkspaceIntegration(context: vscode.ExtensionContext, e
     reconcileMcpServerRegistration(extensionDistPath);
     deploySkills(extensionFsPath, false);
   };
+  const autoIntegrate = (): void => {
+    const config = vscode.workspace.getConfiguration('anytimeMarkdown');
+    if (config.get<boolean>('claudeIntegration.autoSetup') === false) {
+      MarkdownLogger.info('Claude Code 連携スキップ: 自動配置が無効');
+      return;
+    }
+    integrate();
+  };
 
   if (vscode.workspace.isTrusted) {
-    integrate();
+    autoIntegrate();
   } else {
     MarkdownLogger.info('Claude Code 連携スキップ: ワークスペース未信頼（信頼付与後に実行）');
   }
 
   context.subscriptions.push(
-    vscode.workspace.onDidGrantWorkspaceTrust(integrate),
+    vscode.workspace.onDidGrantWorkspaceTrust(autoIntegrate),
     vscode.commands.registerCommand('anytime-markdown.reinstallSkills', () => {
+      const locale = hostLocale();
       if (!vscode.workspace.isTrusted) {
-        vscode.window.showWarningMessage(
-          'Anytime Markdown: ワークスペースが信頼されていないためスキルを配置できません。',
-        );
+        vscode.window.showWarningMessage(hostText(locale, 'skillsUntrusted'));
         return;
       }
-      deploySkills(extensionFsPath, true);
-      vscode.window.showInformationMessage('Anytime Markdown: スキルを再配置しました（.claude/skills/）。');
+      const result = deploySkills(extensionFsPath, true);
+      if (result === 'installed') {
+        vscode.window.showInformationMessage(hostText(locale, 'skillsInstalled'));
+      } else {
+        vscode.window.showWarningMessage(hostText(locale, result === 'noWorkspace' ? 'skillsNoWorkspace' : 'skillsFailed'));
+      }
     }),
   );
 }

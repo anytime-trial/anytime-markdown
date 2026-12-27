@@ -38,6 +38,8 @@ Syntax guides, each with worked examples you can paste straight into the editor:
 
 Right-click a `.md` / `.markdown` file and choose **"Open with Anytime Markdown"** to open it in the editor.
 
+When a Markdown file is open in the text editor, you can also use the **Open with Anytime Markdown** button in the editor title bar. To make Anytime Markdown the default, run **Anytime Markdown: Set as Default Editor for Markdown** from the Command Palette.
+
 Available from both the Explorer context menu and the editor title bar context menu.
 
 
@@ -84,9 +86,9 @@ Set `anytimeMarkdown.docsRoot` to the root of your documentation repository to u
 ## 7. History and Commit Comparison
 
 Opening a Markdown file shows its commit history in the **Timeline** view of the **Anytime Markdown** sidebar.\
-Right-click a commit and choose **Compare with this commit** to diff its content against the current content.
+Click a commit to compare its content with the current content.
 
-**Compare with Anytime** in the editor title bar opens a regular diff view rendered by Anytime Markdown.
+Right-click a Markdown file in the Explorer or its editor tab and choose **Compare with Anytime Markdown** to compare the selected file with the currently open Anytime Markdown tab.
 
 
 ## 8. Keyboard Shortcuts
@@ -110,7 +112,9 @@ To reinstall them, run `Anytime Markdown: Reinstall Markdown Skills (.claude/ski
 
 | Setting | Default | Description |
 | --- | --- | --- |
-| `anytimeMarkdown.fontSize` | `0` | Font size (px). 0 = VS Code default |
+| `anytimeMarkdown.fontSize` | `0` | Font size (px). 0 uses the editor default (17px). |
+| `anytimeMarkdown.formatOnOpen` | `false` | Format Markdown when it is opened. Opening a file never writes to it. When enabled, formatting of the whole document is saved with your next edit. When disabled, only the parts you edit are saved and the rest keeps its original notation. |
+| `anytimeMarkdown.claudeIntegration.autoSetup` | `true` | Automatically configure `.mcp.json` for Claude Code and install skills in `.claude/skills/` when opening a trusted workspace. The commands remain available when this setting is disabled. |
 | `anytimeMarkdown.measure` | `standard` | Body text column width (line length) (focus / standard / wide / full) |
 | `anytimeMarkdown.language` | `auto` | Editor UI language (auto / en / ja) |
 | `anytimeMarkdown.themeMode` | `auto` | Color mode (auto / light / dark) |

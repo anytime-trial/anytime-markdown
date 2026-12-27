@@ -2,6 +2,7 @@ import type { EditorView } from "@anytime-markdown/markdown-pm/view";
 import { TableMap } from "@anytime-markdown/markdown-pm/tables";
 
 import { safeResolve } from "../../utils/safeResolve";
+import { normalizeLineEndings } from "../../utils/sanitizeMarkdown";
 import { tableCellModePluginKey } from "./tableCellModePlugin";
 
 // ----------------------------------------------------------------
@@ -16,7 +17,8 @@ export function cellContentToTsv(data: readonly (readonly string[])[]): string {
 /** TSV 文字列を 2D 配列に変換する */
 export function tsvToCellContent(tsv: string): string[][] {
   // 末尾の改行を除去してから分割
-  const trimmed = tsv.endsWith("\n") ? tsv.slice(0, -1) : tsv;
+  const text = normalizeLineEndings(tsv);
+  const trimmed = text.endsWith("\n") ? text.slice(0, -1) : text;
   return trimmed.split("\n").map((line) => line.split("\t"));
 }
 

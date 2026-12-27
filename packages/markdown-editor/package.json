@@ -1,6 +1,6 @@
 {
   "name": "@anytime-markdown/markdown-editor",
-  "version": "1.30.2",
+  "version": "1.31.0",
   "description": "Markdown エディタ基盤（TipTap 拡張の組み立て・mount API・vanilla UI・i18n・ファイルシステム抽象）。markdown-rich-editor / markdown-react-islands / markdown-view-lite が依存する土台。図表描画は含まない（markdown-rich-editor が担う）。",
   "license": "MIT",
   "private": true,
@@ -13,6 +13,7 @@
     "./element": "./src/element.ts",
     "./view-element": "./src/view-element.ts",
     "./settings": "./src/editorSettings.ts",
+    "./templates": "./src/constants/templates.ts",
     "./embed-providers": "./src/embedProviders.ts",
     "./embed-frame-origins": "./src/embedFrameOrigins.ts",
     "./host/mount": "./src/host/vanillaMarkdownEditor.ts",

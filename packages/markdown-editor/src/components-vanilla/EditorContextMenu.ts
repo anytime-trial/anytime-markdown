@@ -24,6 +24,7 @@
 
 import type { Node as PMNode } from "@anytime-markdown/markdown-pm/model";
 import type { Editor } from "@anytime-markdown/markdown-core";
+import { confirmWithDialog } from "@anytime-trial/ui-core/confirmDialog";
 
 import { CONTEXT_MENU_FONT_SIZE, SHORTCUT_HINT_FONT_SIZE } from "../constants/dimensions";
 import { getMergeEditors } from "../contexts/MergeEditorsContext";
@@ -33,6 +34,7 @@ import { boxTableToMarkdown, containsBoxTable } from "../utils/boxTableToMarkdow
 import { clearDocumentAndComments } from "../utils/clearEditor";
 import { copyTextToClipboard, readTextFromClipboard } from "../utils/clipboardHelpers";
 import { requestExternalImageDownloads, saveClipboardImageViaVscode } from "../utils/editorImageHandlers";
+import { normalizeLineEndings } from "../utils/sanitizeMarkdown";
 import {
   createDivider,
   createListItemIcon,
@@ -421,19 +423,28 @@ export function createEditorContextMenu(
   };
 
   const handleClearScreen = (): void => {
-    if (isSourceMode()) {
-      const ta = sourceTextarea;
-      if (ta) setTextareaValue(ta, "");
-      handleClose();
-      return;
-    }
-    if (!editor?.isEditable) {
-      handleClose();
-      return;
-    }
-    // 本文＋コメント状態を一括クリア（共有ヘルパー H2）。
-    clearDocumentAndComments(editor);
+    const targetEditor = editor;
+    const sourceMode = isSourceMode();
+    const textarea = sourceTextarea;
     handleClose();
+    if (!targetEditor?.isEditable || (sourceMode && !textarea)) return;
+
+    void confirmWithDialog({
+      title: t("clearScreenConfirmTitle"),
+      message: t("clearScreenConfirmMessage"),
+      confirmLabel: t("clearScreenConfirmOk"),
+      cancelLabel: t("clearScreenConfirmCancel"),
+    }).then((ok) => {
+      if (!ok || targetEditor.isDestroyed || !targetEditor.isEditable) return;
+      // 確認中にモードやエディタが変わったら消さない。開いた時点の対象を消すと、
+      // 隠れている側だけが空になり、画面と保存内容が食い違う。
+      if (editor !== targetEditor || isSourceMode() !== sourceMode || sourceTextarea !== textarea) return;
+      if (sourceMode && textarea) {
+        setTextareaValue(textarea, "");
+      } else {
+        clearDocumentAndComments(targetEditor);
+      }
+    });
   };
 
   /** メニュー項目（li 群）と Divider を組み立てる（React 原版 menuItems 構築と同条件）。 */
@@ -570,7 +581,9 @@ export function createEditorContextMenu(
     }
   };
   const onPasteCodeBlock = (e: Event): void => {
-    const text = (e as CustomEvent<string>).detail;
+    const detail = (e as CustomEvent<string>).detail;
+    // OS のクリップボードは CRLF のことがある。コードブロックのテキストに CR を入れない。
+    const text = detail ? normalizeLineEndings(detail) : detail;
     if (text && editor?.isEditable) {
       editor.chain().focus().insertContent({
         type: "codeBlock",

@@ -40,6 +40,7 @@ function makeView(
   opts: { pos?: number; isEditable?: boolean; onSetWidth?: (cmd: unknown) => void } = {},
 ): any {
   const setNodeAttribute = jest.fn();
+  const updateListeners = new Set<() => void>();
   const chain = () => ({
     command: (fn: (ctx: { tr: { setNodeAttribute: typeof setNodeAttribute } }) => boolean) => {
       fn({ tr: { setNodeAttribute } });
@@ -50,10 +51,17 @@ function makeView(
     isEditable: opts.isEditable ?? true,
     commands: { setTextSelection: jest.fn() },
     chain,
+    on: (_event: string, listener: () => void) => { updateListeners.add(listener); },
+    off: (_event: string, listener: () => void) => { updateListeners.delete(listener); },
   } as any;
   const node = { attrs, type: { name: "codeBlock" }, textContent: attrs.text ?? "" } as any;
   const view = createCodeBlockNodeView({ node, editor, getPos: () => opts.pos ?? 3 });
   view.__setNodeAttribute = setNodeAttribute;
+  view.__updateListeners = updateListeners;
+  view.__setEditable = (value: boolean) => {
+    editor.isEditable = value;
+    updateListeners.forEach((listener) => listener());
+  };
   return view;
 }
 
@@ -254,7 +262,7 @@ describe("createCodeBlockNodeView (native content NodeView)", () => {
     const node = { attrs: { language: "math", codeCollapsed: true }, type: { name: "codeBlock" }, textContent: "" } as any;
     const view = createCodeBlockNodeView({
       node,
-      editor: { commands: { setTextSelection: editorSpy } } as any,
+      editor: { commands: { setTextSelection: editorSpy }, on: jest.fn(), off: jest.fn() } as any,
       getPos: () => 5,
     });
     const preview = (view.dom as HTMLElement).querySelector(".rich-codeblock-preview") as HTMLElement;
@@ -358,5 +366,67 @@ describe("createCodeBlockNodeView (native content NodeView)", () => {
       view.update({ type: { name: "codeBlock" }, attrs: { language: "math", codeCollapsed: false, graphEnabled: false }, textContent: "y=x^2" } as never);
       expect(mockGraphDestroy).toHaveBeenCalled();
     });
+  });
+});
+
+describe("はみ出したプレビューのキーボード操作", () => {
+  const original = globalThis.ResizeObserver;
+  let notify: () => void = () => {};
+  const disconnect = jest.fn();
+
+  beforeEach(() => {
+    disconnect.mockClear();
+    globalThis.ResizeObserver = class {
+      constructor(callback: () => void) { notify = callback; }
+      observe(): void {}
+      unobserve(): void {}
+      disconnect(): void { disconnect(); }
+    } as unknown as typeof ResizeObserver;
+  });
+  afterEach(() => { globalThis.ResizeObserver = original; });
+
+  function resize(view: { dom: HTMLElement }, scrollWidth: number, clientWidth: number): HTMLElement {
+    const preview = view.dom.querySelector(".rich-codeblock-preview") as HTMLElement;
+    Object.defineProperty(preview, "scrollWidth", { value: scrollWidth, configurable: true });
+    Object.defineProperty(preview, "clientWidth", { value: clientWidth, configurable: true });
+    notify();
+    return preview;
+  }
+
+  it("閲覧専用では、はみ出している間だけフォーカスできる", () => {
+    const view = makeView({ language: "html", text: "<b>x</b>" }, { isEditable: false });
+    expect(resize(view, 300, 100).getAttribute("tabindex")).toBe("0");
+    expect(resize(view, 100, 100).hasAttribute("tabindex")).toBe(false);
+  });
+
+  // 編集中にフォーカスを受けると、クリックでカーソルを置けなくなる。
+  it("編集中は、はみ出してもフォーカスを受けない", () => {
+    const view = makeView({ language: "html", text: "<b>x</b>" }, { isEditable: true });
+    expect(resize(view, 300, 100).hasAttribute("tabindex")).toBe(false);
+  });
+
+  it("編集と閲覧専用を切り替えると、大きさが変わらなくても追従する", () => {
+    const view = makeView({ language: "html", text: "<b>x</b>" }, { isEditable: true });
+    const preview = resize(view, 300, 100);
+    view.__setEditable(false);
+    expect(preview.getAttribute("tabindex")).toBe("0");
+    view.__setEditable(true);
+    expect(preview.hasAttribute("tabindex")).toBe(false);
+  });
+
+  it("破棄すると監視をやめる", () => {
+    const view = makeView({ language: "html", text: "<b>x</b>" }, { isEditable: false });
+    view.destroy();
+    expect(disconnect).toHaveBeenCalledTimes(1);
+    expect(view.__updateListeners.size).toBe(0);
+  });
+
+  it("数式から embed へ変えると、数式の役割と名前を外す", () => {
+    const view = makeView({ language: "math", text: "x^2" });
+    const inner = view.dom.querySelector(".rich-codeblock-preview > div") as HTMLElement;
+    expect(inner.getAttribute("role")).toBe("math");
+    view.update({ attrs: { language: "embed" }, type: { name: "codeBlock" }, textContent: "https://e.com" });
+    expect(inner.hasAttribute("role")).toBe(false);
+    expect(inner.hasAttribute("aria-label")).toBe(false);
   });
 });

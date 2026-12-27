@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.31.0] - 2026-12-27
+
+### Added
+
+- Added `getMarkdown()` to the `<anytime-markdown-editor>` element. It returns the full text, including the front matter.
+- Added the public entry point `@anytime-markdown/markdown-editor/templates`.
+
+### Changed
+
+- "Clear Screen" in the context menu now asks for confirmation before clearing.
+- The welcome document now describes operations that also apply to VS Code.
+- Removed disabled and unassigned keys from the keyboard shortcut list definition.
+
+### Fixed
+
+- Documents with CRLF line endings showed lines containing only `\` in place of blank lines and code block lines. The compare view also marked every line as changed, and pasted text kept CR characters.
+- Comments, image annotations and GIF settings are now read again when the document changes externally. Previously, the next save reverted or dropped them.
+- Image annotations and GIF settings were not loaded when a document was opened.
+- Typing `/markdownAll` in the slash command menu now finds the full feature template.
+- Math and PlantUML previews now work with screen readers: formulas have a name, and the button that allows loading PlantUML can be reached. In read-only views, previews that overflow their frame can be scrolled with the keyboard.
+
 ## [1.30.2] - 2026-12-26
 
 ### Removed

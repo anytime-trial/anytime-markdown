@@ -19,6 +19,7 @@ import type { TranslationFn } from "../types";
 import { applyMarkdownToEditor } from "../utils/editorContentLoader";
 import { prependFrontmatter } from "../utils/frontmatterHelpers";
 import { getMarkdownFromEditorSafe } from "../utils/markdownSerializer";
+import { normalizeLineEndings } from "../utils/sanitizeMarkdown";
 import { safeSetItem } from "../utils/storage";
 
 export type VanillaEditorMode = "wysiwyg" | "source" | "review" | "readonly";
@@ -34,6 +35,8 @@ export interface CreateSourceModeControllerOptions {
   setFrontmatter: (fm: string | null) => void;
   /** source テキスト変更時の保存（frontmatter 込みテキストが渡る）。 */
   onSourceSave?: (markdown: string) => void;
+  /** source テキストをエディタへ読み込ませた直後の通知（編集前の書き出し結果を取るため）。 */
+  onSourceSynced?: (sourceText: string) => void;
   /** mode 適用後の通知（toolbar 再描画 / onModeChange 中継）。 */
   onModeApplied: (mode: VanillaEditorMode) => void;
   /** aria-live 通知。 */
@@ -436,6 +439,7 @@ export function createSourceModeController(
   const syncSourceToEditor = (): void => {
     const { frontmatter } = applyMarkdownToEditor(editor, sourceText);
     options.setFrontmatter(frontmatter);
+    options.onSourceSynced?.(sourceText);
     options.onSourceSave?.(sourceText);
   };
 
@@ -494,7 +498,9 @@ export function createSourceModeController(
   return {
     getMode: () => mode,
     getSourceText: () => sourceText,
-    setSourceText(text: string): void {
+    setSourceText(raw: string): void {
+      // textarea は value を LF で返す。入力があるまで CR が残る状態を作らない。
+      const text = normalizeLineEndings(raw);
       sourceText = text;
       if (textarea) {
         textarea.value = text;

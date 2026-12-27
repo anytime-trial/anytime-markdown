@@ -2,6 +2,8 @@
  * クリップボード操作の共通ユーティリティ。
  */
 
+import { normalizeLineEndings } from "./sanitizeMarkdown";
+
 /** クリップボードにテキストを書き込む。Clipboard API が使えない場合は execCommand にフォールバック */
 export async function copyTextToClipboard(text: string): Promise<void> {
   try {
@@ -23,7 +25,8 @@ export async function copyTextToClipboard(text: string): Promise<void> {
 /** クリップボードからテキストを読み取る。失敗時は null を返す */
 export async function readTextFromClipboard(): Promise<string | null> {
   try {
-    return await navigator.clipboard.readText();
+    // OS のクリップボードは CRLF のことがある。エディタへ入れる文字列は LF にそろえる。
+    return normalizeLineEndings(await navigator.clipboard.readText());
   } catch {
     return null;
   }

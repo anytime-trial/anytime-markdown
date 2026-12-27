@@ -660,7 +660,7 @@ export const DEFAULT_SLASH_ITEMS: readonly VanillaSlashCommandItem[] = [
     id: "template-markdown-all",
     labelKey: "slashTemplateMarkdownAll",
     iconPath: PATH.article,
-    keywords: ["template", "markdown", "all", "テンプレート", "マークダウン"],
+    keywords: ["template", "markdown", "all", "markdownAll", "テンプレート", "マークダウン"],
     action: (editor) => {
       insertTemplateContent(editor, builtinTemplate("markdown-all"));
     },

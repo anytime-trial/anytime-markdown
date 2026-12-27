@@ -2,6 +2,7 @@ import DOMPurify from "dompurify";
 
 import { preprocessComments } from "./commentHelpers";
 import { preprocessFootnoteRefs } from "./footnoteHelpers";
+import { normalizeLineEndings } from "./lineEndings";
 import { preprocessMathBlock } from "./mathHelpers";
 
 const ALLOWED_TAGS = ["br", "hr", "sub", "sup", "mark", "kbd", "u"];
@@ -185,7 +186,7 @@ function addHardBreaksToConsecutiveLines(text: string): string {
  * マークダウン文字列をコードブロックの内外に分割する。
  * 正規表現の [\s\S]*? による多項式バックトラック（ReDoS）を回避するため、
  * 位置ベースの線形スキャンで分割する。
- * parts.join("") === md が保証される。
+ * parts.join("") は、改行を LF にそろえた md と一致する。
  */
 /**
  * テーブル行内のコードスパンに含まれるパイプ `|` を `&#124;` にエスケープする。
@@ -285,6 +286,7 @@ function findFenceEnd(md: string, closeStart: number): number {
 }
 
 export function splitByCodeBlocks(md: string): string[] {
+  md = normalizeLineEndings(md);
   const parts: string[] = [];
   const len = md.length;
   let lastEnd = 0;
@@ -371,6 +373,7 @@ function sanitizeNonCodePart(part: string): string {
 }
 
 export function sanitizeMarkdown(md: string): string {
+  md = normalizeLineEndings(md);
   md = preprocessMathBlock(md);
   md = escapeTableCodeSpanPipes(md);
   md = preprocessFootnoteRefs(md);
@@ -388,6 +391,7 @@ export function sanitizeMarkdown(md: string): string {
  * コードブロック内はそのまま保持する。
  */
 export function preserveBlankLines(md: string): string {
+  md = normalizeLineEndings(md);
   const parts = splitByCodeBlocks(md);
   // NOTE: ProseMirror はブロック間を \n\n に正規化し、
   // 連続段落行をソフトブレーク（スペース結合）にする。これは仕様として許容する。

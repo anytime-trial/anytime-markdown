@@ -7,6 +7,44 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.31.0] - 2026-12-27
+
+### Added
+
+- Added the `anytimeMarkdown.formatOnOpen` setting (off by default), which controls automatic formatting when Markdown is opened.
+- While a Markdown file is open in the standard text editor, the editor title bar shows an "Open with Anytime Markdown" button.
+- Added the command "Anytime Markdown: Set as Default Editor for Markdown". It adds `*.md` and `*.markdown` to your `workbench.editorAssociations` setting and keeps the associations for other file types.
+- Added the `anytimeMarkdown.claudeIntegration.autoSetup` setting. When it is off, opening a workspace no longer configures `.mcp.json` or installs skills into `.claude/skills/` automatically. The commands still work.
+
+### Changed
+
+- Editing no longer changes the notation of the parts you did not touch (list markers, table spacing, and so on). Previously, a single-character edit saved formatting for the whole document. Turn on `anytimeMarkdown.formatOnOpen` to restore the previous behavior.
+- In Edit mode, links to other files open with Ctrl/Cmd+click or a double click. A plain click only places the cursor, so you can edit the link text. Review mode and read-only mode still open links with a plain click.
+- Notifications and the status bar now follow the `anytimeMarkdown.language` setting and the VS Code display language. They used to mix Japanese and English. Notifications about MCP server registration are still in Japanese.
+- All commands are now under the "Anytime Markdown" category, and their titles are in Japanese when VS Code is in Japanese. The editor appears as "Anytime Markdown" in the "Reopen Editor With" list. In Japanese, the Timeline view is now named "タイムライン".
+- "Compare with this commit" no longer appears in the Command Palette. Click a commit in the Timeline view to use it.
+
+### Fixed
+
+- The screen shown in place of a diff pointed to "GIT HISTORY", which does not exist. It now points to "Timeline".
+- "Reinstall Markdown Skills" reported success even when no workspace was open or the installation failed. It now reports success only when skills were installed, and shows a warning otherwise.
+- The description of `anytimeMarkdown.fontSize` said that 0 uses the VS Code default. It now says that 0 uses the editor default (17px), which is what happens.
+- The cursor position in the status bar had a "Go to Line" tooltip but did nothing when clicked. The tooltip was removed.
+- The "History and commit comparison" steps in the README now match the actual operations.
+- In files with CRLF line endings, the front matter of AI notes and code blocks in the note graph were not recognized. The right side of compare mode is now saved with the line endings it was loaded with.
+- The status bar now shows the document's own line ending for files with CRLF line endings.
+- The bundled MCP server (mcp-markdown) missed image annotations in files with CRLF line endings, and untrusted sections (such as comments) in files with CRLF or CR line endings.
+
+### Editor Core (markdown-editor / markdown-rich-editor)
+
+- "Clear Screen" in the context menu now asks for confirmation before clearing.
+- Typing `/markdownAll` in the slash command menu now finds the full feature template. The welcome document mentioned it, but it did not match.
+- The welcome document now describes operations that also apply to VS Code.
+- Removed disabled and unassigned keys from the keyboard shortcut list definition.
+- Documents with CRLF line endings no longer show lines containing only `\` in place of blank lines and code block lines. The compare view no longer marks every line as changed, and pasted text no longer keeps CR characters.
+- Comments, image annotations and GIF settings are now read again when a document is opened or changes externally. Previously, the next save could revert or drop them.
+- Math and PlantUML previews now work with screen readers: formulas have a name, and the button that allows loading PlantUML can be reached. In read-only views, previews that overflow their frame can be scrolled with the keyboard.
+
 ## [1.30.2] - 2026-12-26
 
 ### Changed

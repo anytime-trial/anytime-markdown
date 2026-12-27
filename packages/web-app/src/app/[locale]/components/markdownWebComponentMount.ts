@@ -51,6 +51,7 @@ export function createWebComponentMount(
       get root() {
         return el.root!;
       },
+      getMarkdown: () => el.getMarkdown(),
       update: (patch) => el.update(patch),
       setAgentEdits: (targets) => el.setAgentEdits(targets),
       clearAgentEdits: () => el.clearAgentEdits(),

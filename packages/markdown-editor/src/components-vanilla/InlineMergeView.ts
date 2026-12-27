@@ -44,6 +44,7 @@ import {
 import { computeFollowerScrollTop, type BlockOffset } from "../utils/blockScrollMap";
 import { applyMarkdownToEditor } from "../utils/editorContentLoader";
 import { parseFrontmatter } from "../utils/frontmatterHelpers";
+import { normalizeLineEndings } from "../utils/sanitizeMarkdown";
 import {
   applyCollapsedStates,
   collectCollapsedStates,
@@ -259,7 +260,9 @@ function createMergeDiffStore(onChange: () => void) {
     recomputeDiff();
     onChange();
   };
-  const setCompareText = (text: string): void => {
+  const setCompareText = (raw: string): void => {
+    // 編集側は常に LF。比較側に CR が残ると、全行が差分になり、マージで CR が編集側へ混ざる。
+    const text = normalizeLineEndings(raw);
     if (compareText === text) return;
     compareText = text;
     recomputeDiff();

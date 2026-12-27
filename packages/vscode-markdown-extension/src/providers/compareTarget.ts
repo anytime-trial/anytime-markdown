@@ -5,15 +5,31 @@
  * 2 つを別々の変数で持つと、内容で比較を始めた時に前回のファイルが保存先として残り、
  * 右側の保存がそのファイルを上書きする。
  */
+export type LineEnding = '\n' | '\r\n';
+
+/**
+ * 保存する内容の改行を、ファイルを読み込んだ時の改行コードにそろえる。
+ * webview は改行を LF で扱うので、そのまま書くと CRLF のファイルが保存のたびに LF へ変わる。
+ */
+export function withLineEnding(content: string, eol: LineEnding | null): string {
+  if (eol === null) return content;
+  return content.replaceAll(/\r\n|\r|\n/g, eol);
+}
+
 export class CompareTarget<TUri> {
   private file: TUri | null = null;
   private fileEncoding: string | null = null;
+  private fileEol: LineEnding | null = null;
   private pendingContent: string | null = null;
 
-  /** @param encoding 読み込んだ時のエンコーディング。保存で同じものを使うために覚える */
-  startWithFile(uri: TUri, encoding: string | null = null): void {
+  /**
+   * @param encoding 読み込んだ時のエンコーディング。保存で同じものを使うために覚える
+   * @param eol 読み込んだ時の改行コード。同じ理由で覚える
+   */
+  startWithFile(uri: TUri, encoding: string | null = null, eol: LineEnding | null = null): void {
     this.file = uri;
     this.fileEncoding = encoding;
+    this.fileEol = eol;
     this.pendingContent = null;
   }
 
@@ -21,6 +37,7 @@ export class CompareTarget<TUri> {
   startWithContent(content: string): void {
     this.file = null;
     this.fileEncoding = null;
+    this.fileEol = null;
     this.pendingContent = content;
   }
 
@@ -31,6 +48,11 @@ export class CompareTarget<TUri> {
   /** 保存先のファイルを読み込んだ時のエンコーディング。分からなければ null。 */
   getSaveEncoding(): string | null {
     return this.fileEncoding;
+  }
+
+  /** 保存先のファイルを読み込んだ時の改行コード。分からなければ null。 */
+  getSaveEol(): LineEnding | null {
+    return this.fileEol;
   }
 
   takePendingContent(): string | null {
@@ -50,11 +72,13 @@ export class CompareTarget<TUri> {
   clearSaveDestination(): void {
     this.file = null;
     this.fileEncoding = null;
+    this.fileEol = null;
   }
 
   clear(): void {
     this.file = null;
     this.fileEncoding = null;
+    this.fileEol = null;
     this.pendingContent = null;
   }
 }

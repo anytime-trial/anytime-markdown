@@ -1,3 +1,5 @@
+import { normalizeLineEndings } from "./lineEndings";
+
 const HEADING_RE = /^(#{1,5}) (.+)$/;
 
 export interface MarkdownSection {
@@ -10,7 +12,7 @@ export interface MarkdownSection {
 
 export function parseMarkdownSections(text: string): MarkdownSection[] {
   if (text === "") return [];
-  const lines = text.split("\n");
+  const lines = normalizeLineEndings(text).split("\n");
   return buildSections(lines, 0, lines.length, 0);
 }
 

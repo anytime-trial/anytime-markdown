@@ -223,6 +223,7 @@ export function renderCodeBlockPreview(
       innerEl.setAttribute("aria-label", "Markdown preview");
       return () => {};
     case "math":
+      innerEl.setAttribute("role", "math");
       innerEl.setAttribute("aria-label", `Math: ${code}`);
       return renderMath(innerEl, code);
     case "mermaid":
@@ -230,7 +231,7 @@ export function renderCodeBlockPreview(
       innerEl.setAttribute("aria-label", extractDiagramAltText(code, "mermaid"));
       return renderMermaid(innerEl, code, ctx);
     case "plantuml":
-      innerEl.setAttribute("role", "img");
+      // Why not: role="img" で囲まない。同意ボタンが支援技術から操作できなくなる。図の名前は img の alt が持つ
       return renderPlantUml(innerEl, code, ctx, requestRerender);
     case "anytime-thinking-model":
       innerEl.setAttribute("role", "img");

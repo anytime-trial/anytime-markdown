@@ -73,6 +73,8 @@ test.describe("a11y (axe ratchet)", () => {
       await page
         .waitForFunction(() => document.querySelectorAll("[aria-busy='true']").length === 0, null, { timeout: 10_000 })
         .catch(() => undefined);
+      // 紙面の紹介欄は遅延読み込みで、読込中の印（aria-busy）を持たない。描画前に走査すると違反を見落とす
+      if (path === "/") await page.locator(".ProseMirror .katex").first().waitFor({ state: "attached", timeout: 15_000 });
       const stillBusy = await page.locator("[aria-busy='true']").count();
       if (stillBusy > 0) testInfo.annotations.push({ type: "still-busy", description: `${stillBusy} region(s) still loading` });
 

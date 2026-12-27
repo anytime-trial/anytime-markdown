@@ -32,8 +32,9 @@ import styles from './press.module.css';
 
 const FONT_CLASSES = `${bodoni.variable} ${shippori.variable} ${jetbrains.variable} ${yujiBoku.variable}`;
 
-const MarkdownViewerEmbed = dynamic(
-  () => import('../components/MarkdownViewer'),
+// 2 言語分のテンプレートを紙面の初期チャンクに含めないため、遅延読み込みする。
+const MarkdownTemplatePreview = dynamic(
+  () => import('./components/MarkdownTemplatePreview'),
   { ssr: false },
 );
 
@@ -125,9 +126,7 @@ export function PressBody() {
       <BriefingSecondary
         embed={
           <div style={{ height: MARKDOWN_PREVIEW_HEIGHT, overflow: 'hidden' }}>
-            <MarkdownViewerEmbed
-              docKey="docs/markdownAll/markdownAll.ja.md"
-              docKeyByLocale={{ en: 'docs/markdownAll/markdownAll.en.md' }}
+            <MarkdownTemplatePreview
               minHeight={MARKDOWN_PREVIEW_HEIGHT}
               showFrontmatter
             />
