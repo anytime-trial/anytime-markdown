@@ -75,6 +75,13 @@ describe('FormattingBaseline', () => {
     expect(state.resolveEdit('- a\n\n---\n', 1, false, true)).toBe('- a\n\n* * *\n');
   });
 
+  it('ソースモードでコードブロックを打っている途中の保存が、ほかの箇所の整形を定着させない', () => {
+    const state = opened('* a\n\npara\n\n* b\n', '- a\n\npara\n\n- b\n');
+    const typing = '- a\n\n```\npara\n\n- b\n';
+    expect(state.resolveEdit(typing, 1, false, true)).toBe(typing);
+    expect(state.resolveEdit('- a\n\n```\npara\n```\n\n- b\n', 1, false, true)).toBe('* a\n\n```\npara\n```\n\n* b\n');
+  });
+
   it('ロックに触れないフロントマターの編集では、元の表記を残す', () => {
     const state = opened(`---\ntitle: x\n---\n\n${original}`, `---\ntitle: x\n---\n\n${baseline}`);
     expect(state.resolveEdit(`---\ntitle: y\n---\n\n${baseline}`, 1, false)).toBe(`---\ntitle: y\n---\n\n${original}`);

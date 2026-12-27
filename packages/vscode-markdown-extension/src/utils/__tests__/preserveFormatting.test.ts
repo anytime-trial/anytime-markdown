@@ -109,6 +109,23 @@ describe('preserveFormatting', () => {
         .toBe('- a\n\n```\ncode\n```\n');
     });
 
+    it('リストにつながる記号だけの行と、独立した記号の行を取り違えない', () => {
+      const original = '* w1\n...\n\n...\n\n```js\nb\n```\n';
+      const baseline = '- w1 ...\n\n...\n\n```js\nb\n```\n';
+      const merged = preserveFormatting(original, baseline, `${baseline}\nNEW\n`);
+      expect(merged.match(/\.{3}/g)).toHaveLength(2);
+    });
+
+    it('コードブロックで囲んだ本文は、編集後の表記のまま保存する', () => {
+      const edited = '```\n**first**\n\n- a\n\n**last**\n```\n';
+      expect(preserveFormatting('__first__\n\n* a\n\n__last__\n', '**first**\n\n- a\n\n**last**\n', edited)).toBe(edited);
+    });
+
+    it.each(['', 'all new\n'])('全文を %j にしたら、画面に出ない定義を残さない', (edited) => {
+      expect(preserveFormatting('[x][r]\n\nmiddle paragraph\n\n[r]: https://e.com\n', '[x](https://e.com)\n\nmiddle paragraph\n', edited))
+        .toBe(edited);
+    });
+
     it('字下げコードの直後の水平線を重ねない', () => {
       const baseline = '```\ncode\n```\n\n---\n';
       expect(preserveFormatting('    code\n---\n', baseline, `${baseline}\nNEW\n`)).toBe(`${baseline}\nNEW\n`);
@@ -158,6 +175,14 @@ describe('preserveFormatting', () => {
     const preserve = createFormattingPreserver(original, baseline);
     const started = performance.now();
     expect(preserve(`${baseline}end\n`)).toBe(`${original}end\n`);
+    expect(performance.now() - started).toBeLessThan(500);
+  });
+
+  it('多数の段落を一括で置き換えても、合成は短く終わる', () => {
+    const baseline = 'abc\n\n- x\n\n'.repeat(1000);
+    const preserve = createFormattingPreserver(baseline.replaceAll('- x', '* x'), baseline);
+    const started = performance.now();
+    expect(preserve(baseline.replaceAll('abc', 'abd'))).toBe(baseline.replaceAll('abc', 'abd').replaceAll('- x', '* x'));
     expect(performance.now() - started).toBeLessThan(500);
   });
 

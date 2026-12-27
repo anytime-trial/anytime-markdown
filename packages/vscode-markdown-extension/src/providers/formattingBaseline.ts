@@ -27,7 +27,7 @@ export class FormattingBaseline {
   private original: string | null = null;
   private baseline: string | null = null;
   /** 編集後の本文に元の表記を戻す関数。整形前後の対応は、編集のたびに計算し直さない。 */
-  private preserve: ((edited: string) => string) | null = null;
+  private preserve: ((edited: string) => string | null) | null = null;
 
   /** webview へ本文を送った。 */
   reset(revision: number, sentContent: string): void {
@@ -46,7 +46,8 @@ export class FormattingBaseline {
     if (revision !== this.revision || this.original === null) { return; }
     // 編集前にエディタを作り直すと、送った本文がそのまま届く。移す編集は無い
     if (source !== undefined && source !== this.original && this.preserve !== null) {
-      this.original = this.preserve(withTrailingNewline(source));
+      const text = withTrailingNewline(source);
+      this.original = this.preserve(text) ?? text;
     }
     this.baseline = withTrailingNewline(content);
     this.preserve = createFormattingPreserver(this.original, this.baseline);
@@ -68,6 +69,8 @@ export class FormattingBaseline {
       return edited;
     }
     const content = this.preserve(edited);
+    // 合成できない編集（囲みを打っている途中など）では控えを進めない。合成できる形に戻れば、元の表記も戻る
+    if (content === null) { return edited; }
     if (sourceMode) {
       // ソースモードの表記は利用者が書いたもので、整形ではない。基準を進めないと、読み込み直後と
       // 同じ表記へ書き直した時に、編集が無いと見なされて元の表記へ戻る
