@@ -22,8 +22,8 @@ jest.mock("@anytime-markdown/markdown-editor/templates", () => ({
 }));
 
 jest.mock("next/dynamic", () => () => {
-  const MockComponent = ({ initialContent }: Readonly<{ initialContent: string }>) => (
-    <div data-testid="editor-page">{initialContent}</div>
+  const MockComponent = ({ initialContent, untrustedContent }: Readonly<{ initialContent: string; untrustedContent?: boolean }>) => (
+    <div data-testid="editor-page" data-untrusted={String(untrustedContent)}>{initialContent}</div>
   );
   MockComponent.displayName = "MockDynamic";
   return MockComponent;
@@ -54,5 +54,7 @@ describe("MarkdownTemplatePreview", () => {
     expect(screen.getByTestId("editor-page").textContent).toBe(expectedContent);
     expect(global.fetch).not.toHaveBeenCalled();
     expect(screen.queryByRole("alert")).toBeNull();
+    // 同梱の本文は自分たちが書いたものなので、信頼境界属性を付けない
+    expect(screen.getByTestId("editor-page").getAttribute("data-untrusted")).toBe("false");
   });
 });

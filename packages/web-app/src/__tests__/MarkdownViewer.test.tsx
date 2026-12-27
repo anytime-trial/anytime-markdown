@@ -17,7 +17,9 @@ jest.mock("../app/[locale]/providers", () => ({
 }));
 
 jest.mock("next/dynamic", () => () => {
-  const MockComponent = (props: any) => <div data-testid="editor-page" />;
+  const MockComponent = ({ untrustedContent }: Readonly<{ untrustedContent?: boolean }>) => (
+    <div data-testid="editor-page" data-untrusted={String(untrustedContent)} />
+  );
   MockComponent.displayName = "MockDynamic";
   return MockComponent;
 });
@@ -56,5 +58,16 @@ describe("MarkdownViewer", () => {
     render(<MarkdownViewer docKey="test.md" />);
     const editor = await screen.findByTestId("editor-page");
     expect(editor).toBeTruthy();
+  });
+
+  it("marks fetched content as untrusted", async () => {
+    // S3 の本文は他者が書き換えられる。表示部分を切り出しても境界の指定が落ちないことを確かめる
+    (global.fetch as jest.Mock).mockResolvedValue({
+      ok: true,
+      text: () => Promise.resolve("# Hello"),
+    });
+    render(<MarkdownViewer docKey="test.md" />);
+    const editor = await screen.findByTestId("editor-page");
+    expect(editor.getAttribute("data-untrusted")).toBe("true");
   });
 });

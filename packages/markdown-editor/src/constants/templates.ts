@@ -10,7 +10,7 @@ export interface MarkdownTemplate {
   builtin: boolean;
 }
 
-/** 全機能を紹介するテンプレートの本文を返す（画像は埋め込み済みで、外部の取得を伴わない） */
+/** 全機能を紹介するテンプレートの本文を返す（画像は埋め込み済み。PlantUML だけは、利用者の同意後に外部サーバで描画する） */
 export function getMarkdownAllTemplate(locale: string): string {
   return locale === "ja" ? markdownAllJa : markdownAllEn;
 }
