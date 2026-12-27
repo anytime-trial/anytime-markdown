@@ -172,6 +172,12 @@ function splitUnits(lines: readonly string[]): Unit[] {
   return units;
 }
 
+/** 囲みが閉じていない最後の塊の本文。閉じていれば null。 */
+function unclosedTail(lines: readonly string[], units: readonly Unit[]): string | null {
+  const last = units.at(-1);
+  return last?.unclosed ? lines.slice(last.start, last.end).join('\n') : null;
+}
+
 /** 両方の文書に 1 度だけ現れる同じ塊の組。対応を取り違えることが無い。順序が入れ替わっていれば使わない。 */
 function findAnchors(base: readonly Unit[], original: readonly Unit[]): Array<readonly [number, number]> {
   const uniqueIndexes = (units: readonly Unit[]): Map<string, number> => {
@@ -190,8 +196,7 @@ function findAnchors(base: readonly Unit[], original: readonly Unit[]): Array<re
 }
 
 /** 2 つの文書を、対応する区間に分ける。 */
-function alignSegments(baseLines: readonly string[], originalLines: readonly string[]): Segment[] {
-  const base = splitUnits(baseLines);
+function alignSegments(baseLines: readonly string[], base: readonly Unit[], originalLines: readonly string[]): Segment[] {
   const original = splitUnits(originalLines);
   const segments: Segment[] = [];
   const startOf = (units: readonly Unit[], i: number, length: number): number =>
@@ -434,11 +439,12 @@ export function createFormattingPreserver(original: string, baseline: string): (
   const baseLines = toLines(baseline);
   if (originalLines.join('\n') === baseLines.join('\n')) { return (edited) => toLines(edited).join('\n'); }
 
-  const segments = alignSegments(baseLines, originalLines);
+  // 書き出しが囲みを余分に出すことがある。読み込み直後から閉じていなければ、編集によるものではない
+  const baseUnits = splitUnits(baseLines);
+  const baseTail = unclosedTail(baseLines, baseUnits);
+  const segments = alignSegments(baseLines, baseUnits, originalLines);
   const boundaries = new Set(segments.flatMap((segment) => [segment.start, segment.end]));
   const hasBody = baseLines.some((line) => !isBlank(line));
-  // 書き出しが囲みを余分に出すことがある。読み込み直後から閉じていなければ、編集によるものではない
-  const baselineUnclosed = splitUnits(baseLines).at(-1)?.unclosed === true;
   const formattedLines = new Set(baseLines);
   // 整形で消えた参照リンクの定義。参照だけが残ると、リンクが切れる
   const droppedDefinitions = originalLines.filter((line) => LINK_DEFINITION.test(line) && !formattedLines.has(line));
@@ -459,7 +465,9 @@ export function createFormattingPreserver(original: string, baseline: string): (
     if (untouched.every((segment) => segment.start === segment.end)) { return asEdited; }
     // 編集でコードブロックなどに囲まれた区間は、表記もデータの一部になる。閉じていない囲みは後ろをすべて含む
     const editedUnits = splitUnits(editedLines);
-    if (editedUnits.at(-1)?.unclosed && !baselineUnclosed) { return null; }
+    const tail = unclosedTail(editedLines, editedUnits);
+    // 編集した囲みの後に、画面に出ない定義を戻すと、コードの中に入る
+    if (tail !== null && tail !== baseTail && (baseTail === null || droppedDefinitions.length > 0)) { return null; }
     const unitStarts = new Set(editedUnits.map((unit) => unit.start));
     const enclosed = untouched.some((segment) => {
       const first = baseLines.slice(segment.start, segment.end).findIndex((line) => !isBlank(line));

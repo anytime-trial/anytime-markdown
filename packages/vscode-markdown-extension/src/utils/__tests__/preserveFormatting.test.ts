@@ -141,6 +141,13 @@ describe('preserveFormatting', () => {
       expect(preserveFormatting(original, baseline, baseline.replace('first', 'first2'))).toBe(original.replace('__first__', '**first2**'));
     });
 
+    it('編集で囲みを開き直した時は、その中へ定義を戻さない', () => {
+      const original = '__first__ paragraph\n\n1. a\n   ```bash\n   x\n   ```\n2. b\n\n[r]: https://e.com\n';
+      const baseline = '**first** paragraph\n\n1. a\n\n   ```bash\n   x\n   ```\n   ```\n2. b\n';
+      const edited = '**first** paragraph\n\n~~~\nnew\n';
+      expect(preserveFormatting(original, baseline, edited)).toBe(edited);
+    });
+
     it('同じ行で閉じる HTML コメントの後は、元の表記を残す', () => {
       expect(preserveFormatting('<!-- x -->\n\n* a\n\ntail\n', '<!-- x -->\n\n- a\n\ntail\n', '<!-- x -->\n\n- a\n\ntail2\n'))
         .toBe('<!-- x -->\n\n* a\n\ntail2\n');
