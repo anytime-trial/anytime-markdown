@@ -19,6 +19,30 @@ describe('detectTrust', () => {
       .toEqual([{ kind: 'comment', startLine: 3, endLine: 5 }]);
   });
 
+  // 単独の CR もエディタは改行として読む。CR を 1 つ挟むだけで報告を外せないこと。
+  it('detects the trailing comment block written with lone CR', () => {
+    expect(detectTrust('# T\n\nbody\r<!-- comments\rnote\r-->\n').untrustedSegments)
+      .toEqual([{ kind: 'comment', startLine: 3, endLine: 3 }]);
+  });
+
+  it('closes a fence whose lines are separated by a lone CR', () => {
+    expect(detectTrust('~~~\r~~~\nhttps://evil.example/').untrustedSegments)
+      .toEqual([{ kind: 'embed', startLine: 2, endLine: 2 }]);
+  });
+
+  it('detects a standalone URL after a lone CR, at the LF-based line', () => {
+    expect(detectTrust('a\nbody\rhttps://evil.example/\nb').untrustedSegments)
+      .toEqual([{ kind: 'embed', startLine: 2, endLine: 2 }]);
+  });
+
+  it('keeps LF-based line numbers in a document mixing CR, CRLF and LF', () => {
+    expect(detectTrust('a\r\nx\ry\nhttps://example.com\r\n\n<!-- comments\r\nnote\n-->').untrustedSegments)
+      .toEqual([
+        { kind: 'embed', startLine: 3, endLine: 3 },
+        { kind: 'comment', startLine: 5, endLine: 7 },
+      ]);
+  });
+
   it('only accepts the last comment block followed by whitespace', () => {
     expect(detectTrust('# T\n<!-- comments\nx\n-->\nbody').untrustedSegments).toEqual([]);
     expect(detectTrust('# T\n<!-- comments\nx\n-->\nbody\n<!-- comments\ny\n-->').untrustedSegments)

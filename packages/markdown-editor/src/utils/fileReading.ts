@@ -1,3 +1,5 @@
+import { normalizeLineEndings } from "./sanitizeMarkdown";
+
 interface ReadFileResult {
   text: string;
   encoding: string;
@@ -41,6 +43,6 @@ export async function readFileAsText(file: File): Promise<ReadFileResult> {
     text = new TextDecoder("utf-8").decode(buffer.slice(bomLength));
   }
   const lineEnding = detectLineEnding(text);
-  const normalized = text.replaceAll("\r\n", "\n").replaceAll("\r", "\n");
+  const normalized = normalizeLineEndings(text);
   return { text: normalized, encoding, lineEnding };
 }
