@@ -131,6 +131,14 @@ describe("DEFAULT_SLASH_ITEMS", () => {
     expect(hits.map((i) => i.id)).toContain(expectedId);
   });
 
+  it.each([ja.MarkdownEditor, en.MarkdownEditor])("ウェルカムで案内するコマンドを検索できる", (messages) => {
+    const translate = (key: string) => (messages as Record<string, string>)[key] ?? key;
+    for (const [query, id] of [["table", "table"], ["mermaid", "mermaid"], ["markdownAll", "template-markdown-all"]]) {
+      const hits = filterVanillaSlashItems(DEFAULT_SLASH_ITEMS, query, translate);
+      expect(hits.map((item) => item.id)).toContain(id);
+    }
+  });
+
   it("クエリ template でテンプレート 4 件がヒットする", () => {
     const hits = filterVanillaSlashItems(DEFAULT_SLASH_ITEMS, "template", t);
     expect(hits.map((i) => i.id).sort()).toEqual([

@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Changed
+
+- "Clear Screen" in the editor context menu now asks for confirmation before clearing.
+
+### Fixed
+
+- Typing `/markdownAll` in the slash command menu now finds the full feature template. The welcome document mentioned it, but it did not match.
+
 ## [0.62.1] - 2026-12-26
 
 ### Fixed

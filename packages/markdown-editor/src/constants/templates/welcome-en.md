@@ -5,5 +5,5 @@
 Type `/` to try slash commands.\
 `/table` for tables, `/mermaid` for diagrams, `/markdownAll` for a full feature template.
 
-Switch between **Edit** / **Source** / **Review** modes using the toolbar buttons on the right.\
-Open the outline, comments, and settings from the side panel.
+Switch between **Edit** / **Source** / **Review** modes using the toolbar (the menu at the top right of the editor in VS Code).\
+Open the outline and comments from the side panel.

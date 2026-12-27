@@ -131,6 +131,13 @@ function clickItemByLabel(label: string): void {
   item?.click();
 }
 
+function clickClearConfirmation(label: string): void {
+  const button = Array.from(document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button'))
+    .find((item) => item.textContent === label);
+  expect(button).toBeDefined();
+  button?.click();
+}
+
 /** contextmenu を dom に対して発火する。 */
 function fireContextMenu(dom: HTMLElement): void {
   dom.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: 100, clientY: 200, cancelable: true }));
@@ -337,13 +344,37 @@ describe("createEditorContextMenu", () => {
     expect(copy?.getAttribute("aria-disabled")).not.toBe("true");
   });
 
-  it("clearScreen クリックで editor.chain().clearContent().run() を呼びメニューを閉じる", () => {
+  it("編集不可のエディタでは clearScreen が確認を出さずに閉じる", () => {
+    const m = createMockEditor({ isEditable: false });
+    document.body.appendChild(m.dom);
+    handle = createEditorContextMenu({ editor: m.editor, t, currentMode: "wysiwyg" });
+
+    fireContextMenu(m.dom);
+    clickItemByLabel("clearScreen");
+
+    expect(queryMenu()).toBeNull();
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(m.commands).not.toContain("clearContent");
+  });
+
+  it.each([false, true])("clearScreen の確定が %s の場合の本文とコメントを確認する", async (confirmed) => {
     const m = createMockEditor();
     document.body.appendChild(m.dom);
     handle = createEditorContextMenu({ editor: m.editor, t, currentMode: "wysiwyg" });
 
     fireContextMenu(m.dom);
     clickItemByLabel("clearScreen");
+
+    expect(m.commands).not.toContain("clearContent");
+    expect(queryMenu()).toBeNull();
+    clickClearConfirmation(confirmed ? "clearScreenConfirmOk" : "clearScreenConfirmCancel");
+    await Promise.resolve();
+
+    if (!confirmed) {
+      expect(m.commands).not.toContain("clearContent");
+      expect(m.initCommentsCalls).toHaveLength(0);
+      return;
+    }
 
     expect(m.commands).toContain("clearContent");
     expect(m.commands).toContain("run");
@@ -354,23 +385,7 @@ describe("createEditorContextMenu", () => {
     expect(queryMenu()).toBeNull(); // 閉じている
   });
 
-  it("source モードの clearScreen ではコメント初期化を呼ばない", () => {
-    const m = createMockEditor();
-    const ta = document.createElement("textarea");
-    document.body.appendChild(ta);
-    handle = createEditorContextMenu({
-      editor: m.editor,
-      t,
-      currentMode: "source",
-      extraContainer: ta,
-      sourceTextarea: ta,
-    });
-    fireContextMenu(ta);
-    clickItemByLabel("clearScreen");
-    expect(m.initCommentsCalls.length).toBe(0);
-  });
-
-  it("source モードの clearScreen は textarea を空にし input を発火する", () => {
+  it.each([false, true])("source モードで clearScreen の確定が %s の場合の textarea を確認する", async (confirmed) => {
     const m = createMockEditor();
     const ta = document.createElement("textarea");
     ta.value = "hello";
@@ -388,8 +403,13 @@ describe("createEditorContextMenu", () => {
     fireContextMenu(ta);
     clickItemByLabel("clearScreen");
 
-    expect(ta.value).toBe("");
-    expect(inputFired).toBeGreaterThanOrEqual(1);
+    expect(ta.value).toBe("hello");
+    clickClearConfirmation(confirmed ? "clearScreenConfirmOk" : "clearScreenConfirmCancel");
+    await Promise.resolve();
+
+    expect(ta.value).toBe(confirmed ? "" : "hello");
+    expect(inputFired).toBe(confirmed ? 1 : 0);
+    expect(m.initCommentsCalls).toHaveLength(0);
   });
 
   it("source モードの copy は選択テキストをクリップボードに書く", () => {
