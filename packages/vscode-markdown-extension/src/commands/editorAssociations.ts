@@ -10,8 +10,8 @@
 export const MARKDOWN_PATTERNS = ['*.md', '*.markdown'] as const;
 
 export type EditorAssociationsMerge =
-  /** 書き込む値がある。 */
-  | { readonly kind: 'update'; readonly value: Record<string, string> }
+  /** 書き込む値がある。replaced は、別のエディタを向いていて置き換えることになる関連付け（元へ戻す案内に使う）。 */
+  | { readonly kind: 'update'; readonly value: Record<string, string>; readonly replaced: Record<string, string> }
   /** すでに対象のパターンがすべて viewType を向いている。 */
   | { readonly kind: 'unchanged' }
   /** 現在の値が想定外の形（旧形式の配列など）で、上書きすると利用者の設定を失う。 */
@@ -31,6 +31,11 @@ export function mergeEditorAssociations(current: unknown, viewType: string): Edi
   const base: Record<string, string> = current ?? {};
   if (MARKDOWN_PATTERNS.every((pattern) => base[pattern] === viewType)) {return { kind: 'unchanged' };}
   const value: Record<string, string> = { ...base };
-  for (const pattern of MARKDOWN_PATTERNS) {value[pattern] = viewType;}
-  return { kind: 'update', value };
+  const replaced: Record<string, string> = {};
+  for (const pattern of MARKDOWN_PATTERNS) {
+    const previous = base[pattern];
+    if (previous !== undefined && previous !== viewType) {replaced[pattern] = previous;}
+    value[pattern] = viewType;
+  }
+  return { kind: 'update', value, replaced };
 }

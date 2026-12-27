@@ -412,6 +412,47 @@ describe("createEditorContextMenu", () => {
     expect(m.initCommentsCalls).toHaveLength(0);
   });
 
+  // リグレッション: 確認中にモードが変わると、開いた時点の対象（隠れている側）だけを消していた。
+  it("clearScreen の確認中にソースモードへ切り替わったら、本文を消さない", async () => {
+    const m = createMockEditor();
+    const ta = document.createElement("textarea");
+    ta.value = "hello";
+    document.body.appendChild(ta);
+    handle = createEditorContextMenu({ editor: m.editor, t, currentMode: "wysiwyg" });
+
+    fireContextMenu(m.dom);
+    clickItemByLabel("clearScreen");
+    handle.update({ currentMode: "source", sourceTextarea: ta });
+    clickClearConfirmation("clearScreenConfirmOk");
+    await Promise.resolve();
+
+    expect(m.initCommentsCalls).toHaveLength(0);
+    expect(ta.value).toBe("hello");
+  });
+
+  it("clearScreen の確認中に編集モードへ切り替わったら、古い textarea を消さない", async () => {
+    const m = createMockEditor();
+    const ta = document.createElement("textarea");
+    ta.value = "hello";
+    document.body.appendChild(ta);
+    handle = createEditorContextMenu({
+      editor: m.editor,
+      t,
+      currentMode: "source",
+      extraContainer: ta,
+      sourceTextarea: ta,
+    });
+
+    fireContextMenu(ta);
+    clickItemByLabel("clearScreen");
+    handle.update({ currentMode: "wysiwyg", sourceTextarea: null });
+    clickClearConfirmation("clearScreenConfirmOk");
+    await Promise.resolve();
+
+    expect(ta.value).toBe("hello");
+    expect(m.initCommentsCalls).toHaveLength(0);
+  });
+
   it("source モードの copy は選択テキストをクリップボードに書く", () => {
     const writeText = jest.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, "clipboard", {

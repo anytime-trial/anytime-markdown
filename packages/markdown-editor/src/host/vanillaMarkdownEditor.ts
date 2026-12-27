@@ -111,6 +111,9 @@ import {
   type VanillaEditorMode,
 } from "./sourceModeController";
 import { createVanillaEditorHost } from "./vanillaEditorHost";
+
+/** エディタのモード。ホスト（VS Code 拡張の webview など）が同じ定義を使えるよう公開する。 */
+export type { VanillaEditorMode } from "./sourceModeController";
 import {
   createAutoReloadController,
   installVSCodeContentSync,

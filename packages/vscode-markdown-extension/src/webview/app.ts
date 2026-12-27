@@ -768,6 +768,8 @@ function installLinkInterception(): void {
     if (shouldOpenInternalLink({
       mode: currentMode,
       eventType: e.type,
+      button: e.button,
+      detail: e.detail,
       ctrlKey: e.ctrlKey,
       metaKey: e.metaKey,
     })) {

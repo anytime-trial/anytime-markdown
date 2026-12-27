@@ -139,6 +139,10 @@ export const HOST_TEXT = {
     ja: 'Anytime Markdown: Markdown（*.md / *.markdown）の既定のエディタにしました。戻すには、設定 workbench.editorAssociations から該当の行を消してください。',
     en: 'Anytime Markdown: Set as the default editor for Markdown (*.md / *.markdown). To revert, remove the entries from the workbench.editorAssociations setting.',
   },
+  defaultEditorReplaced: {
+    ja: 'Anytime Markdown: Markdown（*.md / *.markdown）の既定のエディタにしました。これまでの関連付けは {0} でした。戻すには、設定 workbench.editorAssociations をこの値に書き戻してください。',
+    en: 'Anytime Markdown: Set as the default editor for Markdown (*.md / *.markdown). The previous associations were {0}. To revert, restore these values in the workbench.editorAssociations setting.',
+  },
   defaultEditorAlready: {
     ja: 'Anytime Markdown: すでに Markdown の既定のエディタです。',
     en: 'Anytime Markdown: Already the default editor for Markdown.',

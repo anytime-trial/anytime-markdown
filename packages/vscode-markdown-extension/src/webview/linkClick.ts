@@ -1,3 +1,5 @@
+import type { VanillaEditorMode } from '@anytime-markdown/markdown-editor/host/mount';
+
 /**
  * webview のリンククリック判定（純粋ロジック）。
  *
@@ -26,24 +28,42 @@ export function isInternalLink(href: string | null): href is string {
   return true;
 }
 
-export type LinkClickMode = 'wysiwyg' | 'readonly' | 'review' | 'source';
+/** エディタのモード。定義はエディタ本体と共有する。 */
+export type LinkClickMode = VanillaEditorMode;
 
-/** 横取りした内部リンクのイベントでファイルを開くか。 */
+/**
+ * 横取りした内部リンクのイベントでファイルを開くか。
+ *
+ * ダブルクリックは click（detail 1）→ click（detail 2）→ dblclick の順に届く。
+ * どの組み合わせでも、この一連のうち開くのは 1 回だけにする。
+ */
 export function shouldOpenInternalLink({
   mode,
   eventType,
+  button,
+  detail,
   ctrlKey,
   metaKey,
 }: {
   mode: LinkClickMode;
   eventType: string;
+  /** MouseEvent.button。0 = 主ボタン、1 = 中ボタン、2 = 右ボタン。 */
+  button: number;
+  /** MouseEvent.detail。連続クリックの回数。 */
+  detail: number;
   ctrlKey: boolean;
   metaKey: boolean;
 }): boolean {
-  if (eventType === 'auxclick') {return true;}
-  if (mode === 'review' || mode === 'readonly') {return eventType === 'click';}
+  // auxclick は右ボタン（コンテキストメニュー）でも届く。開くのは中ボタンだけにする。
+  if (eventType === 'auxclick') {return button === 1;}
+  const opensOnPlainClick = mode === 'review' || mode === 'readonly';
   const modified = ctrlKey || metaKey;
-  // 修飾キー付きのダブルクリックは 1 回目の click で開く。dblclick でも開くと 2 回開く。
-  if (eventType === 'dblclick') {return !modified;}
-  return eventType === 'click' && modified;
+  if (eventType === 'click') {
+    // 連続クリックの 2 回目以降は、1 回目で開いているので開かない。
+    if (detail > 1) {return false;}
+    return opensOnPlainClick || modified;
+  }
+  // dblclick で開くのは、1 回目の click で開いていない場合（編集できるモードの修飾キーなし）だけ。
+  if (eventType === 'dblclick') {return !opensOnPlainClick && !modified;}
+  return false;
 }

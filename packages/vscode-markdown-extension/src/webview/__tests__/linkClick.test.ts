@@ -28,29 +28,64 @@ describe('isInternalLink', () => {
 });
 
 describe('shouldOpenInternalLink', () => {
-  // 期待値の順序は修飾キーなし、Ctrl、Cmd、Ctrl + Cmd。
-  // 修飾キー付きのダブルクリックは、1 回目の click で既に開いているので dblclick では開かない。
+  const NO_MODIFIER = { ctrlKey: false, metaKey: false };
+  const CTRL = { ctrlKey: true, metaKey: false };
+  const CMD = { ctrlKey: false, metaKey: true };
+  const single = { button: 0, detail: 1 };
+
+  describe.each(['wysiwyg', 'source'] as const)('編集できるモード（%s）', (mode) => {
+    it('通常のクリックでは開かない', () => {
+      expect(shouldOpenInternalLink({ mode, eventType: 'click', ...single, ...NO_MODIFIER })).toBe(false);
+    });
+
+    it.each([['Ctrl', CTRL], ['Cmd', CMD]])('%s クリックで開く', (_label, keys) => {
+      expect(shouldOpenInternalLink({ mode, eventType: 'click', ...single, ...keys })).toBe(true);
+    });
+
+    it('修飾キーなしのダブルクリックで開く', () => {
+      expect(shouldOpenInternalLink({ mode, eventType: 'dblclick', button: 0, detail: 2, ...NO_MODIFIER })).toBe(true);
+    });
+  });
+
+  describe.each(['review', 'readonly'] as const)('編集できないモード（%s）', (mode) => {
+    it('通常のクリックで開く', () => {
+      expect(shouldOpenInternalLink({ mode, eventType: 'click', ...single, ...NO_MODIFIER })).toBe(true);
+    });
+
+    it('dblclick では開かない（1 回目の click で開いている）', () => {
+      expect(shouldOpenInternalLink({ mode, eventType: 'dblclick', button: 0, detail: 2, ...NO_MODIFIER })).toBe(false);
+    });
+  });
+
+  // ダブルクリックは click（detail 1）→ click（detail 2）→ dblclick の順に届く。
+  // どのモード・修飾キーでも、この 3 つのうち開くのは 1 回だけであること。
   it.each([
-    ['wysiwyg', 'click', [false, true, true, true]],
-    ['wysiwyg', 'dblclick', [true, false, false, false]],
-    ['wysiwyg', 'auxclick', [true, true, true, true]],
-    ['source', 'click', [false, true, true, true]],
-    ['source', 'dblclick', [true, false, false, false]],
-    ['source', 'auxclick', [true, true, true, true]],
-    ['review', 'click', [true, true, true, true]],
-    ['review', 'dblclick', [false, false, false, false]],
-    ['review', 'auxclick', [true, true, true, true]],
-    ['readonly', 'click', [true, true, true, true]],
-    ['readonly', 'dblclick', [false, false, false, false]],
-    ['readonly', 'auxclick', [true, true, true, true]],
-  ] as const)('%s の %s で内部リンクを開くか', (mode, eventType, expected) => {
-    const modifiers = [
-      { ctrlKey: false, metaKey: false },
-      { ctrlKey: true, metaKey: false },
-      { ctrlKey: false, metaKey: true },
-      { ctrlKey: true, metaKey: true },
+    ['wysiwyg', NO_MODIFIER],
+    ['wysiwyg', CTRL],
+    ['wysiwyg', CMD],
+    ['source', CTRL],
+    ['review', NO_MODIFIER],
+    ['review', CTRL],
+    ['readonly', NO_MODIFIER],
+    ['readonly', CMD],
+  ] as const)('%s でダブルクリックしても 1 回だけ開く（修飾キー: %j）', (mode, keys) => {
+    const sequence = [
+      { eventType: 'click', button: 0, detail: 1 },
+      { eventType: 'click', button: 0, detail: 2 },
+      { eventType: 'dblclick', button: 0, detail: 2 },
     ];
-    expect(modifiers.map((keys) => shouldOpenInternalLink({ mode, eventType, ...keys })))
-      .toEqual(expected);
+    const opened = sequence.filter((event) => shouldOpenInternalLink({ mode, ...event, ...keys }));
+    expect(opened).toHaveLength(1);
+  });
+
+  describe.each(['wysiwyg', 'source', 'review', 'readonly'] as const)('auxclick（%s）', (mode) => {
+    it('中ボタンで開く', () => {
+      expect(shouldOpenInternalLink({ mode, eventType: 'auxclick', button: 1, detail: 1, ...NO_MODIFIER })).toBe(true);
+    });
+
+    // リグレッション: 右クリック（コンテキストメニュー）でも auxclick が届き、ファイルが開いていた。
+    it('右ボタンでは開かない', () => {
+      expect(shouldOpenInternalLink({ mode, eventType: 'auxclick', button: 2, detail: 1, ...NO_MODIFIER })).toBe(false);
+    });
   });
 });

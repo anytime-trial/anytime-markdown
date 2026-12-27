@@ -34,7 +34,13 @@ async function writeDefaultEditorAssociation(viewType: string): Promise<void> {
   }
   try {
     await config.update(ASSOCIATIONS_KEY, merge.value, vscode.ConfigurationTarget.Global);
-    void vscode.window.showInformationMessage(hostText(locale, 'defaultEditorSet'));
+    const replaced = Object.entries(merge.replaced).map(([pattern, editor]) => `"${pattern}": "${editor}"`);
+    // 別のエディタを置き換えたときは、行を消しても元へ戻らない。置き換える前の値を知らせる。
+    void vscode.window.showInformationMessage(
+      replaced.length > 0
+        ? hostText(locale, 'defaultEditorReplaced', replaced.join(', '))
+        : hostText(locale, 'defaultEditorSet'),
+    );
   } catch (err) {
     MarkdownLogger.error(`既定のエディタの設定に失敗: ${err instanceof Error ? (err.stack ?? err.message) : String(err)}`);
     void vscode.window.showErrorMessage(

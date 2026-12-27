@@ -23,6 +23,7 @@ import {
   type AgentEditTarget,
 } from '../utils/agentEditLedger';
 import { MarkdownLogger } from '../utils/MarkdownLogger';
+import { hostLocale } from '../utils/hostLocale';
 import { hostText, type HostTextKey } from '../utils/hostText';
 import { CompareTargets, withLineEnding } from './compareTarget';
 import { EditorSyncState } from './editorSyncState';
@@ -251,11 +252,7 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
         ? 'light' : 'dark';
     };
 
-    const resolveLanguage = (): 'en' | 'ja' => {
-      const config = vscode.workspace.getConfiguration('anytimeMarkdown');
-      const lang = config.get<string>('language', 'auto');
-      return resolveLocale(lang, vscode.env.language);
-    };
+    const resolveLanguage = hostLocale;
     const text = (key: HostTextKey, ...args: Array<string | number>): string =>
       hostText(resolveLanguage(), key, ...args);
 

@@ -13,6 +13,7 @@ describe('mergeEditorAssociations', () => {
     expect(mergeEditorAssociations(undefined, VIEW_TYPE)).toEqual({
       kind: 'update',
       value: { '*.md': VIEW_TYPE, '*.markdown': VIEW_TYPE },
+      replaced: {},
     });
   });
 
@@ -20,13 +21,24 @@ describe('mergeEditorAssociations', () => {
     expect(mergeEditorAssociations({ '*.ipynb': 'jupyter-notebook' }, VIEW_TYPE)).toEqual({
       kind: 'update',
       value: { '*.ipynb': 'jupyter-notebook', '*.md': VIEW_TYPE, '*.markdown': VIEW_TYPE },
+      replaced: {},
     });
   });
 
-  it('別のエディタに向いた *.md を置き換える', () => {
+  // 利用者が元へ戻せるよう、置き換える前の関連付けを返す（通知で案内する）。
+  it('別のエディタに向いた *.md を置き換え、置き換える前の値を返す', () => {
     expect(mergeEditorAssociations({ '*.md': 'default' }, VIEW_TYPE)).toEqual({
       kind: 'update',
       value: { '*.md': VIEW_TYPE, '*.markdown': VIEW_TYPE },
+      replaced: { '*.md': 'default' },
+    });
+  });
+
+  it('片方だけすでに向いているとき、その分は置き換えた扱いにしない', () => {
+    expect(mergeEditorAssociations({ '*.md': VIEW_TYPE, '*.markdown': 'other.editor' }, VIEW_TYPE)).toEqual({
+      kind: 'update',
+      value: { '*.md': VIEW_TYPE, '*.markdown': VIEW_TYPE },
+      replaced: { '*.markdown': 'other.editor' },
     });
   });
 

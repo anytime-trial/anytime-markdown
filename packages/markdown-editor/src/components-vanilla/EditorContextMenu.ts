@@ -436,6 +436,9 @@ export function createEditorContextMenu(
       cancelLabel: t("clearScreenConfirmCancel"),
     }).then((ok) => {
       if (!ok || targetEditor.isDestroyed || !targetEditor.isEditable) return;
+      // 確認中にモードやエディタが変わったら消さない。開いた時点の対象を消すと、
+      // 隠れている側だけが空になり、画面と保存内容が食い違う。
+      if (editor !== targetEditor || isSourceMode() !== sourceMode || sourceTextarea !== textarea) return;
       if (sourceMode && textarea) {
         setTextareaValue(textarea, "");
       } else {
