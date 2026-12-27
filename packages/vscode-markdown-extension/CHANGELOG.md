@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.31.0] - 2026-12-27
+
 ### Added
 
 - Added the `anytimeMarkdown.formatOnOpen` setting (off by default), which controls automatic formatting when Markdown is opened.
@@ -19,7 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Editing no longer changes the notation of the parts you did not touch (list markers, table spacing, and so on). Previously, a single-character edit saved formatting for the whole document. Turn on `anytimeMarkdown.formatOnOpen` to restore the previous behavior.
 - In Edit mode, links to other files open with Ctrl/Cmd+click or a double click. A plain click only places the cursor, so you can edit the link text. Review mode and read-only mode still open links with a plain click.
 - Notifications and the status bar now follow the `anytimeMarkdown.language` setting and the VS Code display language. They used to mix Japanese and English. Notifications about MCP server registration are still in Japanese.
-- All commands are now under the "Anytime Markdown" category. The editor appears as "Anytime Markdown" in the "Reopen Editor With" list.
+- All commands are now under the "Anytime Markdown" category, and their titles are in Japanese when VS Code is in Japanese. The editor appears as "Anytime Markdown" in the "Reopen Editor With" list. In Japanese, the Timeline view is now named "タイムライン".
 - "Compare with this commit" no longer appears in the Command Palette. Click a commit in the Timeline view to use it.
 
 ### Fixed
@@ -29,6 +31,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - The description of `anytimeMarkdown.fontSize` said that 0 uses the VS Code default. It now says that 0 uses the editor default (17px), which is what happens.
 - The cursor position in the status bar had a "Go to Line" tooltip but did nothing when clicked. The tooltip was removed.
 - The "History and commit comparison" steps in the README now match the actual operations.
+- In files with CRLF line endings, the front matter of AI notes and code blocks in the note graph were not recognized. The right side of compare mode is now saved with the line endings it was loaded with.
+- The status bar now shows the document's own line ending for files with CRLF line endings.
+- The bundled MCP server (mcp-markdown) missed image annotations in files with CRLF line endings, and untrusted sections (such as comments) in files with CRLF or CR line endings.
 
 ### Editor Core (markdown-editor / markdown-rich-editor)
 
@@ -36,6 +41,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Typing `/markdownAll` in the slash command menu now finds the full feature template. The welcome document mentioned it, but it did not match.
 - The welcome document now describes operations that also apply to VS Code.
 - Removed disabled and unassigned keys from the keyboard shortcut list definition.
+- Documents with CRLF line endings no longer show lines containing only `\` in place of blank lines and code block lines. The compare view no longer marks every line as changed, and pasted text no longer keeps CR characters.
+- Comments, image annotations and GIF settings are now read again when a document is opened or changes externally. Previously, the next save could revert or drop them.
 
 ## [1.30.2] - 2026-12-26
 

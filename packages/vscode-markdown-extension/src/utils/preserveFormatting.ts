@@ -17,7 +17,7 @@ import { diffArrays } from 'diff';
 /** 差分の計算を打ち切る時間。超えたら合成せず edited を使う。 */
 const DIFF_TIMEOUT_MS = 1000;
 
-const FENCE = /^(?:[\s>]|[-*+]\s|\d{1,9}[.)]\s)*(`{3,}(?!.*`)|~{3,}|\$\$\s*$)/;
+const FENCE = /^(?:[\s>]|[-*+]\s|\d{1,9}[.)]\s)*(`{3,}(?!`)(?!.*`)|~{3,}|\$\$\s*$)/;
 /** 中の記号も空行もそのまま表示される HTML の始まりと、対応する終わり。 */
 const RAW_HTML_OPEN = /^(?:[\s>]|[-*+]\s|\d{1,9}[.)]\s)*<(?:(?:pre|script|style|textarea)(?=[\s>]|$)|!--)/i;
 const RAW_HTML_CLOSE = /<\/(?:pre|script|style|textarea)>/i;
