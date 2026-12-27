@@ -1,30 +1,13 @@
 'use client';
 
-// barrel ではなく用途別の公開 subpath を使う（barrel は appLowlight 等まで再エクスポートするため、
-// 設定 1 つのためにエディタ全体のモジュールグラフを起動してしまう）。
-import { DEFAULT_SETTINGS } from '@anytime-markdown/markdown-editor/settings';
-import { createMarkdownT } from '@anytime-markdown/markdown-editor/i18n/translator';
 import type { MeasurePreset } from '@anytime-markdown/markdown-editor/utils/measure-preset';
 import { Alert, Box, Button, CircularProgress } from '@mui/material';
-import { useTheme } from '@mui/material/styles';
-import useMediaQuery from '@mui/material/useMediaQuery';
-import dynamic from 'next/dynamic';
 import { useTranslations } from 'next-intl';
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { useLocaleSwitch } from '../LocaleProvider';
-import { usePreset, useThemeMode } from '../providers';
-import { EmbedProvidersBoundary } from '../providers/EmbedProvidersBoundary';
+import MarkdownContentView from './MarkdownContentView';
 import StaticMarkdownHtml from './StaticMarkdownHtml';
-
-/**
- * サーバ生成の本文 HTML を、対話ビューアが立ち上がるまでの表示として配る。
- *
- * context を経由するのは、`next/dynamic` の `loading` がモジュールスコープで固定され、
- * 呼び出し側から props を渡せないため。ここを spinner のままにすると、チャンク取得の間だけ
- * 一度描画した本文がスピナーへ差し替わる（内容が消えて見える）。
- */
-const StaticBodyContext = createContext<string | null>(null);
 
 /** 本文取得の失敗を、どのキー・どの経路で落ちたかが分かる形で残す */
 function logContentFetchFailure(docKey: string, apiPath: string, cause: unknown): void {
@@ -33,37 +16,6 @@ function logContentFetchFailure(docKey: string, apiPath: string, cause: unknown)
     cause instanceof Error ? cause.stack : cause,
   );
 }
-
-/**
- * サーバ生成の本文があればそれを、無ければスピナーを出す。
- * 「読み込み中」の表示が 2 系統（本文 fetch 中とチャンク取得中）あるため、両方でこれを使う。
- */
-const ViewerLoading = () => {
-  const staticHtml = useContext(StaticBodyContext);
-  if (staticHtml) return <StaticMarkdownHtml html={staticHtml} />;
-  return (
-    <Box
-      sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '60vh' }}
-      role="status"
-      aria-busy="true"
-      data-state="loading"
-    >
-      <CircularProgress aria-label="Loading viewer" />
-    </Box>
-  );
-};
-
-// 脱React G4: vanilla orchestrator（rich codeblock 注入版）へ一本化
-const VanillaRichMarkdownEditor = dynamic(() => import('./VanillaRichMarkdownEditor'), {
-  ssr: false,
-  loading: ViewerLoading,
-});
-
-// read-only・最小（chromeless）表示用の Web Component ラッパ（minimal 指定時に使用）。
-const VanillaMarkdownView = dynamic(() => import('./VanillaMarkdownView'), {
-  ssr: false,
-  loading: ViewerLoading,
-});
 
 interface MarkdownViewerProps {
   /** S3 ドキュメントキー（デコード済み、例: "docs/markdownAll/markdownAll.ja.md"） */
@@ -97,18 +49,7 @@ interface MarkdownViewerProps {
 
 export default function MarkdownViewer({ docKey, docKeyByLocale, minHeight = '60vh', editorHeight, noScroll, contentApiPath = '/api/docs/content', showFrontmatter, bottomOffset: _bottomOffset, fallbackDocKey, minimal, measure, staticHtml }: Readonly<MarkdownViewerProps>) {
   const t = useTranslations('Landing');
-  const { themeMode, setThemeMode } = useThemeMode();
-  const { presetName, setPresetName } = usePreset();
-  const { locale, setLocale } = useLocaleSwitch();
-  const muiTheme = useTheme();
-  const isBelowMd = useMediaQuery(muiTheme.breakpoints.down('md'));
-  const vanillaT = useMemo(() => createMarkdownT('MarkdownEditor', locale), [locale]);
-  // measure（本文カラム幅）指定時のみ settings を上書きする。安定参照のため memo 化し
-  // mount の不要な再適用を防ぐ（未指定時は undefined＝既定 standard）。
-  const editorSettings = useMemo(
-    () => (measure ? { ...DEFAULT_SETTINGS, measure } : undefined),
-    [measure],
-  );
+  const { locale } = useLocaleSwitch();
 
   // ロケールに応じた docKey を決定
   const resolvedDocKey = docKeyByLocale?.[locale] ?? docKey;
@@ -195,38 +136,19 @@ export default function MarkdownViewer({ docKey, docKeyByLocale, minHeight = '60
     );
   }
 
-  // minimal 時は read-only・chromeless の `<anytime-markdown-view>` 経由（report 記事等）。
-  const EditorComponent = minimal ? VanillaMarkdownView : VanillaRichMarkdownEditor;
-
+  // S3 本文は他者が書き換えられる領域なので、本文ノードへ data-untrusted-content を付ける（境界属性。サニタイズの代替ではない）
   return (
-    <StaticBodyContext.Provider value={staticHtml ?? null}>
-    {/* data-state: design.md 11.3 の状態属性。信頼境界属性は本文ノード側に付ける（untrustedContent） */}
-    <Box sx={{ minHeight, overflow: 'hidden' }} data-state="idle">
-      <EmbedProvidersBoundary>
-      {/* 脱React G4: bottomOffset は vanilla 未対応（fixedEditorHeight で代替）。 */}
-      {/* S3 本文は他者が書き換えられる領域なので、本文ノードへ data-untrusted-content を付ける（境界属性。サニタイズの代替ではない） */}
-      <EditorComponent
-        untrustedContent
-        key={editorKeyRef.current}
-        t={vanillaT}
-        locale={locale}
-        initialContent={content}
-        readOnly
-        hideStatusBar
-        noScroll={noScroll}
-        settings={editorSettings}
-        fixedEditorHeight={editorHeight}
-        initialFontSize={isBelowMd ? 14 : undefined}
-        defaultBlockAlign="left"
-        themeMode={themeMode}
-        onThemeModeChange={setThemeMode}
-        presetName={presetName}
-        onPresetChange={setPresetName}
-        onLocaleChange={setLocale}
-        showFrontmatter={showFrontmatter}
-      />
-      </EmbedProvidersBoundary>
-    </Box>
-    </StaticBodyContext.Provider>
+    <MarkdownContentView
+      content={content}
+      contentKey={editorKeyRef.current}
+      untrustedContent
+      minHeight={minHeight}
+      editorHeight={editorHeight}
+      noScroll={noScroll}
+      showFrontmatter={showFrontmatter}
+      minimal={minimal}
+      measure={measure}
+      staticHtml={staticHtml}
+    />
   );
 }

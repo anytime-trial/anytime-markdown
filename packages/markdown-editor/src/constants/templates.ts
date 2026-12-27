@@ -10,13 +10,18 @@ export interface MarkdownTemplate {
   builtin: boolean;
 }
 
+/** 全機能を紹介するテンプレートの本文を返す（画像は埋め込み済み。PlantUML だけは、利用者の同意後に外部サーバで描画する） */
+export function getMarkdownAllTemplate(locale: string): string {
+  return locale === "ja" ? markdownAllJa : markdownAllEn;
+}
+
 /** 言語に応じたビルトインテンプレート一覧を返す */
 export function getBuiltinTemplates(locale: string): MarkdownTemplate[] {
   return [
     {
       id: "markdown-all",
       name: "markdownAll",
-      content: locale === "ja" ? markdownAllJa : markdownAllEn,
+      content: getMarkdownAllTemplate(locale),
       builtin: true,
     },
     {
