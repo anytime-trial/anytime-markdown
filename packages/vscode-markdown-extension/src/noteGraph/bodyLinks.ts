@@ -10,7 +10,7 @@
  */
 
 // 3 連以上の ``` / ~~~ フェンス（GFM の可変長フェンスに対応）。
-const FENCED_CODE_RE = /(^|\n)(`{3,}|~{3,})[\s\S]*?\n\2[ \t]*(?=\n|$)/g;
+const FENCED_CODE_RE = /(^|\n)(`{3,}|~{3,})[\s\S]*?\n\2[ \t]*(?=\r?\n|$)/g;
 const INLINE_CODE_RE = /`[^`\n]*`/g;
 // 画像でない（直前が `!` でない）markdown リンク。target をキャプチャ。
 const LINK_RE = /(!?)\[[^\]]*\]\(([^)]+)\)/g;

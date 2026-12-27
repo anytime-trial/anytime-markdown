@@ -59,6 +59,16 @@ describe('getImageAnnotations', () => {
     expect(result.skipped).toEqual([]);
   });
 
+  it('CRLF の文書でも、LF の時と同じ注記と行番号を返す', async () => {
+    const md = ['# 画面', '', '![ヘッダ部](images/a.png)'].join('\n') + block([['img0:images/a.png', [rect('r1')]]]);
+    const lf = await getImageAnnotations({ path: write('lf.md', md) }, root);
+    const crlf = await getImageAnnotations({ path: write('crlf.md', md.replaceAll('\n', '\r\n')) }, root);
+
+    expect(crlf.images).toHaveLength(1);
+    expect(crlf.images[0]).toMatchObject({ index: 0, src: 'images/a.png', line: 3, annotations: [{ id: 'r1' }] });
+    expect({ ...crlf, path: '' }).toEqual({ ...lf, path: '' });
+  });
+
   it('コードブロック内の画像記法とフロントマターは数えない', async () => {
     const md = ['---', 'title: x', '---', '```', '![no](images/b.png)', '```', '![yes](images/a.png)'].join('\n')
       + block([['img0:images/a.png', [rect('r1')]]]);

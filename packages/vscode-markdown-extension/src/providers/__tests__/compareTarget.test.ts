@@ -1,4 +1,40 @@
-import { CompareTarget, CompareTargets } from '../compareTarget';
+import { CompareTarget, CompareTargets, withLineEnding } from '../compareTarget';
+
+describe('withLineEnding', () => {
+  it('writes LF content back with the CRLF the file was read with', () => {
+    expect(withLineEnding('a\nb\n', '\r\n')).toBe('a\r\nb\r\n');
+  });
+
+  it('does not double the CR of content that is already CRLF', () => {
+    expect(withLineEnding('a\r\nb\n', '\r\n')).toBe('a\r\nb\r\n');
+  });
+
+  it('writes LF for an LF file even if CRLF slipped in', () => {
+    expect(withLineEnding('a\r\nb', '\n')).toBe('a\nb');
+  });
+
+  it('leaves the content alone when the line ending is unknown', () => {
+    expect(withLineEnding('a\r\nb\n', null)).toBe('a\r\nb\n');
+  });
+});
+
+describe('CompareTarget line ending', () => {
+  it('remembers the line ending of the file chosen for comparison', () => {
+    const target = new CompareTarget<string>();
+    target.startWithFile('file:///a.md', 'utf8', '\r\n');
+    expect(target.getSaveEol()).toBe('\r\n');
+  });
+
+  it('forgets the line ending with the save destination', () => {
+    const target = new CompareTarget<string>();
+    target.startWithFile('file:///a.md', 'utf8', '\r\n');
+    target.clearSaveDestination();
+    expect(target.getSaveEol()).toBeNull();
+    target.startWithFile('file:///a.md', 'utf8', '\r\n');
+    target.startWithContent('commit content');
+    expect(target.getSaveEol()).toBeNull();
+  });
+});
 
 describe('CompareTarget', () => {
   it('returns the file chosen for comparison as the save destination', () => {

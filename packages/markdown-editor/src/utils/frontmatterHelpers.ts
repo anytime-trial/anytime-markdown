@@ -7,7 +7,7 @@
 
 import { extractImageAnnotationBlock } from "../types/imageAnnotation";
 import { type InlineComment, parseCommentData } from "./commentHelpers";
-import { preserveBlankLines, sanitizeMarkdown } from "./sanitizeMarkdown";
+import { normalizeLineEndings, preserveBlankLines, sanitizeMarkdown } from "./sanitizeMarkdown";
 
 const FENCE = "---";
 
@@ -56,7 +56,8 @@ export function preprocessMarkdown(text: string): {
   imageAnnotations: Map<string, string>;
   gifSettings: Map<string, string>;
 } {
-  const { frontmatter, body: bodyWithoutFm } = parseFrontmatter(text);
+  // コメント・画像注釈・GIF 設定の抽出も行単位で読むため、最初にそろえる。
+  const { frontmatter, body: bodyWithoutFm } = parseFrontmatter(normalizeLineEndings(text));
   const { comments, body } = parseCommentData(bodyWithoutFm);
   const { imageAnnotations, body: bodyWithoutAnnotations } = extractImageAnnotationBlock(body);
   const { gifSettings, body: bodyWithoutGifSettings } = extractGifSettings(bodyWithoutAnnotations);

@@ -33,6 +33,7 @@ import { boxTableToMarkdown, containsBoxTable } from "../utils/boxTableToMarkdow
 import { clearDocumentAndComments } from "../utils/clearEditor";
 import { copyTextToClipboard, readTextFromClipboard } from "../utils/clipboardHelpers";
 import { requestExternalImageDownloads, saveClipboardImageViaVscode } from "../utils/editorImageHandlers";
+import { normalizeLineEndings } from "../utils/sanitizeMarkdown";
 import {
   createDivider,
   createListItemIcon,
@@ -570,7 +571,9 @@ export function createEditorContextMenu(
     }
   };
   const onPasteCodeBlock = (e: Event): void => {
-    const text = (e as CustomEvent<string>).detail;
+    const detail = (e as CustomEvent<string>).detail;
+    // OS のクリップボードは CRLF のことがある。コードブロックのテキストに CR を入れない。
+    const text = detail ? normalizeLineEndings(detail) : detail;
     if (text && editor?.isEditable) {
       editor.chain().focus().insertContent({
         type: "codeBlock",

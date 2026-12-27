@@ -1,6 +1,11 @@
 import { extractBodyLinks } from '../bodyLinks';
 
 describe('extractBodyLinks', () => {
+  it('does not pick links inside fenced code of a CRLF document', () => {
+    const md = ['Real [A](spec/a.md).', '```', 'fake [B](spec/b.md)', '```', 'After [C](spec/c.md).', '```', 'fake [D](spec/d.md)', '```', ''].join('\r\n');
+    expect(extractBodyLinks(md)).toEqual(['spec/a.md', 'spec/c.md']);
+  });
+
   it('extracts markdown links that target .md files', () => {
     const md = 'See [A](spec/a/a.ja.md) and [B](../b/b.ja.md).';
     expect(extractBodyLinks(md)).toEqual(['spec/a/a.ja.md', '../b/b.ja.md']);

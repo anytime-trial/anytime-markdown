@@ -14,6 +14,11 @@ describe('detectTrust', () => {
       .toEqual([{ kind: 'comment', startLine: 3, endLine: 5 }]);
   });
 
+  it('detects the trailing comment block of a CRLF document at the same lines', () => {
+    expect(detectTrust('# T\r\n\r\n<!-- comments\r\nnote\r\n-->\r\n').untrustedSegments)
+      .toEqual([{ kind: 'comment', startLine: 3, endLine: 5 }]);
+  });
+
   it('only accepts the last comment block followed by whitespace', () => {
     expect(detectTrust('# T\n<!-- comments\nx\n-->\nbody').untrustedSegments).toEqual([]);
     expect(detectTrust('# T\n<!-- comments\nx\n-->\nbody\n<!-- comments\ny\n-->').untrustedSegments)

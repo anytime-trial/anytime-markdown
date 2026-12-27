@@ -1,5 +1,7 @@
 import { type Change,diffLines, diffWords } from "diff";
 
+import { normalizeLineEndings } from "./lineEndings";
+
 // --- Type definitions ---
 
 export interface DiffBlock {
@@ -40,7 +42,7 @@ export interface DiffOptions {
 function splitLines(text: string): string[] {
   if (text === "") return [];
   // Keep trailing empty line if text ends with newline
-  const lines = text.split("\n");
+  const lines = normalizeLineEndings(text).split("\n");
   // diffLines operates on text with trailing newlines, so we trim the last empty entry
   if (lines.length > 0 && lines.at(-1) === "") {
     lines.pop();
@@ -234,6 +236,9 @@ function buildDiffResult(merged: MergedChange[]): DiffResult {
 
 export function computeDiff(leftText: string, rightText: string, options?: DiffOptions): DiffResult {
   const opts = options ?? {};
+  // 改行コードだけが違う行を差分にしない（行の中身は LF で比べる）。
+  leftText = normalizeLineEndings(leftText);
+  rightText = normalizeLineEndings(rightText);
 
   const { compareLeft, compareRight } = normalizeForComparison(leftText, rightText, opts);
   const changes: Change[] = diffLines(compareLeft, compareRight);
@@ -602,8 +607,8 @@ export function applyMerge(
   block: DiffBlock,
   direction: "left-to-right" | "right-to-left",
 ): { newLeftText: string; newRightText: string } {
-  const leftArr = leftText === "" ? [] : leftText.split("\n");
-  const rightArr = rightText === "" ? [] : rightText.split("\n");
+  const leftArr = leftText === "" ? [] : normalizeLineEndings(leftText).split("\n");
+  const rightArr = rightText === "" ? [] : normalizeLineEndings(rightText).split("\n");
 
   if (direction === "left-to-right") {
     // Replace right side lines with left side lines

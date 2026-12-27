@@ -19,6 +19,7 @@ import type { TranslationFn } from "../types";
 import { applyMarkdownToEditor } from "../utils/editorContentLoader";
 import { prependFrontmatter } from "../utils/frontmatterHelpers";
 import { getMarkdownFromEditorSafe } from "../utils/markdownSerializer";
+import { normalizeLineEndings } from "../utils/sanitizeMarkdown";
 import { safeSetItem } from "../utils/storage";
 
 export type VanillaEditorMode = "wysiwyg" | "source" | "review" | "readonly";
@@ -494,7 +495,9 @@ export function createSourceModeController(
   return {
     getMode: () => mode,
     getSourceText: () => sourceText,
-    setSourceText(text: string): void {
+    setSourceText(raw: string): void {
+      // textarea は value を LF で返す。入力があるまで CR が残る状態を作らない。
+      const text = normalizeLineEndings(raw);
       sourceText = text;
       if (textarea) {
         textarea.value = text;

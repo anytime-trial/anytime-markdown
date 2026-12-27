@@ -12,7 +12,10 @@ export interface TrustInfo {
   untrustedSegments: UntrustedSegment[];
 }
 
-export function detectTrust(markdown: string): TrustInfo {
+export function detectTrust(source: string): TrustInfo {
+  // CRLF のままだと、下の "\n<!-- comments\n" が一致せず、コメントのブロックを untrusted として報告しない。
+  // CRLF → LF は行数を変えないので、返す行番号は元の文書と同じになる。
+  const markdown = source.replaceAll('\r\n', '\n');
   let boundary: TrustBoundary;
   try {
     boundary = parseMatter(markdown).data.trust === 'external' ? 'external' : 'workspace';

@@ -18,7 +18,7 @@ import { extractHeadings, getEditorStorage, type HeadingItem } from "../types";
 import { parseFrontmatter } from "../utils/frontmatterHelpers";
 import { findHeadingPosBySlug } from "../utils/editorClickHandlers";
 import { getMarkdownFromEditorSafe } from "../utils/markdownSerializer";
-import { preserveBlankLines, sanitizeMarkdown } from "../utils/sanitizeMarkdown";
+import { normalizeLineEndings, preserveBlankLines, sanitizeMarkdown } from "../utils/sanitizeMarkdown";
 
 /** pos の DOM 要素へスムーズスクロールし、編集可能なら選択も移動する。 */
 function scrollEditorToPos(editor: Editor, pos: number): void {
@@ -213,8 +213,10 @@ export function installVSCodeContentSync(
   },
 ): () => void {
   const handler = (e: Event): void => {
-    const content = (e as CustomEvent<string>).detail;
-    if (typeof content !== "string") return;
+    const detail = (e as CustomEvent<string>).detail;
+    if (typeof detail !== "string") return;
+    // VS Code は文書の改行コードのまま送る。CR を残すと、下の body === currentMd が常に外れる。
+    const content = normalizeLineEndings(detail);
     if (handlers.getSourceMode()) {
       // textarea はフロントマターとコメントのデータブロックを含む全文を持つ（enterMode と同じ形）。
       // 本文だけを渡すと、ソースモードを抜ける時の同期でそれらが文書から消える。
