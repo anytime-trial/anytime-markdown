@@ -14,6 +14,7 @@ jest.mock("lowlight", () => ({
 }));
 
 import type { Editor } from "@anytime-markdown/markdown-core";
+import { undoDepth } from "@anytime-markdown/markdown-pm/history";
 
 import { CommentDataPlugin, CommentHighlight, CommentPoint } from "../extensions/commentExtension";
 import { GifBlock } from "../extensions/gifExtension";
@@ -103,7 +104,48 @@ describe("installVSCodeContentSync restores data kept outside the body", () => {
     expect(getMarkdownFromEditor(editor)).toBe("# T\n\nbody changed");
   });
 
-  it("does not report the restore as a user edit", () => {
+  // 注釈のキーの通し番号は、設定付きの GIF を数えない（保存時と同じ）。
+  it("restores the annotation of an image that follows a GIF with settings", () => {
+    const mixed = (body: string): string =>
+      annotated(`![g](a.gif)\n<!-- gif-settings: {"fps":10} -->\n\n![a](a.png)\n\n${body}`);
+    applyMarkdownToEditor(editor, mixed("body"));
+    expect(getMarkdownFromEditor(editor)).toBe(mixed("body"));
+
+    dispatchSetContent(mixed("body changed"));
+
+    expect(getMarkdownFromEditor(editor)).toBe(mixed("body changed"));
+  });
+
+  // 履歴は時刻の近さでまとまる。大きな文書では、本文の差し替えと復元の間が空く。
+  it("keeps the restore in the same undo step as the body even when it takes long", () => {
+    applyMarkdownToEditor(editor, annotated("# T\n\n![a](a.png)\n\nbody"));
+    const before = undoDepth(editor.state);
+    let now = Date.now();
+    const clock = jest.spyOn(Date, "now").mockImplementation(() => (now += 1000));
+
+    dispatchSetContent(annotated("# T\n\n![a](a.png)\n\nbody changed"));
+    clock.mockRestore();
+
+    expect(undoDepth(editor.state) - before).toBe(1);
+  });
+
+  // 履歴は変更範囲が離れても分かれる。GIF と注釈を別々に戻すと 2 つになる。
+  it("keeps GIF settings and annotations in the same undo step as the body", () => {
+    const mixed = (body: string): string =>
+      annotated(`![g](a.gif)\n<!-- gif-settings: {"fps":10} -->\n\ntext\n\n![a](a.png)\n\n${body}`);
+    applyMarkdownToEditor(editor, mixed("body"));
+    const before = undoDepth(editor.state);
+    // 初回の読み込みと同じ履歴にまとまらないよう、時刻を離す。
+    const clock = jest.spyOn(Date, "now").mockReturnValue(Date.now() + 10_000);
+
+    dispatchSetContent(mixed("body changed"));
+    clock.mockRestore();
+
+    expect(getMarkdownFromEditor(editor)).toBe(mixed("body changed"));
+    expect(undoDepth(editor.state) - before).toBe(1);
+  });
+
+  it("does not emit update for the restore", () => {
     applyMarkdownToEditor(editor, annotated("# T\n\n![a](a.png)\n\nbody"));
     editor.on("update", onUpdate);
 

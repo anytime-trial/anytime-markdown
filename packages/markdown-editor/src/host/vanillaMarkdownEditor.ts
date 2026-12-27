@@ -1377,7 +1377,12 @@ export function mountVanillaMarkdownEditor(
             statusBar?.update({ sourceText: body });
           },
           setFrontmatter,
-          onEditorApplied: () => compare.refreshBaselineIfWysiwyg(),
+          onEditorApplied: () => {
+            compare.refreshBaselineIfWysiwyg();
+            // ロックの判定は、本文の差し替えの途中（注釈と GIF 設定が戻る前）にも走る。
+            // 復元が済んだ内容で数え直さないと、変わっていない節が tampered のまま残る。
+            sectionLocks.refresh();
+          },
         }),
       );
 
