@@ -135,6 +135,11 @@ export class AnytimeMarkdownEditorElement extends HTMLElementBase {
     this.handle?.update(patch);
   }
 
+  /** フロントマターを含む全文。未 mount なら空文字を返す。 */
+  getMarkdown(): string {
+    return this.handle?.getMarkdown() ?? "";
+  }
+
   /** AI 編集の識別表示（共用 UI 優先 3）: handle へ委譲。未 mount なら何もしない。 */
   setAgentEdits(targets: Parameters<VanillaMarkdownEditorHandle["setAgentEdits"]>[0]): void {
     this.handle?.setAgentEdits(targets);

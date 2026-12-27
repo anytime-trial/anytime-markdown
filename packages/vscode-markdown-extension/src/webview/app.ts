@@ -356,6 +356,16 @@ function getNoteGraphPanel(): NoteGraphPanelHandle {
   return noteGraphPanel;
 }
 
+/**
+ * 編集前のエディタの書き出し結果をホストへ知らせる。ホストは、自動整形がオフの時に、これを使って
+ * 整形による差分と編集を見分ける。
+ * @param source 読み込ませた本文。ホストが送った本文そのものなら省く
+ */
+function postFormattingBaseline(content: string, source?: string): void {
+  const { baseRevision } = contentOrigin.stamp();
+  vscode.postMessage({ type: 'formattingBaseline', content, baseRevision, source });
+}
+
 /** orchestrator の mount オプション（旧 VanillaMarkdownEditorMount の JSX props 相当）。 */
 function buildMountOptions() {
   return {
@@ -389,6 +399,7 @@ function buildMountOptions() {
     onStatusChange: (status: { line: number; col: number; charCount: number; lineCount: number; lineEnding: string; encoding: string }) =>
       vscode.postMessage({ type: 'statusChanged', status }),
     autoReload: state.autoReload,
+    onSourceSynced: postFormattingBaseline,
     onModeChange: handleVanillaModeChange,
     themeMode: state.themeMode,
     presetName: state.presetName,
@@ -438,7 +449,10 @@ function mountEditor(container: HTMLElement): void {
 
 /** エディタを破棄して mount し直す（React 期の editorKey remount 相当）。 */
 function remountEditor(): void {
+  const source = currentContent;
   renderApp();
+  // 作り直したエディタは、編集の途中の本文を読み直して整形する
+  if (editorHandle && source !== null) { postFormattingBaseline(editorHandle.getMarkdown(), source); }
 }
 
 /** ルート DOM を状態に基づき再構築する。 */
@@ -519,6 +533,7 @@ function handleSetContent(message: {
       editorHandle?.setAgentEdits(message.agentEdits);
     }
   }
+  if (editorHandle) { postFormattingBaseline(editorHandle.getMarkdown()); }
 }
 
 function handleLoadHistoryContent(message: { content: string }): void {

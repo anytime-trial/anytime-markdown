@@ -113,6 +113,7 @@ To reinstall them, run `Anytime Markdown: Reinstall Markdown Skills (.claude/ski
 | Setting | Default | Description |
 | --- | --- | --- |
 | `anytimeMarkdown.fontSize` | `0` | Font size (px). 0 uses the editor default (17px). |
+| `anytimeMarkdown.formatOnOpen` | `false` | Format Markdown when it is opened. Opening a file never writes to it. When enabled, formatting of the whole document is saved with your next edit. When disabled, only the parts you edit are saved and the rest keeps its original notation. |
 | `anytimeMarkdown.claudeIntegration.autoSetup` | `true` | Automatically configure `.mcp.json` for Claude Code and install skills in `.claude/skills/` when opening a trusted workspace. The commands remain available when this setting is disabled. |
 | `anytimeMarkdown.measure` | `standard` | Body text column width (line length) (focus / standard / wide / full) |
 | `anytimeMarkdown.language` | `auto` | Editor UI language (auto / en / ja) |
