@@ -13,12 +13,12 @@
 import type { Editor } from "@anytime-markdown/markdown-core";
 
 import { DEBOUNCE_MEDIUM } from "../constants/timing";
-import { setContentFromHost } from "../extensions/hostContentReplace";
 import { extractHeadings, getEditorStorage, type HeadingItem } from "../types";
+import { applyMarkdownToEditor } from "../utils/editorContentLoader";
 import { parseFrontmatter } from "../utils/frontmatterHelpers";
 import { findHeadingPosBySlug } from "../utils/editorClickHandlers";
 import { getMarkdownFromEditorSafe } from "../utils/markdownSerializer";
-import { normalizeLineEndings, preserveBlankLines, sanitizeMarkdown } from "../utils/sanitizeMarkdown";
+import { normalizeLineEndings } from "../utils/sanitizeMarkdown";
 
 /** pos の DOM 要素へスムーズスクロールし、編集可能なら選択も移動する。 */
 function scrollEditorToPos(editor: Editor, pos: number): void {
@@ -231,9 +231,8 @@ export function installVSCodeContentSync(
     if (body === currentMd) return;
     // ホスト起点の外部変更反映はロック検査・レビューモードの対象外（meta 付き）。ロック外経路の実変更は
     // tamper 検知（不整合表示 + 記録）が受け持つ（cross-review 合意 #1）。
-    setContentFromHost(editor, preserveBlankLines(sanitizeMarkdown(body)), {
-      emitUpdate: false,
-    });
+    // 本文だけでなく、コメント・画像注釈・GIF 設定・末尾改行も content から読み直す。
+    applyMarkdownToEditor(editor, content, { fromHost: true });
     handlers.onEditorApplied?.();
   };
   globalThis.addEventListener("vscode-set-content", handler);

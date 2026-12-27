@@ -78,7 +78,7 @@ import type {
 import type { CommentInfo } from "../utils/commentNotifications";
 import { onCommentStateChange } from "../utils/commentStateSubscription";
 import { readDraft, writeDraft } from "../utils/draftStorage";
-import { setTrailingNewline } from "../utils/editorContentLoader";
+import { restoreEditorDataBlocks, setTrailingNewline } from "../utils/editorContentLoader";
 import { type ExternalSaveKind, fileOriginFor } from "../utils/externalSaveKind";
 import { prependFrontmatter, preprocessMarkdown } from "../utils/frontmatterHelpers";
 import { getMarkdownFromEditorSafe } from "../utils/markdownSerializer";
@@ -731,9 +731,7 @@ export function mountVanillaMarkdownEditor(
       const applyAllSettings = (): void => appearance.applyAll();
       applyAllSettings();
       setTrailingNewline(editor, initialTrailingNewline);
-      if (pre.comments.size > 0) {
-        editor.commands.initComments(pre.comments);
-      }
+      restoreEditorDataBlocks(editor, pre, { initialLoad: true });
 
       // === 保存（debounce + frontmatter prepend・React useMarkdownEditor 相当） ==
       let saveTimer: ReturnType<typeof setTimeout> | null = null;
