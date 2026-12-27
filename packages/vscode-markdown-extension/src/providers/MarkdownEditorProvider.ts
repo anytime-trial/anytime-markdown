@@ -683,7 +683,7 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
       let newContent = withTrailingNewline(message.content);
       const userEdit = message.userEdit === true;
       if (userEdit) {
-        newContent = formatting.resolveEdit(newContent, message.baseRevision, formatOnOpen());
+        newContent = formatting.resolveEdit(newContent, message.baseRevision, formatOnOpen(), message.sourceMode === true);
       }
       const decision = sync.receiveWebviewContent(
         { content: newContent, baseRevision: message.baseRevision, userEdit },

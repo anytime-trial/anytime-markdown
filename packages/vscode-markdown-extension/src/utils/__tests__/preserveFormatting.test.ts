@@ -161,6 +161,13 @@ describe('preserveFormatting', () => {
     expect(performance.now() - started).toBeLessThan(500);
   });
 
+  it('空白と | が長く続く行でも、すぐに終わる', () => {
+    const line = `${' '.repeat(20000)}${'|'.repeat(20000)}x\n`;
+    const started = performance.now();
+    expect(preserveFormatting(line, line.trimStart(), line.trimStart())).toBe(line);
+    expect(performance.now() - started).toBeLessThan(500);
+  });
+
   it('CRLF の文書も比べられ、LF で返す', () => {
     expect(preserveFormatting('* a\r\n\r\np\r\n', '- a\n\np\n', '- a\n\nq\n')).toBe('* a\n\nq\n');
   });

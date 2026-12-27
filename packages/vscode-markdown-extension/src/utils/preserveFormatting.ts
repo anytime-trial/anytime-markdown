@@ -28,8 +28,8 @@ const CLOSED_BLOCK = /^\s*(?:#{1,6}(?:\s|$)|\||`{3,}|~{3,}|\$\$|(?:[*_-]\s*){3,}
 const HTML_TAG = /<\/?[a-z][a-z0-9-]*(?:\s[^<>]*)?>/gi;
 /** 目印に使う塊の最短の長さ。短い塊は、別の塊と偶然に一致する。 */
 const ANCHOR_MIN_LENGTH = 8;
-/** 内容を持たない行（引用の空行・表の区切り・コードブロックの囲み）。 */
-const MARKUP_ONLY = /^[\s>]*(?:[|:\-\s]*\|[|:\-\s]*|`{3,}|~{3,}|\$\$)?\\?\s*$/;
+const TABLE_SEPARATOR = /^[|:\-\s]*$/;
+const BLOCK_MARKER = /^(?:`{3,}|~{3,}|\$\$)?\\?$/;
 const RULE = /^[\s>]*([-*_])(?:\s*\1){2,}\s*$/;
 /** 文字の無い行の印。記号が整形で変わっても、行があることは変わらない。 */
 const SYMBOL_LINE = '\u0001';
@@ -73,12 +73,23 @@ function isBlank(line: string | undefined): boolean {
   return line === undefined || line.trim() === '';
 }
 
+/** `* * *` は水平線で、リストの項目ではない。 */
+function isListItem(line: string): boolean {
+  return LIST_ITEM.test(line) && !RULE.test(line);
+}
+
 function isListLine(line: string): boolean {
-  return LIST_ITEM.test(line) || INDENTED.test(line);
+  return isListItem(line) || INDENTED.test(line);
+}
+
+/** 内容を持たない行か（引用の空行・表の区切り・コードブロックの囲み）。 */
+function isMarkupOnly(line: string): boolean {
+  const text = line.replace(/^[\s>]+/, '').trimEnd();
+  return BLOCK_MARKER.test(text) || (text.includes('|') && TABLE_SEPARATOR.test(text));
 }
 
 function lineText(line: string, previous: string | undefined, fenced: boolean, nested: boolean): string {
-  if (isBlank(line) || MARKUP_ONLY.test(line)) { return ''; }
+  if (isBlank(line) || isMarkupOnly(line)) { return ''; }
   if (!fenced && !isBlank(previous) && SETEXT_UNDERLINE.test(line) && !CLOSED_BLOCK.test(previous ?? '')) {
     return nested || INDENTED.test(previous ?? '') ? AMBIGUOUS_LINE : '';
   }
@@ -113,7 +124,7 @@ function splitUnits(lines: readonly string[]): Unit[] {
     }
     current.text += lineText(line, lines[i - 1], inside, current.isList || lines[current.start].trimStart().startsWith('>'));
     if (marker === null) {
-      if (LIST_ITEM.test(line)) { current.isList = true; }
+      if (isListItem(line)) { current.isList = true; }
       marker = FENCE.exec(line)?.[1].trim() ?? null;
     } else {
       const text = line.replace(/^[\s>]+/, '').trimEnd();
@@ -311,7 +322,7 @@ function widen(range: Range, segments: readonly Segment[], lines: readonly strin
     range.start = before.start;
   }
   if (after && ((hasContent && !isBlank(lines.at(-1)))
-    || (continuesList && content.some((line) => LIST_ITEM.test(line))) || joinsLists)) {
+    || (continuesList && content.some(isListItem)) || joinsLists)) {
     range.end = after.end;
   }
   return range.start !== start || range.end !== end;

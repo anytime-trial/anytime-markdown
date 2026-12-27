@@ -3,7 +3,12 @@ import { createFormattingPreserver } from '../utils/preserveFormatting';
 /** フロントマターのロック情報（`lockedSections`）の部分。無ければ空文字。 */
 function lockedSectionsBlock(text: string): string {
   const frontmatter = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text)?.[1] ?? '';
-  return /^lockedSections:.*(?:\r?\n[ \t-].*)*/m.exec(frontmatter)?.[0] ?? '';
+  const lines = frontmatter.split(/\r?\n/);
+  const start = lines.findIndex((line) => line.startsWith('lockedSections:'));
+  if (start < 0) { return ''; }
+  // 次の最上位のキーまで。途中の空行では終わらない
+  const length = lines.slice(start + 1).findIndex((line) => /^[^\s-]/.test(line));
+  return lines.slice(start, length < 0 ? undefined : start + 1 + length).join('\n').trimEnd();
 }
 
 /** 文書へ書く本文の末尾に改行を補う。 */
@@ -47,8 +52,12 @@ export class FormattingBaseline {
     this.preserve = createFormattingPreserver(this.original, this.baseline);
   }
 
-  /** 編集後の本文から、文書へ書く本文を決める。 */
-  resolveEdit(edited: string, revision: number, format: boolean): string {
+  /**
+   * 編集後の本文から、文書へ書く本文を決める。
+   * @param format 自動整形がオンか
+   * @param sourceMode ソースモードでの編集か
+   */
+  resolveEdit(edited: string, revision: number, format: boolean, sourceMode = false): string {
     if (revision !== this.revision || this.baseline === null || this.preserve === null) { return edited; }
     // ロックのハッシュは整形後の本文から作られる。元の表記を残すと、ロックした節が改変と判定される
     const lockChanged = lockedSectionsBlock(edited) !== lockedSectionsBlock(this.baseline);
@@ -58,6 +67,14 @@ export class FormattingBaseline {
       this.preserve = null;
       return edited;
     }
-    return this.preserve(edited);
+    const content = this.preserve(edited);
+    if (sourceMode) {
+      // ソースモードの表記は利用者が書いたもので、整形ではない。基準を進めないと、読み込み直後と
+      // 同じ表記へ書き直した時に、編集が無いと見なされて元の表記へ戻る
+      this.original = content;
+      this.baseline = edited;
+      this.preserve = createFormattingPreserver(content, edited);
+    }
+    return content;
   }
 }

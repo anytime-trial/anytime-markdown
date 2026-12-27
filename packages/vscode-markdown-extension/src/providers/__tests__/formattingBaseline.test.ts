@@ -63,6 +63,18 @@ describe('FormattingBaseline', () => {
     expect(state.resolveEdit(`${locked}\nend\n`, 1, false)).toBe(`${locked}\nend\n`);
   });
 
+  it('ロック情報の途中に空行があっても、その後の変更を見落とさない', () => {
+    const doc = (hash: string, body: string): string => `---\nlockedSections:\n  - path: "# A"\n\n    hash: ${hash}\ntitle: x\n---\n\n${body}`;
+    const state = opened(doc('h1', original), doc('h1', baseline));
+    expect(state.resolveEdit(doc('h2', baseline), 1, false)).toBe(doc('h2', baseline));
+  });
+
+  it('ソースモードで書き直した表記を、保存を挟んでも元へ戻さない', () => {
+    const state = opened('* a\n\n* * *\n', '- a\n\n---\n');
+    expect(state.resolveEdit('+ a\n\n---\n', 1, false, true)).toBe('+ a\n\n* * *\n');
+    expect(state.resolveEdit('- a\n\n---\n', 1, false, true)).toBe('- a\n\n* * *\n');
+  });
+
   it('ロックに触れないフロントマターの編集では、元の表記を残す', () => {
     const state = opened(`---\ntitle: x\n---\n\n${original}`, `---\ntitle: x\n---\n\n${baseline}`);
     expect(state.resolveEdit(`---\ntitle: y\n---\n\n${baseline}`, 1, false)).toBe(`---\ntitle: y\n---\n\n${original}`);

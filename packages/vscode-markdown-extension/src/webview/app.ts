@@ -71,7 +71,9 @@ localStorage.setItem = (key: string, value: string) => {
   if (key === CONTENT_KEY) {
     currentContent = value;
     if (!isClaudeEditing) {
-      vscode.postMessage({ type: 'contentChanged', content: value, ...contentOrigin.stamp() });
+      vscode.postMessage({
+        type: 'contentChanged', content: value, sourceMode: currentMode === 'source', ...contentOrigin.stamp(),
+      });
     }
     return;
   }
