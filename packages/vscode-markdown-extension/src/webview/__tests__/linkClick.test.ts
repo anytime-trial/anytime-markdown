@@ -5,7 +5,7 @@
  * バグ。ファイルを指す内部リンク（非 http(s)・非スキーム・非 `#`）を判定し、webview 側で
  * 横取りして extension host に開かせる。
  */
-import { isInternalLink } from '../linkClick';
+import { isInternalLink, shouldOpenInternalLink } from '../linkClick';
 
 describe('isInternalLink', () => {
   it.each([
@@ -24,5 +24,33 @@ describe('isInternalLink', () => {
     ['', false],
   ])('isInternalLink(%s) === %s', (href, expected) => {
     expect(isInternalLink(href as string | null)).toBe(expected);
+  });
+});
+
+describe('shouldOpenInternalLink', () => {
+  // 期待値の順序は修飾キーなし、Ctrl、Cmd、Ctrl + Cmd。
+  // 修飾キー付きのダブルクリックは、1 回目の click で既に開いているので dblclick では開かない。
+  it.each([
+    ['wysiwyg', 'click', [false, true, true, true]],
+    ['wysiwyg', 'dblclick', [true, false, false, false]],
+    ['wysiwyg', 'auxclick', [true, true, true, true]],
+    ['source', 'click', [false, true, true, true]],
+    ['source', 'dblclick', [true, false, false, false]],
+    ['source', 'auxclick', [true, true, true, true]],
+    ['review', 'click', [true, true, true, true]],
+    ['review', 'dblclick', [false, false, false, false]],
+    ['review', 'auxclick', [true, true, true, true]],
+    ['readonly', 'click', [true, true, true, true]],
+    ['readonly', 'dblclick', [false, false, false, false]],
+    ['readonly', 'auxclick', [true, true, true, true]],
+  ] as const)('%s の %s で内部リンクを開くか', (mode, eventType, expected) => {
+    const modifiers = [
+      { ctrlKey: false, metaKey: false },
+      { ctrlKey: true, metaKey: false },
+      { ctrlKey: false, metaKey: true },
+      { ctrlKey: true, metaKey: true },
+    ];
+    expect(modifiers.map((keys) => shouldOpenInternalLink({ mode, eventType, ...keys })))
+      .toEqual(expected);
   });
 });
