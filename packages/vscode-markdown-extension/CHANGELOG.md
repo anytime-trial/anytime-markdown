@@ -43,6 +43,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Removed disabled and unassigned keys from the keyboard shortcut list definition.
 - Documents with CRLF line endings no longer show lines containing only `\` in place of blank lines and code block lines. The compare view no longer marks every line as changed, and pasted text no longer keeps CR characters.
 - Comments, image annotations and GIF settings are now read again when a document is opened or changes externally. Previously, the next save could revert or drop them.
+- Math and PlantUML previews now work with screen readers: formulas have a name, and the button that allows loading PlantUML can be reached. In read-only views, previews that overflow their frame can be scrolled with the keyboard.
 
 ## [1.30.2] - 2026-12-26
 

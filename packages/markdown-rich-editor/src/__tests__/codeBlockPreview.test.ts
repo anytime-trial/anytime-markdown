@@ -103,6 +103,17 @@ describe("renderCodeBlockPreview", () => {
     expect(el.innerHTML).toContain("M");
   });
 
+  // 役割の無い div の aria-label は支援技術に無視される。
+  it("math は role=math を付け、数式のソースを名前にする", () => {
+    (renderKatexHtml as jest.Mock).mockResolvedValue({ html: "<span>M</span>", error: "" });
+    const el = inner();
+    renderCodeBlockPreview(el, "math", "x^2", ctx, () => {});
+    expect(el.getAttribute("role")).toBe("math");
+    expect(el.getAttribute("aria-label")).toBe("Math: x^2");
+    renderCodeBlockPreview(el, "markdown", "# x", ctx, () => {});
+    expect(el.getAttribute("role")).toBeNull();
+  });
+
   it("math エラーは textContent に表示する", async () => {
     (renderKatexHtml as jest.Mock).mockResolvedValue({ html: "", error: "KaTeX: bad" });
     const el = inner();
@@ -149,6 +160,8 @@ describe("renderCodeBlockPreview", () => {
     const img = el.querySelector("img");
     expect(img?.getAttribute("src")).toBe("https://plantuml.example/svg/X");
     expect(img?.dataset.diagram).toBe("plantuml");
+    expect(img?.getAttribute("alt")).toBeTruthy();
+    expect(el.getAttribute("role")).toBeNull();
     expect(resolvePlantUmlImageUrl).toHaveBeenCalled();
   });
 
@@ -219,6 +232,14 @@ describe("renderCodeBlockPreview", () => {
     (buttons[1] as HTMLButtonElement).click(); // accept
     expect(rerender).toHaveBeenCalled();
     expect(sessionStorage.getItem("plantuml-external-consent")).toBe("accepted");
+  });
+
+  // role=img の子孫は支援技術に伝わらず、同意ボタンを操作できなくなる。
+  it("plantuml の同意 UI は role=img で囲まない", () => {
+    (getPlantUmlConsent as jest.Mock).mockReturnValue("pending");
+    const el = inner();
+    renderCodeBlockPreview(el, "plantuml", "@startuml\nA->B\n@enduml", ctx, () => {});
+    expect(el.querySelector("button")?.closest('[role="img"]')).toBeNull();
   });
 
   it("plantuml の描画中に別言語へ切り替えたら、遅れて届いた結果を反映しない", async () => {
