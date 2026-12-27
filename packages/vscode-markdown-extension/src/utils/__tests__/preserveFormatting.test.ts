@@ -144,10 +144,8 @@ describe('preserveFormatting', () => {
       expect(preserveFormatting('---\nx: 1\n---\n\n# T\n\n* a\n', '---\nx: 1\n---\n\n# T\n\n- a\n', edited)).toBe(edited);
     });
 
-    it.each(['new\n', '\nnew\n'])('参照リンクの定義だけの文書へ %j を追記しても、定義を残す', (edited) => {
-      const merged = preserveFormatting('[r]: https://e.com\n', '', edited);
-      expect(merged).toMatch(/^\[r\]: https:\/\/e\.com$/m);
-      expect(merged).toMatch(/^new$/m);
+    it.each(['new\n', 'new\n\nnext\n', '---\nx: 1\n---\n\nnew\n'])('参照リンクの定義だけの文書へ %j を追記しても、定義と段落の区切りを残す', (edited) => {
+      expect(preserveFormatting('[r]: https://e.com\n', '', edited)).toBe(`${edited}\n[r]: https://e.com\n`);
     });
 
     it.each(['', 'all new\n'])('全文を %j にしたら、画面に出ない定義を残さない', (edited) => {
@@ -218,6 +216,15 @@ describe('preserveFormatting', () => {
     const preserve = createFormattingPreserver(baseline.replaceAll('- x', '* x'), baseline);
     const started = performance.now();
     expect(preserve(baseline.replaceAll('abc', 'abd'))).toBe(baseline.replaceAll('abc', 'abd').replaceAll('- x', '* x'));
+    expect(performance.now() - started).toBeLessThan(500);
+  });
+
+  it('長いリストの隣を編集しても、合成は短く終わる', () => {
+    const list = '- item\n'.repeat(20000);
+    const baseline = `paragraph one\n\nsecond paragraph\n${list}`;
+    const preserve = createFormattingPreserver(baseline.replace('paragraph one', '__paragraph__ one'), baseline);
+    const started = performance.now();
+    preserve(baseline.replace('one', 'two'));
     expect(performance.now() - started).toBeLessThan(500);
   });
 

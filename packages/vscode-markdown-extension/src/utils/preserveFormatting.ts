@@ -378,7 +378,7 @@ function widen(range: Range, segments: readonly Segment[], lines: readonly strin
   const after = nearby.find((segment) => segment.start === end && segment.end > end);
   const content = lines.filter((line) => !isBlank(line));
   // 字下げした行も、リストの直後ではリストの続きになる
-  const continuesList = after?.original.some((line, k, all) => isListLine(line) && all.slice(0, k).every(isBlank)) === true;
+  const continuesList = isListLine(after?.original.find((line) => !isBlank(line)) ?? '');
   const joinsLists = content.length === 0 && before?.endsWithList === true && continuesList;
   const hasContent = content.length > 0;
   if (before && ((hasContent && start < length && !isBlank(before.original.at(-1)))
@@ -415,6 +415,14 @@ function untouchedSegments(segments: readonly Segment[], ranges: readonly Range[
   });
 }
 
+/** 参照リンクの定義だけの文書は、画面では空に見える。書き足した本文の後に、元の定義を残す。 */
+function appendDefinitions(edited: readonly string[], original: readonly string[], labels: ReadonlySet<string | undefined>): string | null {
+  if (edited.every(isBlank)) { return original.join('\n'); }
+  const redefined = edited.some((line) => labels.has(definitionLabel(line) ?? ''));
+  if (redefined || splitUnits(edited).at(-1)?.unclosed) { return null; }
+  return [...withOneBlankEnd(edited), ...original].join('\n');
+}
+
 /**
  * original と baseline の対応を 1 度だけ求め、edited から保存する本文を作る関数を返す。
  *
@@ -427,7 +435,6 @@ export function createFormattingPreserver(original: string, baseline: string): (
 
   const segments = alignSegments(baseLines, originalLines);
   const boundaries = new Set(segments.flatMap((segment) => [segment.start, segment.end]));
-  // 定義だけの文書は、画面では空に見える。追記しても定義を残す
   const hasBody = baseLines.some((line) => !isBlank(line));
   const formattedLines = new Set(baseLines);
   // 整形で消えた参照リンクの定義。参照だけが残ると、リンクが切れる
@@ -438,6 +445,7 @@ export function createFormattingPreserver(original: string, baseline: string): (
   return (edited) => {
     const editedLines = toLines(edited);
     const asEdited = editedLines.join('\n');
+    if (!hasBody) { return appendDefinitions(editedLines, originalLines, droppedLabels); }
     const edits = diffEdits(baseLines, editedLines, boundaries);
     if (edits === null) { return null; }
 
@@ -445,7 +453,7 @@ export function createFormattingPreserver(original: string, baseline: string): (
     const ranges = editedRanges(edits, segments, positions, baseLines.length);
     const untouched = untouchedSegments(segments, ranges);
     // 全文の削除と置き換え。画面に出ない参照リンクの定義だけを残さない
-    if (hasBody && untouched.every((segment) => segment.start === segment.end)) { return asEdited; }
+    if (untouched.every((segment) => segment.start === segment.end)) { return asEdited; }
     // 編集でコードブロックなどに囲まれた区間は、表記もデータの一部になる。閉じていない囲みは後ろをすべて含む
     const editedUnits = splitUnits(editedLines);
     if (editedUnits.at(-1)?.unclosed) { return null; }
