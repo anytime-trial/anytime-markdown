@@ -1,4 +1,4 @@
-import { preserveFormatting } from '../preserveFormatting';
+import { createFormattingPreserver, preserveFormatting } from '../preserveFormatting';
 
 const doc = (...lines: string[]): string => `${lines.join('\n')}\n`;
 
@@ -96,6 +96,69 @@ describe('preserveFormatting', () => {
       expect(preserveFormatting(original, baseline, baseline.replace('## H', 'new\n\n## H')))
         .toBe(original.replace('## H', 'new\n\n## H'));
     });
+  });
+
+  describe('繰り返す行や記号だけの行があっても、内容を失わず、重ねず、入れ替えない', () => {
+    it('同じ見出しが続く文書', () => {
+      expect(preserveFormatting('# A #\n# A\n\n# A\n', '# A\n\n# A\n\n# A\n', '# X\n\n# A\n\n# A\n'))
+        .toBe('# X\n\n# A\n\n# A\n');
+    });
+
+    it('リストと字下げコードの間を消しても、コードがリストの続きにならない', () => {
+      expect(preserveFormatting('* a\n\nx\n\n    code\n', '- a\n\nx\n\n```\ncode\n```\n', '- a\n\n```\ncode\n```\n'))
+        .toBe('- a\n\n```\ncode\n```\n');
+    });
+
+    it('字下げコードの直後の水平線を重ねない', () => {
+      const baseline = '```\ncode\n```\n\n---\n';
+      expect(preserveFormatting('    code\n---\n', baseline, `${baseline}\nNEW\n`)).toBe(`${baseline}\nNEW\n`);
+    });
+
+    it('リストの続きにある --- と記号だけの行を取り違えない', () => {
+      const original = '* a\nb\n---\n\n...\n\ntail\n';
+      const baseline = '- a b\n---\n\n...\n\ntail\n';
+      expect(preserveFormatting(original, baseline, '- a b\n---\n\n...\n')).toBe('* a\nb\n---\n\n...\n');
+    });
+
+    it.each(['* a', '* a\n', '* a\n\n\n'])('末尾の改行が不ぞろいな文書 %j への追記は、空行 1 つを挟む', (original) => {
+      expect(preserveFormatting(original, '- a\n', '- a\n\nnew\n')).toBe('* a\n\nnew\n');
+    });
+
+    it('見出しの直後に水平線が続く文書', () => {
+      expect(preserveFormatting('c\n---\n\n* * *', '## c\n---\n', '## c2\n---\n')).toBe('## c2\n---\n');
+    });
+
+    it('閉じていないコードブロックの後へ足した段落は、コードの外に出る', () => {
+      const baseline = 'intro\n\n```\\\ncode\n```\n';
+      const edited = `${baseline}\nNEW\n`;
+      expect(preserveFormatting('intro\n\n```\ncode\n', baseline, edited)).toBe(edited);
+    });
+
+    it.each([
+      ['- a\n- b\n\n* c\n* d\n\n***\n', '- a\n- b\n\n\n- c\n- d\n\n---\n', 'a', 'a2'],
+      ['- a\n\n* b\n\n***\n\ntail\n', '- a\n\n\n- b\n\n---\n\ntail\n', 'a', 'a2'],
+      ['- a\n\n* b\n\n* * *\n\ntail\n\n__x__\n', '- a\n\n\n- b\n\n---\n\ntail\n\n**x**\n', 'tail', 'tail2'],
+      ['> a\n\n> b\n> c\n\n***\n', '> a\n>\n> b c\n\n---\n', 'a', 'a2'],
+      ['> w0\n\n> w1\n> w2\n\n***\n', '> w0\n>\n> w1 w2\n\n---\n', '---\n', '---\n\nNEW\n'],
+    ])('水平線のある文書 %j', (original, baseline, from, to) => {
+      const merged = preserveFormatting(original, baseline, baseline.replace(from, to));
+      const words = (text: string): string[] => text.match(/[a-zA-Z0-9]+|^(?:-{3}|\*{3}|\* \* \*)$/gm)?.map((w) => (/\w/.test(w) ? w : 'hr')) ?? [];
+      expect(words(merged)).toEqual(words(baseline.replace(from, to)));
+    });
+  });
+
+  it('参照リンクの定義は、隣の段落を編集しても残す', () => {
+    expect(preserveFormatting('[x][r]\n\nmiddle paragraph\n\ntail\n\n[r]: https://e.com\n', '[x](https://e.com)\n\nmiddle paragraph\n\ntail\n', '[x](https://e.com)\n\nmiddle paragraph\n\ntail2\n'))
+      .toBe('[x][r]\n\nmiddle paragraph\n\ntail2\n\n[r]: https://e.com\n');
+  });
+
+  it('整形の差分が多い大きな文書でも、編集ごとの計算は短く、触っていない行を残す', () => {
+    const original = '* a\n\np\n\n'.repeat(5000);
+    const baseline = '- a\n\np\n\n'.repeat(5000);
+    const preserve = createFormattingPreserver(original, baseline);
+    const started = performance.now();
+    expect(preserve(`${baseline}end\n`)).toBe(`${original}end\n`);
+    expect(performance.now() - started).toBeLessThan(500);
   });
 
   it('CRLF の文書も比べられ、LF で返す', () => {

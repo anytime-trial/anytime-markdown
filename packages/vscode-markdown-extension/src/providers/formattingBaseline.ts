@@ -1,4 +1,4 @@
-import { preserveFormatting } from '../utils/preserveFormatting';
+import { createFormattingPreserver } from '../utils/preserveFormatting';
 
 /** フロントマターのロック情報（`lockedSections`）の部分。無ければ空文字。 */
 function lockedSectionsBlock(text: string): string {
@@ -6,7 +6,8 @@ function lockedSectionsBlock(text: string): string {
   return /^lockedSections:.*(?:\r?\n[ \t-].*)*/m.exec(frontmatter)?.[0] ?? '';
 }
 
-function withTrailingNewline(text: string): string {
+/** 文書へ書く本文の末尾に改行を補う。 */
+export function withTrailingNewline(text: string): string {
   return text === '' || text.endsWith('\n') ? text : `${text}\n`;
 }
 
@@ -20,12 +21,15 @@ export class FormattingBaseline {
   private revision = 0;
   private original: string | null = null;
   private baseline: string | null = null;
+  /** 編集後の本文に元の表記を戻す関数。整形前後の対応は、編集のたびに計算し直さない。 */
+  private preserve: ((edited: string) => string) | null = null;
 
   /** webview へ本文を送った。 */
   reset(revision: number, sentContent: string): void {
     this.revision = revision;
     this.original = sentContent;
     this.baseline = null;
+    this.preserve = null;
   }
 
   /**
@@ -35,22 +39,25 @@ export class FormattingBaseline {
    */
   setBaseline(content: string, revision: number, source?: string): void {
     if (revision !== this.revision || this.original === null) { return; }
-    if (source !== undefined && this.baseline !== null) {
-      this.original = preserveFormatting(this.original, this.baseline, withTrailingNewline(source));
+    // 編集前にエディタを作り直すと、送った本文がそのまま届く。移す編集は無い
+    if (source !== undefined && source !== this.original && this.preserve !== null) {
+      this.original = this.preserve(withTrailingNewline(source));
     }
     this.baseline = withTrailingNewline(content);
+    this.preserve = createFormattingPreserver(this.original, this.baseline);
   }
 
   /** 編集後の本文から、文書へ書く本文を決める。 */
   resolveEdit(edited: string, revision: number, format: boolean): string {
-    if (revision !== this.revision || this.original === null || this.baseline === null) { return edited; }
+    if (revision !== this.revision || this.baseline === null || this.preserve === null) { return edited; }
     // ロックのハッシュは整形後の本文から作られる。元の表記を残すと、ロックした節が改変と判定される
     const lockChanged = lockedSectionsBlock(edited) !== lockedSectionsBlock(this.baseline);
     if (format || lockChanged) {
       // 整形した本文を一度書いたら、それより前の表記へは戻さない
       this.original = null;
+      this.preserve = null;
       return edited;
     }
-    return preserveFormatting(this.original, this.baseline, edited);
+    return this.preserve(edited);
   }
 }

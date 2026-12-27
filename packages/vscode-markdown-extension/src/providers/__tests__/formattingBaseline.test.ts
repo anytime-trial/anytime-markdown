@@ -44,6 +44,12 @@ describe('FormattingBaseline', () => {
     expect(state.resolveEdit('- a\n\n**b**\n\nnew\n', 1, false)).toBe('* a\n\n__b__\n\nnew\n');
   });
 
+  it('編集前にエディタを作り直しても、控えは変わらない', () => {
+    const state = opened(original, baseline);
+    state.setBaseline(baseline, 1, original);
+    expect(state.resolveEdit('- a\n\npara1\n', 1, false)).toBe('* a\n\npara1\n');
+  });
+
   it('ソースモードの間に届いた外部変更でも、WYSIWYG へ戻った後に元の表記を残す', () => {
     const state = opened(original, original);
     state.setBaseline(baseline, 1, original);

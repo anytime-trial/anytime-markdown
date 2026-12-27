@@ -27,7 +27,7 @@ import { hostLocale } from '../utils/hostLocale';
 import { hostText, type HostTextKey } from '../utils/hostText';
 import { CompareTargets, withLineEnding } from './compareTarget';
 import { EditorSyncState } from './editorSyncState';
-import { FormattingBaseline } from './formattingBaseline';
+import { FormattingBaseline, withTrailingNewline } from './formattingBaseline';
 import { PanelStateRegistry, type PanelSettings } from './panelStateRegistry';
 import { DiffDetectionSkips, isDiffEditorSide, scrollSyncTargets, type TabInfo } from './diffEditorDetection';
 import { ExternalChangeNotice } from './externalChangeNotice';
@@ -680,8 +680,7 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
         MarkdownLogger.warn(`contentChanged: ignored a message without content or baseRevision: ${ctx.document.uri.fsPath}`);
         return;
       }
-      let newContent = message.content;
-      if (newContent && !newContent.endsWith("\n")) { newContent += "\n"; }
+      let newContent = withTrailingNewline(message.content);
       const userEdit = message.userEdit === true;
       if (userEdit) {
         newContent = formatting.resolveEdit(newContent, message.baseRevision, formatOnOpen());

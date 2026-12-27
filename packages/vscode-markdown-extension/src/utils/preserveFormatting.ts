@@ -1,39 +1,68 @@
 /**
- * エディタの整形を除き、ユーザーの編集だけを元の文書へ移す（行単位の 3 方向の合成）。
+ * エディタの整形を除き、ユーザーの編集だけを元の文書へ移す（塊単位の 3 方向の合成）。
  *
  * - original: 開いた時の文書
  * - baseline: original をエディタが読み込み、編集前に書き出した本文（整形だけが入っている）
  * - edited: 編集後にエディタが書き出した本文（整形と編集が入っている）
  *
- * baseline→edited の差分が編集、baseline→original の差分が元の表記である。編集に関わる塊
- * （段落・表・コードブロック・リスト全体）は edited を採り、ほかは original を採る。塊の途中で
- * 混ぜると、リストの記号やコードブロックの囲みが食い違い、文書の意味が変わる。
+ * original と baseline を、内容が確かに対応する区間に分ける。編集に触れた区間は edited を、
+ * ほかの区間は original を採る。区間は段落・表・コードブロック・リスト全体などの塊を割らない。
+ * 塊の途中で混ぜると、リストの記号やコードブロックの囲みが食い違い、文書の意味が変わる。
+ *
+ * 区間の対応は行の差分では決めない。空行・水平線・同じ見出しのような繰り返す行を取り違え、
+ * 内容の消失や重複を招く。整形で変わらない文字の並びを、先頭から順に突き合わせて決める。
  */
 import { diffArrays } from 'diff';
 
 /** 差分の計算を打ち切る時間。超えたら合成せず edited を使う。 */
 const DIFF_TIMEOUT_MS = 1000;
 
-const FENCE = /^(?:[\s>]|[-*+]\s|\d{1,9}[.)]\s)*(`{3,}|~{3,}|\$\$\s*$)/;
+const FENCE = /^(?:[\s>]|[-*+]\s|\d{1,9}[.)]\s)*(`{3,}(?!.*`)|~{3,}|\$\$\s*$)/;
 const LIST_ITEM = /^\s*(?:[-*+]|\d{1,9}[.)])(?:\s|$)/;
 const INDENTED = /^(?: {2,}|\t)/;
 const LINK_DEFINITION = /^ {0,3}\[[^\]]+\]:/;
+const SETEXT_UNDERLINE = /^\s*(?:-+|=+)\s*$/;
+/** 直後の `---` が水平線になる行（見出し・表・囲み・水平線）。 */
+const CLOSED_BLOCK = /^\s*(?:#{1,6}(?:\s|$)|\||`{3,}|~{3,}|\$\$|(?:[*_-]\s*){3,}$)/;
+/** 整形で外れることのある HTML タグ。山括弧の自動リンクは含めない。 */
+const HTML_TAG = /<\/?[a-z][a-z0-9-]*(?:\s[^<>]*)?>/gi;
+/** 目印に使う塊の最短の長さ。短い塊は、別の塊と偶然に一致する。 */
+const ANCHOR_MIN_LENGTH = 8;
+/** 内容を持たない行（引用の空行・表の区切り・コードブロックの囲み）。 */
+const MARKUP_ONLY = /^[\s>]*(?:[|:\-\s]*\|[|:\-\s]*|`{3,}|~{3,}|\$\$)?\\?\s*$/;
+const RULE = /^[\s>]*([-*_])(?:\s*\1){2,}\s*$/;
+/** 文字の無い行の印。記号が整形で変わっても、行があることは変わらない。 */
+const SYMBOL_LINE = '\u0001';
+const RULE_LINE = `${SYMBOL_LINE}-`;
+/** リスト・引用・字下げした行の直後の `---`。下線見出しか水平線かを行だけでは決められない。 */
+const AMBIGUOUS_LINE = `${SYMBOL_LINE}?`;
 
-/** baseline の [start, end) 行を lines に置き換える差分。 */
-interface Hunk {
-  readonly start: number;
-  readonly end: number;
-  readonly lines: readonly string[];
-}
-
-/** baseline の行の範囲 [start, end)。 */
+/** 行の範囲 [start, end)。 */
 interface Range {
   start: number;
   end: number;
 }
 
+/** baseline の範囲を lines に置き換える差分。 */
+interface Hunk extends Range {
+  lines: string[];
+}
+
+/** 空行で区切った塊。end は次の塊の開始（後ろの空行を含む）。 */
 interface Unit extends Range {
+  /** 整形で変わらない文字の並び。 */
+  text: string;
   isList: boolean;
+  /** 閉じていないコードブロックか。後ろに足した内容がコードの中に入る。 */
+  unclosed: boolean;
+}
+
+/** baseline と original の対応する区間。range は baseline の行。 */
+interface Segment extends Range {
+  readonly original: readonly string[];
+  /** 内容の対応を確かめられない区間。隣を編集した時も edited を採る。 */
+  readonly uncertain: boolean;
+  readonly endsWithList: boolean;
 }
 
 function toLines(text: string): string[] {
@@ -44,175 +73,186 @@ function isBlank(line: string | undefined): boolean {
   return line === undefined || line.trim() === '';
 }
 
-function diffLines(base: string[], other: string[]): Hunk[] | null {
-  const changes = diffArrays(base, other, { timeout: DIFF_TIMEOUT_MS });
-  if (!changes) { return null; }
-  const hunks: Hunk[] = [];
-  let position = 0;
-  let open: { start: number; end: number; lines: string[] } | null = null;
-  for (const change of changes) {
-    if (!change.added && !change.removed) {
-      if (open) { hunks.push(open); }
-      open = null;
-      position += change.value.length;
-      continue;
-    }
-    open ??= { start: position, end: position, lines: [] };
-    if (change.added) {
-      open.lines.push(...change.value);
-    } else {
-      position += change.value.length;
-      open.end = position;
-    }
+function isListLine(line: string): boolean {
+  return LIST_ITEM.test(line) || INDENTED.test(line);
+}
+
+function lineText(line: string, previous: string | undefined, fenced: boolean, nested: boolean): string {
+  if (isBlank(line) || MARKUP_ONLY.test(line)) { return ''; }
+  if (!fenced && !isBlank(previous) && SETEXT_UNDERLINE.test(line) && !CLOSED_BLOCK.test(previous ?? '')) {
+    return nested || INDENTED.test(previous ?? '') ? AMBIGUOUS_LINE : '';
   }
-  if (open) { hunks.push(open); }
-  return hunks;
+  if (!fenced && RULE.test(line)) { return RULE_LINE; }
+  const content = line.replaceAll(HTML_TAG, '');
+  if (isBlank(content)) { return ''; }
+  const text = content.replace(LIST_ITEM, '').replaceAll(/[\s!-/:-@[-`{-~]/g, '');
+  return text === '' ? SYMBOL_LINE + content.replaceAll(/[\s\\]/g, '') : text;
 }
 
-/** 記法を除いた文字だけの内容。整形の前後で変わらない。 */
-function textOf(lines: readonly string[]): string {
-  return lines.map((line) => line.replace(LIST_ITEM, '').replaceAll(/[^\p{L}\p{N}]/gu, '')).join('');
-}
-
-/** 元の表記の差分。selfContained は、差分の前後で文字の内容が同じこと。 */
-interface FormattingHunk extends Hunk {
-  readonly selfContained: boolean;
-}
-
-/** 前後の変わらない行を差分から外す（隣の塊に接して、余分に整形されるのを防ぐ）。 */
-function trimCommonEdges(hunk: Hunk, base: readonly string[]): Hunk {
-  let { start, end } = hunk;
-  let from = 0;
-  let to = hunk.lines.length;
-  while (start < end && from < to && base[end - 1] === hunk.lines[to - 1]) { end -= 1; to -= 1; }
-  while (start < end && from < to && base[start] === hunk.lines[from]) { start += 1; from += 1; }
-  return { start, end, lines: hunk.lines.slice(from, to) };
-}
-
-/**
- * 元の表記の差分を、内容が過不足なく対応する単位にまとめ直す。
- *
- * 行の差分は空行どうしも一致と見なすので、隣の塊の空行に対応づき、1 つの塊の内容が前後の差分に
- * 分かれることがある。片方だけを採ると、内容が重なるか失われる。
- */
-function pairFormatting(hunks: readonly Hunk[], base: readonly string[]): FormattingHunk[] {
-  const paired: FormattingHunk[] = [];
-  for (const hunk of hunks) {
-    const previous = paired.at(-1);
-    const gap = previous ? base.slice(previous.end, hunk.start) : [];
-    const joined = previous && !previous.selfContained && gap.every(isBlank)
-      ? { start: previous.start, end: hunk.end, lines: [...previous.lines, ...gap, ...hunk.lines] }
-      : null;
-    if (joined) { paired.pop(); }
-    const next = joined ? trimCommonEdges(joined, base) : hunk;
-    paired.push({ ...next, selfContained: textOf(base.slice(next.start, next.end)) === textOf(next.lines) });
-  }
-  return paired;
-}
-
-/** 各行がコードブロック・数式ブロックの中か（囲みの行を含む）。 */
-function markFenced(lines: readonly string[]): boolean[] {
-  let marker: string | null = null;
-  return lines.map((line) => {
-    if (marker === null) {
-      const opened = FENCE.exec(line)?.[1].trim();
-      if (opened === undefined) { return false; }
-      marker = opened;
-      return true;
-    }
-    const text = line.replace(/^[\s>]+/, '').trimEnd();
-    if (text.startsWith(marker) && [...text].every((char) => char === marker?.[0])) { marker = null; }
-    return true;
-  });
-}
-
-/** 空行で区切った塊に分ける。コードブロックは中の空行で切らず、空行を挟むリストは 1 つにまとめる。 */
-function splitUnits(lines: readonly string[], fenced: readonly boolean[]): Unit[] {
+/** 文書を塊に分ける。コードブロックは中の空行で切らず、空行を挟むリストは 1 つにまとめる。 */
+function splitUnits(lines: readonly string[]): Unit[] {
   const units: Unit[] = [];
   let current: Unit | null = null;
+  let marker: string | null = null;
   for (let i = 0; i < lines.length; i++) {
-    if (!fenced[i] && isBlank(lines[i])) {
+    const line = lines[i];
+    const inside = marker !== null;
+    if (!inside && isBlank(line)) {
       current = null;
       continue;
     }
     if (current === null) {
       const previous = units.at(-1);
-      if (previous?.isList && (LIST_ITEM.test(lines[i]) || INDENTED.test(lines[i]))) {
+      if (previous?.isList && isListLine(line)) {
         current = previous;
       } else {
-        current = { start: i, end: i, isList: false };
+        if (previous) { previous.end = i; }
+        current = { start: i, end: lines.length, text: '', isList: false, unclosed: false };
         units.push(current);
       }
     }
-    current.end = i + 1;
-    if (!fenced[i] && LIST_ITEM.test(lines[i])) { current.isList = true; }
+    current.text += lineText(line, lines[i - 1], inside, current.isList || lines[current.start].trimStart().startsWith('>'));
+    if (marker === null) {
+      if (LIST_ITEM.test(line)) { current.isList = true; }
+      marker = FENCE.exec(line)?.[1].trim() ?? null;
+    } else {
+      const text = line.replace(/^[\s>]+/, '').trimEnd();
+      const symbol = marker[0];
+      if (text.startsWith(marker) && [...text].every((char) => char === symbol)) { marker = null; }
+    }
   }
+  if (marker !== null && current) { current.unclosed = true; }
   return units;
 }
 
-/** 重なる塊と、その前後の空行まで範囲を広げる。 */
-function growToUnits(range: Range, units: readonly Unit[], lines: readonly string[]): void {
-  for (const unit of units) {
-    if (unit.start < range.end && unit.end > range.start) {
-      range.start = Math.min(range.start, unit.start);
-      range.end = Math.max(range.end, unit.end);
-    }
+/** 両方の文書に 1 度だけ現れる同じ塊の組。対応を取り違えることが無い。順序が入れ替わっていれば使わない。 */
+function findAnchors(base: readonly Unit[], original: readonly Unit[]): Array<readonly [number, number]> {
+  const uniqueIndexes = (units: readonly Unit[]): Map<string, number> => {
+    const indexes = new Map<string, number>();
+    units.forEach((unit, i) => indexes.set(unit.text, indexes.has(unit.text) ? -1 : i));
+    return indexes;
+  };
+  const originalIndexes = uniqueIndexes(original);
+  const anchors: Array<readonly [number, number]> = [];
+  for (const [text, i] of uniqueIndexes(base)) {
+    const j = originalIndexes.get(text) ?? -1;
+    if (i >= 0 && j >= 0 && text.length >= ANCHOR_MIN_LENGTH && !text.includes(SYMBOL_LINE)) { anchors.push([i, j]); }
   }
-  while (range.start > 0 && isBlank(lines[range.start - 1])) { range.start -= 1; }
-  while (range.end < lines.length && isBlank(lines[range.end])) { range.end += 1; }
+  anchors.sort((a, b) => a[0] - b[0]);
+  return anchors.every((anchor, k) => k === 0 || anchor[1] > anchors[k - 1][1]) ? anchors : [];
 }
 
-/** 編集の差分から、edited を採る範囲を求める。前後の塊へつながる編集は、その塊も含める。 */
-function editedRange(hunk: Hunk, units: readonly Unit[], lines: readonly string[]): Range {
-  const range: Range = { start: hunk.start, end: hunk.end };
-  const first = hunk.lines.length > 0 ? hunk.lines[0] : lines[hunk.end];
-  const last = hunk.lines.length > 0 ? hunk.lines.at(-1) : lines[hunk.start - 1];
-  if (hunk.start > 0 && !isBlank(lines[hunk.start - 1]) && !isBlank(first)) { range.start -= 1; }
-  if (hunk.end < lines.length && !isBlank(lines[hunk.end]) && !isBlank(last)) { range.end += 1; }
-  growToUnits(range, units, lines);
-  if (hunk.lines.some((line) => LIST_ITEM.test(line) || INDENTED.test(line))) {
-    // 空行を挟んで足した項目も、隣のリストの一部になる
-    const neighbours = units.filter((unit) => unit.isList && (unit.end === range.start || unit.start === range.end));
-    for (const unit of neighbours) {
-      range.start = Math.min(range.start, unit.start);
-      range.end = Math.max(range.end, unit.end);
-    }
-    growToUnits(range, units, lines);
-  }
-  return range;
-}
+/** 2 つの文書を、対応する区間に分ける。 */
+function alignSegments(baseLines: readonly string[], originalLines: readonly string[]): Segment[] {
+  const base = splitUnits(baseLines);
+  const original = splitUnits(originalLines);
+  const segments: Segment[] = [];
+  const startOf = (units: readonly Unit[], i: number, length: number): number =>
+    i === 0 ? 0 : units[i]?.start ?? length;
 
-/** 範囲と重なる差分は edited に含まれる。内容が対応しない差分は、接するだけでも範囲に含める。 */
-function overlaps(hunk: FormattingHunk, range: Range): boolean {
-  return hunk.selfContained
-    ? hunk.start < range.end && hunk.end > range.start
-    : hunk.start <= range.end && hunk.end >= range.start;
-}
+  const add = (i: number, iEnd: number, j: number, jEnd: number, matched: boolean): void => {
+    if (i === iEnd && j === jEnd) { return; }
+    const start = startOf(base, i, baseLines.length);
+    const end = startOf(base, iEnd, baseLines.length);
+    const lines = originalLines.slice(
+      startOf(original, j, originalLines.length),
+      startOf(original, jEnd, originalLines.length),
+    );
+    // 整形で消えた参照リンクの定義だけの区間は、隣を編集しても残してよい
+    const definitionsOnly = i === iEnd && lines.every((line) => isBlank(line) || LINK_DEFINITION.test(line));
+    segments.push({
+      start,
+      end,
+      original: lines,
+      uncertain: !definitionsOnly && (!matched || original[jEnd - 1]?.unclosed === true),
+      endsWithList: base[iEnd - 1]?.isList === true && i < iEnd,
+    });
+  };
 
-/** 元の表記の差分と重なる範囲を、差分が途中で切れなくなるまで広げ、接する範囲を 1 つにまとめる。 */
-function settleRanges(ranges: Range[], formatting: readonly FormattingHunk[], units: readonly Unit[], lines: readonly string[]): Range[] {
-  for (const range of ranges) {
-    let before: number;
-    do {
-      before = range.end - range.start;
-      for (const hunk of formatting) {
-        if (!overlaps(hunk, range)) { continue; }
-        range.start = Math.min(range.start, hunk.start);
-        range.end = Math.max(range.end, hunk.end);
+  let i = 0;
+  let j = 0;
+  for (const [iAnchor, jAnchor] of [...findAnchors(base, original), [base.length, original.length] as const]) {
+    // 目印は、突き合わせが食い違った時の再開点にだけ使う
+    if (iAnchor < i || jAnchor < j) { continue; }
+    let iEnd = i;
+    let jEnd = j;
+    let baseText = '';
+    let originalText = '';
+    // 短い方へ塊を足し、内容がそろうたびに区切る。食い違ったら、次の目印までを 1 つの区間にする
+    while (iEnd < base.length || jEnd < original.length) {
+      if (!baseText.startsWith(originalText) && !originalText.startsWith(baseText)) { break; }
+      const takeBase = iEnd < base.length && (baseText.length <= originalText.length || jEnd === original.length);
+      if (takeBase) { baseText += base[iEnd++].text; } else { originalText += original[jEnd++].text; }
+      if (iEnd > i && jEnd > j && baseText === originalText) {
+        add(i, iEnd, j, jEnd, true);
+        i = iEnd;
+        j = jEnd;
+        baseText = '';
+        originalText = '';
       }
-      growToUnits(range, units, lines);
-    } while (range.end - range.start !== before);
+    }
+    if (iAnchor < i || jAnchor < j) { continue; }
+    add(i, iAnchor, j, jAnchor, false);
+    i = iAnchor;
+    j = jAnchor;
   }
-  const merged: Range[] = [];
-  for (const range of ranges.toSorted((a, b) => a.start - b.start || a.end - b.end)) {
-    const previous = merged.at(-1);
-    if (previous && range.start <= previous.end) {
-      previous.end = Math.max(previous.end, range.end);
+  if (segments.length === 0) {
+    segments.push({
+      start: 0, end: baseLines.length, original: originalLines,
+      uncertain: true, endsWithList: false,
+    });
+  }
+  return segments;
+}
+
+/** baseline→edited の差分。挿入と削除は、同じ結果になる範囲で塊の境目まで後ろへずらす。 */
+function diffEdits(base: string[], edited: string[], boundaries: ReadonlySet<number>): Hunk[] | null {
+  const changes = diffArrays(base, edited, { timeout: DIFF_TIMEOUT_MS });
+  if (!changes) { return null; }
+  const hunks: Hunk[] = [];
+  let position = 0;
+  let open: Hunk | null = null;
+  for (const change of changes) {
+    if (!change.added && !change.removed) {
+      open = null;
+      position += change.value.length;
+      continue;
+    }
+    if (open === null) {
+      open = { start: position, end: position, lines: [] };
+      hunks.push(open);
+    }
+    if (change.added) {
+      open.lines = open.lines.concat(change.value);
     } else {
-      merged.push(range);
+      position += change.value.length;
+      open.end = position;
     }
   }
-  return merged;
+  hunks.forEach((hunk, k) => {
+    const limit = hunks[k + 1]?.start ?? base.length;
+    const slid = slideToBoundary(hunk, base, boundaries, limit);
+    if (slid) { hunks[k] = slid; }
+  });
+  return hunks;
+}
+
+function slideToBoundary(hunk: Hunk, base: readonly string[], boundaries: ReadonlySet<number>, limit: number): Hunk | null {
+  const inserted = hunk.start === hunk.end;
+  if (!inserted && hunk.lines.length > 0) { return null; }
+  const size = inserted ? hunk.lines.length : hunk.end - hunk.start;
+  for (let shift = 0; shift <= size && hunk.end + shift <= limit; shift++) {
+    if (boundaries.has(hunk.start + shift)) {
+      return {
+        start: hunk.start + shift,
+        end: hunk.end + shift,
+        lines: inserted ? [...hunk.lines.slice(shift), ...hunk.lines.slice(0, shift)] : [],
+      };
+    }
+    const leaving = inserted ? hunk.lines[shift] : base[hunk.start + shift];
+    if (hunk.end + shift >= limit || base[hunk.end + shift] !== leaving) { return null; }
+  }
+  return null;
 }
 
 /** baseline の範囲に当たる edited の行を取り出す。範囲は差分の途中で切れない。 */
@@ -227,46 +267,109 @@ function sliceEdited(range: Range, edits: readonly Hunk[], edited: readonly stri
   return edited.slice(range.start + startShift, range.end + endShift);
 }
 
-/** 整形で消えた参照リンクの定義が、合成の結果にも残っていないか。 */
-function losesLinkDefinition(original: readonly string[], baseline: readonly string[], merged: readonly string[]): boolean {
-  const kept = new Set(merged);
-  const formatted = new Set(baseline);
-  return original.some((line) => LINK_DEFINITION.test(line) && !formatted.has(line) && !kept.has(line));
+/** 接する範囲と重なる範囲を 1 つにまとめる。 */
+function mergeRanges(ranges: readonly Range[]): Range[] {
+  const merged: Range[] = [];
+  for (const range of [...ranges].sort((a, b) => a.start - b.start || a.end - b.end)) {
+    const previous = merged.at(-1);
+    if (previous && range.start <= previous.end) {
+      previous.end = Math.max(previous.end, range.end);
+    } else {
+      merged.push({ ...range });
+    }
+  }
+  return merged;
+}
+
+function withOneBlankEnd(lines: readonly string[]): string[] {
+  const last = lines.findLastIndex((line) => !isBlank(line));
+  return [...lines.slice(0, last + 1), ''];
+}
+
+/** 範囲の前後の区間を edited にそろえる必要があるか。元の表記のまま隣に置くと、塊がつながるか分かれる。 */
+function widen(range: Range, segments: readonly Segment[], lines: readonly string[], length: number): boolean {
+  const { start, end } = range;
+  for (const segment of segments) {
+    const overlaps = segment.start < end && segment.end > start;
+    const touches = segment.start <= end && segment.end >= start;
+    if (overlaps || (touches && segment.uncertain)) {
+      range.start = Math.min(range.start, segment.start);
+      range.end = Math.max(range.end, segment.end);
+    }
+  }
+  if (range.start !== start || range.end !== end) { return true; }
+
+  const before = segments.findLast((segment) => segment.end === start && segment.start < start);
+  const after = segments.find((segment) => segment.start === end && segment.end > end);
+  const content = lines.filter((line) => !isBlank(line));
+  // 字下げした行も、リストの直後ではリストの続きになる
+  const continuesList = after?.original.some((line, k, all) => isListLine(line) && all.slice(0, k).every(isBlank)) === true;
+  const joinsLists = content.length === 0 && before?.endsWithList === true && continuesList;
+  const hasContent = content.length > 0;
+  if (before && ((hasContent && start < length && !isBlank(before.original.at(-1)))
+    || (before.endsWithList && hasContent && isListLine(content[0])) || joinsLists)) {
+    range.start = before.start;
+  }
+  if (after && ((hasContent && !isBlank(lines.at(-1)))
+    || (continuesList && content.some((line) => LIST_ITEM.test(line))) || joinsLists)) {
+    range.end = after.end;
+  }
+  return range.start !== start || range.end !== end;
 }
 
 /**
- * original へユーザーの編集だけを移した本文を LF で返す。安全に合成できない時は edited を返す
- * （その保存では、整形が文書全体に入る）。
+ * original と baseline の対応を 1 度だけ求め、edited から保存する本文を作る関数を返す。
+ *
+ * 返す本文は LF。安全に合成できない時は edited を返す（その保存では、整形が文書全体に入る）。
  */
-export function preserveFormatting(original: string, baseline: string, edited: string): string {
+export function createFormattingPreserver(original: string, baseline: string): (edited: string) => string {
   const originalLines = toLines(original);
-  const baselineLines = toLines(baseline);
-  const editedLines = toLines(edited);
-  const notation = diffLines(baselineLines, originalLines);
-  const edits = diffLines(baselineLines, editedLines);
-  if (notation === null || edits === null) { return editedLines.join('\n'); }
-  if (edits.length === 0) { return originalLines.join('\n'); }
-  if (notation.length === 0) { return editedLines.join('\n'); }
+  const baseLines = toLines(baseline);
+  const segments = alignSegments(baseLines, originalLines);
+  const boundaries = new Set(segments.flatMap((segment) => [segment.start, segment.end]));
+  const formattedLines = new Set(baseLines);
+  // 整形で消えた参照リンクの定義。参照だけが残ると、リンクが切れる
+  const droppedDefinitions = originalLines.filter((line) => LINK_DEFINITION.test(line) && !formattedLines.has(line));
 
-  const formatting = pairFormatting(notation, baselineLines);
-  const units = splitUnits(baselineLines, markFenced(baselineLines));
-  const ranges = settleRanges(
-    edits.map((hunk) => editedRange(hunk, units, baselineLines)),
-    formatting,
-    units,
-    baselineLines,
-  );
-  const pieces: Hunk[] = [
-    ...formatting.filter((hunk) => !ranges.some((range) => overlaps(hunk, range))),
-    ...ranges.map((range) => ({ ...range, lines: sliceEdited(range, edits, editedLines) })),
-  ].sort((a, b) => a.start - b.start || a.end - b.end);
+  return (edited) => {
+    const editedLines = toLines(edited);
+    const edits = diffEdits(baseLines, editedLines, boundaries);
+    if (edits === null) { return editedLines.join('\n'); }
 
-  let merged: string[] = [];
-  let position = 0;
-  for (const piece of pieces) {
-    merged = merged.concat(baselineLines.slice(position, piece.start), piece.lines);
-    position = piece.end;
-  }
-  merged = merged.concat(baselineLines.slice(position));
-  return (losesLinkDefinition(originalLines, baselineLines, merged) ? editedLines : merged).join('\n');
+    let ranges = mergeRanges(edits);
+    let widened = true;
+    while (widened) {
+      widened = false;
+      for (const range of ranges) {
+        if (widen(range, segments, sliceEdited(range, edits, editedLines), baseLines.length)) { widened = true; }
+      }
+      ranges = mergeRanges(ranges);
+    }
+
+    // 末尾への追記。元の文書の末尾は、改行が無いことも、空行が余っていることもある
+    const appended = ranges.at(-1)?.start === baseLines.length;
+    const pieces: Hunk[] = [
+      ...segments
+        .filter((segment) => !ranges.some((range) => segment.start === segment.end
+          ? range.start < segment.start && segment.end < range.end
+          : segment.start < range.end && segment.end > range.start))
+        .map(({ start, end, original: lines }) => ({
+          start,
+          end,
+          lines: end === baseLines.length && appended ? withOneBlankEnd(lines) : [...lines],
+        })),
+      ...ranges.map((range) => ({ ...range, lines: sliceEdited(range, edits, editedLines) })),
+    ].sort((a, b) => a.start - b.start || a.end - b.end);
+    const merged = pieces.flatMap((piece) => piece.lines);
+    if (droppedDefinitions.length > 0) {
+      const kept = new Set(merged);
+      if (droppedDefinitions.some((line) => !kept.has(line))) { return editedLines.join('\n'); }
+    }
+    return merged.join('\n');
+  };
+}
+
+/** {@link createFormattingPreserver} を 1 度だけ使う時の短縮形。 */
+export function preserveFormatting(original: string, baseline: string, edited: string): string {
+  return createFormattingPreserver(original, baseline)(edited);
 }
