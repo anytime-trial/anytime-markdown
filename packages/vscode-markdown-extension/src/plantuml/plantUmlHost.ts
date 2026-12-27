@@ -6,8 +6,8 @@ import { spawn } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
-import { resolveLocale } from '@anytime-trial/vscode-common';
 
+import { hostLocale } from '../utils/hostLocale';
 import { MarkdownLogger } from '../utils/MarkdownLogger';
 import {
   formatPlantUmlRenderError,
@@ -41,12 +41,6 @@ const UI_TEXT = {
     manageTrust: 'Trust Workspace',
   },
 } as const;
-
-/** エディタと同じ規則（anytimeMarkdown.language → VS Code の表示言語）で通知の言語を決める。 */
-function hostLocale(): 'ja' | 'en' {
-  const lang = vscode.workspace.getConfiguration('anytimeMarkdown').get<string>('language', 'auto');
-  return resolveLocale(lang, vscode.env.language);
-}
 
 export interface PlantUmlHostConfig {
   readonly mode: PlantUmlRendererMode;

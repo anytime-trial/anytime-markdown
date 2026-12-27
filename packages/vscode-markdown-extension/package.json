@@ -28,7 +28,8 @@
     "onView:anytimeMarkdown.timeline",
     "onCommand:anytime-markdown.registerMcpServer",
     "onCommand:anytime-markdown.reinstallSkills",
-    "onCommand:anytime-markdown.regenerateDocIndexes"
+    "onCommand:anytime-markdown.regenerateDocIndexes",
+    "onCommand:anytime-markdown.setAsDefaultEditor"
   ],
   "icon": "images/camel_markdown-320.png",
   "main": "./dist/extension.js",
@@ -53,34 +54,46 @@
     "commands": [
       {
         "command": "anytime-markdown.openEditorWithFile",
-        "title": "%command.openEditorWithFile%"
+        "title": "%command.openEditorWithFile%",
+        "category": "Anytime Markdown",
+        "icon": "$(open-preview)"
+      },
+      {
+        "command": "anytime-markdown.setAsDefaultEditor",
+        "title": "%command.setAsDefaultEditor%",
+        "category": "Anytime Markdown"
       },
       {
         "command": "anytime-markdown.compareWithMarkdownEditor",
         "title": "%command.compareWithMarkdownEditor%",
+        "category": "Anytime Markdown",
         "enablement": "activeCustomEditorId == anytimeMarkdown"
       },
       {
         "command": "anytime-markdown.switchToReview",
         "title": "%command.switchToReview%",
+        "category": "Anytime Markdown",
         "icon": "$(eye)",
         "enablement": "activeCustomEditorId == anytimeMarkdown"
       },
       {
         "command": "anytime-markdown.switchToWysiwyg",
         "title": "%command.switchToWysiwyg%",
+        "category": "Anytime Markdown",
         "icon": "$(edit)",
         "enablement": "activeCustomEditorId == anytimeMarkdown"
       },
       {
         "command": "anytime-markdown.switchToSource",
         "title": "%command.switchToSource%",
+        "category": "Anytime Markdown",
         "icon": "$(code)",
         "enablement": "activeCustomEditorId == anytimeMarkdown"
       },
       {
         "command": "anytime-markdown.compareWithCommit",
-        "title": "%command.compareWithCommit%"
+        "title": "%command.compareWithCommit%",
+        "category": "Anytime Markdown"
       },
       {
         "command": "anytime-markdown.registerMcpServer",
@@ -99,7 +112,8 @@
       },
       {
         "command": "anytime-markdown.selectPlantUmlJar",
-        "title": "%command.selectPlantUmlJar%"
+        "title": "%command.selectPlantUmlJar%",
+        "category": "Anytime Markdown"
       }
     ],
     "mcpServerDefinitionProviders": [
@@ -121,7 +135,7 @@
       "anytimeMarkdown": [
         {
           "id": "anytimeMarkdown.timeline",
-          "name": "Timeline"
+          "name": "%view.timeline.name%"
         }
       ]
     },
@@ -155,6 +169,11 @@
           "minimum": 0,
           "maximum": 72,
           "description": "%configuration.fontSize.description%"
+        },
+        "anytimeMarkdown.claudeIntegration.autoSetup": {
+          "type": "boolean",
+          "default": true,
+          "description": "%configuration.claudeIntegration.autoSetup.description%"
         },
         "anytimeMarkdown.measure": {
           "type": "string",
@@ -250,6 +269,12 @@
       }
     },
     "menus": {
+      "commandPalette": [
+        {
+          "command": "anytime-markdown.compareWithCommit",
+          "when": "false"
+        }
+      ],
       "explorer/context": [
         {
           "command": "anytime-markdown.openEditorWithFile",
@@ -263,6 +288,11 @@
         }
       ],
       "editor/title": [
+        {
+          "command": "anytime-markdown.openEditorWithFile",
+          "when": "resourceLangId == markdown && activeEditor == 'workbench.editors.files.textFileEditor'",
+          "group": "navigation"
+        },
         {
           "submenu": "anytime-markdown.modeMenu.review",
           "when": "activeCustomEditorId == anytimeMarkdown && anytimeMarkdown.editorMode == review",

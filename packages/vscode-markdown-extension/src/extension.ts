@@ -13,6 +13,9 @@ import { DocIndexRunner } from './docCore/DocIndexRunner';
 import { DocIndexScheduler } from './docCore/docIndexScheduler';
 import { registerWorkspaceIntegration } from './claude/workspaceIntegration';
 import { registerSelectPlantUmlJarCommand } from './plantuml/plantUmlHost';
+import { hostLocale } from './utils/hostLocale';
+import { hostText } from './utils/hostText';
+import { registerSetAsDefaultEditorCommand } from './commands/defaultEditorCommand';
 
 export function activate(context: vscode.ExtensionContext) {
 	// 拡張全体のログ出力先（webview からのエディタエラー転送・Timeline 等で共有）
@@ -65,15 +68,11 @@ export function activate(context: vscode.ExtensionContext) {
 	/** doc 系コマンド共通の前提確認（信頼済みワークスペース + docsRoot 設定済み）。 */
 	const ensureDocPreconditions = (): boolean => {
 		if (!vscode.workspace.isTrusted) {
-			vscode.window.showWarningMessage(
-				'Anytime Markdown: ワークスペースが信頼されていないため doc index を実行できません。',
-			);
+			vscode.window.showWarningMessage(hostText(hostLocale(), 'docIndexUntrusted'));
 			return false;
 		}
 		if (!readDocsRoot() || !vscode.workspace.workspaceFolders?.[0]?.uri.fsPath) {
-			vscode.window.showWarningMessage(
-				'Anytime Markdown: anytimeMarkdown.docsRoot が未設定です。設定後に再実行してください。',
-			);
+			vscode.window.showWarningMessage(hostText(hostLocale(), 'docsRootMissing'));
 			return false;
 		}
 		return true;
@@ -84,13 +83,11 @@ export function activate(context: vscode.ExtensionContext) {
 			if (!ensureDocPreconditions()) { return; }
 			const result = await startDocIndex(false)?.runOnce();
 			if (!result) {
-				vscode.window.showWarningMessage(
-					'Anytime Markdown: フォルダ索引を再生成できませんでした（別の生成を実行中か、生成に失敗）。ログ（出力: Anytime Markdown）を確認してください。',
-				);
+				vscode.window.showWarningMessage(hostText(hostLocale(), 'docIndexFailed'));
 				return;
 			}
 			vscode.window.showInformationMessage(
-				`Anytime Markdown: フォルダ索引を再生成しました（更新 ${result.docIndexes.written} 件 / 変更なし ${result.docIndexes.unchanged} 件 / 手書きのため据え置き ${result.docIndexes.skipped} 件）。`,
+				hostText(hostLocale(), 'docIndexDone', result.docIndexes.written, result.docIndexes.unchanged, result.docIndexes.skipped),
 			);
 		}),
 	);
@@ -155,10 +152,10 @@ export function activate(context: vscode.ExtensionContext) {
 	const statusBarItems = [cursorStatusItem, charCountItem, lineCountItem, lineEndingItem, encodingItem];
 
 	const updateStatusBar = (status: { line: number; col: number; charCount: number; lineCount: number; lineEnding: string; encoding: string }) => {
-		cursorStatusItem.text = `Ln ${status.line}, Col ${status.col}`;
-		cursorStatusItem.tooltip = 'Go to Line';
-		charCountItem.text = `${status.charCount.toLocaleString()} chars`;
-		lineCountItem.text = `${status.lineCount.toLocaleString()} lines`;
+		const locale = hostLocale();
+		cursorStatusItem.text = hostText(locale, 'cursorPosition', status.line, status.col);
+		charCountItem.text = hostText(locale, 'charCount', status.charCount.toLocaleString(locale));
+		lineCountItem.text = hostText(locale, 'lineCount', status.lineCount.toLocaleString(locale));
 		lineEndingItem.text = status.lineEnding;
 		encodingItem.text = status.encoding;
 		statusBarItems.forEach(item => item.show());
@@ -215,6 +212,8 @@ export function activate(context: vscode.ExtensionContext) {
 		}
 	}, 500);
 	context.subscriptions.push({ dispose: () => clearInterval(intervalId) });
+
+	context.subscriptions.push(registerSetAsDefaultEditorCommand(MarkdownEditorProvider.viewType));
 
 	const openEditorWithFile = vscode.commands.registerCommand(
 		'anytime-markdown.openEditorWithFile',
@@ -300,7 +299,7 @@ export function activate(context: vscode.ExtensionContext) {
 		async (item: TimelineItem) => {
 			const content = await timelineProvider.getCommitContent(item);
 			if (content === null) {
-				vscode.window.showErrorMessage('Failed to load commit content.');
+				vscode.window.showErrorMessage(hostText(hostLocale(), 'commitLoadFailed'));
 				return;
 			}
 			await vscode.commands.executeCommand(

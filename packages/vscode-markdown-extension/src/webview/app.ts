@@ -38,7 +38,7 @@ import { mountVanillaRichMarkdownEditor } from '@anytime-markdown/markdown-rich-
 
 import { getVsCodeApi } from './vscodeApi';
 import { buildWebviewFileHandlers } from './fileHandlers';
-import { isInternalLink } from './linkClick';
+import { isInternalLink, shouldOpenInternalLink, type LinkClickMode } from './linkClick';
 import { createVsCodeEmbedProviders } from './vscodeEmbedProviders';
 import { applyWebviewTheme } from './webviewTheme';
 import { createContentOrigin, USER_ACTION_EVENTS } from './contentOrigin';
@@ -277,10 +277,10 @@ function renderLanding(container: HTMLElement): void {
   const text = document.createElement('div');
   text.style.cssText = 'font-size:14px;text-align:center;line-height:1.8;';
   if (isJa) {
-    text.append('差分は、サイドバー「Anytime Markdown」の', document.createElement('br'), 'GIT HISTORY で確認してください。');
+    text.append('差分は、サイドバー「Anytime Markdown」の', document.createElement('br'), 'タイムラインで確認してください。');
   } else {
     const strong = document.createElement('strong');
-    strong.textContent = 'GIT HISTORY';
+    strong.textContent = 'Timeline';
     text.append('To view diffs, use ', strong, ' in the', document.createElement('br'), '"Anytime Markdown" sidebar.');
   }
   wrap.appendChild(text);
@@ -301,6 +301,8 @@ function renderLanding(container: HTMLElement): void {
 
 // --- エディタ mount / 再 mount ---
 
+let currentMode: LinkClickMode = 'wysiwyg';
+
 /**
  * mode 文字列通知（vanilla の ToolbarModeState → React 期の mode 文字列へ変換）。
  *
@@ -313,10 +315,11 @@ function handleVanillaModeChange(modeState: {
   readonlyMode?: boolean;
   hostReadOnly?: boolean;
 }): void {
-  let mode = 'wysiwyg';
+  let mode: LinkClickMode = 'wysiwyg';
   if (modeState.hostReadOnly || modeState.readonlyMode) mode = 'readonly';
   else if (modeState.reviewMode) mode = 'review';
   else if (modeState.sourceMode) mode = 'source';
+  currentMode = mode;
   vscode.postMessage({ type: 'modeChanged', mode });
 }
 
@@ -759,15 +762,24 @@ function installLinkInterception(): void {
     // 内部リンク（ファイルを指す相対/ワークスペースルート相対）は、イベント順序に
     // 依存せず確実に止めるため window の capture フェーズで最初に捕捉し、デフォルトの
     // ブラウザ遷移（webview オリジン = vscode-resource URL への遷移）と、他リスナー
-    // （VS Code プリロードの外部オープン処理）への伝播を両方遮断したうえで、extension
-    // host にファイルを開かせる。
+    // （VS Code プリロードの外部オープン処理）への伝播を常に遮断する。
     e.preventDefault();
     e.stopImmediatePropagation();
-    vscode.postMessage({ type: 'openLink', href });
+    if (shouldOpenInternalLink({
+      mode: currentMode,
+      eventType: e.type,
+      button: e.button,
+      detail: e.detail,
+      ctrlKey: e.ctrlKey,
+      metaKey: e.metaKey,
+    })) {
+      vscode.postMessage({ type: 'openLink', href });
+    }
   };
   // window の capture フェーズ = 最も早く発火（document 上の VS Code プリロードより先）。
   window.addEventListener('click', handle, true);
   window.addEventListener('auxclick', handle, true);
+  window.addEventListener('dblclick', handle, true);
 }
 
 // --- 起動 ---
