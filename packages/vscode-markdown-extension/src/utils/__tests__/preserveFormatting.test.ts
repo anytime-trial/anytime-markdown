@@ -134,6 +134,13 @@ describe('preserveFormatting', () => {
       expect(merged).toMatch(/(?:---|\* \* \*)\n\n(?:---|\* \* \*)\n\n# a2/);
     });
 
+    it('書き出しが囲みを余分に出す文書でも、離れた箇所の編集で元の表記を残す', () => {
+      const original = '__first__ paragraph\n\nsecond\n\n1. a\n   ```bash\n   x\n   ```\n2. b\n';
+      const baseline = '**first** paragraph\n\nsecond\n\n1. a\n\n   ```bash\n   x\n   ```\n   ```\n2. b\n';
+      expect(preserveFormatting(original, baseline, baseline)).toBe(original);
+      expect(preserveFormatting(original, baseline, baseline.replace('first', 'first2'))).toBe(original.replace('__first__', '**first2**'));
+    });
+
     it('同じ行で閉じる HTML コメントの後は、元の表記を残す', () => {
       expect(preserveFormatting('<!-- x -->\n\n* a\n\ntail\n', '<!-- x -->\n\n- a\n\ntail\n', '<!-- x -->\n\n- a\n\ntail2\n'))
         .toBe('<!-- x -->\n\n* a\n\ntail2\n');
@@ -146,6 +153,10 @@ describe('preserveFormatting', () => {
 
     it.each(['new\n', 'new\n\nnext\n', '---\nx: 1\n---\n\nnew\n'])('参照リンクの定義だけの文書へ %j を追記しても、定義と段落の区切りを残す', (edited) => {
       expect(preserveFormatting('[r]: https://e.com\n', '', edited)).toBe(`${edited}\n[r]: https://e.com\n`);
+    });
+
+    it.each(['\n', '  \n\n'])('空白だけの文書 %j への追記に、余分な空行を付けない', (original) => {
+      expect(preserveFormatting(original, '', 'new\n')).toBe('new\n');
     });
 
     it.each(['', 'all new\n'])('全文を %j にしたら、画面に出ない定義を残さない', (edited) => {

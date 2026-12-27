@@ -211,7 +211,7 @@ function alignSegments(baseLines: readonly string[], originalLines: readonly str
       start,
       end,
       original: lines,
-      uncertain: !definitionsOnly && (!matched || original[jEnd - 1]?.unclosed === true),
+      uncertain: !definitionsOnly && (!matched || original[jEnd - 1]?.unclosed === true || base[iEnd - 1]?.unclosed === true),
       endsWithList: base[iEnd - 1]?.isList === true && i < iEnd,
     });
   };
@@ -418,6 +418,7 @@ function untouchedSegments(segments: readonly Segment[], ranges: readonly Range[
 /** 参照リンクの定義だけの文書は、画面では空に見える。書き足した本文の後に、元の定義を残す。 */
 function appendDefinitions(edited: readonly string[], original: readonly string[], labels: ReadonlySet<string | undefined>): string | null {
   if (edited.every(isBlank)) { return original.join('\n'); }
+  if (original.every(isBlank)) { return edited.join('\n'); }
   const redefined = edited.some((line) => labels.has(definitionLabel(line) ?? ''));
   if (redefined || splitUnits(edited).at(-1)?.unclosed) { return null; }
   return [...withOneBlankEnd(edited), ...original].join('\n');
@@ -436,6 +437,8 @@ export function createFormattingPreserver(original: string, baseline: string): (
   const segments = alignSegments(baseLines, originalLines);
   const boundaries = new Set(segments.flatMap((segment) => [segment.start, segment.end]));
   const hasBody = baseLines.some((line) => !isBlank(line));
+  // 書き出しが囲みを余分に出すことがある。読み込み直後から閉じていなければ、編集によるものではない
+  const baselineUnclosed = splitUnits(baseLines).at(-1)?.unclosed === true;
   const formattedLines = new Set(baseLines);
   // 整形で消えた参照リンクの定義。参照だけが残ると、リンクが切れる
   const droppedDefinitions = originalLines.filter((line) => LINK_DEFINITION.test(line) && !formattedLines.has(line));
@@ -456,7 +459,7 @@ export function createFormattingPreserver(original: string, baseline: string): (
     if (untouched.every((segment) => segment.start === segment.end)) { return asEdited; }
     // 編集でコードブロックなどに囲まれた区間は、表記もデータの一部になる。閉じていない囲みは後ろをすべて含む
     const editedUnits = splitUnits(editedLines);
-    if (editedUnits.at(-1)?.unclosed) { return null; }
+    if (editedUnits.at(-1)?.unclosed && !baselineUnclosed) { return null; }
     const unitStarts = new Set(editedUnits.map((unit) => unit.start));
     const enclosed = untouched.some((segment) => {
       const first = baseLines.slice(segment.start, segment.end).findIndex((line) => !isBlank(line));
