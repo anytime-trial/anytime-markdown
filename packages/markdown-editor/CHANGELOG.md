@@ -26,6 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Comments, image annotations and GIF settings are now read again when the document changes externally. Previously, the next save reverted or dropped them.
 - Image annotations and GIF settings were not loaded when a document was opened.
 - Typing `/markdownAll` in the slash command menu now finds the full feature template.
+- Math and PlantUML previews now work with screen readers: formulas have a name, and the button that allows loading PlantUML can be reached. In read-only views, previews that overflow their frame can be scrolled with the keyboard.
 
 ## [1.30.2] - 2026-12-26
 

@@ -366,6 +366,17 @@ export function createCodeBlockNodeView(
   resizeGrip.addEventListener("pointerup", onGripPointerUp);
   resizeGrip.addEventListener("pointercancel", onGripPointerCancel);
 
+  // 閲覧専用では、はみ出したプレビューをキーボードでスクロールできるようフォーカスを許す。
+  // Why not: 編集中は許さない。クリックでフォーカスがプレビューへ移り、カーソルを置けなくなる
+  const updateScrollFocus = (): void => {
+    const overflows = previewEl.scrollWidth > previewEl.clientWidth || previewEl.scrollHeight > previewEl.clientHeight;
+    if (overflows && !editor?.isEditable) previewEl.tabIndex = 0;
+    else previewEl.removeAttribute("tabindex");
+  };
+  const scrollObserver = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(updateScrollFocus);
+  scrollObserver?.observe(previewEl);
+  scrollObserver?.observe(previewInner);
+
   applyChrome();
   renderPreview();
   applyGraph();
@@ -410,6 +421,7 @@ export function createCodeBlockNodeView(
     },
     destroy() {
       destroyed = true;
+      scrollObserver?.disconnect();
       document.removeEventListener(EDITOR_CODE_VARS_CHANGED_EVENT, onCodeVarsChanged);
       previewCancel();
       disposeEmbed();

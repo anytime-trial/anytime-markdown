@@ -360,3 +360,45 @@ describe("createCodeBlockNodeView (native content NodeView)", () => {
     });
   });
 });
+
+describe("はみ出したプレビューのキーボード操作", () => {
+  const original = globalThis.ResizeObserver;
+  let notify: () => void = () => {};
+  const disconnect = jest.fn();
+
+  beforeEach(() => {
+    disconnect.mockClear();
+    globalThis.ResizeObserver = class {
+      constructor(callback: () => void) { notify = callback; }
+      observe(): void {}
+      unobserve(): void {}
+      disconnect(): void { disconnect(); }
+    } as unknown as typeof ResizeObserver;
+  });
+  afterEach(() => { globalThis.ResizeObserver = original; });
+
+  function resize(view: { dom: HTMLElement }, scrollWidth: number, clientWidth: number): HTMLElement {
+    const preview = view.dom.querySelector(".rich-codeblock-preview") as HTMLElement;
+    Object.defineProperty(preview, "scrollWidth", { value: scrollWidth, configurable: true });
+    Object.defineProperty(preview, "clientWidth", { value: clientWidth, configurable: true });
+    notify();
+    return preview;
+  }
+
+  it("閲覧専用では、はみ出している間だけフォーカスできる", () => {
+    const view = makeView({ language: "html", text: "<b>x</b>" }, { isEditable: false });
+    expect(resize(view, 300, 100).getAttribute("tabindex")).toBe("0");
+    expect(resize(view, 100, 100).hasAttribute("tabindex")).toBe(false);
+  });
+
+  // 編集中にフォーカスを受けると、クリックでカーソルを置けなくなる。
+  it("編集中は、はみ出してもフォーカスを受けない", () => {
+    const view = makeView({ language: "html", text: "<b>x</b>" }, { isEditable: true });
+    expect(resize(view, 300, 100).hasAttribute("tabindex")).toBe(false);
+  });
+
+  it("破棄すると監視をやめる", () => {
+    makeView({ language: "html", text: "<b>x</b>" }, { isEditable: false }).destroy();
+    expect(disconnect).toHaveBeenCalledTimes(1);
+  });
+});

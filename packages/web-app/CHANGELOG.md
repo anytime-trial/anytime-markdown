@@ -18,6 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 - The Markdown section of the landing page showed a document loading error. It now displays the bundled template.
 - Documents with CRLF line endings no longer show lines containing only `\` in place of blank lines and code block lines. Pasted text no longer keeps CR characters.
 - Image annotations and GIF settings were not loaded when a document was opened in the editor.
+- Math and PlantUML previews now work with screen readers: formulas have a name, and the button that allows loading PlantUML can be reached. In read-only views, previews that overflow their frame can be scrolled with the keyboard.
 
 ## [0.62.1] - 2026-12-26
 
