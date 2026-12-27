@@ -1,6 +1,6 @@
 {
   "name": "@anytime-markdown/mcp-markdown",
-  "version": "1.30.2",
+  "version": "1.31.0",
   "license": "MIT",
   "private": true,
   "main": "src/index.ts",

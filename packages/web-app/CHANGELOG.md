@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.62.2] - 2026-12-27
+
 ### Changed
 
 - "Clear Screen" in the editor context menu now asks for confirmation before clearing.
@@ -13,6 +15,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 ### Fixed
 
 - Typing `/markdownAll` in the slash command menu now finds the full feature template. The welcome document mentioned it, but it did not match.
+- The Markdown section of the landing page showed a document loading error. It now displays the bundled template.
+- Documents with CRLF line endings no longer show lines containing only `\` in place of blank lines and code block lines. Pasted text no longer keeps CR characters.
+- Image annotations and GIF settings were not loaded when a document was opened in the editor.
 
 ## [0.62.1] - 2026-12-26
 
