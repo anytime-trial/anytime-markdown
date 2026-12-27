@@ -35,6 +35,8 @@ export interface CreateSourceModeControllerOptions {
   setFrontmatter: (fm: string | null) => void;
   /** source テキスト変更時の保存（frontmatter 込みテキストが渡る）。 */
   onSourceSave?: (markdown: string) => void;
+  /** source テキストをエディタへ読み込ませた直後の通知（編集前の書き出し結果を取るため）。 */
+  onSourceSynced?: (sourceText: string) => void;
   /** mode 適用後の通知（toolbar 再描画 / onModeChange 中継）。 */
   onModeApplied: (mode: VanillaEditorMode) => void;
   /** aria-live 通知。 */
@@ -437,6 +439,7 @@ export function createSourceModeController(
   const syncSourceToEditor = (): void => {
     const { frontmatter } = applyMarkdownToEditor(editor, sourceText);
     options.setFrontmatter(frontmatter);
+    options.onSourceSynced?.(sourceText);
     options.onSourceSave?.(sourceText);
   };
 

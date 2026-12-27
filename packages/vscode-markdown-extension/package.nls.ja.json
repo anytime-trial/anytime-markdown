@@ -5,6 +5,7 @@
   "view.timeline.name": "タイムライン",
   "configuration.title": "Anytime Markdown",
   "configuration.fontSize.description": "エディタのフォントサイズ（px）。0 のときはエディタの既定値（17px）を使用します。",
+  "configuration.formatOnOpen.description": "Markdown を開くときに自動で整形します。開いただけではファイルに書き込みません。オンにすると、次に編集したときに文書全体の整形を保存します。オフにすると、編集した箇所だけを保存し、ほかの箇所は元の表記のまま残します。",
   "configuration.claudeIntegration.autoSetup.description": "信頼済みのワークスペースを開いたときに、Claude Code 連携の .mcp.json の調整と .claude/skills/ へのスキル配置を自動で行います。オフにしてもコマンドから実行できます。",
   "configuration.measure.description": "エディタの本文カラム幅（行長）。",
   "configuration.measure.focus": "集中 — 最も狭い（没入して読む）",

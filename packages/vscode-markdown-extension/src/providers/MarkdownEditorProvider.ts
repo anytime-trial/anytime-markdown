@@ -27,6 +27,7 @@ import { hostLocale } from '../utils/hostLocale';
 import { hostText, type HostTextKey } from '../utils/hostText';
 import { CompareTargets, withLineEnding } from './compareTarget';
 import { EditorSyncState } from './editorSyncState';
+import { FormattingBaseline, withTrailingNewline } from './formattingBaseline';
 import { PanelStateRegistry, type PanelSettings } from './panelStateRegistry';
 import { DiffDetectionSkips, isDiffEditorSide, scrollSyncTargets, type TabInfo } from './diffEditorDetection';
 import { ExternalChangeNotice } from './externalChangeNotice';
@@ -238,6 +239,16 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
 
     // 自分の変更と外部の変更を、版番号と内容で見分ける（時刻の窓は使わない。editorSyncState.ts 参照）
     const sync = new EditorSyncState();
+    // 自動整形がオフの時に、編集していない箇所の元の表記を残すための控え
+    const formatting = new FormattingBaseline();
+    const formatOnOpen = (): boolean =>
+      vscode.workspace.getConfiguration('anytimeMarkdown').get<boolean>('formatOnOpen', false);
+    /** webview へ送る本文の版を進め、整形前の文書として控える。 */
+    const nextRevision = (docText: string, sentContent: string = docText): number => {
+      const revision = sync.markSentToWebview(docText, sentContent);
+      formatting.reset(revision, sentContent);
+      return revision;
+    };
     let debounceTimer: ReturnType<typeof setTimeout> | undefined;
     let disposed = false;
 
@@ -291,7 +302,7 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
       const msg: { type: string; content: string; revision: number; compareContent?: string } = {
         type: 'setContent',
         content: docText,
-        revision: sync.markSentToWebview(docText),
+        revision: nextRevision(docText),
       };
       const compareContent = this.compareTargets.for(panelKey).takePendingContent();
       if (compareContent !== null) {
@@ -306,7 +317,7 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
       webviewPanel.webview.postMessage({
         type: 'setContent',
         content,
-        revision: sync.markSentToWebview(document.getText(), content),
+        revision: nextRevision(document.getText(), content),
         agentEdits: collectAgentEdits(),
       });
     };
@@ -665,19 +676,22 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
     };
 
     const handleContentChanged = (message: Record<string, unknown>) => {
-      let newContent = message.content;
-      if (typeof newContent !== 'string' || typeof message.baseRevision !== 'number') {
+      if (typeof message.content !== 'string' || typeof message.baseRevision !== 'number') {
         MarkdownLogger.warn(`contentChanged: ignored a message without content or baseRevision: ${ctx.document.uri.fsPath}`);
         return;
       }
-      if (newContent && !newContent.endsWith("\n")) { newContent += "\n"; }
+      let newContent = withTrailingNewline(message.content);
+      const userEdit = message.userEdit === true;
+      if (userEdit) {
+        newContent = formatting.resolveEdit(newContent, message.baseRevision, formatOnOpen(), message.sourceMode === true);
+      }
       const decision = sync.receiveWebviewContent(
-        { content: newContent, baseRevision: message.baseRevision, userEdit: message.userEdit === true },
+        { content: newContent, baseRevision: message.baseRevision, userEdit },
         ctx.document.getText(),
       );
       if (decision.kind === 'normalization') {
-        // 読込時の正規化（操作の無い変更）は文書へ書かない。整形は次の編集の保存で入る
-        if (decision.first) {
+        // 読込時の正規化（操作の無い変更）は文書へ書かない。自動整形がオンなら、次の編集の保存で入る
+        if (decision.first && formatOnOpen()) {
           const fileName = path.basename(ctx.document.uri.fsPath);
           vscode.window.showInformationMessage(text('formattingPending', fileName));
         }
@@ -696,6 +710,16 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
         debounceTimer = undefined;
         void flushPendingEdit();
       }, delay);
+    };
+
+    /** エディタが本文を読み込んだ（ソースモードの本文を読み直した）直後の、整形だけが入った本文を控える。 */
+    const handleFormattingBaseline = (message: Record<string, unknown>) => {
+      if (typeof message.content !== 'string' || typeof message.baseRevision !== 'number') {
+        MarkdownLogger.warn(`formattingBaseline: ignored a message without content or baseRevision: ${ctx.document.uri.fsPath}`);
+        return;
+      }
+      const source = typeof message.source === 'string' ? message.source : undefined;
+      formatting.setBaseline(message.content, message.baseRevision, source);
     };
 
     const handleWriteClipboard = async (message: Record<string, unknown>) => {
@@ -1325,6 +1349,7 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
         case 'statusChanged': handleStatusChanged(message); break;
         case 'saveCompareFile': await handleSaveCompareFile(message); break;
         case 'contentChanged': handleContentChanged(message); break;
+        case 'formattingBaseline': handleFormattingBaseline(message); break;
         case 'writeClipboard': await handleWriteClipboard(message); break;
         case 'readClipboard': await handleReadClipboard(); break;
         case 'readClipboardForCodeBlock': await handleReadClipboardForCodeBlock(); break;

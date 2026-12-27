@@ -9,12 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Added the `anytimeMarkdown.formatOnOpen` setting (off by default), which controls automatic formatting when Markdown is opened.
 - While a Markdown file is open in the standard text editor, the editor title bar shows an "Open with Anytime Markdown" button.
 - Added the command "Anytime Markdown: Set as Default Editor for Markdown". It adds `*.md` and `*.markdown` to your `workbench.editorAssociations` setting and keeps the associations for other file types.
 - Added the `anytimeMarkdown.claudeIntegration.autoSetup` setting. When it is off, opening a workspace no longer configures `.mcp.json` or installs skills into `.claude/skills/` automatically. The commands still work.
 
 ### Changed
 
+- Editing no longer changes the notation of the parts you did not touch (list markers, table spacing, and so on). Previously, a single-character edit saved formatting for the whole document. Turn on `anytimeMarkdown.formatOnOpen` to restore the previous behavior.
 - In Edit mode, links to other files open with Ctrl/Cmd+click or a double click. A plain click only places the cursor, so you can edit the link text. Review mode and read-only mode still open links with a plain click.
 - Notifications and the status bar now follow the `anytimeMarkdown.language` setting and the VS Code display language. They used to mix Japanese and English. Notifications about MCP server registration are still in Japanese.
 - All commands are now under the "Anytime Markdown" category. The editor appears as "Anytime Markdown" in the "Reopen Editor With" list.

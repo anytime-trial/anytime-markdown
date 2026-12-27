@@ -113,6 +113,7 @@ Markdown ファイルを開くと、**Anytime Markdown** サイドバーの **�
 | 設定 | デフォルト | 説明 |
 | --- | --- | --- |
 | `anytimeMarkdown.fontSize` | `0` | エディタのフォントサイズ（px）。0 のときはエディタの既定値（17px）を使用します。 |
+| `anytimeMarkdown.formatOnOpen` | `false` | Markdown を開くときに自動で整形します。開いただけではファイルに書き込みません。オンにすると、次に編集したときに文書全体の整形を保存します。オフにすると、編集した箇所だけを保存し、ほかの箇所は元の表記のまま残します。 |
 | `anytimeMarkdown.claudeIntegration.autoSetup` | `true` | 信頼済みのワークスペースを開いたときに、Claude Code 連携の `.mcp.json` を調整し、`.claude/skills/` にスキルを自動で配置します。オフにしてもコマンドから実行できます。 |
 | `anytimeMarkdown.measure` | `standard` | 本文カラム幅（行長）（focus / standard / wide / full） |
 | `anytimeMarkdown.language` | `auto` | エディタ UI の表示言語（auto / en / ja） |

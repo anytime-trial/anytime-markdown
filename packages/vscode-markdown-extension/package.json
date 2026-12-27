@@ -170,6 +170,11 @@
           "maximum": 72,
           "description": "%configuration.fontSize.description%"
         },
+        "anytimeMarkdown.formatOnOpen": {
+          "type": "boolean",
+          "default": false,
+          "description": "%configuration.formatOnOpen.description%"
+        },
         "anytimeMarkdown.claudeIntegration.autoSetup": {
           "type": "boolean",
           "default": true,

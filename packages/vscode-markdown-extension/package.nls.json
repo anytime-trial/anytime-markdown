@@ -5,6 +5,7 @@
   "view.timeline.name": "Timeline",
   "configuration.title": "Anytime Markdown",
   "configuration.fontSize.description": "Font size in pixels for the editor. 0 uses the editor default (17px).",
+  "configuration.formatOnOpen.description": "Format Markdown when it is opened. Opening a file never writes to it. When enabled, formatting of the whole document is saved with your next edit. When disabled, only the parts you edit are saved and the rest keeps its original notation.",
   "configuration.claudeIntegration.autoSetup.description": "When opening a trusted workspace, automatically configure .mcp.json for Claude Code integration and install skills in .claude/skills/. The commands remain available when this setting is disabled.",
   "configuration.measure.description": "Body text column width (line length) for the editor.",
   "configuration.measure.focus": "Focus — narrowest, for immersive reading",
