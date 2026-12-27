@@ -121,6 +121,35 @@ describe('preserveFormatting', () => {
       expect(preserveFormatting('__first__\n\n* a\n\n__last__\n', '**first**\n\n- a\n\n**last**\n', edited)).toBe(edited);
     });
 
+    it.each([['<pre>', '</pre>'], ['<!--', '-->'], ['<PRE class="x">', '</PRE>']])('%s で囲んだ本文は、編集後の表記のまま保存する', (open, close) => {
+      const edited = `${open}\n**first**\n\n- a\n\n**last**\n${close}\n`;
+      expect(preserveFormatting('__first__\n\n* a\n\n__last__\n', '**first**\n\n- a\n\n**last**\n', edited)).toBe(edited);
+    });
+
+    it('リストに続く水平線の後にもう 1 本あっても、消さない', () => {
+      const original = '- w1\n- a\nc\n---\n* * *\n\n---\n\na\n===\n\ntail\n';
+      const baseline = '- w1\n- a c ---\n---\n\n---\n\n# a\n\ntail\n';
+      const merged = preserveFormatting(original, baseline, baseline.replace('# a', '# a2'));
+      expect(merged.match(/^(?:---|\* \* \*)$/gm)?.length).toBeGreaterThanOrEqual(2);
+      expect(merged).toMatch(/(?:---|\* \* \*)\n\n(?:---|\* \* \*)\n\n# a2/);
+    });
+
+    it('同じ行で閉じる HTML コメントの後は、元の表記を残す', () => {
+      expect(preserveFormatting('<!-- x -->\n\n* a\n\ntail\n', '<!-- x -->\n\n- a\n\ntail\n', '<!-- x -->\n\n- a\n\ntail2\n'))
+        .toBe('<!-- x -->\n\n* a\n\ntail2\n');
+    });
+
+    it('フロントマターの中の囲みは、本文の囲みと対にしない', () => {
+      const edited = '---\nx: 1\n```\n---\n\n# T\n```\n\n- a\n';
+      expect(preserveFormatting('---\nx: 1\n---\n\n# T\n\n* a\n', '---\nx: 1\n---\n\n# T\n\n- a\n', edited)).toBe(edited);
+    });
+
+    it.each(['new\n', '\nnew\n'])('参照リンクの定義だけの文書へ %j を追記しても、定義を残す', (edited) => {
+      const merged = preserveFormatting('[r]: https://e.com\n', '', edited);
+      expect(merged).toMatch(/^\[r\]: https:\/\/e\.com$/m);
+      expect(merged).toMatch(/^new$/m);
+    });
+
     it.each(['', 'all new\n'])('全文を %j にしたら、画面に出ない定義を残さない', (edited) => {
       expect(preserveFormatting('[x][r]\n\nmiddle paragraph\n\n[r]: https://e.com\n', '[x](https://e.com)\n\nmiddle paragraph\n', edited))
         .toBe(edited);

@@ -18,6 +18,9 @@ import { diffArrays } from 'diff';
 const DIFF_TIMEOUT_MS = 1000;
 
 const FENCE = /^(?:[\s>]|[-*+]\s|\d{1,9}[.)]\s)*(`{3,}(?!.*`)|~{3,}|\$\$\s*$)/;
+/** 中の記号も空行もそのまま表示される HTML の始まりと、対応する終わり。 */
+const RAW_HTML_OPEN = /^(?:[\s>]|[-*+]\s|\d{1,9}[.)]\s)*<(?:(?:pre|script|style|textarea)(?=[\s>]|$)|!--)/i;
+const RAW_HTML_CLOSE = /<\/(?:pre|script|style|textarea)>/i;
 const LIST_ITEM = /^\s*(?:[-*+]|\d{1,9}[.)])(?:\s|$)/;
 const INDENTED = /^(?: {2,}|\t)/;
 const LINK_DEFINITION = /^ {0,3}\[[^\]]+\]:/;
@@ -107,14 +110,40 @@ function lineText(line: string, previous: string | undefined, fenced: boolean, n
   return !fenced && !isBlank(previous) ? AMBIGUOUS_LINE : SYMBOL_LINE + content.replaceAll(/[\s\\]/g, '');
 }
 
-/** 文書を塊に分ける。コードブロックは中の空行で切らず、空行を挟むリストは 1 つにまとめる。 */
+/** 行 line の後も続く囲みの、終わりを判定する関数。囲みが始まらないか、同じ行で終われば null。 */
+function openBlock(line: string): ((line: string) => boolean) | null {
+  const marker = FENCE.exec(line)?.[1].trim();
+  if (marker !== undefined) {
+    return (next) => {
+      const text = next.replace(/^[\s>]+/, '').trimEnd();
+      return text.startsWith(marker) && [...text].every((char) => char === marker[0]);
+    };
+  }
+  const raw = RAW_HTML_OPEN.exec(line)?.[0];
+  if (raw === undefined) { return null; }
+  const closes = raw.endsWith('<!--')
+    ? (next: string): boolean => next.includes('-->')
+    : (next: string): boolean => RAW_HTML_CLOSE.test(next);
+  return closes(line.slice(raw.length)) ? null : closes;
+}
+
+/** フロントマターの終わりの行。無ければ -1。 */
+function frontmatterEnd(lines: readonly string[]): number {
+  return lines[0] === '---' ? lines.indexOf('---', 1) : -1;
+}
+
+/** 文書を塊に分ける。フロントマターは本文と切り離す。コードブロックは中の空行で切らず、空行を挟むリストは 1 つにまとめる。 */
 function splitUnits(lines: readonly string[]): Unit[] {
   const units: Unit[] = [];
   let current: Unit | null = null;
-  let marker: string | null = null;
-  for (let i = 0; i < lines.length; i++) {
+  let closes: ((line: string) => boolean) | null = null;
+  const metadataEnd = frontmatterEnd(lines);
+  if (metadataEnd > 0) {
+    units.push({ start: 0, end: metadataEnd + 1, text: lines.slice(0, metadataEnd + 1).join('\n'), isList: false, unclosed: false });
+  }
+  for (let i = metadataEnd + 1; i < lines.length; i++) {
     const line = lines[i];
-    const inside = marker !== null;
+    const inside = closes !== null;
     if (!inside && isBlank(line)) {
       current = null;
       continue;
@@ -130,16 +159,16 @@ function splitUnits(lines: readonly string[]): Unit[] {
       }
     }
     current.text += lineText(line, lines[i - 1], inside, current.isList || lines[current.start].trimStart().startsWith('>'));
-    if (marker === null) {
+    if (closes === null) {
       if (isListItem(line)) { current.isList = true; }
-      marker = FENCE.exec(line)?.[1].trim() ?? null;
-    } else {
-      const text = line.replace(/^[\s>]+/, '').trimEnd();
-      const symbol = marker[0];
-      if (text.startsWith(marker) && [...text].every((char) => char === symbol)) { marker = null; }
+      closes = openBlock(line);
+    } else if (closes(line)) {
+      closes = null;
     }
   }
-  if (marker !== null && current) { current.unclosed = true; }
+  if (closes !== null && current) { current.unclosed = true; }
+  // 後ろに空行だけがあるフロントマター
+  if (units.length === 1 && metadataEnd > 0) { units[0].end = lines.length; }
   return units;
 }
 
@@ -201,7 +230,9 @@ function alignSegments(baseLines: readonly string[], originalLines: readonly str
       if (!baseText.startsWith(originalText) && !originalText.startsWith(baseText)) { break; }
       const takeBase = iEnd < base.length && (baseText.length <= originalText.length || jEnd === original.length);
       if (takeBase) { baseText += base[iEnd++].text; } else { originalText += original[jEnd++].text; }
-      if (iEnd > i && jEnd > j && baseText === originalText) {
+      // 解釈の決まらない行があると、塊の数が違うまま内容がそろい、隣の水平線と取り違えることがある
+      const trusted = !baseText.includes(AMBIGUOUS_LINE) || iEnd - i === jEnd - j;
+      if (iEnd > i && jEnd > j && baseText === originalText && trusted) {
         add(i, iEnd, j, jEnd, true);
         i = iEnd;
         j = jEnd;
@@ -396,6 +427,8 @@ export function createFormattingPreserver(original: string, baseline: string): (
 
   const segments = alignSegments(baseLines, originalLines);
   const boundaries = new Set(segments.flatMap((segment) => [segment.start, segment.end]));
+  // 定義だけの文書は、画面では空に見える。追記しても定義を残す
+  const hasBody = baseLines.some((line) => !isBlank(line));
   const formattedLines = new Set(baseLines);
   // 整形で消えた参照リンクの定義。参照だけが残ると、リンクが切れる
   const droppedDefinitions = originalLines.filter((line) => LINK_DEFINITION.test(line) && !formattedLines.has(line));
@@ -412,7 +445,7 @@ export function createFormattingPreserver(original: string, baseline: string): (
     const ranges = editedRanges(edits, segments, positions, baseLines.length);
     const untouched = untouchedSegments(segments, ranges);
     // 全文の削除と置き換え。画面に出ない参照リンクの定義だけを残さない
-    if (untouched.every((segment) => segment.start === segment.end)) { return asEdited; }
+    if (hasBody && untouched.every((segment) => segment.start === segment.end)) { return asEdited; }
     // 編集でコードブロックなどに囲まれた区間は、表記もデータの一部になる。閉じていない囲みは後ろをすべて含む
     const editedUnits = splitUnits(editedLines);
     if (editedUnits.at(-1)?.unclosed) { return null; }
