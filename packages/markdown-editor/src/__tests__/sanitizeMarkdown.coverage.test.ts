@@ -64,27 +64,27 @@ describe("sanitizeMarkdown coverage", () => {
 
   describe("restoreBlankLines edge cases", () => {
     it("restores tight transitions with emphasis", () => {
-      const result = restoreBlankLines("text* \u200C\n\nnext");
+      const result = restoreBlankLines("text* \u200C\u2060\n\nnext");
       expect(result).toBe("text*\nnext");
     });
 
     it("restores tight transitions (normal)", () => {
-      const result = restoreBlankLines("text\u200C\n\nnext");
+      const result = restoreBlankLines("text\u200C\u2060\n\nnext");
       expect(result).toBe("text\nnext");
     });
 
     it("restores code fence tight transitions", () => {
-      const result = restoreBlankLines("code\n\n\u200Ctext");
+      const result = restoreBlankLines("code\n\n\u200C\u2060text");
       expect(result).toBe("code\ntext");
     });
 
     it("removes remaining ZWNJ markers", () => {
-      const result = restoreBlankLines("text\u200Cmore");
+      const result = restoreBlankLines("text\u200C\u2060more");
       expect(result).toBe("textmore");
     });
 
     it("removes ZWSP markers", () => {
-      const result = restoreBlankLines("line1\n\u200B\nline2");
+      const result = restoreBlankLines("line1\n\u200B\u2060\nline2");
       expect(result).toBe("line1\nline2");
     });
   });

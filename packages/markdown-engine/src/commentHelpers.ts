@@ -1,4 +1,4 @@
-import { splitByCodeBlocks } from "./sanitizeMarkdown";
+import { isFencedCodePart, splitByCodeBlocks } from "./codeFences";
 
 /** インラインコメントのデータ構造 */
 export interface InlineComment {
@@ -90,7 +90,7 @@ export function preprocessComments(md: string): string {
   const parts = splitByCodeBlocks(md);
   return parts
     .map((part) => {
-      if (part.startsWith("```")) return part;
+      if (isFencedCodePart(part)) return part;
       return convertCommentMarkers(part);
     })
     .join("");

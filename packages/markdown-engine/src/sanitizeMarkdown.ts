@@ -1,9 +1,13 @@
 import DOMPurify from "dompurify";
 
+import { isFencedCodePart, splitByCodeBlocks } from "./codeFences";
 import { preprocessComments } from "./commentHelpers";
 import { preprocessFootnoteRefs } from "./footnoteHelpers";
+import { protectLiteralText, restoreLiteralText } from "./htmlTextGuard";
 import { normalizeLineEndings } from "./lineEndings";
 import { preprocessMathBlock } from "./mathHelpers";
+
+export { isFencedCodePart, splitByCodeBlocks } from "./codeFences";
 
 const ALLOWED_TAGS = ["br", "hr", "sub", "sup", "mark", "kbd", "u"];
 const ALLOWED_ATTR: string[] = [];
@@ -42,11 +46,19 @@ export function configureSanitizerWindow(win: unknown): void {
   purifier = factory(win);
 }
 
-/** 空行保持用の Zero-Width Space マーカー */
-export const BLANK_LINE_MARKER = "\u200B";
+/**
+ * 目印の 2 文字目（WORD JOINER）。
+ * ZWSP と ZWNJ は、文書が元から持つことがある（ペルシャ語の綴りなど）。1 文字だけを目印にすると、
+ * 保存時に元の文字まで消える。表示されない 2 文字の並びにして、元の文字と見分ける。
+ * 私用領域の文字にしないのは、目印がエディタの本文に入り、豆腐として表示されるため。
+ */
+const MARKER_SUFFIX = "\u2060";
 
-/** ブロック間 tight transition マーカー (ZWNJ) */
-export const TIGHT_TRANSITION_MARKER = "\u200C";
+/** 空行保持用のマーカー（ZWSP + WORD JOINER） */
+export const BLANK_LINE_MARKER = "\u200B" + MARKER_SUFFIX;
+
+/** ブロック間 tight transition マーカー（ZWNJ + WORD JOINER） */
+export const TIGHT_TRANSITION_MARKER = "\u200C" + MARKER_SUFFIX;
 
 const isHeading = (line: string) => /^#{1,6}\s/.test(line);
 const isListStart = (line: string) => /^[-*+]\s|^\d+[.)]\s/.test(line);
@@ -183,12 +195,6 @@ function addHardBreaksToConsecutiveLines(text: string): string {
 }
 
 /**
- * マークダウン文字列をコードブロックの内外に分割する。
- * 正規表現の [\s\S]*? による多項式バックトラック（ReDoS）を回避するため、
- * 位置ベースの線形スキャンで分割する。
- * parts.join("") は、改行を LF にそろえた md と一致する。
- */
-/**
  * テーブル行内のコードスパンに含まれるパイプ `|` を `&#124;` にエスケープする。
  * tiptap-markdown がコードスパン認識前にパイプでセル分割するのを防ぐ。
  */
@@ -251,69 +257,6 @@ export function restoreSpans(text: string, prefix: string, spans: string[]): str
   return text.replaceAll(new RegExp(`\uE000${prefix}(\\d+)\uE000`, "g"), (_, i) => spans[Number(i)]);
 }
 
-/** 行頭が ``` で始まり、残りが空白のみかチェック */
-function isClosingFenceLine(md: string, k: number, len: number): boolean {
-  if (!((k === 0 || md[k - 1] === "\n") && k + 2 < len && md[k] === "`" && md[k + 1] === "`" && md[k + 2] === "`")) {
-    return false;
-  }
-  let m = k + 3;
-  while (m < len && md[m] !== "\n") {
-    if (md[m] !== " " && md[m] !== "\t") return false;
-    m++;
-  }
-  return true;
-}
-
-/** 閉じフェンス（行頭 ``` + 空白のみ）の開始位置を探す。見つからなければ -1 */
-function findClosingFence(md: string, from: number): number {
-  const len = md.length;
-  let k = from;
-  while (k < len) {
-    if (isClosingFenceLine(md, k, len)) return k;
-    k = md.indexOf("\n", k);
-    if (k === -1) break;
-    k++;
-  }
-  return -1;
-}
-
-/** 閉じフェンスの末尾位置（trailing whitespace を含む）を返す */
-function findFenceEnd(md: string, closeStart: number): number {
-  const len = md.length;
-  let closeEnd = closeStart + 3;
-  while (closeEnd < len && md[closeEnd] !== "\n" && (md[closeEnd] === " " || md[closeEnd] === "\t")) closeEnd++;
-  return closeEnd;
-}
-
-export function splitByCodeBlocks(md: string): string[] {
-  md = normalizeLineEndings(md);
-  const parts: string[] = [];
-  const len = md.length;
-  let lastEnd = 0;
-  let i = 0;
-
-  while (i < len) {
-    const atLineStart = i === 0 || md[i - 1] === "\n";
-    const isTripleBacktick = atLineStart && i + 2 < len && md[i] === "`" && md[i + 1] === "`" && md[i + 2] === "`";
-    if (!isTripleBacktick) {
-      const nl = md.indexOf("\n", i);
-      i = nl === -1 ? len : nl + 1;
-      continue;
-    }
-    const eol = md.indexOf("\n", i);
-    if (eol === -1) { break; }
-    const closeStart = findClosingFence(md, eol + 1);
-    if (closeStart === -1) { i = eol + 1; continue; }
-    const closeEnd = findFenceEnd(md, closeStart);
-    if (i > lastEnd) parts.push(md.slice(lastEnd, i));
-    parts.push(md.slice(i, closeEnd));
-    lastEnd = closeEnd;
-    i = closeEnd;
-  }
-  if (lastEnd < len) parts.push(md.slice(lastEnd));
-  return parts;
-}
-
 /**
  * マークダウン文字列中のHTMLをサニタイズする。
  * 許可リスト外のタグは除去し、テキスト内容は保持する。
@@ -351,15 +294,17 @@ function sanitizeNonCodePart(part: string): string {
   const autolink = protectSpans(inner, /<[a-zA-Z][a-zA-Z0-9+.-]{1,31}:[^\s<>\x00-\x1F]*>/g, "AL");
   inner = autolink.result;
 
-  // DOMPurify でサニタイズ（DOM も注入 window も無い環境では素通し + エンティティ正規化）
-  const unescapeEntities = (s: string) =>
-    s.replaceAll(/&(amp|lt|gt);/g, (m) => ({ "&amp;": "&", "&lt;": "<", "&gt;": ">" })[m] ?? m);
+  // DOM も注入 window も無い環境では素通しする
   const activePurifier = resolvePurifier();
-  let sanitized = activePurifier
-    ? unescapeEntities(
-        activePurifier.sanitize(inner, { ALLOWED_TAGS, ALLOWED_ATTR, KEEP_CONTENT: true }),
-      )
-    : unescapeEntities(inner);
+  if (!activePurifier) return part;
+
+  // 完結したタグだけを DOMPurify へ渡す。DOMPurify が返した実体参照は戻さない
+  // （中身を文字として残す要素の `&lt;img …&gt;` が、本物のタグになるため）。
+  let sanitized = activePurifier.sanitize(protectLiteralText(inner), {
+    ALLOWED_TAGS,
+    ALLOWED_ATTR,
+    KEEP_CONTENT: true,
+  });
 
   // プレースホルダを復元
   sanitized = restoreSpans(sanitized, "MATH", math.spans);
@@ -369,7 +314,7 @@ function sanitizeNonCodePart(part: string): string {
   sanitized = restoreSpans(sanitized, "CMT", cmt.spans);
   sanitized = restoreSpans(sanitized, "AL", autolink.spans);
   sanitized = restoreSpans(sanitized, "IC", inlineCodes);
-  return leadingNL + sanitized + trailingNL;
+  return leadingNL + restoreLiteralText(sanitized) + trailingNL;
 }
 
 export function sanitizeMarkdown(md: string): string {
@@ -380,7 +325,7 @@ export function sanitizeMarkdown(md: string): string {
   md = preprocessComments(md);
   const parts = splitByCodeBlocks(md);
   return parts
-    .map((part) => (part.startsWith("```") ? part : sanitizeNonCodePart(part)))
+    .map((part) => (isFencedCodePart(part) ? part : sanitizeNonCodePart(part)))
     .join("");
 }
 
@@ -398,7 +343,7 @@ export function preserveBlankLines(md: string): string {
 
   // 1. 非コード部分: tight transition マーキング + ZWSP 処理
   const processed = parts.map((part) => {
-    if (part.startsWith("```")) return part;
+    if (isFencedCodePart(part)) return part;
     // テーブルセル内のバックスラッシュ改行を <br> に変換する。
     // GFM テーブルは \+改行 をセル内改行として扱わないため、
     // <br> に変換して tiptap がセル内改行として認識できるようにする。
@@ -422,8 +367,8 @@ export function preserveBlankLines(md: string): string {
   for (let j = 0; j < processed.length - 1; j++) {
     const cur = processed[j];
     const nxt = processed[j + 1];
-    const curIsCode = cur.startsWith("```");
-    const nxtIsCode = nxt.startsWith("```");
+    const curIsCode = isFencedCodePart(cur);
+    const nxtIsCode = isFencedCodePart(nxt);
 
     // 非コード → コード: フェンス前が \n（空行なし）ならマーク
     if (!curIsCode && nxtIsCode && cur.endsWith("\n") && !cur.endsWith("\n\n")) {
@@ -450,16 +395,17 @@ export function preserveBlankLines(md: string): string {
  * 元の空行を復元する。
  */
 export function restoreBlankLines(md: string): string {
-  // tight transition（強調末尾）: *|_ + space + ZWNJ + \n\n → *|_ + \n
-  md = md.replaceAll(/([*_]) \u200C\n\n/g, "$1\n");
-  // tight transition（通常）: ZWNJ + \n\n → \n
-  md = md.replaceAll("\u200C\n\n", "\n");
-  // tight transition（コードフェンス後）: \n\n + ZWNJ → \n
-  md = md.replaceAll("\n\n\u200C", "\n");
-  // 残存 ZWNJ を除去
-  md = md.replaceAll("\u200C", "");
-  // ZWSP マーカー除去で元の空行を復元
-  return md.replaceAll("\u200B\n", "");
+  const tight = TIGHT_TRANSITION_MARKER;
+  // tight transition（強調末尾）: *|_ + space + マーカー + \n\n → *|_ + \n
+  md = md.replaceAll(new RegExp(`([*_]) ${tight}\n\n`, "g"), "$1\n");
+  // tight transition（通常）: マーカー + \n\n → \n
+  md = md.replaceAll(`${tight}\n\n`, "\n");
+  // tight transition（コードフェンス後）: \n\n + マーカー → \n
+  md = md.replaceAll(`\n\n${tight}`, "\n");
+  // 残ったマーカーを除去
+  md = md.replaceAll(tight, "");
+  // 空行マーカーの段落を除去して元の空行を復元し、段落に残ったマーカーも除去する
+  return md.replaceAll(`${BLANK_LINE_MARKER}\n`, "").replaceAll(BLANK_LINE_MARKER, "");
 }
 
 /**

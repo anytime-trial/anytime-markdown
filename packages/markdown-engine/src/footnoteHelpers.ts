@@ -1,4 +1,4 @@
-import { splitByCodeBlocks } from "./sanitizeMarkdown";
+import { isFencedCodePart, splitByCodeBlocks } from "./codeFences";
 
 /**
  * `from` 以降で、長さ `len` のバッククォート連続を最初に見つけた位置を返す。
@@ -55,7 +55,7 @@ export function preprocessFootnoteRefs(md: string): string {
   const parts = splitByCodeBlocks(md);
   return parts
     .map((part) => {
-      if (part.startsWith("```")) return part;
+      if (isFencedCodePart(part)) return part;
       // コードスパン内の [^id] を保護してから変換する
       // バッククォートで囲まれた部分をプレースホルダに退避
       const codeSpans: string[] = [];
@@ -91,7 +91,7 @@ export function preprocessFootnoteRefs(md: string): string {
 export function restoreFootnoteDefinitions(md: string): string {
   return splitByCodeBlocks(md)
     .map((part) =>
-      part.startsWith("```")
+      isFencedCodePart(part)
         ? part
         : part.replaceAll(
             /^\\\[\^((?:\\.|[^\\\]\n])+)\\\]:/gm,
