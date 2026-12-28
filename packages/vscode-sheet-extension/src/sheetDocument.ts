@@ -1,4 +1,4 @@
-import type { SheetData, WorkbookSnapshot } from '@anytime-trial/spreadsheet-core';
+import type { CellAlign, SheetData, WorkbookSnapshot } from '@anytime-trial/spreadsheet-core';
 
 /** `.sheet` ファイルの本文を読んだ結果。読めないときは理由だけを持つ。 */
 export type SheetParseResult =
@@ -23,21 +23,49 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function isStringGrid(value: unknown): value is string[][] {
-	return Array.isArray(value)
-		&& value.every((row) => Array.isArray(row) && row.every((cell) => typeof cell === 'string'));
+/** 外部のツールが書いた数値・真偽値・null は、表で編集できる文字列にする。それ以外は null を返す。 */
+function readCell(value: unknown): string | null {
+	if (typeof value === 'string') return value;
+	if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+	return value === null ? '' : null;
 }
 
-/** 欠けた配置と範囲だけを補う。セルが読めないシートは null（空で代用すると編集時に内容が消える）。 */
+function readCells(raw: unknown): string[][] | null {
+	if (!Array.isArray(raw)) return null;
+	const rows: string[][] = [];
+	for (const rawRow of raw) {
+		if (!Array.isArray(rawRow)) return null;
+		const row = rawRow.map(readCell);
+		if (!row.every((cell) => cell !== null)) return null;
+		rows.push(row);
+	}
+	return rows;
+}
+
+function readAlign(value: unknown): CellAlign {
+	return value === 'left' || value === 'center' || value === 'right' ? value : null;
+}
+
+function isCount(value: unknown): value is number {
+	return typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
+}
+
+/**
+ * 1 シート分を読む。欠けた・不正な配置と範囲はセルから作り直す。
+ * セルが読めないシートは null を返す（空で代用すると編集時に内容が消える）。
+ */
 function readSheet(raw: unknown, fallbackName: string): SheetData | null {
-	if (!isRecord(raw) || !isStringGrid(raw.cells)) return null;
-	const { cells } = raw;
-	const alignments = Array.isArray(raw.alignments)
-		? raw.alignments as SheetData['alignments']
-		: cells.map((row) => row.map(() => null));
-	const range = isRecord(raw.range) && typeof raw.range.rows === 'number' && typeof raw.range.cols === 'number'
+	if (!isRecord(raw)) return null;
+	const cells = readCells(raw.cells);
+	if (!cells) return null;
+	const rawAlignments: unknown[] = Array.isArray(raw.alignments) ? raw.alignments : [];
+	const alignments = cells.map((row, r) => {
+		const rawRow = rawAlignments[r];
+		return row.map((_, c) => (Array.isArray(rawRow) ? readAlign(rawRow[c]) : null));
+	});
+	const range = isRecord(raw.range) && isCount(raw.range.rows) && isCount(raw.range.cols)
 		? { rows: raw.range.rows, cols: raw.range.cols }
-		: { rows: Math.max(1, cells.length), cols: Math.max(1, ...cells.map((row) => row.length)) };
+		: { rows: Math.max(1, cells.length), cols: cells.reduce((max, row) => Math.max(max, row.length), 1) };
 	return { ...raw, name: typeof raw.name === 'string' ? raw.name : fallbackName, cells, alignments, range };
 }
 

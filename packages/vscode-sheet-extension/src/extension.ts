@@ -32,7 +32,11 @@ export function activate(context: vscode.ExtensionContext) {
 			const uri = vscode.Uri.joinPath(workspaceFolders[0].uri, fileName);
 
 			// 既存ファイルを無確認で空のシートに置き換えない
-			const existing = await vscode.workspace.fs.stat(uri).then(() => true, () => false);
+			const existing = await vscode.workspace.fs.stat(uri).then(() => true, (error: unknown) => {
+				// 権限などの理由で確かめられないときは中止する。無いものとして書くと上書きになる
+				if ((error as { code?: string } | null)?.code === 'FileNotFound') return false;
+				throw error;
+			});
 			if (existing) {
 				const overwrite = await vscode.window.showWarningMessage(
 					`${fileName} already exists. Overwrite it with an empty sheet?`,

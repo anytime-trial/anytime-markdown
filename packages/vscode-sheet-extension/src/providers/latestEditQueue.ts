@@ -1,3 +1,7 @@
+function toLf(text: string): string {
+	return text.replace(/\r\n/g, '\n');
+}
+
 /**
  * 文書全体の置き換えを 1 件ずつ適用する。適用中に届いた編集は、最新の 1 件だけを残す。
  *
@@ -7,15 +11,26 @@
 export class LatestEditQueue {
 	private pending: string | null = null;
 	private running = false;
+	private applyingText: string | null = null;
 
 	public constructor(
 		private readonly apply: (text: string) => Promise<void>,
 		private readonly onError: (error: unknown) => void,
 	) {}
 
-	/** 適用中か。文書の変更通知が自分の編集によるものかを見分けるために使う。 */
-	public get isApplying(): boolean {
+	/** 適用中の編集があるか。 */
+	public get isBusy(): boolean {
 		return this.running;
+	}
+
+	/** 適用中の編集による変更か。改行コードは文書の側で揃えられるので、違いとして扱わない。 */
+	public isOwnChange(documentText: string): boolean {
+		return this.applyingText !== null && toLf(this.applyingText) === toLf(documentText);
+	}
+
+	/** 待っている編集を捨てる。適用中の 1 件は取り消せない。 */
+	public discardPending(): void {
+		this.pending = null;
 	}
 
 	public async push(text: string): Promise<void> {
@@ -26,10 +41,13 @@ export class LatestEditQueue {
 			while (this.pending !== null) {
 				const next = this.pending;
 				this.pending = null;
+				this.applyingText = next;
 				try {
 					await this.apply(next);
 				} catch (error) {
 					this.onError(error);
+				} finally {
+					this.applyingText = null;
 				}
 			}
 		} finally {

@@ -33,11 +33,13 @@ const MESSAGES = {
 		'invalid-json': 'This .sheet file is not valid JSON, so it cannot be edited here. Reopen it with the text editor to fix it.',
 		'unsupported-structure': 'This .sheet file has an unsupported structure, so it cannot be edited here. Reopen it with the text editor to check it.',
 		editFailed: 'The sheet edit could not be written to the document. Edit it again before closing.',
+		reloaded: 'The sheet was changed outside this editor and has been reloaded. Your last edit may not have been applied.',
 	},
 	ja: {
 		'invalid-json': 'この .sheet ファイルは JSON として読めないため、ここでは編集できません。テキストエディタで開き直して修正してください。',
 		'unsupported-structure': 'この .sheet ファイルは対応していない構造のため、ここでは編集できません。テキストエディタで開き直して確認してください。',
 		editFailed: 'シートの編集を文書へ書き込めませんでした。閉じる前に、もう一度編集してください。',
+		reloaded: 'シートが外部で変更されたため、読み直しました。直前の編集は反映されていないことがあります。',
 	},
 } as const;
 
@@ -123,6 +125,8 @@ export class SheetEditorProvider implements vscode.CustomTextEditorProvider {
 		let editable = false;
 
 		const sendSnapshot = async () => {
+			// 今の画面は古いので、渡し終えるまで編集を受けない
+			editable = false;
 			const charts = await readCharts();
 			if (format !== 'sheet') {
 				editable = true;
@@ -159,6 +163,8 @@ export class SheetEditorProvider implements vscode.CustomTextEditorProvider {
 			},
 			(error) => {
 				console.error(`[SheetEditorProvider] edit failed: ${document.uri.fsPath}`, error);
+				// 外部の変更で拒否されたときは読み直すので、再編集を促さない
+				if (!editable) return;
 				vscode.window.showErrorMessage(MESSAGES[currentLocale()].editFailed);
 			},
 		);
@@ -187,7 +193,12 @@ export class SheetEditorProvider implements vscode.CustomTextEditorProvider {
 		});
 
 		const changeDocumentSubscription = vscode.workspace.onDidChangeTextDocument((e) => {
-			if (e.document.uri.toString() === document.uri.toString() && e.contentChanges.length > 0 && !edits.isApplying) {
+			if (e.document.uri.toString() === document.uri.toString() && e.contentChanges.length > 0 && !edits.isOwnChange(document.getText())) {
+				if (edits.isBusy) {
+					// 待っている編集は古い表から作られている。適用すると外部の変更が消える
+					edits.discardPending();
+					vscode.window.showWarningMessage(MESSAGES[currentLocale()].reloaded);
+				}
 				void sendSnapshot();
 			}
 		});

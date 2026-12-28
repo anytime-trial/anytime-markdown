@@ -1,10 +1,6 @@
 import type { CellAlign, SheetSnapshot, WorkbookAdapter, WorkbookSnapshot } from '@anytime-trial/spreadsheet-viewer';
+import { createEmptyWorkbook } from '../../sheetDocument';
 import { getVscodeApi } from './vscodeApi';
-
-const EMPTY_WORKBOOK: WorkbookSnapshot = {
-  sheets: [{ name: "Sheet1", cells: [[""]], alignments: [[null as CellAlign]], range: { rows: 1, cols: 1 } }],
-  activeSheet: 0,
-};
 
 const EMPTY_SHEET_CELLS: string[][] = [[""]];
 const EMPTY_SHEET_ALIGNMENTS: CellAlign[][] = [[null]];
@@ -12,7 +8,7 @@ const EMPTY_SHEET_ALIGNMENTS: CellAlign[][] = [[null]];
 export function createVSCodeWorkbookAdapter(): WorkbookAdapter & {
   applyWorkbook: (wb: WorkbookSnapshot) => void;
 } {
-  let snapshot: WorkbookSnapshot = EMPTY_WORKBOOK;
+  let snapshot: WorkbookSnapshot = createEmptyWorkbook();
   const listeners = new Set<() => void>();
   const notify = () => listeners.forEach((l) => l());
 

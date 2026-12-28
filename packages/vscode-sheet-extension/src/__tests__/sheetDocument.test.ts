@@ -28,6 +28,21 @@ describe('parseSheetDocument', () => {
 		});
 	});
 
+	it('数値・真偽値・null のセルは文字列にして開く', () => {
+		const result = parseSheetDocument(JSON.stringify({ version: 2, sheets: [{ name: 'A', cells: [['売上', 100, true, null]] }] }));
+		expect(result).toMatchObject({ ok: true, workbook: { sheets: [{ cells: [['売上', '100', 'true', '']] }] } });
+	});
+
+	it.each([
+		{ alignments: [null], range: { rows: -1, cols: 1.5 } },
+		{ alignments: [['middle']], range: { rows: 1, cols: 0 } },
+	])('不正な配置と範囲 %j は、セルから作り直す', (broken) => {
+		const result = parseSheetDocument(JSON.stringify({ version: 2, sheets: [{ name: 'A', cells: [['x', 'y']], ...broken }] }));
+		expect(result).toMatchObject({
+			ok: true, workbook: { sheets: [{ alignments: [[null, null]], range: { rows: 1, cols: 2 } }] },
+		});
+	});
+
 	it('範囲外の activeSheet は先頭のシートにする', () => {
 		const result = parseSheetDocument(JSON.stringify({ version: 2, sheets: [{ name: 'A', ...SHEET }], activeSheet: 5 }));
 		expect(result).toMatchObject({ ok: true, workbook: { activeSheet: 0 } });
@@ -41,7 +56,8 @@ describe('parseSheetDocument', () => {
 		['未知の版', { version: 3, sheets: [{ name: 'A', ...SHEET }] }],
 		['シートが無い', { version: 2, sheets: [] }],
 		['セルが無いシート', { version: 2, sheets: [{ name: 'A' }] }],
-		['文字列でないセル', { cells: [[1]] }],
+		['オブジェクトのセル', { cells: [[{ v: 1 }]] }],
+		['行でない行', { version: 2, sheets: [{ name: 'A', cells: ['x'] }] }],
 		['別物の JSON', { hello: 'world' }],
 		['配列', [1]],
 	])('%s は空で代用せず unsupported-structure とする', (_name, value) => {

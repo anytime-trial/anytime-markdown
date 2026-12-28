@@ -16,7 +16,7 @@ beforeEach(() => {
 	jest.clearAllMocks();
 	(vscode.workspace as unknown as { workspaceFolders: unknown[] }).workspaceFolders = [{ uri: vscode.Uri.file('/ws') }];
 	showInputBox.mockResolvedValue('untitled');
-	fsMock.stat.mockRejectedValue(new Error('FileNotFound'));
+	fsMock.stat.mockRejectedValue(Object.assign(new Error('none'), { code: 'FileNotFound' }));
 });
 
 it('新しいシートを、エディタが読める版で書き出す', async () => {
@@ -31,6 +31,12 @@ it('同名のファイルがあり、上書きを選ばなければ書き込ま�
 	showWarningMessage.mockResolvedValue(undefined);
 	await runNewSheet();
 	expect(showWarningMessage).toHaveBeenCalled();
+	expect(fsMock.writeFile).not.toHaveBeenCalled();
+});
+
+it('既存かどうかを確かめられなければ書き込まない', async () => {
+	fsMock.stat.mockRejectedValue(Object.assign(new Error('denied'), { code: 'NoPermissions' }));
+	await expect(runNewSheet()).rejects.toThrow('denied');
 	expect(fsMock.writeFile).not.toHaveBeenCalled();
 });
 

@@ -121,3 +121,49 @@ it('CSV は本文をそのまま渡し、編集を書き込む', async () => {
 	await opened.send({ type: 'edit', text: 'a,c' });
 	expect(textOf(applyEdit.mock.calls[0]!)).toBe('a,c');
 });
+
+it.each([true, false])('適用中に外部で変更されたら、待っている編集を捨てて読み直す（適用の結果 %s）', async (applied) => {
+	const opened = await open(VALID);
+	opened.posted.length = 0;
+	const external = VALID.replace('"x"', '"外部"');
+	let finish: (value: boolean) => void = () => undefined;
+	applyEdit.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+
+	const sends = ['1', '2'].map((v) => opened.send({ type: 'edit', workbook: workbook(v) }));
+	await flush();
+	opened.change(external);
+	finish(applied);
+	await Promise.all(sends);
+	await flush();
+
+	expect(applyEdit).toHaveBeenCalledTimes(1);
+	expect(opened.state.text).toBe(external);
+	expect(opened.posted.at(-1)).toMatchObject({ type: 'init', workbook: { sheets: [{ cells: [['外部']] }] } });
+	expect(vscode.window.showWarningMessage).toHaveBeenCalledTimes(1);
+});
+
+it('外部変更の読み込みが終わるまで、古い画面からの編集を受けない', async () => {
+	const opened = await open(VALID);
+	let finishRead: () => void = () => undefined;
+	jest.mocked(vscode.workspace.fs.readFile).mockImplementationOnce(() => new Promise((_resolve, reject) => {
+		finishRead = () => reject(Object.assign(new Error('none'), { code: 'FileNotFound' }));
+	}));
+	opened.change('{');
+	await opened.send({ type: 'edit', workbook: workbook('1') });
+	expect(applyEdit).not.toHaveBeenCalled();
+	finishRead();
+	await flush();
+	expect(opened.posted.at(-1)).toMatchObject({ type: 'invalid' });
+});
+
+it('CRLF の文書でも、自分の編集を外部変更と取り違えない', async () => {
+	const opened = await open(VALID);
+	opened.posted.length = 0;
+	applyEdit.mockImplementationOnce(async (edit) => {
+		opened.change(textOf([edit]).replace(/\n/g, '\r\n'));
+		return true;
+	});
+	await opened.send({ type: 'edit', workbook: workbook('1') });
+	await flush();
+	expect(opened.posted).toEqual([]);
+});
