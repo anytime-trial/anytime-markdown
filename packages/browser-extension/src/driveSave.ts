@@ -33,7 +33,9 @@ export function createDriveSession(
   options: {
     provider: DriveSaver;
     saveElsewhere: (content: string) => Promise<boolean>;
-    onSaved: (content: string) => void;
+    onSaved: () => void;
+    /** Drive の文書から離れた。残すと、再読み込みで Drive が保存先に戻る。 */
+    onLeave: () => void;
     onError: (error: unknown) => void;
   },
 ): DriveSession {
@@ -46,7 +48,9 @@ export function createDriveSession(
   return {
     target: () => (active ? { name: handle.name, ...handle.nativeHandle } : undefined),
     onSaveTargetChange(target) {
-      if (target?.kind !== "external") active = false;
+      if (!active || target?.kind === "external") return;
+      active = false;
+      options.onLeave();
     },
     async save(content) {
       if (!active) return options.saveElsewhere(content);
@@ -57,7 +61,7 @@ export function createDriveSession(
         if ((error as Error | null)?.name !== "DriveConflictError") options.onError(error);
         return false;
       }
-      options.onSaved(content);
+      options.onSaved();
       return true;
     },
   };

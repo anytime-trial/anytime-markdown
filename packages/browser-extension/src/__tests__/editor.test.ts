@@ -24,7 +24,9 @@ type EditorElement = HTMLElement & { value?: string; options: {
 } };
 let store: Record<string, unknown>;
 let quota: number;
+let failure: string | null;
 let held: string[];
+let onQuery: () => void;
 const notice = () => document.querySelector('[role="alert"]')?.textContent ?? null;
 const draftKeys = () => Object.keys(store).filter((k) => k.includes(":draft:"));
 
@@ -40,7 +42,8 @@ function installChrome(): void {
         },
         set(items: Record<string, unknown>, callback?: () => void) {
           const next = { ...store, ...items };
-          if (JSON.stringify(next).length > quota) runtime.lastError = { message: "QUOTA_BYTES quota exceeded" };
+          if (failure) runtime.lastError = { message: failure };
+          else if (JSON.stringify(next).length > quota) runtime.lastError = { message: "QUOTA_BYTES quota exceeded" };
           else store = next;
           callback?.();
           delete runtime.lastError;
@@ -73,10 +76,16 @@ beforeEach(() => {
   store = { [LAST]: "書きかけの原稿" };
   quota = Infinity;
   held = [];
+  onQuery = () => undefined;
+  failure = null;
   installChrome();
   Object.defineProperty(navigator, "locks", { configurable: true, value: {
-    request: (name: string) => { held.push(name); return new Promise(() => undefined); },
-    query: async () => ({ held: held.map((name) => ({ name })) }),
+    request: async (name: string, options: { ifAvailable?: boolean }, run: (lock: unknown) => unknown) => {
+      if (options.ifAvailable) return run(held.includes(name) ? null : {});
+      held.push(name);
+      return run({});
+    },
+    query: async () => { const snapshot = held.map((name) => ({ name })); onQuery(); return { held: snapshot }; },
   } });
   driveSave.mockReset().mockResolvedValue(undefined);
   localSaveAs.mockReset().mockResolvedValue({ name: "local.md" });
@@ -181,4 +190,78 @@ it("取り込みを保存できなければ画面に知らせ、保存できて�
   await edit(el, "編集");
   expect(notice()).toBeNull();
   expect(location.search).toContain("?draft=");
+});
+
+const openDrive = () => {
+  store.pendingDriveFile = { fileId: "f1" };
+  return launch("?driveImport=1");
+};
+
+it("Drive へ保存している間に進んだ編集を、保存した時点の本文で戻さない", async () => {
+  const el = await openDrive();
+  let finish: () => void = () => undefined;
+  driveSave.mockImplementation(() => new Promise<void>((resolve) => { finish = resolve; }));
+  const saving = el.options.onExternalSave?.("A");
+  el.dispatchEvent(new CustomEvent("change", { detail: { value: "B" } }));
+  finish();
+  await saving;
+  await jest.advanceTimersByTimeAsync(1000);
+  expect((await launch(location.search)).value).toBe("B");
+});
+
+it("Drive の文書をローカルへ保存した後は、再読み込みしても Drive を保存先に戻さない", async () => {
+  const el = await openDrive();
+  el.options.onSaveTargetChange?.({ kind: "local" });
+  await jest.advanceTimersByTimeAsync(0);
+  expect((await launch(location.search)).options.onExternalSave).toBeUndefined();
+});
+
+it("自動保存の成功では、Drive への保存の失敗の知らせを消さない", async () => {
+  jest.spyOn(console, "error").mockImplementation(() => undefined);
+  const el = await openDrive();
+  driveSave.mockRejectedValueOnce(new Error("500"));
+  await el.options.onExternalSave?.("x");
+  await edit(el, "y");
+  expect(notice()).toContain("Drive に保存できませんでした");
+  await el.options.onExternalSave?.("y");
+  expect(notice()).toBeNull();
+});
+
+const CLOSED = ["anytime-markdown:draft:c1", "anytime-markdown:draft:c2"];
+function arrangeClosedDrafts(): void {
+  CLOSED.forEach((key, i) => { store[key] = { value: "x".repeat(1000), updatedAt: i }; });
+}
+
+it("容量超過では、足りる分だけ古い下書きから消す", async () => {
+  arrangeClosedDrafts();
+  const el = await launch("");
+  quota = JSON.stringify(store).length;
+  await edit(el, "書きかけの原稿の、長くなった続き");
+  expect(draftKeys()).toEqual([CLOSED[1]]);
+});
+
+it("容量超過でない失敗では、下書きを消さない", async () => {
+  arrangeClosedDrafts();
+  const el = await launch("");
+  failure = "IO error";
+  await edit(el, "続き");
+  expect(draftKeys()).toEqual(CLOSED);
+  expect(notice()).toContain("自動保存できませんでした");
+});
+
+it("下書きをすべて消しても入らない大きさなら、下書きを消さない", async () => {
+  arrangeClosedDrafts();
+  const el = await launch("");
+  quota = 5000;
+  await edit(el, "x".repeat(10 * 1024 * 1024));
+  expect(draftKeys()).toEqual(CLOSED);
+});
+
+it("使用状況を調べた後に別のタブが開いた下書きは消さない", async () => {
+  arrangeClosedDrafts();
+  const el = await launch("");
+  quota = JSON.stringify(store).length;
+  onQuery = () => { held.push(CLOSED[0]!); };
+  await edit(el, "書きかけの原稿の、長くなった続き");
+  expect(draftKeys()).toEqual([CLOSED[0]]);
 });

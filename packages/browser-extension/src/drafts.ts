@@ -13,6 +13,9 @@ export const MAX_DRAFTS = 20;
 /** 残す下書きの合計（バイト）。chrome.storage.local の 10MB のうち、残りを原稿の自動保存に空ける。 */
 export const MAX_DRAFT_BYTES = 5 * 1024 * 1024;
 
+/** chrome.storage.local の容量（chrome.storage.local.QUOTA_BYTES と同じ値）。 */
+const QUOTA_BYTES = 10 * 1024 * 1024;
+
 /** 書き戻し先の Drive ファイル。 */
 export interface DriveTarget {
   readonly name: string;
@@ -58,13 +61,12 @@ export function staleDraftKeys(
   inUse: ReadonlySet<string>,
   incomingBytes = 0,
 ): string[] {
-  const encoder = new TextEncoder();
   const drafts = Object.entries(items)
     .filter(([key]) => key.startsWith(DRAFT_KEY_PREFIX))
     .map(([key, raw]) => ({
       key,
       updatedAt: readDraft(raw)?.updatedAt ?? 0,
-      bytes: encoder.encode(JSON.stringify(raw)).length,
+      bytes: byteLength(raw),
     }));
   const opened = drafts.filter(({ key }) => inUse.has(key));
   const closed = drafts.filter(({ key }) => !inUse.has(key)).sort((a, b) => b.updatedAt - a.updatedAt);
@@ -81,10 +83,22 @@ export function staleDraftKeys(
   return stale;
 }
 
-/** 下書きを開いている間、ほかのタブに消されないようロックを持ち続ける。タブを閉じると外れる。 */
-export function holdDraft(id: string): void {
-  navigator.locks?.request(draftKey(id), { mode: "shared" }, () => new Promise(() => undefined))
-    .catch((error: unknown) => console.warn(`[anytime-markdown] 下書き(${id}) を使用中にできません`, error));
+/**
+ * 下書きを開いている間、ほかのタブに消されないようロックを持ち続ける。タブを閉じると外れる。
+ * ロックを取ってから読むこと。先に読むと、読んだ後に消されうる。
+ */
+export function holdDraft(id: string): Promise<void> {
+  const { locks } = navigator;
+  if (!locks) return Promise.resolve();
+  return new Promise((resolve) => {
+    locks.request(draftKey(id), { mode: "shared" }, () => {
+      resolve();
+      return new Promise(() => undefined);
+    }).catch((error: unknown) => {
+      console.warn(`[anytime-markdown] 下書き(${id}) を使用中にできません`, error);
+      resolve();
+    });
+  });
 }
 
 /** どこかのタブが開いている下書きのキー。確かめられない環境では null（何も消さない）。 */
@@ -94,27 +108,52 @@ async function draftKeysInUse(): Promise<Set<string> | null> {
   return new Set(held.map((lock) => lock.name ?? ""));
 }
 
+/** 下書きを消す。使用状況を調べた後に別のタブが開いたものは、排他ロックを取れないので残る。 */
+async function removeClosedDraft(storage: StorageArea, key: string): Promise<void> {
+  await navigator.locks.request(key, { ifAvailable: true }, async (lock) => {
+    if (lock) await removeItems(storage, [key]);
+  });
+}
+
+function byteLength(value: unknown): number {
+  return new TextEncoder().encode(JSON.stringify(value)).length;
+}
+
 /** 溢れた古い下書きを消し、これから書く `draft` の場所を空ける。 */
 export async function makeRoomFor(storage: StorageArea, draft: Draft): Promise<void> {
   const inUse = await draftKeysInUse();
   if (!inUse) return;
-  const bytes = new TextEncoder().encode(JSON.stringify(draft)).length;
-  await removeItems(storage, staleDraftKeys(await getItems(storage, null), inUse, bytes));
+  for (const key of staleDraftKeys(await getItems(storage, null), inUse, byteLength(draft))) {
+    await removeClosedDraft(storage, key);
+  }
 }
 
-/** 保存する。失敗したら、開いていない下書きをすべて消して 1 回だけやり直す。 */
+/**
+ * 保存する。容量超過のときだけ、開いていない下書きを古い順に 1 件ずつ消してやり直す。
+ * すべて消しても入らない大きさなら、何も消さずに諦める。
+ */
 export async function saveMakingRoom(
   storage: StorageArea,
   items: Record<string, unknown>,
 ): Promise<boolean> {
-  if (await setItems(storage, items)) return true;
+  let result = await setItems(storage, items);
+  if (result !== "quota-exceeded") return result === "saved";
   const inUse = await draftKeysInUse();
   if (!inUse) return false;
-  const closed = Object.keys(await getItems(storage, null))
-    .filter((key) => key.startsWith(DRAFT_KEY_PREFIX) && !inUse.has(key) && !(key in items));
-  if (closed.length === 0) return false;
-  await removeItems(storage, closed);
-  return setItems(storage, items);
+
+  const stored = { ...(await getItems(storage, null)), ...items };
+  const closed = Object.keys(stored)
+    .filter((key) => key.startsWith(DRAFT_KEY_PREFIX) && !inUse.has(key) && !(key in items))
+    .sort((a, b) => (readDraft(stored[a])?.updatedAt ?? 0) - (readDraft(stored[b])?.updatedAt ?? 0));
+  const kept = Object.entries(stored).filter(([key]) => !closed.includes(key));
+  if (kept.reduce((sum, [key, value]) => sum + key.length + byteLength(value), 0) > QUOTA_BYTES) return false;
+
+  for (const key of closed) {
+    await removeClosedDraft(storage, key);
+    result = await setItems(storage, items);
+    if (result !== "quota-exceeded") break;
+  }
+  return result === "saved";
 }
 
 /** URL が指す下書きの ID。無ければ null。 */

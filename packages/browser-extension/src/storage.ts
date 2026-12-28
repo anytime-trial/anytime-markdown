@@ -29,13 +29,16 @@ export function getItems(
   });
 }
 
-/** 書き込めたら true。失敗（容量超過など）は理由をログに出して false を返す。 */
-export function setItems(storage: StorageArea, items: Record<string, unknown>): Promise<boolean> {
+export type SaveResult = "saved" | "quota-exceeded" | "failed";
+
+/** 書き込みの結果。容量超過はほかの失敗と分ける（場所を空けて直るのは容量超過だけのため）。 */
+export function setItems(storage: StorageArea, items: Record<string, unknown>): Promise<SaveResult> {
   return new Promise((resolve) => {
     storage.set(items, () => {
       const err = getRuntimeError();
       if (err) console.warn(`[anytime-markdown] 保存に失敗しました: ${err.message ?? "unknown error"}`);
-      resolve(!err);
+      if (!err) resolve("saved");
+      else resolve(/quota/i.test(err.message ?? "") ? "quota-exceeded" : "failed");
     });
   });
 }

@@ -122,16 +122,19 @@ function getDriveAuthToken(): Promise<string> {
   });
 }
 
-/** 自動保存できないことを画面に出す。console だけでは、閉じるまで利用者が気付けない。 */
-function showNotice(message: string | null): void {
-  const id = "am-notice";
+/**
+ * 失敗を画面に出す。console だけでは、閉じるまで利用者が気付けない。
+ * 種類ごとに分けるのは、自動保存の成功で Drive の失敗の知らせを消さないため。
+ */
+function showNotice(kind: "autosave" | "drive" | "launch", message: string | null): void {
+  const id = `am-notice-${kind}`;
   document.getElementById(id)?.remove();
   if (message === null) return;
   const notice = document.createElement("div");
   notice.id = id;
   notice.setAttribute("role", "alert");
   notice.style.cssText =
-    "position:fixed;left:50%;bottom:40px;transform:translateX(-50%);z-index:2147483647;" +
+    `position:fixed;left:50%;bottom:${kind === "drive" ? 88 : 40}px;transform:translateX(-50%);z-index:2147483647;` +
     "max-width:80vw;padding:8px 16px;border-radius:4px;background:#b3261e;color:#fff;font:14px sans-serif;";
   notice.textContent = message;
   document.body.appendChild(notice);
@@ -148,7 +151,7 @@ function saveNow(items: Record<string, unknown>, onSaved?: () => void): Promise<
     const storage = getStorage();
     if (!storage) return;
     const saved = await saveMakingRoom(storage, items);
-    showNotice(saved ? null : "自動保存できませんでした。閉じる前に、ファイルへ保存してください。");
+    showNotice("autosave", saved ? null : "自動保存できませんでした。閉じる前に、ファイルへ保存してください。");
     if (saved) onSaved?.();
   });
   saving = next.catch((error: unknown) => console.warn("[anytime-markdown] 自動保存に失敗しました", error));
@@ -202,17 +205,26 @@ function createEditor(
       provider: createDriveProvider(),
       saveElsewhere: async (content) => (await localProvider.saveAs(content)) !== null,
       // 版が進んだので、下書きの版も合わせる。古い版のままだと再読み込み後に偽の競合が出る
-      onSaved: (content) => { void persist(content); },
+      onSaved: () => {
+        showNotice("drive", null);
+        void persist();
+      },
+      onLeave: () => {
+        showNotice("drive", null);
+        void persist();
+      },
       onError: (error) => {
         console.error(`[${new Date().toISOString()}] [ERROR] Drive への保存に失敗しました: `, error);
-        showNotice("Drive に保存できませんでした。もう一度保存するか、名前を付けてローカルに保存してください。");
+        showNotice("drive", "Drive に保存できませんでした。もう一度保存するか、名前を付けてローカルに保存してください。");
       },
     })
     : undefined;
-  const persist = (value: string): Promise<void> =>
+  /** 最後に分かっている本文。Drive への保存中に進んだ編集を、保存した時点の本文で戻さないために持つ。 */
+  let latest = initialContent;
+  const persist = (): Promise<void> =>
     draft
-      ? saveNow({ [draftKey(draft.id)]: createDraft(value, session?.target()) }, () => showDraftUrl(draft.id))
-      : saveNow({ [STORAGE_KEY]: value });
+      ? saveNow({ [draftKey(draft.id)]: createDraft(latest, session?.target()) }, () => showDraftUrl(draft.id))
+      : saveNow({ [STORAGE_KEY]: latest });
 
   const el = document.createElement("anytime-markdown-rich-editor") as RichEditorElement;
   el.setAttribute("theme", initialTheme);
@@ -236,7 +248,10 @@ function createEditor(
     ...(session && draft?.drive
       ? {
         fileName: draft.drive.name,
-        onExternalSave: session.save,
+        onExternalSave: (content: string) => {
+          latest = content;
+          return session.save(content);
+        },
         onSaveTargetChange: session.onSaveTargetChange,
       }
       : {}),
@@ -250,7 +265,8 @@ function createEditor(
   el.addEventListener("change", (event) => {
     const detail = (event as CustomEvent<{ value: string }>).detail;
     if (detail?.value === undefined) return;
-    scheduleSave(() => persist(detail.value));
+    latest = detail.value;
+    scheduleSave(persist);
   });
 
   // options / value を connect 前に確定させてから append（単一 mount）。
@@ -313,7 +329,7 @@ function showDraftUrl(draftId: string): void {
 async function openAsDraft(storage: StorageArea, content: string, drive?: DriveTarget): Promise<void> {
   const id = globalThis.crypto.randomUUID();
   const draft = createDraft(content, drive);
-  holdDraft(id);
+  await holdDraft(id);
   await makeRoomFor(storage, draft);
   // 保存できなければ URL は変えない。変えると、再読み込みで別の原稿が開く
   await saveNow({ [draftKey(id)]: draft }, () => showDraftUrl(id));
@@ -323,7 +339,7 @@ async function openAsDraft(storage: StorageArea, content: string, drive?: DriveT
 
 /** URL が指す下書きを開く。下書きが残っていなければ通常の自動保存復元へフォールバックする。 */
 async function restoreDraft(storage: StorageArea, id: string): Promise<void> {
-  holdDraft(id);
+  await holdDraft(id);
   const key = draftKey(id);
   const items = await getItems(storage, [key, THEME_KEY]);
   const draft = readDraft(items[key]);
@@ -337,7 +353,7 @@ async function restoreDraft(storage: StorageArea, id: string): Promise<void> {
 
 function reportLaunchFailure(error: unknown): void {
   console.error("[anytime-markdown] 文書を開けませんでした", error);
-  showNotice("文書を開けませんでした。タブを閉じて、もう一度取り込んでください。");
+  showNotice("launch", "文書を開けませんでした。タブを閉じて、もう一度取り込んでください。");
 }
 
 /**
