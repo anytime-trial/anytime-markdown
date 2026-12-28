@@ -302,20 +302,11 @@ const HTML_BLOCK_START_RE = /^ {0,3}<hr(?=[\s/>]|$)/i;
 /**
  * タグ 1 つだけの行。段落の途中でなければ、同じくここから空行までが HTML ブロックになる。
  * 名前の直後が空白・`/`・`>` のものに限る（`<https://…>` のオートリンクはタグではない）。
+ * 段落の途中かどうかは、ブロック構造を解析しないと決まらない（リンク参照定義の続きの行など）。
+ * 見分けずに常にブロックの始まりとして扱う。段落の途中だった場合は、後ろのインラインコードの
+ * 中のタグが取り除かれるが、HTML が残る側へは倒さない。
  */
 const LONE_TAG_LINE_RE = /^ {0,3}<\/?[A-Za-z][A-Za-z0-9-]*(?:[ \t][^<>]*)?\/?>[ \t]*$/;
-/**
- * 段落の続きと見てよい行。タグ 1 つだけの行は、段落の途中では HTML ブロックを始めない。
- * 見出し・リスト・引用・表などの記号や数字で始まる行は、段落でないかもしれないので含めない。
- */
-const PLAIN_PARAGRAPH_LINE_RE = /^ {0,3}[^\s#>\-*+=_|<`~\d\\[!:]/;
-
-function startsHtmlBlock(lines: readonly string[], i: number): boolean {
-  if (HTML_BLOCK_START_RE.test(lines[i])) return true;
-  if (!LONE_TAG_LINE_RE.test(lines[i])) return false;
-  return i === 0 || !PLAIN_PARAGRAPH_LINE_RE.test(lines[i - 1]);
-}
-
 /**
  * サニタイズ後の本文のうち、HTML ブロックとして読まれる範囲を、インラインコードを保護せずに
  * サニタイズし直す。HTML ブロックの中ではバッククォートがコードにならないので、保護した中身が
@@ -328,7 +319,7 @@ function resanitizeHtmlBlocks(text: string): string {
   const out: string[] = [];
   let i = 0;
   while (i < lines.length) {
-    if (!startsHtmlBlock(lines, i)) {
+    if (!HTML_BLOCK_START_RE.test(lines[i]) && !LONE_TAG_LINE_RE.test(lines[i])) {
       out.push(lines[i]);
       i++;
       continue;

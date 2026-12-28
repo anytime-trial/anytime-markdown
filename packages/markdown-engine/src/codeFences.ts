@@ -102,70 +102,89 @@ function stripIndent(line: string, width: number): string {
 }
 
 const LIST_MARKER_RE = /^ {0,3}(?:[-*+]|\d{1,9}[.)])(?: +|\t|$)/;
+// SHORTCUT: リストの記号を、開始フェンスから上へこの行数だけ探す. ceiling: それより長いリスト項目の中の
+// 崩れたフェンスは項目の外と見て行頭へ寄せる（サニタイズの範囲は変わらない）. upgrade: 長い項目で
+// フェンスがリストの外へ出る報告が出たら、前方走査でリストの状態を持つ形へ替える.
+const LIST_LOOKBACK_LINES = 200;
 
 /**
- * lines[index] の字下げした開始フェンスが、リスト項目の中にありそうかを返す。
- * 上へたどって最初に見つかる字下げの浅い行が、フェンスの字下げ以下に本文を置くリストの記号なら真。
+ * lines[index] の字下げした開始フェンスがリスト項目の中にありそうなら、その項目の本文の字下げを返す。
+ * 上へたどって見つかるリストの記号が、フェンスの字下げ以下に本文を置いていれば、中と見る。
  * 厳密な判定ではない。どちらを返しても、呼び出し側の書き換えで読み方は 1 つに決まる。
  */
-function looksInsideListItem(lines: readonly string[], index: number, openerIndent: number): boolean {
+function listContentIndent(lines: readonly string[], index: number, openerIndent: number): number | null {
   let blankBelow = false;
-  for (let k = index - 1; k >= 0; k--) {
+  let inShallowParagraph = false;
+  const stop = Math.max(0, index - LIST_LOOKBACK_LINES);
+  for (let k = index - 1; k >= stop; k--) {
     const line = lines[k];
     if (line.trim() === "") {
+      // 字下げの浅い行で始まる段落は、リストを終わらせている
+      if (inShallowParagraph) return null;
       blankBelow = true;
       continue;
     }
     const marker = LIST_MARKER_RE.exec(line);
-    if (marker) return marker[0].length <= openerIndent;
-    // 空行を挟んだ字下げの浅い行は、リストを終わらせている
-    if (indentWidth(line) < openerIndent && blankBelow) return false;
+    if (marker) return marker[0].length <= openerIndent ? marker[0].length : null;
+    const shallow = indentWidth(line) < openerIndent;
+    // 空行を挟んだ字下げの浅い行も、リストを終わらせている
+    if (shallow && blankBelow) return null;
+    inShallowParagraph = shallow;
     blankBelow = false;
   }
-  return false;
+  return null;
 }
 
-/** リスト項目の中と見たフェンスを、項目の中で閉じる。次に読む行の位置を返す */
-function closeInsideListItem(lines: string[], start: number, opener: FenceOpener): number {
-  const indent = opener.indent ?? 0;
-  const closer = " ".repeat(indent) + opener.char.repeat(opener.length);
+/** 行の字下げを、keep までを残して最大 width だけ除く */
+function stripIndentDownTo(line: string, width: number, keep: number): string {
+  let spaces = 0;
+  while (line[spaces] === " ") spaces++;
+  return line.slice(Math.min(width, Math.max(0, spaces - keep)));
+}
+
+/**
+ * リスト項目の中と見たフェンスを、項目の本文の字下げへそろえ、項目の中で閉じる。
+ * 次に読む行の位置を返す。
+ */
+function closeInsideListItem(lines: string[], start: number, opener: FenceOpener, itemIndent: number): number {
+  const shift = (opener.indent ?? 0) - itemIndent;
+  const closer = " ".repeat(itemIndent) + opener.char.repeat(opener.length);
+  lines[start] = lines[start].slice(shift);
   for (let j = start + 1; j < lines.length; j++) {
     const line = lines[j];
-    if (indentWidth(line) < indent) {
-      // 字下げの浅い行で項目が終わる。その手前で明示的に閉じる
+    if (indentWidth(line) < itemIndent) {
+      // 項目の本文より字下げの浅い行で項目が終わる。その手前で明示的に閉じる
       lines.splice(j, 0, closer);
       return j + 1;
     }
-    if (isDeepCloser(line, opener, indent)) {
+    if (isFenceCloser(line.trimStart(), opener) && indentWidth(line) <= (opener.indent ?? 0) + MAX_CLOSER_INDENT) {
       lines[j] = closer;
       return j + 1;
     }
-    if (isFenceCloser(line, opener)) return j + 1;
+    lines[j] = stripIndentDownTo(line, shift, itemIndent);
   }
   return lines.length;
 }
 
-function longestRun(text: string, char: string): number {
-  let longest = 0;
+/** 行頭へ寄せたフェンスを、中身のフェンス記号の列で閉じられない長さにする */
+function fenceLongerThan(content: string, char: string, minLength: number): string {
+  let length = minLength;
   let run = 0;
-  for (const c of text) {
+  for (const c of content) {
     run = c === char ? run + 1 : 0;
-    if (run > longest) longest = run;
+    if (run + 1 > length) length = run + 1;
   }
-  return longest;
+  return char.repeat(length);
 }
 
 /** リスト項目の外と見たフェンスを、行頭へ寄せる。次に読む行の位置を返す */
 function moveToLineStart(lines: string[], start: number, opener: FenceOpener, scan: FenceScan): number {
   const indent = opener.indent ?? 0;
   const contentEnd = scan.closed ? scan.end - 1 : scan.end;
-  let longest = 0;
-  for (let j = start + 1; j <= contentEnd; j++) {
-    lines[j] = stripIndent(lines[j], indent);
-    longest = Math.max(longest, longestRun(lines[j], opener.char));
-  }
+  for (let j = start + 1; j <= contentEnd; j++) lines[j] = stripIndent(lines[j], indent);
   // 字下げを除くと、中身のフェンス記号の行が閉じフェンスになり得る。中身より長いフェンスで囲む
-  const fence = opener.char.repeat(Math.max(opener.length, longest + 1));
+  const content = lines.slice(start + 1, contentEnd + 1).join("\n");
+  const fence = fenceLongerThan(content, opener.char, opener.length);
   lines[start] = fence + lines[start].slice(indent + opener.length);
   if (scan.closed) lines[scan.end] = fence;
   return scan.end + 1;
@@ -177,7 +196,7 @@ function moveToLineStart(lines: string[], start: number, opener: FenceOpener, sc
  * 字下げした開始フェンスは、リスト項目の中なら項目の終わりで閉じ、外なら閉じフェンスまで続く。
  * 読み違えると、HTML がコードとして素通しになる。Markdown のパーサと同じブロック構造の解析を
  * 持つ代わりに、文書の側を書き換える。
- * - リスト項目の中と見たフェンス: 項目が終わる行の手前に閉じフェンスを足す
+ * - リスト項目の中と見たフェンス: 項目の本文の字下げへそろえ、項目が終わる行の手前に閉じフェンスを足す
  * - それ以外: 開始フェンスと中身を行頭へ寄せる
  * 見立てが外れても、書き換えた後の読み方は 1 つなので、サニタイズの範囲はパーサと一致する。
  * 読み方が分かれないフェンス（リスト項目の中の整ったコード）は変えない。
@@ -193,9 +212,12 @@ export function disambiguateIndentedFences(md: string): string {
       continue;
     }
     const scan = scanFence(lines, i, opener);
-    if (!scan.ambiguous) i = scan.end + 1;
-    else if (looksInsideListItem(lines, i, opener.indent ?? 0)) i = closeInsideListItem(lines, i, opener);
-    else i = moveToLineStart(lines, i, opener, scan);
+    if (!scan.ambiguous) {
+      i = scan.end + 1;
+      continue;
+    }
+    const itemIndent = listContentIndent(lines, i, opener.indent ?? 0);
+    i = itemIndent === null ? moveToLineStart(lines, i, opener, scan) : closeInsideListItem(lines, i, opener, itemIndent);
   }
   return lines.join("\n");
 }
@@ -294,9 +316,5 @@ export function mapOutsideFencedCode(md: string, transform: (text: string) => st
 
 /** 本文中のバッククォート列で閉じられない長さのフェンスを返す。 */
 export function fenceFor(content: string): string {
-  let length = 3;
-  for (const run of content.matchAll(/`+/g)) {
-    length = Math.max(length, run[0].length + 1);
-  }
-  return "`".repeat(length);
+  return fenceLongerThan(content, "`", 3);
 }

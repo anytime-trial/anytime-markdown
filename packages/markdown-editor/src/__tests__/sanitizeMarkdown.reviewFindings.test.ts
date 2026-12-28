@@ -183,11 +183,41 @@ describe("マージ前レビューの指摘（2026-12-28）", () => {
     expect(html).toContain("<code>code\n</code>");
   });
 
-  test.each([
-    "<https://example.com>\n`<Tab>`\n",
-    "本文\n<br>\n`<Tab>` を押す\n",
-  ])("HTML ブロックにならない行の後ろのインラインコードは保つ: %j", (md) => {
+  test("オートリンクの行の後ろのインラインコードは保つ", () => {
+    const md = "<https://example.com>\n`<Tab>`\n";
     expect(sanitizeMarkdown(md)).toBe(md);
+  });
+
+  test("複数行のリンク参照定義の直後のタグ 1 つだけの行も、HTML ブロックの始まりとして扱う", () => {
+    const html = renderWithMarkdownIt(sanitizeMarkdown("[ref]:\n  destination\n<br>\n`<Tab>`\n"));
+    expect(html).not.toMatch(/<tab\b/i);
+  });
+
+  test("リスト項目の本文より深く字下げしたフェンスを、途中で閉じない", () => {
+    const html = renderWithMarkdownIt(sanitizeMarkdown("- item\n   ~~~\n  code\n   ~~~\n\n# title"));
+    expect(html).toContain("<code>code\n</code>");
+    expect(html).toContain("<h1>title</h1>");
+  });
+
+  test("終わったリストの後ろの字下げフェンスを、リスト項目の中と見ない", () => {
+    const html = renderWithMarkdownIt(sanitizeMarkdown("- item\n\nparagraph\n  ~~~\ncode\n  ~~~\n# title"));
+    expect(html).toContain("<code>code\n</code>");
+    expect(html).toContain("<h1>title</h1>");
+  });
+
+  test("字下げフェンスの多い文書でも、行数に比例した時間で終わる", () => {
+    const unit = "  ~~~\ncode\n  ~~~\n";
+    const time = (count: number) => {
+      const md = unit.repeat(count);
+      const started = performance.now();
+      sanitizeMarkdown(md);
+      return performance.now() - started;
+    };
+    time(500); // 暖機
+    const small = time(2000);
+    const large = time(8000);
+    // 4 倍の入力。2 乗なら 16 倍になる
+    expect(large).toBeLessThan(Math.max(small, 5) * 10);
   });
 
   test("読み方が分かれる字下げフェンスは、行頭へ寄せて中身を保つ", () => {
