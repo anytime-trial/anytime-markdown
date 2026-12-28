@@ -337,9 +337,12 @@ export function useEditorPage({
   const handleGitHubOpenFile = useCallback(async (repo: string, filePath: string, branch: string) => {
     const prev = selectedFileRef.current;
     const isSameFile = prev?.repo === repo && prev?.filePath === filePath && prev?.branch === branch;
-    // 競合を取り消した後は、同じファイルでも最新版を取り直す。取り直さないと、古い sha のまま
-    // 保存のたびに競合になる。
-    if (!isSameFile || githubReloadNeededRef.current) {
+    // 競合を取り消した後は、同じファイルでも最新版を取り直す。未保存の編集があるときは
+    // 取り直さない。確認なしに本文を置き換えると、競合で保存できなかった編集が消える
+    // （その場合も、次の保存でもう一度競合のダイアログが出て上書きを選べる）。
+    const reloadSameFile = githubReloadNeededRef.current
+      && currentContentRef.current === originalContentRef.current;
+    if (!isSameFile || reloadSameFile) {
       // 先に fetch を成功させてから選択状態を切り替える。先に切り替えると、fetch 失敗時に
       // 保存先だけ新パスを指し、開いたままの旧本文が新パスへコミットされ得る。
       let file: Awaited<ReturnType<typeof fetchFileContent>>;

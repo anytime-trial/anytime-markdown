@@ -127,17 +127,60 @@ describe("元からある ZWNJ と ZWSP を残す", () => {
   });
 });
 
+function renderWithMarkdownIt(md: string): string {
+  // エディタが読み込みに使うパーサと同じ設定（HTML を通す）で描画する
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const MarkdownIt = require("markdown-it");
+  return new MarkdownIt({ html: true }).render(md);
+}
+
 describe("マージ前レビューの指摘（2026-12-28）", () => {
   test("字下げした開始フェンスの閉じ行を、新しい開始とみなさない", () => {
     const result = sanitizeMarkdown("  ~~~text\n  code\n~~~\n<b>after</b>");
     expect(result).not.toContain("<b>");
-    expect(result).toContain("  code");
+    expect(result).toBe("~~~text\ncode\n~~~\nafter");
   });
 
-  test("字下げした開始フェンスは、字下げの浅い行でコードを終える", () => {
-    // リスト項目の中のフェンスは、項目が終わると markdown-it の側で閉じる
-    const result = sanitizeMarkdown("1. a\n   ```\n   code\n<img src=x onerror=alert(1)>\n");
-    expect(result).not.toMatch(/<img/);
+  // リスト項目の中か外かで、Markdown のパーサがコードを終える位置が変わる形。
+  // どちらに読まれても、タグが HTML として残らないことをパーサの出力で確かめる。
+  test.each([
+    "1. a\n   ```\n   code\n<img src=x onerror=alert(1)>\n",
+    "1. a\n   ```\n   code\n<img src=x onerror=alert(1)>\n```\n",
+    "  ~~~text\ncode\n~~~\n<b>after</b>",
+    "- a\n  ```\n  x\n```\nfoo\n```\n<img src=x onerror=alert(1)>",
+    "- a\n  ```\n  x\n     ```\n  <img src=x onerror=alert(1)>",
+    "  ```\n  x\n     ```\n<img src=x onerror=alert(1)>\n  ```\n<img src=y onerror=alert(2)>",
+  ])("字下げしたフェンスの読み方が分かれる文書でも、タグを HTML として残さない: %j", (md) => {
+    const html = renderWithMarkdownIt(preserveBlankLines(sanitizeMarkdown(md)));
+    expect(html).not.toMatch(/<(img|b)\b/);
+  });
+
+  test.each([
+    "<hr>\n`\n<img src=x onerror=alert(1)>\n`",
+    "<hr> `\n<img src=x onerror=alert(1)>\n`",
+    "<hr>\n    ```\n<img src=x onerror=alert(1)>\n    ```",
+    "<div><kbd>\n`\n<img src=x onerror=alert(1)>\n`",
+  ])("HTML ブロックの中のバッククォートを、コードとして素通ししない: %j", (md) => {
+    const html = renderWithMarkdownIt(preserveBlankLines(sanitizeMarkdown(md)));
+    expect(html).not.toMatch(/<img\b/);
+  });
+
+  test("HTML ブロックにならない行のインラインコードは保つ", () => {
+    const md = "<kbd>Ctrl</kbd> + `<Tab>`\n";
+    expect(sanitizeMarkdown(md)).toBe(md);
+  });
+
+  test("読み方が分かれる字下げフェンスは、行頭へ寄せて中身を保つ", () => {
+    expect(sanitizeMarkdown("  ~~~text\n  a <b>\nb\n~~~\n")).toBe("~~~text\na <b>\nb\n~~~\n");
+  });
+
+  test("リスト項目の中のフェンスの直後の項目を、リストの外へ出さない", () => {
+    const html = renderWithMarkdownIt(preserveBlankLines(sanitizeMarkdown("- item\n\n  ~~~\n  code\n  ~~~\n- b")));
+    expect(html.match(/<li>/g)).toHaveLength(2);
+  });
+
+  test("閉じていない数式の直後のフェンスを、閉じフェンスとつなげない", () => {
+    expect(sanitizeMarkdown("$$\nx\n```js\ny\n```")).toBe("```math\nx\n```\n```js\ny\n```");
   });
 
   test("リスト項目の中のフェンスの中身をサニタイズしない", () => {

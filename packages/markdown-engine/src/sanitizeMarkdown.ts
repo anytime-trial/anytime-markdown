@@ -1,6 +1,6 @@
 import DOMPurify from "dompurify";
 
-import { isFencedCodePart, splitByCodeBlocks } from "./codeFences";
+import { dedentAmbiguousFences, isFencedCodePart, isIndentedFencedCodePart, splitByCodeBlocks } from "./codeFences";
 import { preprocessComments } from "./commentHelpers";
 import { preprocessFootnoteRefs } from "./footnoteHelpers";
 import { protectLiteralText, restoreLiteralText } from "./htmlTextGuard";
@@ -297,8 +297,39 @@ function separateHtmlFromFences(parts: string[]): string[] {
   });
 }
 
+/** `<hr` で始まる行。Markdown のパーサは、ここから空行までを HTML ブロックとして読む */
+const HTML_BLOCK_START_RE = /^ {0,3}<hr(?=[\s/>]|$)/i;
+/** タグ 1 つだけの行。同じく、ここから空行までが HTML ブロックになる */
+const LONE_TAG_LINE_RE = /^ {0,3}<\/?[A-Za-z][^<>]*>[ \t]*$/;
+
+/**
+ * サニタイズ後の本文のうち、HTML ブロックとして読まれる範囲を、インラインコードを保護せずに
+ * サニタイズし直す。HTML ブロックの中ではバッククォートがコードにならないので、保護した中身が
+ * そのまま HTML になる。サニタイズ後に判定するのは、取り除かれたタグの後ろに残ったタグが
+ * ブロックの始まりになるため。
+ */
+function resanitizeHtmlBlocks(text: string): string {
+  if (!text.includes("`") || !text.includes("<")) return text;
+  const lines = text.split("\n");
+  const out: string[] = [];
+  let i = 0;
+  while (i < lines.length) {
+    if (!HTML_BLOCK_START_RE.test(lines[i]) && !LONE_TAG_LINE_RE.test(lines[i])) {
+      out.push(lines[i]);
+      i++;
+      continue;
+    }
+    let end = i;
+    while (end + 1 < lines.length && lines[end + 1].trim() !== "") end++;
+    const block = lines.slice(i, end + 1).join("\n");
+    out.push(block.includes("`") ? sanitizeNonCodePart(block, false) : block);
+    i = end + 1;
+  }
+  return out.join("\n");
+}
+
 /** 非コード部分をサニタイズする */
-function sanitizeNonCodePart(part: string): string {
+function sanitizeNonCodePart(part: string, protectInlineCode = true): string {
   // DOMPurify は前後の改行を除去するため、退避して復元する
   let leadingNL = "";
   for (let i = 0; i < part.length && part[i] === "\n"; i++) leadingNL += "\n";
@@ -311,7 +342,9 @@ function sanitizeNonCodePart(part: string): string {
   inner = escapeOriginalMarks(inner);
 
   // インラインコードを保護
-  const { result: withoutCode, codes: inlineCodes } = protectInlineCodeSpans(inner);
+  const { result: withoutCode, codes: inlineCodes } = protectInlineCode
+    ? protectInlineCodeSpans(inner)
+    : { result: inner, codes: [] };
   inner = withoutCode;
 
   // 各種 HTML スパンをプレースホルダに退避
@@ -356,11 +389,15 @@ function sanitizeNonCodePart(part: string): string {
 
 export function sanitizeMarkdown(md: string): string {
   md = normalizeLineEndings(md);
+  // フェンスの内外を読む処理より前に、読み方が分かれるフェンスを 1 つの読み方へそろえる
+  md = dedentAmbiguousFences(md);
   md = preprocessMathBlock(md);
   md = escapeTableCodeSpanPipes(md);
   md = preprocessFootnoteRefs(md);
   md = preprocessComments(md);
-  const parts = splitByCodeBlocks(md).map((part) => (isFencedCodePart(part) ? part : sanitizeNonCodePart(part)));
+  const parts = splitByCodeBlocks(md).map((part) =>
+    isFencedCodePart(part) ? part : resanitizeHtmlBlocks(sanitizeNonCodePart(part)),
+  );
   return separateHtmlFromFences(parts).join("");
 }
 
@@ -404,6 +441,9 @@ export function preserveBlankLines(md: string): string {
     const nxt = processed[j + 1];
     const curIsCode = isFencedCodePart(cur);
     const nxtIsCode = isFencedCodePart(nxt);
+    // リスト項目の中のフェンスには目印を付けない。後ろの行の頭に付けると、次の項目が
+    // リストの記号で始まらなくなり、リストの外の段落になる。
+    if (isIndentedFencedCodePart(cur) || isIndentedFencedCodePart(nxt)) continue;
 
     // 非コード → コード: フェンス前が \n（空行なし）ならマーク
     if (!curIsCode && nxtIsCode && cur.endsWith("\n") && !cur.endsWith("\n\n")) {

@@ -53,25 +53,87 @@ function lineEndFrom(md: string, from: number): number {
   return nl === -1 ? md.length : nl;
 }
 
-/**
- * opener の次の行から探し、コードの終わり（閉じフェンスの行末。無ければ文書の終わり）を返す。
- *
- * 字下げした開始フェンスは、それより字下げの浅い行の手前でもコードを終える。
- * リスト項目の中のフェンスは、項目が終わると markdown-it の側で閉じる。こちらだけがコードを
- * 続けると、後ろの HTML がサニタイズされずに残る。項目の外のフェンスでは中身の一部を
- * 本文として扱うことになるが、サニタイズされる側へ倒す。
- */
+/** opener の次の行から探し、コードの終わり（閉じフェンスの行末。無ければ文書の終わり）を返す */
 function findCodeEnd(md: string, openerLineEnd: number, opener: FenceOpener): number {
-  const openerIndent = opener.indent ?? 0;
   let pos = openerLineEnd + 1;
   while (pos < md.length) {
     const eol = lineEndFrom(md, pos);
-    const line = md.slice(pos, eol);
-    if (isFenceCloser(line, opener)) return eol;
-    if (indentWidth(line) < openerIndent) return pos - 1;
+    if (isFenceCloser(md.slice(pos, eol), opener)) return eol;
     pos = eol + 1;
   }
   return md.length;
+}
+
+/** 字下げが深すぎて閉じフェンスにならないが、リスト項目の中では閉じフェンスになり得る行か */
+function isDeepCloser(line: string, opener: FenceOpener, openerIndent: number): boolean {
+  const indent = indentWidth(line);
+  if (indent <= MAX_CLOSER_INDENT || indent > openerIndent + MAX_CLOSER_INDENT) return false;
+  return isFenceCloser(line.trimStart(), opener);
+}
+
+/**
+ * lines[start] の開始フェンスについて、コードの終わりの行と、読み方が分かれるかを返す。
+ * 分かれるのは、コードの範囲に開始より字下げの浅い行か、字下げの深い閉じフェンスがあるとき。
+ * リスト項目の中か外かで、Markdown のパーサがコードを終える行が変わる。
+ */
+function scanFence(lines: readonly string[], start: number, opener: FenceOpener): { end: number; ambiguous: boolean } {
+  const openerIndent = opener.indent ?? 0;
+  let ambiguous = false;
+  for (let i = start + 1; i < lines.length; i++) {
+    const line = lines[i];
+    if (indentWidth(line) < openerIndent || isDeepCloser(line, opener, openerIndent)) ambiguous = true;
+    if (isFenceCloser(line, opener)) return { end: i, ambiguous };
+  }
+  return { end: lines.length - 1, ambiguous };
+}
+
+function stripIndent(line: string, width: number): string {
+  let i = 0;
+  while (i < width && line[i] === " ") i++;
+  return line.slice(i);
+}
+
+/**
+ * 読み方が分かれる字下げフェンスを、行頭へ寄せる。
+ *
+ * 字下げした開始フェンスは、リスト項目の中なら項目の終わりで閉じ、外なら閉じフェンスまで続く。
+ * どちらかを決めるにはブロック構造の解析が要り、読み違えると HTML がコードとして素通しになる。
+ * 開始フェンスを行頭へ寄せれば、どの文脈でも閉じフェンスまでがコードになり、読み方が 1 つに決まる。
+ * コードの行からも同じ幅の字下げを除くので、リスト項目の外のフェンスなら表示は変わらない。
+ * 読み方が分かれないフェンス（リスト項目の中の整ったコード）は変えない。
+ */
+export function dedentAmbiguousFences(md: string): string {
+  if (!/^ {1,3}(?:`{3}|~{3})/m.test(md)) return md;
+  const lines = normalizeLineEndings(md).split("\n");
+  let i = 0;
+  while (i < lines.length) {
+    const opener = parseFenceOpener(lines[i]);
+    if (!opener) {
+      i++;
+      continue;
+    }
+    const { end, ambiguous } = scanFence(lines, i, opener);
+    if (!ambiguous) {
+      i = end + 1;
+      continue;
+    }
+    const indent = opener.indent ?? 0;
+    for (let j = i; j <= end; j++) lines[j] = stripIndent(lines[j], indent);
+    // 寄せた後は閉じフェンスの位置が変わり得るので、同じ行から読み直す（次は字下げ 0 で分かれない）
+  }
+  return lines.join("\n");
+}
+
+/** part が閉じフェンスで終わるコードブロックか */
+export function isClosedFencedCodePart(part: string): boolean {
+  const lines = part.split("\n");
+  const opener = parseFenceOpener(lines[0]);
+  return opener !== null && lines.length > 1 && isFenceCloser(lines[lines.length - 1], opener);
+}
+
+/** part が字下げした開始フェンスで始まるコードブロックか */
+export function isIndentedFencedCodePart(part: string): boolean {
+  return part.startsWith(" ") && isFencedCodePart(part);
 }
 
 /** {@link splitByCodeBlocks} が返した部分が、フェンスで囲んだコードか */

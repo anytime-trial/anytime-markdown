@@ -56,7 +56,7 @@ describe("GitHub への保存中に加えた編集", () => {
 });
 
 describe("競合を取り消した後の開き直し", () => {
-  it("同じファイルを選び直すと、最新版を取得する", async () => {
+  it("編集を元へ戻してから同じファイルを選び直すと、最新版を取得する", async () => {
     const fetchFileFn = jest.fn()
       .mockResolvedValueOnce({ content: "# Original", sha: "opened-sha" })
       .mockResolvedValueOnce({ content: "# Latest", sha: "latest-sha" });
@@ -70,6 +70,7 @@ describe("競合を取り消した後の開き直し", () => {
     await act(() => result.current.handleCommitMessageConfirm("update", true));
     expect(result.current.githubConflict).toBe(true);
     await act(async () => { result.current.handleSaveConflictCancel(); });
+    act(() => { result.current.handleContentChange("# Original"); });
 
     await act(() => result.current.handleGitHubOpenFile("owner/repo", "README.md", "main"));
     expect(fetchFileFn).toHaveBeenCalledTimes(2);
@@ -104,5 +105,26 @@ describe("GitHub 接続済みで別のタブを開いたときの下書き", () 
     renderHook(() => useEditorPage(options({ isGitHubConnected: undefined })));
     renderHook(() => useEditorPage(options({ isGitHubConnected: true })));
     expect(localStorage.getItem(DRAFT_KEY)).toBe("下書き");
+  });
+});
+
+describe("競合を取り消した後の開き直し（未保存の編集がある場合）", () => {
+  it("同じファイルを選び直しても、未保存の本文を取得した本文で置き換えない", async () => {
+    const fetchFileFn = jest.fn().mockResolvedValue({ content: "# Original", sha: "opened-sha" });
+    const fetchFn = jest.fn()
+      .mockResolvedValueOnce({ status: 409, ok: false, json: async () => ({ sha: "latest-sha" }) });
+    const { result } = renderHook(() => useEditorPage(options({ fetchFileFn, fetchFn })));
+
+    await act(() => result.current.handleGitHubOpenFile("owner/repo", "README.md", "main"));
+    act(() => {
+      result.current.handleContentChange("# Mine");
+      void result.current.handleExternalSave("# Mine");
+    });
+    await act(() => result.current.handleCommitMessageConfirm("update", true));
+    await act(async () => { result.current.handleSaveConflictCancel(); });
+
+    await act(() => result.current.handleGitHubOpenFile("owner/repo", "README.md", "main"));
+    expect(fetchFileFn).toHaveBeenCalledTimes(1);
+    expect(result.current.isDirty).toBe(true);
   });
 });

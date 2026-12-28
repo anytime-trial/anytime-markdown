@@ -7,7 +7,7 @@
  * コードの内外は、サニタイズと同じ splitByCodeBlocks で判定する。独自に ``` の行を数えると、
  * `~~~` や長いフェンスの中で判定がずれ、コードの中身や後ろの数式を書き換える。
  */
-import { isFencedCodePart, splitByCodeBlocks } from "./codeFences";
+import { isClosedFencedCodePart, isFencedCodePart, splitByCodeBlocks } from "./codeFences";
 
 const MATH_FENCE_OPEN = "```math";
 const MATH_FENCE_CLOSE = "```";
@@ -29,7 +29,11 @@ function convertMathDelimiters(text: string): string {
   }
   // $$ が閉じられていない（入力途中など）場合、開いた ```math フェンスを閉じる。
   // 閉じないと sanitizeMarkdown が数式本文を非コードとして扱い < > & が破損する。
-  if (inMathBlock) result.push(MATH_FENCE_CLOSE);
+  if (inMathBlock) {
+    // 本文が改行で終わるときは、その改行の手前に置く。後ろに置くと、続くフェンスと 1 行につながる
+    const at = result.at(-1) === "" ? result.length - 1 : result.length;
+    result.splice(at, 0, MATH_FENCE_CLOSE);
+  }
   return result.join("\n");
 }
 
@@ -51,9 +55,8 @@ function convertMathFence(part: string): string {
   const lines = part.split("\n");
   if (!/^```math\s*$/.test(lines[0])) return part;
   lines[0] = MATH_DELIMITER;
-  const last = lines.length - 1;
-  if (last > 0 && /^ {0,3}`{3,}\s*$/.test(lines[last])) {
-    lines[last] = MATH_DELIMITER;
+  if (isClosedFencedCodePart(part)) {
+    lines[lines.length - 1] = MATH_DELIMITER;
   } else {
     // フェンスが閉じられていない場合、開いた $$ を閉じてラウンドトリップを保つ
     lines.push(MATH_DELIMITER);

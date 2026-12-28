@@ -83,3 +83,10 @@ describe("数式の後処理（マージ前レビュー 2026-12-28）", () => {
     expect(postprocessMathBlock("```math\nx")).toBe("$$\nx\n$$");
   });
 });
+
+describe("数式の後処理の閉じフェンス判定（再レビュー 2026-12-28）", () => {
+  test("閉じフェンスの判定をコードフェンスと同じにする", () => {
+    // 末尾が NBSP の行は閉じフェンスではない
+    expect(postprocessMathBlock("```math\nx\n```\u00A0")).toBe("$$\nx\n```\u00A0\n$$");
+  });
+});
