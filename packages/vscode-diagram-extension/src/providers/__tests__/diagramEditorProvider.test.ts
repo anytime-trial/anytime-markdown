@@ -110,3 +110,10 @@ it('読めない図は書き込まず理由を返す', async () => {
 	expect(applyEdit).not.toHaveBeenCalled();
 	expect(opened.posted[0]).toMatchObject({ type: 'saveFailed' });
 });
+
+it('VS Code が書き込みを拒否したら、保存済みとせず失敗を返す', async () => {
+	const opened = await open();
+	applyEdit.mockResolvedValueOnce(false);
+	await opened.send({ type: 'saveDocument', json: serializeDiagramDocument(DOC) });
+	expect(opened.posted).toEqual([{ type: 'saveFailed', message: expect.any(String) }]);
+});
