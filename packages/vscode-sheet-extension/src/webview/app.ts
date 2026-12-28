@@ -35,7 +35,22 @@ export function startApp(container: HTMLElement): void {
   const workbookAdapter = createVSCodeWorkbookAdapter();
   const vscodeApi = getVscodeApi();
 
+  /** 読めない文書の理由を表示中か。表示中はエディタを出さない（空の表を編集させない）。 */
+  let invalid = false;
+
+  const showInvalid = (message: string): void => {
+    invalid = true;
+    editor?.destroy();
+    editor = null;
+    const notice = document.createElement('p');
+    notice.setAttribute('role', 'alert');
+    notice.style.cssText = 'margin:0;padding:16px;white-space:pre-wrap;';
+    notice.textContent = message;
+    container.replaceChildren(notice);
+  };
+
   const mountEditor = (): void => {
+    if (invalid) return;
     editor?.destroy();
     const initialCharts = pendingCharts;
     pendingCharts = undefined;
@@ -90,7 +105,12 @@ export function startApp(container: HTMLElement): void {
         } else if (fmt === 'tsv' && typeof msg.text === 'string') {
           tsvAdapter.applyText(msg.text);
         }
-        if (formatChanged) {
+        const recovered = invalid;
+        if (recovered) {
+          invalid = false;
+          container.replaceChildren();
+        }
+        if (formatChanged || recovered) {
           mountEditor();
         } else if (pendingCharts && editor) {
           // フォーマット変更なし（再 mount しない）場合は直接 setCharts で同期する
@@ -99,6 +119,9 @@ export function startApp(container: HTMLElement): void {
         }
         break;
       }
+      case 'invalid':
+        showInvalid(typeof msg.message === 'string' ? msg.message : 'Invalid .sheet file');
+        break;
       // テーマ変更は body の data-vscode-theme-kind を MutationObserver で追従する（message 経路なし）。
     }
   });

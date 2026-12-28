@@ -2,6 +2,10 @@ import * as path from 'node:path';
 import { randomBytes } from 'node:crypto';
 import * as vscode from 'vscode';
 import { resolveLocale } from '@anytime-trial/vscode-common';
+import type { WorkbookSnapshot } from '@anytime-trial/spreadsheet-core';
+
+import { parseSheetDocument, serializeWorkbook, type SheetParseResult } from '../sheetDocument';
+import { LatestEditQueue } from './latestEditQueue';
 
 /** チャート定義の型（spreadsheet-viewer との共有型。ビルド時のみ使用）。 */
 interface ChartDefinition {
@@ -22,6 +26,23 @@ function formatOf(uri: vscode.Uri): SheetFormat {
 
 function currentLocale(): 'ja' | 'en' {
 	return resolveLocale(undefined, vscode.env.language);
+}
+
+const MESSAGES = {
+	en: {
+		'invalid-json': 'This .sheet file is not valid JSON, so it cannot be edited here. Reopen it with the text editor to fix it.',
+		'unsupported-structure': 'This .sheet file has an unsupported structure, so it cannot be edited here. Reopen it with the text editor to check it.',
+		editFailed: 'The sheet edit could not be written to the document. Edit it again before closing.',
+	},
+	ja: {
+		'invalid-json': 'この .sheet ファイルは JSON として読めないため、ここでは編集できません。テキストエディタで開き直して修正してください。',
+		'unsupported-structure': 'この .sheet ファイルは対応していない構造のため、ここでは編集できません。テキストエディタで開き直して確認してください。',
+		editFailed: 'シートの編集を文書へ書き込めませんでした。閉じる前に、もう一度編集してください。',
+	},
+} as const;
+
+function invalidMessage(result: Extract<SheetParseResult, { ok: false }>): string {
+	return MESSAGES[currentLocale()][result.reason];
 }
 
 export class SheetEditorProvider implements vscode.CustomTextEditorProvider {
@@ -59,12 +80,6 @@ export class SheetEditorProvider implements vscode.CustomTextEditorProvider {
 		const locale = currentLocale();
 		const format = formatOf(document.uri);
 		webviewPanel.webview.html = this.getHtmlForWebview(webviewPanel.webview, locale);
-
-		const EMPTY_WORKBOOK = {
-			version: 2,
-			sheets: [{ name: 'Sheet1', cells: [['']], alignments: [[null]], range: { rows: 1, cols: 1 } }],
-			activeSheet: 0,
-		};
 
 		/** チャート定義の sidecar ファイルパス（`<docPath>.charts.json`）。 */
 		const chartsUri = vscode.Uri.file(document.uri.fsPath + '.charts.json');
@@ -104,22 +119,22 @@ export class SheetEditorProvider implements vscode.CustomTextEditorProvider {
 			}
 		};
 
+		/** 今の本文を画面へ渡せたか。渡せていない画面からの編集は、読めなかった内容を消すので受けない。 */
+		let editable = false;
+
 		const sendSnapshot = async () => {
 			const charts = await readCharts();
 			if (format !== 'sheet') {
+				editable = true;
 				webviewPanel.webview.postMessage({ type: 'init', format, text: document.getText(), charts });
 				return;
 			}
-			try {
-				const text = document.getText();
-				const parsed = JSON.parse(text.length > 0 ? text : '{}') as Record<string, unknown>;
-				if (parsed.version === 2 && Array.isArray(parsed.sheets)) {
-					webviewPanel.webview.postMessage({ type: 'init', format, workbook: parsed, charts });
-				} else {
-					webviewPanel.webview.postMessage({ type: 'init', format, workbook: EMPTY_WORKBOOK, charts });
-				}
-			} catch {
-				webviewPanel.webview.postMessage({ type: 'init', format, workbook: EMPTY_WORKBOOK, charts });
+			const result = parseSheetDocument(document.getText());
+			editable = result.ok;
+			if (result.ok) {
+				webviewPanel.webview.postMessage({ type: 'init', format, workbook: result.workbook, charts });
+			} else {
+				webviewPanel.webview.postMessage({ type: 'invalid', message: invalidMessage(result) });
 			}
 		};
 
@@ -133,7 +148,20 @@ export class SheetEditorProvider implements vscode.CustomTextEditorProvider {
 			webviewPanel.webview.postMessage({ type: 'locale', locale: currentLocale() });
 		};
 
-		let isWebviewEdit = false;
+		const edits = new LatestEditQueue(
+			async (text) => {
+				const edit = new vscode.WorkspaceEdit();
+				edit.replace(document.uri, new vscode.Range(0, 0, document.lineCount, 0), text);
+				// applyEdit は拒否されても例外を投げず false を返す
+				if (!(await vscode.workspace.applyEdit(edit))) {
+					throw new Error(`applyEdit was rejected: ${document.uri.fsPath}`);
+				}
+			},
+			(error) => {
+				console.error(`[SheetEditorProvider] edit failed: ${document.uri.fsPath}`, error);
+				vscode.window.showErrorMessage(MESSAGES[currentLocale()].editFailed);
+			},
+		);
 
 		webviewPanel.webview.onDidReceiveMessage(async (message) => {
 			switch (message.type) {
@@ -143,17 +171,11 @@ export class SheetEditorProvider implements vscode.CustomTextEditorProvider {
 					sendTheme();
 					break;
 				case 'edit': {
-					let serialized: string;
-					if (format === 'sheet') {
-						serialized = JSON.stringify({ version: 2, ...(message.workbook as object) }, null, 2);
-					} else {
-						serialized = message.text as string;
-					}
-					const edit = new vscode.WorkspaceEdit();
-					edit.replace(document.uri, new vscode.Range(0, 0, document.lineCount, 0), serialized);
-					isWebviewEdit = true;
-					await vscode.workspace.applyEdit(edit);
-					isWebviewEdit = false;
+					if (!editable) break;
+					const text = format === 'sheet'
+						? serializeWorkbook(message.workbook as WorkbookSnapshot)
+						: message.text as string;
+					await edits.push(text);
 					break;
 				}
 				case 'chartsChange': {
@@ -165,7 +187,7 @@ export class SheetEditorProvider implements vscode.CustomTextEditorProvider {
 		});
 
 		const changeDocumentSubscription = vscode.workspace.onDidChangeTextDocument((e) => {
-			if (e.document.uri.toString() === document.uri.toString() && e.contentChanges.length > 0 && !isWebviewEdit) {
+			if (e.document.uri.toString() === document.uri.toString() && e.contentChanges.length > 0 && !edits.isApplying) {
 				void sendSnapshot();
 			}
 		});
