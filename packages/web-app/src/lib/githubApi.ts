@@ -14,15 +14,22 @@ export interface GitHubRepo {
  * 非 2xx はエラーとして投げる（401 等を空ファイルとして握りつぶすと、権限不足が
  * 「空文書が開けた」ように見えてしまうため）。
  */
-export async function fetchFileContent(repo: string, filePath: string, ref: string): Promise<string> {
+export async function fetchFileContent(
+  repo: string,
+  filePath: string,
+  ref: string,
+): Promise<{ content: string; sha: string }> {
   const res = await fetch(
     `/api/github/content?repo=${encodeURIComponent(repo)}&path=${encodeURIComponent(filePath)}&ref=${encodeURIComponent(ref)}`,
   );
   if (!res.ok) {
     throw new Error(`GitHub content fetch failed: ${res.status} (${repo}/${filePath}@${ref})`);
   }
-  const data = await res.json();
-  return data.content ?? "";
+  const data = await res.json() as { content?: string; sha?: string };
+  if (!data.sha || typeof data.sha !== "string") {
+    throw new Error(`GitHub content response has no file SHA (${repo}/${filePath}@${ref})`);
+  }
+  return { content: data.content ?? "", sha: data.sha };
 }
 
 /** ノート網入力（GitHub リポジトリの `.md` frontmatter 由来）を取得。失敗時は空配列。 */

@@ -27,10 +27,10 @@ describe("useEditorPage - additional coverage", () => {
   const defaultOptions = {
     isGitHubConnected: false,
     t: (key: string) => key,
-    fetchFileFn: jest.fn().mockResolvedValue("# Test content"),
+    fetchFileFn: jest.fn().mockResolvedValue({ content: "# Test content", sha: "opened-sha" }),
     fetchFn: jest.fn().mockResolvedValue({
       ok: true,
-      json: () => Promise.resolve({ commit: { sha: "abc", message: "test", author: "user", date: "2024-01-01" } }),
+      json: () => Promise.resolve({ sha: "saved-sha", commit: { sha: "abc", message: "test", author: "user", date: "2024-01-01" } }),
     }) as any,
   };
 
@@ -197,7 +197,7 @@ describe("useEditorPage - additional coverage", () => {
   it("handleExternalSave with successful response", async () => {
     const mockFetch = jest.fn().mockResolvedValue({
       ok: true,
-      json: () => Promise.resolve({ commit: { sha: "abc", message: "saved", author: "user", date: "2025-01-01" } }),
+      json: () => Promise.resolve({ sha: "saved-sha", commit: { sha: "abc", message: "saved", author: "user", date: "2025-01-01" } }),
     });
     const { result } = renderHook(() =>
       useEditorPage({ ...defaultOptions, fetchFn: mockFetch })

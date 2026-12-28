@@ -36,7 +36,7 @@ function createHookOptions(overrides: Partial<Parameters<typeof useEditorPage>[0
   return {
     isGitHubConnected: false,
     t: mockT,
-    fetchFileFn: jest.fn().mockResolvedValue("# Mock content"),
+    fetchFileFn: jest.fn().mockResolvedValue({ content: "# Mock content", sha: "opened-sha" }),
     fetchFn: jest.fn().mockResolvedValue({
       ok: true,
       json: () => Promise.resolve({}),
@@ -74,7 +74,7 @@ describe("useEditorPage", () => {
 
   describe("handleGitHubOpenFile", () => {
     it("ファイル選択でコンテンツを取得しエディタをリセットする", async () => {
-      const fetchFileFn = jest.fn().mockResolvedValue("# Hello");
+      const fetchFileFn = jest.fn().mockResolvedValue({ content: "# Hello", sha: "opened-sha" });
       const { result } = renderHook(() =>
         useEditorPage(createHookOptions({ fetchFileFn })),
       );
@@ -91,7 +91,7 @@ describe("useEditorPage", () => {
     });
 
     it("同じファイルを再選択しても再取得しない", async () => {
-      const fetchFileFn = jest.fn().mockResolvedValue("# Hello");
+      const fetchFileFn = jest.fn().mockResolvedValue({ content: "# Hello", sha: "opened-sha" });
       const { result } = renderHook(() =>
         useEditorPage(createHookOptions({ fetchFileFn })),
       );
@@ -111,7 +111,7 @@ describe("useEditorPage", () => {
     });
 
     it("ネストされたパスからファイル名を抽出する", async () => {
-      const fetchFileFn = jest.fn().mockResolvedValue("content");
+      const fetchFileFn = jest.fn().mockResolvedValue({ content: "content", sha: "opened-sha" });
       const { result } = renderHook(() =>
         useEditorPage(createHookOptions({ fetchFileFn })),
       );
@@ -149,7 +149,7 @@ describe("useEditorPage", () => {
     const request = { repo: "owner/repo", branch: "develop", path: "docs/design.md" };
 
     it("接続済みなら自動でファイルを開く", async () => {
-      const fetchFileFn = jest.fn().mockResolvedValue("# Doc");
+      const fetchFileFn = jest.fn().mockResolvedValue({ content: "# Doc", sha: "opened-sha" });
       const { result } = renderHook(() =>
         useEditorPage(createHookOptions({ isGitHubConnected: true, githubOpenRequest: request, fetchFileFn })),
       );
@@ -204,7 +204,7 @@ describe("useEditorPage", () => {
 
     it("接続済みで開いたら誘導済みフラグを掃除する", async () => {
       sessionStorage.setItem("githubFileOpenAttempt", "1");
-      const fetchFileFn = jest.fn().mockResolvedValue("# Doc");
+      const fetchFileFn = jest.fn().mockResolvedValue({ content: "# Doc", sha: "opened-sha" });
       renderHook(() =>
         useEditorPage(createHookOptions({ isGitHubConnected: true, githubOpenRequest: request, fetchFileFn })),
       );
@@ -229,11 +229,70 @@ describe("useEditorPage", () => {
   });
 
   describe("handleExternalSave", () => {
+    it("開いた時点の sha を送り、次回の保存では応答の sha を使う", async () => {
+      const fetchFileFn = jest.fn().mockResolvedValue({ content: "# Original", sha: "opened-sha" });
+      const fetchFn = jest.fn()
+        .mockResolvedValueOnce({ ok: true, json: async () => ({ sha: "first-save-sha" }) })
+        .mockResolvedValueOnce({ ok: true, json: async () => ({ sha: "second-save-sha" }) });
+      const { result } = renderHook(() => useEditorPage(createHookOptions({ fetchFileFn, fetchFn })));
+
+      await act(() => result.current.handleGitHubOpenFile("owner/repo", "README.md", "main"));
+      act(() => { void result.current.handleExternalSave("# First edit"); });
+      await act(() => result.current.handleCommitMessageConfirm("update", true));
+      await act(() => result.current.handleExternalSave("# Second edit"));
+
+      expect(fetchFn.mock.calls.map(([, init]) => JSON.parse(init.body).sha)).toEqual([
+        "opened-sha", "first-save-sha",
+      ]);
+    });
+
+    it.each(["上書き", "取り消し"])("コミットメッセージ確定後の 409 を表示し、%s の選択を待つ", async (action) => {
+      const content = "# Updated";
+      const fetchFileFn = jest.fn().mockResolvedValue({ content: "# Original", sha: "opened-sha" });
+      const fetchFn = jest.fn()
+        .mockResolvedValueOnce({ status: 409, ok: false, json: async () => ({ sha: "latest-sha" }) })
+        .mockResolvedValueOnce({ ok: true, json: async () => ({ sha: "saved-sha" }) });
+      const { result } = renderHook(() => useEditorPage(createHookOptions({ fetchFileFn, fetchFn })));
+      const onSave = jest.fn();
+
+      await act(() => result.current.handleGitHubOpenFile("owner/repo", "README.md", "main"));
+      act(() => {
+        result.current.handleContentChange(content);
+        void result.current.handleExternalSave(content).then(onSave);
+      });
+      await act(() => result.current.handleCommitMessageConfirm("update", false));
+
+      expect(result.current.commitMessageDialog).toBeNull();
+      expect(result.current.githubConflict).toBeTruthy();
+      expect(result.current.saveSnackbar).toBeNull();
+      expect(result.current.isDirty).toBe(true);
+      expect(onSave).not.toHaveBeenCalled();
+      expect(fetchFn).toHaveBeenCalledTimes(1);
+
+      if (action === "上書き") {
+        await act(() => result.current.handleSaveConflictOverwrite());
+        expect(fetchFn).toHaveBeenCalledTimes(2);
+        expect(JSON.parse(fetchFn.mock.calls[1][1].body)).toEqual({
+          repo: "owner/repo", path: "README.md", branch: "main", content, message: "update", sha: "latest-sha",
+        });
+        expect(result.current.isDirty).toBe(false);
+        expect(result.current.saveSnackbar).toEqual({ message: "fileSaved", severity: "success" });
+        expect(onSave).toHaveBeenCalledWith(true);
+      } else {
+        await act(() => result.current.handleSaveConflictCancel());
+        expect(fetchFn).toHaveBeenCalledTimes(1);
+        expect(result.current.isDirty).toBe(true);
+        expect(result.current.saveSnackbar).toBeNull();
+        expect(onSave).toHaveBeenCalledWith(false);
+      }
+      expect(result.current.githubConflict).toBe(false);
+    });
+
     it("保存成功時に isDirty をリセットし snackbar を表示する", async () => {
-      const fetchFileFn = jest.fn().mockResolvedValue("# Original");
+      const fetchFileFn = jest.fn().mockResolvedValue({ content: "# Original", sha: "opened-sha" });
       const fetchFn = jest.fn().mockResolvedValue({
         ok: true,
-        json: () => Promise.resolve({ commit: { sha: "abc", message: "update", author: "user", date: "2026-01-01" } }),
+        json: () => Promise.resolve({ sha: "saved-sha", commit: { sha: "abc", message: "update", author: "user", date: "2026-01-01" } }),
       }) as unknown as typeof fetch;
 
       const { result } = renderHook(() =>
@@ -268,6 +327,7 @@ describe("useEditorPage", () => {
           content: "# Updated",
           branch: "main",
           message: "update",
+          sha: "opened-sha",
         }),
       }));
       expect(result.current.commitMessageDialog).toBeNull();
@@ -276,7 +336,7 @@ describe("useEditorPage", () => {
     });
 
     it("保存失敗時にエラー snackbar を表示する", async () => {
-      const fetchFileFn = jest.fn().mockResolvedValue("# Original");
+      const fetchFileFn = jest.fn().mockResolvedValue({ content: "# Original", sha: "opened-sha" });
       const fetchFn = jest.fn().mockResolvedValue({
         ok: false,
         json: () => Promise.resolve({ error: "Conflict" }),
@@ -303,7 +363,7 @@ describe("useEditorPage", () => {
     });
 
     it("コミットメッセージダイアログをキャンセルすると保存しない", async () => {
-      const fetchFileFn = jest.fn().mockResolvedValue("# Original");
+      const fetchFileFn = jest.fn().mockResolvedValue({ content: "# Original", sha: "opened-sha" });
       const fetchFn = jest.fn().mockResolvedValue({
         ok: true,
         json: () => Promise.resolve({}),
@@ -330,10 +390,10 @@ describe("useEditorPage", () => {
     });
 
     it("「次回から同じメッセージを使う」を選ぶと以降の保存でダイアログをスキップする", async () => {
-      const fetchFileFn = jest.fn().mockResolvedValue("# Original");
+      const fetchFileFn = jest.fn().mockResolvedValue({ content: "# Original", sha: "opened-sha" });
       const fetchFn = jest.fn().mockResolvedValue({
         ok: true,
-        json: () => Promise.resolve({}),
+        json: () => Promise.resolve({ sha: "saved-sha" }),
       });
 
       const { result } = renderHook(() =>
@@ -367,6 +427,7 @@ describe("useEditorPage", () => {
           content: "# Updated twice",
           branch: "main",
           message: "remembered message",
+          sha: "saved-sha",
         }),
       }));
     });
@@ -539,7 +600,7 @@ describe("useEditorPage", () => {
     });
 
     it("GitHub 経路はコミットメッセージ確定まで解決せず、確定で true を返す", async () => {
-      const fetchFn = jest.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve({}) });
+      const fetchFn = jest.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve({ sha: "saved-sha" }) });
       const { result } = renderHook(() =>
         useEditorPage(createHookOptions({ fetchFn: fetchFn as unknown as typeof fetch, isGitHubConnected: true })),
       );

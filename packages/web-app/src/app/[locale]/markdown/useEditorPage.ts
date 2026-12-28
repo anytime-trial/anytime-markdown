@@ -19,6 +19,24 @@ interface DriveFileRef {
   headRevisionId: string;
 }
 
+interface GitHubFileRef {
+  repo: string;
+  filePath: string;
+  branch: string;
+  sha: string;
+}
+
+interface PendingGitHubCommit {
+  file: GitHubFileRef;
+  content: string;
+}
+
+interface GitHubConflict {
+  commit: PendingGitHubCommit;
+  message: string;
+  latestSha: string;
+}
+
 export interface DriveConflict {
   content: string;
   latestHeadRevisionId: string;
@@ -88,6 +106,7 @@ export interface EditorPageState {
   saveSnackbar: { message: string; severity: 'success' | 'error' } | null;
   ssoSnackbar: string | null;
   driveConflict: DriveConflict | null;
+  githubConflict: boolean;
   /** 現在編集中のコンテンツが Google Drive から開かれたものか（onExternalSave の配線判定に使う）。 */
   hasDriveFile: boolean;
   /**
@@ -120,8 +139,8 @@ export interface EditorPageActions {
   handleSaveToDriveClick: (defaultName: string) => void;
   handleSaveToDriveConfirm: (name: string) => Promise<void>;
   handleSaveToDriveCancel: () => void;
-  handleDriveConflictOverwrite: () => Promise<void>;
-  handleDriveConflictCancel: () => void;
+  handleSaveConflictOverwrite: () => Promise<void>;
+  handleSaveConflictCancel: () => void;
   handleCommitMessageConfirm: (message: string, remember: boolean) => Promise<void>;
   handleCommitMessageCancel: () => void;
 }
@@ -175,12 +194,13 @@ export function useEditorPage({
   // 値は参照されない（比較モードの分岐は markdown-editor 側が持つ）。setter のみ使う。
   const [, setCompareModeOpen] = useState(false);
   const [editorKey, setEditorKey] = useState(0);
-  const selectedFileRef = useRef<{ repo: string; filePath: string; branch: string } | null>(null);
+  const selectedFileRef = useRef<GitHubFileRef | null>(null);
   const driveFileRef = useRef<DriveFileRef | null>(null);
   const originalContentRef = useRef<string | null>(null);
   const [isDirty, setIsDirty] = useState(false);
   const [saveSnackbar, setSaveSnackbar] = useState<{ message: string; severity: 'success' | 'error' } | null>(null);
   const [driveConflict, setDriveConflict] = useState<DriveConflict | null>(null);
+  const [githubConflict, setGitHubConflict] = useState<GitHubConflict | null>(null);
   const [hasDriveFile, setHasDriveFile] = useState(false);
   /**
    * Drive ファイル参照の唯一の更新経路。`hasDriveFile` は `driveFileRef.current != null` の
@@ -192,10 +212,16 @@ export function useEditorPage({
   }, []);
   /** 直近に handleContentChange へ渡された全文（保存元を問わず常に最新化）。Drive への新規保存の内容取得に使う。 */
   const currentContentRef = useRef<string>('');
-  /** コミットメッセージ確定待ちの handleExternalSave を解決する resolver（保留中のみ非 null）。 */
+  /** コミットメッセージや競合確認を待つ handleExternalSave の resolver。 */
   const pendingCommitResolveRef = useRef<((saved: boolean) => void) | null>(null);
   const [commitMessageDialog, setCommitMessageDialog] = useState<{ open: boolean; defaultMessage: string } | null>(null);
-  const pendingCommitContentRef = useRef<string>('');
+  const pendingCommitContentRef = useRef<PendingGitHubCommit | null>(null);
+  const settlePendingCommit = useCallback((saved: boolean) => {
+    const resolve = pendingCommitResolveRef.current;
+    pendingCommitResolveRef.current = null;
+    pendingCommitContentRef.current = null;
+    resolve?.(saved);
+  }, []);
   /** 「次回から同じメッセージを使う」チェック時に保持するメッセージ（セッション内のみ）。 */
   const rememberedCommitMessageRef = useRef<string | null>(null);
   const [externalSaveKind, setExternalSaveKind] = useState<'github' | 'drive' | undefined>(undefined);
@@ -265,13 +291,15 @@ export function useEditorPage({
     setEditorKey((k) => k + 1);
     rememberedCommitMessageRef.current = null;
     setCommitMessageDialog(null);
+    setGitHubConflict(null);
+    settlePendingCommit(false);
     setExternalSaveKind(undefined);
     if (isNowLoggedIn && !wasLoggedIn) {
       setSsoSnackbar(t('githubConnected'));
     } else if (!isNowLoggedIn && wasLoggedIn) {
       setSsoSnackbar(t('githubDisconnected'));
     }
-  }, [isGitHubConnected, t, setDriveFile]);
+  }, [isGitHubConnected, t, setDriveFile, settlePendingCommit]);
 
   const handleGitHubOpenFile = useCallback(async (repo: string, filePath: string, branch: string) => {
     const prev = selectedFileRef.current;
@@ -279,15 +307,16 @@ export function useEditorPage({
     if (!isSameFile) {
       // 先に fetch を成功させてから選択状態を切り替える。先に切り替えると、fetch 失敗時に
       // 保存先だけ新パスを指し、開いたままの旧本文が新パスへコミットされ得る。
-      let content: string;
+      let file: Awaited<ReturnType<typeof fetchFileContent>>;
       try {
-        content = await fetchFileFn(repo, filePath, branch);
+        file = await fetchFileFn(repo, filePath, branch);
       } catch (error) {
         console.error(`[${new Date().toISOString()}] [ERROR] GitHub file open failed (${repo}/${filePath}@${branch}):`, error);
         setSaveSnackbar({ message: t('githubLoadError'), severity: 'error' });
         return;
       }
-      selectedFileRef.current = { repo, filePath, branch };
+      const { content, sha } = file;
+      selectedFileRef.current = { repo, filePath, branch, sha };
       setGithubDoc({ repo, branch, path: filePath });
       setDriveFile(null);
       setExternalSaveKind('github');
@@ -301,7 +330,6 @@ export function useEditorPage({
       return;
     }
     // 同一ファイルの再選択: 本文は開いたまま、保存先だけ GitHub へ戻す（Drive から切替後の復帰）
-    selectedFileRef.current = { repo, filePath, branch };
     setGithubDoc({ repo, branch, path: filePath });
     setDriveFile(null);
     setExternalSaveKind('github');
@@ -363,47 +391,74 @@ export function useEditorPage({
     return false;
   }, [t, fetchFn, setDriveFile]);
 
-  const handleDriveConflictOverwrite = useCallback(async () => {
-    const conflict = driveConflict;
-    if (!conflict) return;
-    setDriveConflict(null);
-    await performDriveSave(conflict.content, conflict.latestHeadRevisionId);
-  }, [driveConflict, performDriveSave]);
-
-  const handleDriveConflictCancel = useCallback(() => {
-    setDriveConflict(null);
-  }, []);
-
-  /** GitHub Contents API への PUT を実行する（コミットメッセージ確定後）。戻り値は保存完了可否。 */
-  const performGitHubSave = useCallback(async (content: string, message: string): Promise<boolean> => {
-    const sel = selectedFileRef.current;
-    if (!sel) return false;
-    const res = await fetchFn('/api/github/content', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        repo: sel.repo,
-        path: sel.filePath,
-        content,
-        branch: sel.branch,
-        message,
-      }),
-    });
-    if (res.ok) {
-      originalContentRef.current = content;
-      setIsDirty(false);
-      setSaveSnackbar({ message: t('fileSaved'), severity: 'success' });
-      return true;
+  const performGitHubSave = useCallback(async (commit: PendingGitHubCommit, message: string, sha = commit.file.sha) => {
+    const { file, content } = commit;
+    if (pendingCommitContentRef.current !== commit) return;
+    if (selectedFileRef.current !== file || !sha) {
+      settlePendingCommit(false);
+      return;
     }
-    const err = parseErrorMessage(await res.json().catch(() => null));
-    console.warn('Failed to save to GitHub:', err);
-    setSaveSnackbar({ message: t('saveError'), severity: 'error' });
-    return false;
-  }, [t, fetchFn]);
+    try {
+      const res = await fetchFn('/api/github/content', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ repo: file.repo, path: file.filePath, content, branch: file.branch, message, sha }),
+      });
+      const data: unknown = await res.json();
+      if (pendingCommitContentRef.current !== commit) return;
+      if (selectedFileRef.current !== file) {
+        settlePendingCommit(false);
+        return;
+      }
+      const nextSha = asRecord(data)?.sha;
+      if (typeof nextSha === 'string' && nextSha) {
+        if (res.status === 409) {
+          // 確認前に保持中の sha を更新すると、取り消した後の保存で競合を検知できなくなる。
+          setSaveSnackbar(null);
+          setGitHubConflict({ commit, message, latestSha: nextSha });
+          return;
+        }
+        if (res.ok) {
+          file.sha = nextSha;
+          originalContentRef.current = content;
+          setIsDirty(false);
+          setSaveSnackbar({ message: t('fileSaved'), severity: 'success' });
+          settlePendingCommit(true);
+          return;
+        }
+      }
+      console.warn('GitHub への保存に失敗しました', res.status, parseErrorMessage(data));
+    } catch (error) {
+      console.warn('GitHub への保存に失敗しました', error);
+    }
+    if (pendingCommitContentRef.current === commit) {
+      setSaveSnackbar({ message: t('saveError'), severity: 'error' });
+      settlePendingCommit(false);
+    }
+  }, [t, fetchFn, settlePendingCommit]);
+
+  const handleSaveConflictOverwrite = useCallback(async () => {
+    if (githubConflict) {
+      setGitHubConflict(null);
+      await performGitHubSave(githubConflict.commit, githubConflict.message, githubConflict.latestSha);
+    } else if (driveConflict) {
+      setDriveConflict(null);
+      await performDriveSave(driveConflict.content, driveConflict.latestHeadRevisionId);
+    }
+  }, [githubConflict, driveConflict, performGitHubSave, performDriveSave]);
+
+  const handleSaveConflictCancel = useCallback(() => {
+    if (githubConflict) {
+      setGitHubConflict(null);
+      settlePendingCommit(false);
+    } else {
+      setDriveConflict(null);
+    }
+  }, [githubConflict, settlePendingCommit]);
 
   /**
    * エディタからの保存要求。保存が完了したかを返す（false なら未保存ガードは新規作成 / 開くを中断する）。
-   * GitHub 経路はコミットメッセージ確定まで解決を保留し、キャンセルで false を返す。
+   * GitHub 経路はコミットメッセージと競合確認を待ち、取り消しで false を返す。
    */
   const handleExternalSave = useCallback(async (content: string): Promise<boolean> => {
     if (driveFileRef.current) {
@@ -417,13 +472,17 @@ export function useEditorPage({
       setSaveSnackbar({ message: t('saveNoTarget'), severity: 'error' });
       return false;
     }
-    if (rememberedCommitMessageRef.current != null) {
-      return performGitHubSave(content, rememberedCommitMessageRef.current);
-    }
-    pendingCommitContentRef.current = content;
-    setCommitMessageDialog({ open: true, defaultMessage: `Update ${sel.filePath}` });
+    if (pendingCommitResolveRef.current) return false;
+    const commit = { file: sel, content };
     return new Promise<boolean>((resolve) => {
+      pendingCommitContentRef.current = commit;
       pendingCommitResolveRef.current = resolve;
+      const message = rememberedCommitMessageRef.current;
+      if (message != null) {
+        void performGitHubSave(commit, message);
+      } else {
+        setCommitMessageDialog({ open: true, defaultMessage: `Update ${sel.filePath}` });
+      }
     });
   }, [performDriveSave, performGitHubSave, t]);
 
@@ -441,22 +500,16 @@ export function useEditorPage({
     setExternalFileName(undefined);
   }, [setDriveFile]);
 
-  /** 保留中の handleExternalSave（コミットメッセージ待ち）を保存完了可否で解決する。 */
-  const settlePendingCommit = useCallback((saved: boolean) => {
-    const resolve = pendingCommitResolveRef.current;
-    pendingCommitResolveRef.current = null;
-    resolve?.(saved);
-  }, []);
-
   /** コミットメッセージダイアログ確定: 保留中の保存を実行し、チェック時は以降のメッセージを記憶する。 */
   const handleCommitMessageConfirm = useCallback(async (message: string, remember: boolean) => {
+    const commit = pendingCommitContentRef.current;
+    if (!commit) return;
     setCommitMessageDialog(null);
     if (remember) {
       rememberedCommitMessageRef.current = message;
     }
-    const saved = await performGitHubSave(pendingCommitContentRef.current, message);
-    settlePendingCommit(saved);
-  }, [performGitHubSave, settlePendingCommit]);
+    await performGitHubSave(commit, message);
+  }, [performGitHubSave]);
 
   /** コミットメッセージダイアログのキャンセル: 保存を中断し、成功通知は出さない。 */
   const handleCommitMessageCancel = useCallback(() => {
@@ -674,6 +727,7 @@ export function useEditorPage({
     saveSnackbar,
     ssoSnackbar,
     driveConflict,
+    githubConflict: githubConflict !== null,
     hasDriveFile,
     externalSaveKind,
     githubDoc,
@@ -691,8 +745,8 @@ export function useEditorPage({
     handleSaveToDriveClick,
     handleSaveToDriveConfirm,
     handleSaveToDriveCancel,
-    handleDriveConflictOverwrite,
-    handleDriveConflictCancel,
+    handleSaveConflictOverwrite,
+    handleSaveConflictCancel,
     handleCommitMessageConfirm,
     handleCommitMessageCancel,
   };
