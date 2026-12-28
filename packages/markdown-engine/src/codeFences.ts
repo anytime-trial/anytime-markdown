@@ -95,6 +95,21 @@ function scanFence(lines: readonly string[], start: number, opener: FenceOpener)
   return { end: lines.length - 1, closed: false, ambiguous };
 }
 
+/**
+ * 読み方が分かれるかだけを調べる。分かれると決まった行で止める。
+ * 閉じフェンスまで読み続けると、リスト項目の中で閉じるフェンスが並ぶ文書で、同じ行を何度も読む。
+ */
+function isAmbiguousFence(lines: readonly string[], start: number, opener: FenceOpener): boolean {
+  const openerIndent = opener.indent ?? 0;
+  if (openerIndent === 0) return false;
+  for (let i = start + 1; i < lines.length; i++) {
+    const line = lines[i];
+    if (indentWidth(line) < openerIndent || isDeepCloser(line, opener, openerIndent)) return true;
+    if (isFenceCloser(line, opener)) return false;
+  }
+  return false;
+}
+
 function stripIndent(line: string, width: number): string {
   let i = 0;
   while (i < width && line[i] === " ") i++;
@@ -109,30 +124,28 @@ const LIST_LOOKBACK_LINES = 200;
 
 /**
  * lines[index] の字下げした開始フェンスがリスト項目の中にありそうなら、その項目の本文の字下げを返す。
- * 上へたどって見つかるリストの記号が、フェンスの字下げ以下に本文を置いていれば、中と見る。
+ * 上へたどって見つかるリストの記号が、フェンスの字下げ以下に本文を置き、そこからフェンスまでに
+ * 項目を終わらせる行が無ければ、中と見る。
  * 厳密な判定ではない。どちらを返しても、呼び出し側の書き換えで読み方は 1 つに決まる。
  */
 function listContentIndent(lines: readonly string[], index: number, openerIndent: number): number | null {
-  let blankBelow = false;
-  let inShallowParagraph = false;
   const stop = Math.max(0, index - LIST_LOOKBACK_LINES);
   for (let k = index - 1; k >= stop; k--) {
-    const line = lines[k];
-    if (line.trim() === "") {
-      // 字下げの浅い行で始まる段落は、リストを終わらせている
-      if (inShallowParagraph) return null;
-      blankBelow = true;
-      continue;
-    }
-    const marker = LIST_MARKER_RE.exec(line);
-    if (marker) return marker[0].length <= openerIndent ? marker[0].length : null;
-    const shallow = indentWidth(line) < openerIndent;
-    // 空行を挟んだ字下げの浅い行も、リストを終わらせている
-    if (shallow && blankBelow) return null;
-    inShallowParagraph = shallow;
-    blankBelow = false;
+    const marker = LIST_MARKER_RE.exec(lines[k]);
+    if (!marker) continue;
+    const itemIndent = marker[0].length;
+    if (itemIndent > openerIndent) return null;
+    return listEndsBefore(lines, k, index, itemIndent) ? null : itemIndent;
   }
   return null;
+}
+
+/** 記号の行から開始フェンスまでの間に、リスト項目を終わらせる行（空行の次の、本文より字下げの浅い行）があるか */
+function listEndsBefore(lines: readonly string[], markerLine: number, index: number, itemIndent: number): boolean {
+  for (let k = markerLine + 2; k < index; k++) {
+    if (lines[k - 1].trim() === "" && indentWidth(lines[k]) < itemIndent) return true;
+  }
+  return false;
 }
 
 /** 行の字下げを、keep までを残して最大 width だけ除く */
@@ -211,13 +224,14 @@ export function disambiguateIndentedFences(md: string): string {
       i++;
       continue;
     }
-    const scan = scanFence(lines, i, opener);
-    if (!scan.ambiguous) {
-      i = scan.end + 1;
+    if (!isAmbiguousFence(lines, i, opener)) {
+      i = scanFence(lines, i, opener).end + 1;
       continue;
     }
     const itemIndent = listContentIndent(lines, i, opener.indent ?? 0);
-    i = itemIndent === null ? moveToLineStart(lines, i, opener, scan) : closeInsideListItem(lines, i, opener, itemIndent);
+    i = itemIndent === null
+      ? moveToLineStart(lines, i, opener, scanFence(lines, i, opener))
+      : closeInsideListItem(lines, i, opener, itemIndent);
   }
   return lines.join("\n");
 }

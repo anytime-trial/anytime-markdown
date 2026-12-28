@@ -205,8 +205,16 @@ describe("マージ前レビューの指摘（2026-12-28）", () => {
     expect(html).toContain("<h1>title</h1>");
   });
 
-  test("字下げフェンスの多い文書でも、行数に比例した時間で終わる", () => {
-    const unit = "  ~~~\ncode\n  ~~~\n";
+  test("リスト項目の中の 2 つ目の段落に続くフェンスを、リストの外へ出さない", () => {
+    const html = renderWithMarkdownIt(sanitizeMarkdown("- item\n\n  paragraph\n   ~~~\n  code\n   ~~~\n# title"));
+    expect(html).toMatch(/<li>[\s\S]*<code>code\n<\/code>[\s\S]*<\/li>/);
+    expect(html).toContain("<h1>title</h1>");
+  });
+
+  test.each([
+    "  ~~~\ncode\n  ~~~\n",
+    "- item\n  ~~~js\n  code\n    ~~~\n",
+  ])("字下げフェンスの多い文書でも、行数に比例した時間で終わる: %j", (unit) => {
     const time = (count: number) => {
       const md = unit.repeat(count);
       const started = performance.now();
