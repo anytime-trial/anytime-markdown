@@ -128,3 +128,29 @@ describe("競合を取り消した後の開き直し（未保存の編集があ�
     expect(result.current.isDirty).toBe(true);
   });
 });
+
+describe("同じファイルを取り直す間に加えた編集", () => {
+  it("取得の応答を待つ間に編集したら、取得した本文で置き換えない", async () => {
+    let respond: (value: unknown) => void = () => undefined;
+    const fetchFileFn = jest.fn()
+      .mockResolvedValueOnce({ content: "# Original", sha: "opened-sha" })
+      .mockReturnValueOnce(new Promise((resolve) => { respond = resolve; }));
+    const fetchFn = jest.fn()
+      .mockResolvedValueOnce({ status: 409, ok: false, json: async () => ({ sha: "latest-sha" }) });
+    const { result } = renderHook(() => useEditorPage(options({ fetchFileFn, fetchFn })));
+
+    await act(() => result.current.handleGitHubOpenFile("owner/repo", "README.md", "main"));
+    act(() => { void result.current.handleExternalSave("# Mine"); });
+    await act(() => result.current.handleCommitMessageConfirm("update", true));
+    await act(async () => { result.current.handleSaveConflictCancel(); });
+    act(() => { result.current.handleContentChange("# Original"); });
+
+    let reopening: Promise<void> = Promise.resolve();
+    act(() => { reopening = result.current.handleGitHubOpenFile("owner/repo", "README.md", "main"); });
+    act(() => { result.current.handleContentChange("# Edited while loading"); });
+    await act(async () => { respond({ content: "# Latest", sha: "latest-sha" }); await reopening; });
+
+    expect(result.current.isDirty).toBe(true);
+    expect(localStorage.getItem(DRAFT_KEY)).not.toBe("# Latest");
+  });
+});

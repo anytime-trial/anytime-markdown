@@ -353,6 +353,8 @@ export function useEditorPage({
         setSaveSnackbar({ message: t('githubLoadError'), severity: 'error' });
         return;
       }
+      // 取得を待つ間に編集されたら、取得した本文で置き換えない（印は残し、次の機会に取り直す）
+      if (isSameFile && currentContentRef.current !== originalContentRef.current) return;
       const { content, sha } = file;
       githubReloadNeededRef.current = false;
       selectedFileRef.current = { repo, filePath, branch, sha };

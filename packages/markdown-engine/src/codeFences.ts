@@ -71,20 +71,28 @@ function isDeepCloser(line: string, opener: FenceOpener, openerIndent: number): 
   return isFenceCloser(line.trimStart(), opener);
 }
 
+interface FenceScan {
+  /** コードの最後の行（閉じフェンス。閉じていなければ文書の最後の行） */
+  readonly end: number;
+  readonly closed: boolean;
+  /** リスト項目の中か外かで、Markdown のパーサがコードを終える行が変わるか */
+  readonly ambiguous: boolean;
+}
+
 /**
- * lines[start] の開始フェンスについて、コードの終わりの行と、読み方が分かれるかを返す。
- * 分かれるのは、コードの範囲に開始より字下げの浅い行か、字下げの深い閉じフェンスがあるとき。
- * リスト項目の中か外かで、Markdown のパーサがコードを終える行が変わる。
+ * lines[start] の開始フェンスから、閉じフェンスまでを調べる。
+ * 読み方が分かれるのは、コードの範囲に開始より字下げの浅い行か、字下げの深い閉じフェンスがあるとき。
+ * splitByCodeBlocks の findCodeEnd と走査を分けているのは、こちらが行の配列を書き換えながら進むため。
  */
-function scanFence(lines: readonly string[], start: number, opener: FenceOpener): { end: number; ambiguous: boolean } {
+function scanFence(lines: readonly string[], start: number, opener: FenceOpener): FenceScan {
   const openerIndent = opener.indent ?? 0;
   let ambiguous = false;
   for (let i = start + 1; i < lines.length; i++) {
     const line = lines[i];
     if (indentWidth(line) < openerIndent || isDeepCloser(line, opener, openerIndent)) ambiguous = true;
-    if (isFenceCloser(line, opener)) return { end: i, ambiguous };
+    if (isFenceCloser(line, opener)) return { end: i, closed: true, ambiguous };
   }
-  return { end: lines.length - 1, ambiguous };
+  return { end: lines.length - 1, closed: false, ambiguous };
 }
 
 function stripIndent(line: string, width: number): string {
@@ -93,16 +101,88 @@ function stripIndent(line: string, width: number): string {
   return line.slice(i);
 }
 
+const LIST_MARKER_RE = /^ {0,3}(?:[-*+]|\d{1,9}[.)])(?: +|\t|$)/;
+
 /**
- * 読み方が分かれる字下げフェンスを、行頭へ寄せる。
+ * lines[index] の字下げした開始フェンスが、リスト項目の中にありそうかを返す。
+ * 上へたどって最初に見つかる字下げの浅い行が、フェンスの字下げ以下に本文を置くリストの記号なら真。
+ * 厳密な判定ではない。どちらを返しても、呼び出し側の書き換えで読み方は 1 つに決まる。
+ */
+function looksInsideListItem(lines: readonly string[], index: number, openerIndent: number): boolean {
+  let blankBelow = false;
+  for (let k = index - 1; k >= 0; k--) {
+    const line = lines[k];
+    if (line.trim() === "") {
+      blankBelow = true;
+      continue;
+    }
+    const marker = LIST_MARKER_RE.exec(line);
+    if (marker) return marker[0].length <= openerIndent;
+    // 空行を挟んだ字下げの浅い行は、リストを終わらせている
+    if (indentWidth(line) < openerIndent && blankBelow) return false;
+    blankBelow = false;
+  }
+  return false;
+}
+
+/** リスト項目の中と見たフェンスを、項目の中で閉じる。次に読む行の位置を返す */
+function closeInsideListItem(lines: string[], start: number, opener: FenceOpener): number {
+  const indent = opener.indent ?? 0;
+  const closer = " ".repeat(indent) + opener.char.repeat(opener.length);
+  for (let j = start + 1; j < lines.length; j++) {
+    const line = lines[j];
+    if (indentWidth(line) < indent) {
+      // 字下げの浅い行で項目が終わる。その手前で明示的に閉じる
+      lines.splice(j, 0, closer);
+      return j + 1;
+    }
+    if (isDeepCloser(line, opener, indent)) {
+      lines[j] = closer;
+      return j + 1;
+    }
+    if (isFenceCloser(line, opener)) return j + 1;
+  }
+  return lines.length;
+}
+
+function longestRun(text: string, char: string): number {
+  let longest = 0;
+  let run = 0;
+  for (const c of text) {
+    run = c === char ? run + 1 : 0;
+    if (run > longest) longest = run;
+  }
+  return longest;
+}
+
+/** リスト項目の外と見たフェンスを、行頭へ寄せる。次に読む行の位置を返す */
+function moveToLineStart(lines: string[], start: number, opener: FenceOpener, scan: FenceScan): number {
+  const indent = opener.indent ?? 0;
+  const contentEnd = scan.closed ? scan.end - 1 : scan.end;
+  let longest = 0;
+  for (let j = start + 1; j <= contentEnd; j++) {
+    lines[j] = stripIndent(lines[j], indent);
+    longest = Math.max(longest, longestRun(lines[j], opener.char));
+  }
+  // 字下げを除くと、中身のフェンス記号の行が閉じフェンスになり得る。中身より長いフェンスで囲む
+  const fence = opener.char.repeat(Math.max(opener.length, longest + 1));
+  lines[start] = fence + lines[start].slice(indent + opener.length);
+  if (scan.closed) lines[scan.end] = fence;
+  return scan.end + 1;
+}
+
+/**
+ * 読み方が分かれる字下げフェンスを、読み方が 1 つに決まる形へ書き換える。
  *
  * 字下げした開始フェンスは、リスト項目の中なら項目の終わりで閉じ、外なら閉じフェンスまで続く。
- * どちらかを決めるにはブロック構造の解析が要り、読み違えると HTML がコードとして素通しになる。
- * 開始フェンスを行頭へ寄せれば、どの文脈でも閉じフェンスまでがコードになり、読み方が 1 つに決まる。
- * コードの行からも同じ幅の字下げを除くので、リスト項目の外のフェンスなら表示は変わらない。
+ * 読み違えると、HTML がコードとして素通しになる。Markdown のパーサと同じブロック構造の解析を
+ * 持つ代わりに、文書の側を書き換える。
+ * - リスト項目の中と見たフェンス: 項目が終わる行の手前に閉じフェンスを足す
+ * - それ以外: 開始フェンスと中身を行頭へ寄せる
+ * 見立てが外れても、書き換えた後の読み方は 1 つなので、サニタイズの範囲はパーサと一致する。
  * 読み方が分かれないフェンス（リスト項目の中の整ったコード）は変えない。
  */
-export function dedentAmbiguousFences(md: string): string {
+export function disambiguateIndentedFences(md: string): string {
   if (!/^ {1,3}(?:`{3}|~{3})/m.test(md)) return md;
   const lines = normalizeLineEndings(md).split("\n");
   let i = 0;
@@ -112,14 +192,10 @@ export function dedentAmbiguousFences(md: string): string {
       i++;
       continue;
     }
-    const { end, ambiguous } = scanFence(lines, i, opener);
-    if (!ambiguous) {
-      i = end + 1;
-      continue;
-    }
-    const indent = opener.indent ?? 0;
-    for (let j = i; j <= end; j++) lines[j] = stripIndent(lines[j], indent);
-    // 寄せた後は閉じフェンスの位置が変わり得るので、同じ行から読み直す（次は字下げ 0 で分かれない）
+    const scan = scanFence(lines, i, opener);
+    if (!scan.ambiguous) i = scan.end + 1;
+    else if (looksInsideListItem(lines, i, opener.indent ?? 0)) i = closeInsideListItem(lines, i, opener);
+    else i = moveToLineStart(lines, i, opener, scan);
   }
   return lines.join("\n");
 }

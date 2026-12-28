@@ -170,6 +170,26 @@ describe("マージ前レビューの指摘（2026-12-28）", () => {
     expect(sanitizeMarkdown(md)).toBe(md);
   });
 
+  test("行頭へ寄せても、字下げの深いフェンス記号の行をコードの中身のまま保つ", () => {
+    const html = renderWithMarkdownIt(sanitizeMarkdown("  ~~~\n  foo\n    ~~~\nbar\n  ~~~\n# title"));
+    expect(html).toContain("<h1>title</h1>");
+    expect(html).toMatch(/<code>foo\n {2}~~~\nbar\n<\/code>/);
+  });
+
+  test("リスト項目の中の閉じていないフェンスが、次の項目と後ろの本文を取り込まない", () => {
+    const html = renderWithMarkdownIt(sanitizeMarkdown("- item\n  ~~~\n  code\n- next\n\n# title"));
+    expect(html.match(/<li>/g)).toHaveLength(2);
+    expect(html).toContain("<h1>title</h1>");
+    expect(html).toContain("<code>code\n</code>");
+  });
+
+  test.each([
+    "<https://example.com>\n`<Tab>`\n",
+    "本文\n<br>\n`<Tab>` を押す\n",
+  ])("HTML ブロックにならない行の後ろのインラインコードは保つ: %j", (md) => {
+    expect(sanitizeMarkdown(md)).toBe(md);
+  });
+
   test("読み方が分かれる字下げフェンスは、行頭へ寄せて中身を保つ", () => {
     expect(sanitizeMarkdown("  ~~~text\n  a <b>\nb\n~~~\n")).toBe("~~~text\na <b>\nb\n~~~\n");
   });
