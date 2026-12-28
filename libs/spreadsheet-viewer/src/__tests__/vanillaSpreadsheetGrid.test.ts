@@ -466,3 +466,56 @@ describe("mountSpreadsheetGrid", () => {
     });
   });
 });
+
+describe("セルの入力中に adapter が変わったとき", () => {
+  const sheet = (a: string, b: string) => ({ cells: [[a, b]], alignments: [[null, null]], range: { rows: 1, cols: 2 } });
+
+  function startTyping() {
+    let snapshot = sheet("x", "y");
+    let notify: () => void = () => undefined;
+    const replaceAll = jest.fn();
+    const adapter = {
+      getSnapshot: () => snapshot,
+      subscribe: (listener: () => void) => { notify = listener; return () => undefined; },
+      setCell: jest.fn(),
+      replaceAll,
+    };
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const handle = mountSpreadsheetGrid(container, { adapter, isDark: false, t, liveSync: true });
+    const canvas = container.querySelector("canvas")!;
+    canvas.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, clientX: 60, clientY: 40 }));
+    document.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+    canvas.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, clientX: 60, clientY: 40 }));
+    const input = [...container.querySelectorAll("input")].find((el) => el === document.activeElement)!;
+    expect(input).toBeTruthy();
+    input.value = "入力";
+    return { handle, input, replaceAll, change: (next: typeof snapshot) => { snapshot = next; notify(); } };
+  }
+
+  const enter = (input: HTMLInputElement) =>
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+
+  it("中身が変わったら入力を取り消し、外部の変更を上書きしない", () => {
+    const { handle, input, replaceAll, change } = startTyping();
+    change(sheet("外部", "y"));
+    enter(input);
+    expect(replaceAll).not.toHaveBeenCalled();
+    handle.destroy();
+  });
+
+  it("同じ内容の通知では入力を続けられる", () => {
+    const { handle, input, replaceAll, change } = startTyping();
+    change(sheet("x", "y"));
+    enter(input);
+    expect(replaceAll).toHaveBeenCalledTimes(1);
+    handle.destroy();
+  });
+
+  it("表を破棄するときに、入力中の値を書き込まない", () => {
+    const { handle, input, replaceAll } = startTyping();
+    handle.destroy();
+    input.dispatchEvent(new FocusEvent("blur"));
+    expect(replaceAll).not.toHaveBeenCalled();
+  });
+});
