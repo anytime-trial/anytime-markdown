@@ -21,6 +21,8 @@
 /* global chrome */
 import { extractDriveFileId } from "@anytime-markdown/markdown-editor/fs/drive-client";
 
+import { withSaveLock } from "./storage";
+
 const EDITOR_IMPORT_URL = "editor.html?import=1";
 const EDITOR_DRIVE_IMPORT_URL = "editor.html?driveImport=1";
 const PAGE_CAPTURE_MENU_ID = "am-edit-page";
@@ -60,7 +62,7 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   const driveFileId = tab.url ? extractDriveFileId(tab.url) : null;
   if (driveFileId) {
     try {
-      await storageSet({ pendingDriveFile: { fileId: driveFileId } });
+      await withSaveLock(() => storageSet({ pendingDriveFile: { fileId: driveFileId } }));
     } catch (error) {
       console.error(
         `[${new Date().toISOString()}] [ERROR] pendingDriveFile 保存に失敗しました for tab ${tab.id}: ` +
@@ -95,7 +97,7 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   }
 
   try {
-    await storageSet({ pendingImport: captured });
+    await withSaveLock(() => storageSet({ pendingImport: captured }));
   } catch (error) {
     console.error(
       `[${new Date().toISOString()}] [ERROR] pendingImport 保存に失敗しました for tab ${tab.id}: ` +

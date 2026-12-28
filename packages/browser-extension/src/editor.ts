@@ -27,7 +27,7 @@ import {
   saveMakingRoom,
   type DriveTarget,
 } from "./drafts";
-import { getItems, getRuntimeError, type StorageArea } from "./storage";
+import { getItems, getRuntimeError, setItems, withSaveLock, type StorageArea } from "./storage";
 
 /**
  * 本拡張で WC に渡す最小オプション型（このファイルは esbuild トランスパイルのみで
@@ -173,14 +173,8 @@ function scheduleSave(produce: () => Promise<void>): void {
 function saveTheme(mode: "light" | "dark"): void {
   const storage = getStorage();
   if (!storage) return;
-  storage.set({ [THEME_KEY]: mode }, () => {
-    const err = getRuntimeError();
-    if (err) {
-      console.warn(
-        `[anytime-markdown] テーマの保存に失敗しました: ${err.message ?? "unknown error"}`,
-      );
-    }
-  });
+  withSaveLock(() => setItems(storage, { [THEME_KEY]: mode }))
+    .catch((error: unknown) => console.warn("[anytime-markdown] テーマの保存に失敗しました", error));
 }
 
 /**

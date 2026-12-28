@@ -9,6 +9,6 @@ module.exports = {
   testMatch: ['**/__tests__/**/*.test.ts'],
   transform: {
     // editor.ts は esbuild が変換だけを行う入口なので、ここでも型検査をしない
-    '^.+\\.ts$': ['ts-jest', { isolatedModules: true, tsconfig: { module: 'CommonJS', target: 'ES2022', types: ['jest', 'node'] } }],
+    '^.+\\.[jt]s$': ['ts-jest', { isolatedModules: true, tsconfig: { allowJs: true, module: 'CommonJS', target: 'ES2022', types: ['jest', 'node'] } }],
   },
 };

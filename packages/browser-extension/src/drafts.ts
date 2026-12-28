@@ -4,7 +4,7 @@
  * ツールバーから開くエディタの自動保存（1 件だけの共有領域）とは分け、文書ごとの ID で保存する。
  * 共有領域へ書くと、前回まで書いていた原稿が取り込んだ文書で置き換わる。
  */
-import { getItems, removeItems, setItems, type StorageArea } from "./storage";
+import { getItems, removeItems, setItems, withSaveLock, type StorageArea } from "./storage";
 
 const DRAFT_KEY_PREFIX = "anytime-markdown:draft:";
 const DRAFT_PARAM = "draft";
@@ -140,19 +140,13 @@ export async function pruneDrafts(storage: StorageArea): Promise<void> {
   }
 }
 
-/** 保存をタブの間で 1 件ずつにするロックの名前。 */
-const SAVE_LOCK = "anytime-markdown:save";
-
-/**
- * 保存する。空きを調べてから書くまでの間に別のタブが書き込むと、下書きを消しても入らなくなるので、
- * 保存はタブの間で 1 件ずつ行う。
- */
+/** 保存する。容量を超えたら、閉じた下書きを消して場所を空ける。書き込めたら true。 */
 export async function saveMakingRoom(
   storage: StorageArea,
   items: Record<string, unknown>,
 ): Promise<boolean> {
   if (!navigator.locks) return (await setItems(storage, items)) === "saved";
-  return navigator.locks.request(SAVE_LOCK, () => saveLocked(storage, items));
+  return withSaveLock(() => saveLocked(storage, items));
 }
 
 /**

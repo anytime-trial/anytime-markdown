@@ -53,3 +53,12 @@ export function removeItems(storage: StorageArea, keys: string[]): Promise<void>
     });
   });
 }
+
+/**
+ * 保存を、タブと service worker の間で 1 件ずつ行う。保存領域への書き込みはすべてこれを通す。
+ * 空きを調べてから書くまでの間に別の書き込みが入ると、下書きを消しても原稿が入らなくなる。
+ */
+export async function withSaveLock<T>(run: () => Promise<T>): Promise<T> {
+  if (!navigator.locks) return run();
+  return navigator.locks.request("anytime-markdown:save", run);
+}
