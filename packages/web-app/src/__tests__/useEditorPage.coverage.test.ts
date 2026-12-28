@@ -161,7 +161,8 @@ describe("useEditorPage - additional coverage", () => {
     renderHook(() =>
       useEditorPage({ ...defaultOptions, isGitHubConnected: true })
     );
-    expect(localStorage.getItem("anytime-markdown-content")).toBeNull();
+    // 下書きを消すと既定の案内文が出るため、空の下書きを書いて空のエディタから始める
+    expect(localStorage.getItem("anytime-markdown-content")).toBe("");
   });
 
   it("provides fileSystemProvider", () => {

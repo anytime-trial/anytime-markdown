@@ -214,18 +214,22 @@ export function useEditorPage({
     return () => { document.body.classList.remove('editor-page'); };
   }, []);
 
-  // GitHub 接続済みで初回アクセス時に localStorage の下書きをクリアする
+  // GitHub 接続済みで初回アクセス時に、接続前の下書きを空にする。
+  // externalContent を "" にして空を見せる形にはしない。page.tsx は externalContent が
+  // undefined のときだけ下書きを保存するため、ファイルを選ばずに書いた文章が再読み込みで消える。
   useEffect(() => {
     if (!isGitHubConnected) return;
     // Drive から開いた本文を、後から解決した GitHub セッションが空へ戻さないようにする。
     if (driveBootstrapRef.current) return;
-    if (!selectedFileRef.current) {
-      setExternalContent("");
-      setEditorKey((k) => k + 1);
-    }
     if (sessionStorage.getItem('ssoContentCleared') === '1') return;
     sessionStorage.setItem('ssoContentCleared', '1');
-    clearDraft(); // 失敗時のログは draftStorage 側で出る
+    if (selectedFileRef.current) {
+      clearDraft(); // 失敗時のログは draftStorage 側で出る
+      return;
+    }
+    // 下書きを消すと既定の案内文が出る。空の下書きを書いて、空のエディタから始める
+    writeDraft('');
+    setEditorKey((k) => k + 1);
   }, [isGitHubConnected]);
 
   const handleContentChange = useCallback((content: string) => {
