@@ -26,6 +26,7 @@ import { MarkdownLogger } from '../utils/MarkdownLogger';
 import { hostLocale } from '../utils/hostLocale';
 import { hostText, type HostTextKey } from '../utils/hostText';
 import { CompareTargets, withLineEnding } from './compareTarget';
+import { applyText, saveDocument, writeThroughDocument, type DocumentPorts } from './documentWriter';
 import { EditorSyncState } from './editorSyncState';
 import { readIntactText, UndecodableTextError, type TextCodec } from './intactText';
 import { FormattingBaseline, withTrailingNewline } from './formattingBaseline';
@@ -58,6 +59,16 @@ async function openFileDocument(filePath: string): Promise<vscode.TextDocument> 
   return findOpenFileDocument(vscode.workspace.textDocuments, filePath)
     ?? await vscode.workspace.openTextDocument(vscode.Uri.file(filePath));
 }
+
+const documentPorts: DocumentPorts<vscode.TextDocument> = {
+  open: openFileDocument,
+  replaceAll: (document, content) => {
+    const edit = new vscode.WorkspaceEdit();
+    const range = new vscode.Range(document.positionAt(0), document.positionAt(document.getText().length));
+    edit.replace(document.uri, range, content);
+    return vscode.workspace.applyEdit(edit);
+  },
+};
 
 export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, vscode.Disposable {
   public static readonly viewType = 'anytimeMarkdown';
@@ -1111,36 +1122,13 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
       }
     };
 
-    /** 開いている文書の全文を置き換える（保存はしない）。 */
-    const applyToOpenDocument = async (opened: vscode.TextDocument, content: string): Promise<void> => {
-      const edit = new vscode.WorkspaceEdit();
-      const currentText = opened.getText();
-      edit.replace(
-        opened.uri,
-        new vscode.Range(opened.positionAt(0), opened.positionAt(currentText.length)),
-        content,
-      );
-      const success = await vscode.workspace.applyEdit(edit);
-      if (!success) {
-        throw new Error('apply-edit-failed');
-      }
-    };
-
     /** 開いている文書を保存する。この文書の保存なら、失敗しても保存中の扱いを終える。 */
     const saveOpenDocument = async (opened: vscode.TextDocument): Promise<void> => {
       try {
-        const saved = await opened.save();
-        // 変更の無い文書も false を返すので、変更が残っているときだけ失敗とする
-        if (!saved && opened.isDirty) { throw new Error('document-save-failed'); }
+        await saveDocument(opened);
       } finally {
         if (isThisDocument(opened)) { finishSave(); }
       }
-    };
-
-    const replaceFileText = async (targetPath: string, content: string): Promise<void> => {
-      const target = await openFileDocument(targetPath);
-      await applyToOpenDocument(target, content);
-      await saveOpenDocument(target);
     };
 
     const handleSaveLinkedMd = async (message: Record<string, unknown>) => {
@@ -1192,7 +1180,7 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
         }
 
         if (existing) {
-          await replaceFileText(existing, content);
+          await writeThroughDocument(existing, content, documentPorts, saveOpenDocument);
         } else {
           await fs.promises.writeFile(target, content, 'utf8');
         }
@@ -1308,7 +1296,7 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
      */
     const writeRelationToOpenDocument = async (opened: vscode.TextDocument, next: string): Promise<void> => {
       const wasDirty = opened.isDirty;
-      await applyToOpenDocument(opened, next);
+      await applyText(opened, next, documentPorts);
       if (!wasDirty) { await saveOpenDocument(opened); }
     };
 
