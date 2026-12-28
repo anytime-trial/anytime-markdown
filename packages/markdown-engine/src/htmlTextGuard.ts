@@ -15,16 +15,21 @@ const AMP = `${MARK}A${MARK}`;
 const NBSP = `${MARK}N${MARK}`;
 
 /**
- * 閉じタグが無いと、後ろの文章を自分の中身として取り込み、サニタイザがそれを中身ごと捨てる要素。
- * DOMPurify の既定の FORBID_CONTENTS と同じ並び。
+ * サニタイザが中身ごと捨てる要素（DOMPurify の既定の FORBID_CONTENTS）のうち、中身を文字として
+ * 読む要素。最初の閉じタグで必ず閉じるので、後ろに閉じタグがあればサニタイザへ渡し、
+ * 中身ごと取り除かせる。閉じタグが無ければ文書の終わりまでを取り込むので、渡さない。
  */
-const CONTENT_DROPPING_TAGS = new Set([
-  "annotation-xml", "audio", "colgroup", "desc", "foreignobject", "head", "iframe", "math",
-  "mi", "mn", "mo", "ms", "mtext", "noembed", "noframes", "noscript", "plaintext", "script",
-  "selectedcontent", "style", "svg", "template", "thead", "title", "video", "xmp",
+const RAW_TEXT_TAGS = new Set(["iframe", "noembed", "noframes", "script", "style", "title", "xmp"]);
+/**
+ * 同じく中身ごと捨てられる要素のうち、入れ子やコメントを持てる要素と、閉じタグを持てない
+ * plaintext。閉じタグとの対応を取り違えると後ろの文章が消えるので、開始タグをサニタイザへ
+ * 渡さず、常に文字として残す（`<` は `&lt;` になり、タグとしては働かない）。
+ */
+const ALWAYS_LITERAL_TAGS = new Set([
+  "annotation-xml", "audio", "colgroup", "desc", "foreignobject", "head", "math", "mi", "mn",
+  "mo", "ms", "mtext", "noscript", "plaintext", "selectedcontent", "svg", "template", "thead",
+  "video",
 ]);
-/** 閉じタグを持てず、必ず文書の終わりまでを取り込む要素 */
-const NEVER_CLOSED_TAG = "plaintext";
 
 const isAsciiLetter = (c: string | undefined) => c !== undefined && /[A-Za-z]/.test(c);
 const isTagNameChar = (c: string | undefined) => c !== undefined && /[A-Za-z0-9-]/.test(c);
@@ -97,7 +102,8 @@ class TagScanner {
     const end = this.matchAttributesEnd(nameEnd);
     if (end === -1) return -1;
     const name = this.text.slice(i + 1, nameEnd).toLowerCase();
-    if (CONTENT_DROPPING_TAGS.has(name) && !this.hasCloseTagAfter(name, end)) return -1;
+    if (ALWAYS_LITERAL_TAGS.has(name)) return -1;
+    if (RAW_TEXT_TAGS.has(name) && !this.hasCloseTagAfter(name, end)) return -1;
     return end;
   }
 
@@ -131,12 +137,12 @@ class TagScanner {
   }
 
   private hasCloseTagAfter(name: string, from: number): boolean {
-    if (name === NEVER_CLOSED_TAG) return false;
     let last = this.lastCloseTag.get(name);
     if (last === undefined) {
       last = -1;
-      // name は CONTENT_DROPPING_TAGS の固定値で、利用者の入力から正規表現を作らない
-      for (const m of this.text.matchAll(new RegExp(`</${name}(?![A-Za-z0-9-])`, "gi"))) last = m.index;
+      // name は RAW_TEXT_TAGS の固定値で、利用者の入力から正規表現を作らない。
+      // HTML パーサは、名前の直後が空白・`/`・`>` のときだけ閉じタグとして読む
+      for (const m of this.text.matchAll(new RegExp(`</${name}(?=[\\t\\n\\f\\r />])`, "gi"))) last = m.index;
       this.lastCloseTag.set(name, last);
     }
     return last >= from && this.find(">", last) !== -1;
@@ -145,7 +151,7 @@ class TagScanner {
 
 /**
  * 完結したタグ以外の `<` `>` `&` と NBSP を目印へ置き換える。
- * 閉じないタグ、文法に合わないタグ、閉じタグの無い中身破棄要素の `<` も目印になる。
+ * 閉じないタグ、文法に合わないタグ、サニタイザが後ろの文章ごと捨て得る要素の `<` も目印になる。
  */
 export function protectLiteralText(text: string): string {
   if (!/[<>&\u00A0]/.test(text)) return text;

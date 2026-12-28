@@ -126,3 +126,66 @@ describe("元からある ZWNJ と ZWSP を残す", () => {
     expect(restoreBlankLines(preserveBlankLines(md))).toBe(md);
   });
 });
+
+describe("マージ前レビューの指摘（2026-12-28）", () => {
+  test("字下げした開始フェンスの閉じ行を、新しい開始とみなさない", () => {
+    const result = sanitizeMarkdown("  ~~~text\n  code\n~~~\n<b>after</b>");
+    expect(result).not.toContain("<b>");
+    expect(result).toContain("  code");
+  });
+
+  test("字下げした開始フェンスは、字下げの浅い行でコードを終える", () => {
+    // リスト項目の中のフェンスは、項目が終わると markdown-it の側で閉じる
+    const result = sanitizeMarkdown("1. a\n   ```\n   code\n<img src=x onerror=alert(1)>\n");
+    expect(result).not.toMatch(/<img/);
+  });
+
+  test("リスト項目の中のフェンスの中身をサニタイズしない", () => {
+    const md = "- item\n\n  ```html\n  <div>a</div>\n  ```\n";
+    expect(preserveBlankLines(sanitizeMarkdown(md))).toBe(md);
+  });
+
+  test.each([
+    "<hr>\n~~~\n<img src=x onerror=alert(1)>\n~~~",
+    "<hr>\n```\n<img src=x onerror=alert(1)>",
+    "<hr>\n```\n<img src=x onerror=alert(1)>\n```",
+    "- <kbd>a</kbd>\n  ```\n  <img src=x onerror=alert(1)>\n  ```",
+  ])("タグのある行の直後のフェンスは、空行で HTML ブロックから切り離す: %j", (md) => {
+    const result = sanitizeMarkdown(md);
+    const fenceAt = result.search(/^ *(```|~~~)/m);
+    expect(result.slice(0, fenceAt)).toMatch(/\n\n$/);
+  });
+
+  test("タグの無い行の直後のフェンスには、空行を足さない", () => {
+    const md = "text a < b\n```\ncode\n```\n";
+    expect(sanitizeMarkdown(md)).toBe(md);
+  });
+
+  test("書式の崩れた閉じタグを、閉じタグとして数えない", () => {
+    expect(sanitizeMarkdown("<title>abc</title:foo> tail")).toContain("tail");
+  });
+
+  test("中身ごと捨てられる要素は、対応する閉じタグが無くても後ろの文章を消さない", () => {
+    expect(sanitizeMarkdown("<video> を使う。例: <video>x</video> 後ろの文章")).toContain("後ろの文章");
+    expect(sanitizeMarkdown("<svg> 本文 <!-- </svg> --> 後ろ")).toContain("後ろ");
+    const kept = sanitizeMarkdown("<svg onload=alert(1)>x</svg> 後ろ");
+    expect(kept).not.toMatch(/<svg/);
+    expect(kept).toContain("後ろ");
+  });
+
+  test("退避の目印と同じ文字が本文にあっても、別の文字に変えない", () => {
+    const md = "a \uE000G\uE000 b \uE000IC0\uE000 c \uE001 d < e";
+    expect(sanitizeMarkdown(md)).toBe(md);
+  });
+
+  test("コードの中の $$ を数式へ変えない", () => {
+    const md = "~~~\n$$\nx\n$$\n~~~\n";
+    expect(sanitizeMarkdown(md)).toBe(md);
+    const nested = "````md\n$$\nx\n$$\n````\n";
+    expect(sanitizeMarkdown(nested)).toBe(nested);
+  });
+
+  test("~~~ の中の ``` で、後ろの数式の判定がずれない", () => {
+    expect(sanitizeMarkdown("~~~\n```\n~~~\n\n$$\nz\n$$")).toBe("~~~\n```\n~~~\n\n```math\nz\n```");
+  });
+});

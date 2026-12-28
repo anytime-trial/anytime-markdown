@@ -263,6 +263,40 @@ export function restoreSpans(text: string, prefix: string, spans: string[]): str
  * コードブロック（```...```）内はサニタイズ対象外とし、
  * DOMPurify による &gt; 等のエスケープを防ぐ。
  */
+/**
+ * 本文が元から持つ退避用の目印（U+E000）を、別の並びへ逃がす。
+ * 逃がさないと、目印と同じ並びの本文が、復元のときに別の文字へ変わる。
+ */
+function escapeOriginalMarks(text: string): string {
+  if (!/[\uE000\uE001]/.test(text)) return text;
+  return text.replaceAll(/[\uE000\uE001]/g, (c) => (c === "\uE000" ? "\uE001B" : "\uE001A"));
+}
+
+function restoreOriginalMarks(text: string): string {
+  if (!text.includes("\uE001")) return text;
+  return text.replaceAll(/\uE001([AB])/g, (_, kind: string) => (kind === "B" ? "\uE000" : "\uE001"));
+}
+
+/** 最後の空行より後ろに、タグの始まりになり得る `<` があるか */
+function endsInsideHtmlLikeRun(text: string): boolean {
+  const lastBlank = text.lastIndexOf("\n\n", text.length - 2);
+  return /<[A-Za-z/!?]/.test(text.slice(lastBlank + 1));
+}
+
+/**
+ * フェンスの直前の本文を、空行でフェンスから切り離す。
+ * markdown-it は、タグで始まる HTML ブロックを空行まで続ける。直後にフェンスがあると、
+ * その中身をコードでなく生の HTML として読むため、サニタイズしていない中身が HTML になる。
+ */
+function separateHtmlFromFences(parts: string[]): string[] {
+  return parts.map((part, i) => {
+    const next = parts[i + 1];
+    if (next === undefined || isFencedCodePart(part) || !isFencedCodePart(next)) return part;
+    if (!part.endsWith("\n") || part.endsWith("\n\n") || !endsInsideHtmlLikeRun(part)) return part;
+    return part + "\n";
+  });
+}
+
 /** 非コード部分をサニタイズする */
 function sanitizeNonCodePart(part: string): string {
   // DOMPurify は前後の改行を除去するため、退避して復元する
@@ -272,6 +306,9 @@ function sanitizeNonCodePart(part: string): string {
   for (let i = part.length - 1; i >= 0 && part[i] === "\n"; i--) trailingNL += "\n";
   let inner = part.slice(leadingNL.length, part.length - (trailingNL.length || 0));
   if (!inner) return part;
+
+  // 退避の目印を足す前に、本文が元から持つ同じ文字を逃がす
+  inner = escapeOriginalMarks(inner);
 
   // インラインコードを保護
   const { result: withoutCode, codes: inlineCodes } = protectInlineCodeSpans(inner);
@@ -314,7 +351,7 @@ function sanitizeNonCodePart(part: string): string {
   sanitized = restoreSpans(sanitized, "CMT", cmt.spans);
   sanitized = restoreSpans(sanitized, "AL", autolink.spans);
   sanitized = restoreSpans(sanitized, "IC", inlineCodes);
-  return leadingNL + restoreLiteralText(sanitized) + trailingNL;
+  return leadingNL + restoreOriginalMarks(restoreLiteralText(sanitized)) + trailingNL;
 }
 
 export function sanitizeMarkdown(md: string): string {
@@ -323,10 +360,8 @@ export function sanitizeMarkdown(md: string): string {
   md = escapeTableCodeSpanPipes(md);
   md = preprocessFootnoteRefs(md);
   md = preprocessComments(md);
-  const parts = splitByCodeBlocks(md);
-  return parts
-    .map((part) => (isFencedCodePart(part) ? part : sanitizeNonCodePart(part)))
-    .join("");
+  const parts = splitByCodeBlocks(md).map((part) => (isFencedCodePart(part) ? part : sanitizeNonCodePart(part)));
+  return separateHtmlFromFences(parts).join("");
 }
 
 /**

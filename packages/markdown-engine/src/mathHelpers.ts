@@ -3,88 +3,71 @@
  *
  * - preprocessMathBlock:  $$...$$ → ```math ... ``` (読み込み前処理)
  * - postprocessMathBlock: ```math ... ``` → $$...$$ (出力後処理)
+ *
+ * コードの内外は、サニタイズと同じ splitByCodeBlocks で判定する。独自に ``` の行を数えると、
+ * `~~~` や長いフェンスの中で判定がずれ、コードの中身や後ろの数式を書き換える。
  */
+import { isFencedCodePart, splitByCodeBlocks } from "./codeFences";
+
+const MATH_FENCE_OPEN = "```math";
+const MATH_FENCE_CLOSE = "```";
+const MATH_DELIMITER = "$$";
+
+/** コードの外の本文で、$$ の行の対を ```math のフェンスへ変える */
+function convertMathDelimiters(text: string): string {
+  if (!text.includes(MATH_DELIMITER)) return text;
+  const result: string[] = [];
+  let inMathBlock = false;
+  for (const line of text.split("\n")) {
+    // $$ 行の検出（前後の空白は許容）
+    if (line.trim() !== MATH_DELIMITER) {
+      result.push(line);
+      continue;
+    }
+    result.push(inMathBlock ? MATH_FENCE_CLOSE : MATH_FENCE_OPEN);
+    inMathBlock = !inMathBlock;
+  }
+  // $$ が閉じられていない（入力途中など）場合、開いた ```math フェンスを閉じる。
+  // 閉じないと sanitizeMarkdown が数式本文を非コードとして扱い < > & が破損する。
+  if (inMathBlock) result.push(MATH_FENCE_CLOSE);
+  return result.join("\n");
+}
 
 /**
  * $$...$$ ブロックを ```math コードフェンスに変換（読み込み前処理）
  *
  * - コードフェンス内の $$ はスキップ
- * - $$ は行頭にある場合のみブロックとして認識
+ * - $$ だけの行をブロックの始まりと終わりとして認識
  */
 export function preprocessMathBlock(md: string): string {
-  const lines = md.split("\n");
-  const result: string[] = [];
-  let inCodeFence = false;
-  let inMathBlock = false;
+  if (!md.includes(MATH_DELIMITER)) return md;
+  return splitByCodeBlocks(md)
+    .map((part) => (isFencedCodePart(part) ? part : convertMathDelimiters(part)))
+    .join("");
+}
 
-  for (const line of lines) {
-    // コードフェンスのトグル（```で始まる行）
-    if (!inMathBlock && line.startsWith("```")) {
-      inCodeFence = !inCodeFence;
-      result.push(line);
-      continue;
-    }
-
-    // コードフェンス内はスキップ
-    if (inCodeFence) {
-      result.push(line);
-      continue;
-    }
-
-    // $$ 行の検出（行頭、前後の空白は許容）
-    if (line.trim() === "$$") {
-      if (inMathBlock) {
-        // 終了
-        inMathBlock = false;
-        result.push("```");
-      } else {
-        // 開始
-        inMathBlock = true;
-        result.push("```math");
-      }
-      continue;
-    }
-
-    result.push(line);
+/** 行頭の ```math で始まるコードの部分を、$$ で囲んだ形へ変える */
+function convertMathFence(part: string): string {
+  const lines = part.split("\n");
+  if (!/^```math\s*$/.test(lines[0])) return part;
+  lines[0] = MATH_DELIMITER;
+  const last = lines.length - 1;
+  if (last > 0 && /^ {0,3}`{3,}\s*$/.test(lines[last])) {
+    lines[last] = MATH_DELIMITER;
+  } else {
+    // フェンスが閉じられていない場合、開いた $$ を閉じてラウンドトリップを保つ
+    lines.push(MATH_DELIMITER);
   }
-
-  // 末尾で $$ が閉じられていない（入力途中など）場合、開いた ```math フェンスを閉じる。
-  // 閉じないと sanitizeMarkdown が数式本文を非コードとして扱い < > & が破損する。
-  if (inMathBlock) {
-    result.push("```");
-  }
-
-  return result.join("\n");
+  return lines.join("\n");
 }
 
 /**
- * ```math コードフェンスを $$...$$ に変換（出力後処理）
+ * ```math コードフェンスを $$...$$ に変換（出力後処理）。
+ * ほかのフェンスの中にある ```math は変えない。
  */
 export function postprocessMathBlock(md: string): string {
-  const lines = md.split("\n");
-  const result: string[] = [];
-  let inMathFence = false;
-
-  for (const line of lines) {
-    if (!inMathFence && /^```math\s*$/.test(line)) {
-      inMathFence = true;
-      result.push("$$");
-      continue;
-    }
-
-    if (inMathFence && /^```\s*$/.test(line)) {
-      inMathFence = false;
-      result.push("$$");
-      continue;
-    }
-
-    result.push(line);
-  }
-
-  // 末尾で ```math フェンスが閉じられていない場合、開いた $$ を閉じてラウンドトリップを保つ
-  if (inMathFence) {
-    result.push("$$");
-  }
-
-  return result.join("\n");
+  if (!md.includes(MATH_FENCE_OPEN)) return md;
+  return splitByCodeBlocks(md)
+    .map((part) => (isFencedCodePart(part) ? convertMathFence(part) : part))
+    .join("");
 }

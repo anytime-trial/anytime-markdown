@@ -1,3 +1,4 @@
+import { postprocessMathBlock } from "@anytime-markdown/markdown-engine";
 import type { Editor } from "@anytime-markdown/markdown-core";
 
 import { createTestEditor } from "../testUtils/createTestEditor";
@@ -68,5 +69,17 @@ describe("保存時のコードブロックの往復", () => {
     expect(saved).toContain("a < b");
     // 読み直しても文字が残る
     expect(fullRoundTrip(saved)).toBe(saved);
+  });
+});
+
+describe("数式の後処理（マージ前レビュー 2026-12-28）", () => {
+  test("長いフェンスの中の ```math を $$ に変えない", () => {
+    const md = "````md\n```math\nx\n```\n````";
+    expect(postprocessMathBlock(md)).toBe(md);
+  });
+
+  test("行頭の ```math のフェンスは $$ に変える", () => {
+    expect(postprocessMathBlock("a\n\n```math\nx\n```\n\nb")).toBe("a\n\n$$\nx\n$$\n\nb");
+    expect(postprocessMathBlock("```math\nx")).toBe("$$\nx\n$$");
   });
 });
