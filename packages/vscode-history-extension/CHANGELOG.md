@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.3.7] - 2026-12-28
+
+### Fixed
+
+- Discarding a change could delete a tracked file when Git failed. Only files known to be untracked are deleted, and they are checked again just before deletion. If Git fails, nothing is deleted and an error is shown.
+
 ## [0.3.6] - 2026-12-26
 
 ### Security

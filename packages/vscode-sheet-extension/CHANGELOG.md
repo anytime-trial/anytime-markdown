@@ -6,6 +6,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.8.6] - 2026-12-28
+
+### Changed
+
+- Numeric cells in a `.sheet` file open exactly as written, without rounding. They are saved as strings.
+- Creating a new sheet asks for confirmation when a file with the same name exists.
+
+### Fixed
+
+- A `.sheet` file that cannot be read is no longer replaced with an empty sheet when you edit a cell. The reason is shown and editing is refused. Files in the older format are converted and opened.
+- Changes made to the file outside the editor are no longer overwritten by an older version of the sheet. An edit that collides with an outside change is discarded with a warning.
+- Rapid consecutive edits are applied one at a time, so they no longer damage the file.
+- The name of a new sheet can no longer contain a path separator or start with `..`, so the file cannot be created outside the workspace folder.
+
+### Spreadsheet Viewer (spreadsheet-viewer)
+
+- When the sheet changes outside the editor while a cell is being edited, the unconfirmed input is cancelled instead of overwriting the change.
+
 ## [0.8.5] - 2026-12-26
 
 ### Changed

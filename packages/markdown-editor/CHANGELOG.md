@@ -7,9 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.31.1] - 2026-12-28
+
 ### Removed
 
 - Removed the landing-page i18n strings for the roadmap items (`VsCode.trail14` to `VsCode.trail29`).
+
+### Fixed
+
+- Text such as `a<b` no longer causes the text after it to be dropped on load. Tags written as text, such as `&lt;b&gt;`, stay text.
+- Saving no longer rewrites the content of code blocks. Blocks fenced with `~~~`, blocks that contain shorter fences, and unclosed blocks are handled as code. A block whose content includes a fence line is saved with a longer fence.
+- Zero-width characters in the original text are no longer removed on save.
+- A `\` followed by `n` in a comment, as in `C:\new`, no longer turns into a line break when the file is reopened.
+- Edits made while an external save (`onExternalSave`) is in progress are kept as unsaved changes.
 
 ## [1.31.0] - 2026-12-27
 
