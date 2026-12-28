@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Removed
+
+- Removed the landing-page i18n strings for the roadmap items (`VsCode.trail14` to `VsCode.trail29`).
+
 ## [1.31.0] - 2026-12-27
 
 ### Added

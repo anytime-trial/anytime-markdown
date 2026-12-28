@@ -60,7 +60,7 @@ const TRAIL_VIEW_TEXT_KEYS = {
   model: { caption: 'trailModelCaption', frameTitle: 'trailModelFrameTitle' },
 } as const satisfies Record<TrailView, { caption: string; frameTitle: string }>;
 
-const TRAIL_KEYS = ['trail1', 'trail2', 'trail3', 'trail4', 'trail5', 'trail6', 'trail7', 'trail8', 'trail9', 'trail10', 'trail11', 'trail12', 'trail13', 'trail14', 'trail15', 'trail16', 'trail17', 'trail18', 'trail19', 'trail20', 'trail21', 'trail22', 'trail23', 'trail24', 'trail25', 'trail26', 'trail27', 'trail28', 'trail29'] as const;
+const TRAIL_KEYS = ['trail1', 'trail2', 'trail3', 'trail4', 'trail5', 'trail6', 'trail7', 'trail8', 'trail9', 'trail10', 'trail11', 'trail12', 'trail13'] as const;
 const MARKDOWN_KEYS = ['md3', 'md1', 'md2'] as const;
 const AGENT_KEYS = ['agent1', 'agent2', 'agent3'] as const;
 /** プロセス節の 3 拡張。番号ではなく拡張機能アイコンを見出しに出す */
@@ -218,54 +218,6 @@ export function BriefingAgent({ embed, embedActions, subtitle }: Readonly<Briefi
         </>
       }
     />
-  );
-}
-
-/** 実装状況。i18n キー `press.briefing.<status>` と対応する */
-export type RoadmapStatus = 'shipped' | 'partial' | 'planned';
-
-export interface RoadmapEntry {
-  key: typeof TRAIL_KEYS[number];
-  status: RoadmapStatus;
-}
-
-interface BriefingRoadmapProps {
-  subtitle?: string;
-  entries: readonly RoadmapEntry[];
-}
-
-export function BriefingRoadmap({ subtitle, entries }: Readonly<BriefingRoadmapProps>) {
-  const t = useTranslations('VsCode');
-  const tBriefing = useTranslations('press.briefing');
-  const items = entries.map((entry, idx) => ({
-    num: String(idx + 1).padStart(2, '0'),
-    head: t(`${entry.key}Title`),
-    body: t(`${entry.key}Body`),
-    verdict: tBriefing(entry.status),
-    status: entry.status,
-  }));
-  return (
-    <section className={styles.briefingRoadmapSection} id="trail-roadmap">
-      <header className={styles.briefingHeader}>
-        <span className={styles.briefingHeaderTitle}>
-          {tBriefing('trailHeader')} <em>{tBriefing('trailHeaderEm')}</em>{subtitle ? ` ${subtitle}` : null}
-        </span>
-      </header>
-      <ul className={styles.briefingListGrid}>
-        {items.map((item) => (
-          <li key={item.num}>
-            <span className={styles.briefingNum}>{item.num}</span>
-            <div className={styles.briefingHead}>
-              {item.head}
-              <p>{item.body}</p>
-            </div>
-            <span className={styles.briefingVerdict} data-status={item.status}>
-              {item.verdict}
-            </span>
-          </li>
-        ))}
-      </ul>
-    </section>
   );
 }
 

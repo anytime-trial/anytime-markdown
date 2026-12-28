@@ -103,8 +103,6 @@
     "markdownCaption": "The Markdown viewer, open on a sampler of the syntax. It is live: read on right on the page. — Anytime Markdown",
     "agentCaption": "The Agent mapping panel, listing the Claude Code sessions in flight. — Anytime Agent",
     "shipped": "— shipped",
-    "partial": "— partial",
-    "planned": "— planned",
     "trailHeader": "Anytime",
     "trailHeaderEm": "Trail.",
     "markdownHeader": "Anytime",
