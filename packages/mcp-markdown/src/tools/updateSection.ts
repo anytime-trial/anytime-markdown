@@ -71,15 +71,11 @@ export function updateSectionInText(
 
   const before = lines.slice(0, startLineIdx).join('\n');
   const after = lines.slice(endLineIdx).join('\n');
+  // 後ろに節が続くのに content が改行で終わらないと、次の見出しが本文の最終行につながる
+  const eol = markdown.includes('\r\n') ? '\r\n' : '\n';
+  const body = after && !section.endsWith('\n') ? section + eol : section;
 
-  if (before && after) {
-    return before + '\n' + section + after;
-  } else if (before) {
-    return before + '\n' + section;
-  } else if (after) {
-    return section + after;
-  }
-  return section;
+  return (before ? before + '\n' : '') + body + after;
 }
 
 /** content の先頭行を点検し、見出し欠落・見出し変更（リネーム）を警告として返す。 */
