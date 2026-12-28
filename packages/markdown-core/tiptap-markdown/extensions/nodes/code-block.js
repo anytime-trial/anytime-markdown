@@ -13,10 +13,17 @@ export default CodeBlock.extend({
         return {
             markdown: {
                 serialize(state, node) {
-                    state.write("```" + (node.attrs.language || "") + "\n");
-                    state.text(node.textContent, false);
+                    const content = node.textContent;
+                    // 共通の vendored alias から markdown-engine を解決できないため、ここでフェンス長を求める。
+                    let length = 3;
+                    for (const run of content.matchAll(/`+/g)) {
+                        length = Math.max(length, run[0].length + 1);
+                    }
+                    const fence = "`".repeat(length);
+                    state.write(fence + (node.attrs.language || "") + "\n");
+                    state.text(content, false);
                     state.ensureNewLine();
-                    state.write("```");
+                    state.write(fence);
                     state.closeBlock(node);
                 },
                 parse: {

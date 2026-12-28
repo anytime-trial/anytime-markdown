@@ -7,6 +7,8 @@
  * DOM 構造・ツールバー・状態管理・adapter 連携を検証対象とする。
  */
 
+import type { SheetSnapshot } from "@anytime-trial/spreadsheet-core";
+
 import { createSpreadsheetT } from "../i18n/createSpreadsheetT";
 import { getInternalClipboard, setInternalClipboard } from "../vanilla/clipboard";
 import { mountSpreadsheetGrid, type SpreadsheetGridHandle } from "../vanilla/spreadsheetGrid";
@@ -464,5 +466,82 @@ describe("mountSpreadsheetGrid", () => {
       expect(onDirtyChange).not.toHaveBeenCalledWith(true);
       handle.destroy();
     });
+  });
+});
+
+describe("セルの入力中に adapter が変わったとき", () => {
+  const sheet = (a: string, b: string): SheetSnapshot => ({ cells: [[a, b]], alignments: [[null, null]], range: { rows: 1, cols: 2 } });
+
+  function startTyping(initial = sheet("x", "y")) {
+    let snapshot = initial;
+    let notify: () => void = () => undefined;
+    const replaceAll = jest.fn();
+    const adapter = {
+      getSnapshot: () => snapshot,
+      subscribe: (listener: () => void) => { notify = listener; return () => undefined; },
+      setCell: jest.fn(),
+      replaceAll,
+    };
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const handle = mountSpreadsheetGrid(container, { adapter, isDark: false, t, liveSync: true });
+    const canvas = container.querySelector("canvas")!;
+    canvas.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, clientX: 60, clientY: 40 }));
+    document.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+    canvas.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, clientX: 60, clientY: 40 }));
+    const input = [...container.querySelectorAll("input")].find((el) => el === document.activeElement)!;
+    expect(input).toBeTruthy();
+    input.value = "入力";
+    return { handle, input, replaceAll, change: (next: typeof snapshot) => { snapshot = next; notify(); } };
+  }
+
+  const enter = (input: HTMLInputElement) =>
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+
+  it("中身が変わったら入力を取り消し、外部の変更を上書きしない", () => {
+    const { handle, input, replaceAll, change } = startTyping();
+    change(sheet("外部", "y"));
+    enter(input);
+    expect(replaceAll).not.toHaveBeenCalled();
+    handle.destroy();
+  });
+
+  it.each([
+    ["行末のセル", [["x"]]],
+    ["末尾の行", []],
+  ])("範囲は同じまま%sが省かれても、入力を取り消す", (_name, cells) => {
+    const { handle, input, replaceAll, change } = startTyping();
+    change({ cells, alignments: [], range: { rows: 1, cols: 2 } });
+    enter(input);
+    expect(replaceAll).not.toHaveBeenCalled();
+    handle.destroy();
+  });
+
+  it("同じ内容の通知では入力を続けられる", () => {
+    const { handle, input, replaceAll, change } = startTyping();
+    change(sheet("x", "y"));
+    enter(input);
+    expect(replaceAll).toHaveBeenCalledTimes(1);
+    handle.destroy();
+  });
+
+  it("画面の表に入りきらない大きさでも、同じ内容の通知では入力を続けられる", () => {
+    const huge: SheetSnapshot = {
+      cells: [["x", "y"], ...Array.from({ length: 5000 }, () => ["z"])],
+      alignments: [],
+      range: { rows: 1_000_000, cols: 1_000_000 },
+    };
+    const { handle, input, replaceAll, change } = startTyping(huge);
+    change({ ...huge });
+    expect(document.activeElement).toBe(input);
+    handle.destroy();
+    expect(replaceAll).not.toHaveBeenCalled();
+  });
+
+  it("表を破棄するときに、入力中の値を書き込まない", () => {
+    const { handle, input, replaceAll } = startTyping();
+    handle.destroy();
+    input.dispatchEvent(new FocusEvent("blur"));
+    expect(replaceAll).not.toHaveBeenCalled();
   });
 });

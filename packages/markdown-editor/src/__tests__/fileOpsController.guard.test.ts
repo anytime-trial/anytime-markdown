@@ -17,6 +17,7 @@ jest.mock("../utils/fileHandleStore", () => ({
   saveNativeHandle: jest.fn(() => Promise.resolve()),
 }));
 
+import { STORAGE_KEY_FILENAME } from "../constants/storageKeys";
 import { createFileOpsController } from "../host/fileOpsController";
 import type { FileSystemProvider } from "../types/fileSystem";
 
@@ -158,6 +159,23 @@ describe("fileOpsController — 未保存ガード", () => {
 
     expect(onExternalSave).toHaveBeenCalledTimes(1);
     expect(ops.isDirty()).toBe(false);
+  });
+
+  it("外部保存の応答を待つ間に本文が変わったら、dirty を保つ", async () => {
+    const serializer = jest.requireMock("../utils/markdownSerializer") as { getMarkdownFromEditorSafe: jest.Mock };
+    let respond: (ok: boolean) => void = () => undefined;
+    const onExternalSave = jest.fn(() => new Promise<boolean>((resolve) => { respond = resolve; }));
+    const ops = createOps({ onExternalSave });
+    ops.markDirty();
+
+    const saving = ops.saveFile();
+    await Promise.resolve();
+    serializer.getMarkdownFromEditorSafe.mockReturnValue("edited while saving");
+    respond(true);
+    await saving;
+    serializer.getMarkdownFromEditorSafe.mockReturnValue("body");
+
+    expect(ops.isDirty()).toBe(true);
   });
 
   it("外部保存が true を解決したら続行する", async () => {
@@ -354,5 +372,52 @@ describe("fileOpsController — newFile", () => {
     await ops.clearAll();
 
     expect(confirm).toHaveBeenCalledWith("clearConfirm");
+  });
+});
+
+describe("fileOpsController — 保存先の記憶", () => {
+  const native = { name: "notes.md" };
+  const store = jest.requireMock("../utils/fileHandleStore") as Record<string, jest.Mock>;
+  const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  beforeEach(() => {
+    localStorage.setItem(STORAGE_KEY_FILENAME, "notes.md");
+    store.loadNativeHandle.mockResolvedValue(native);
+    store.saveNativeHandle.mockClear();
+    store.clearNativeHandle.mockClear();
+  });
+  afterEach(() => store.loadNativeHandle.mockResolvedValue(null));
+
+  it("既定では前回の保存先を復元して上書き保存する", async () => {
+    const provider = createProvider();
+    const ops = createOps({ provider });
+    await flush();
+    await ops.saveFile();
+    expect(provider.save).toHaveBeenCalledWith({ name: "notes.md", nativeHandle: native }, "body\n");
+  });
+
+  it("persistSaveTarget: false なら前回のファイルへ書かず、名前を付けて保存する", async () => {
+    const saved = { name: "page.md", nativeHandle: { name: "page.md" } };
+    const provider = createProvider({ saveAs: jest.fn(() => Promise.resolve(saved)) });
+    const ops = createOps({ provider, persistSaveTarget: false });
+    await flush();
+    expect(ops.getFileName()).toBeNull();
+
+    await ops.saveFile();
+    expect(provider.save).not.toHaveBeenCalled();
+    expect(provider.saveAs).toHaveBeenCalledTimes(1);
+
+    // 同じ画面の 2 回目からは、選んだファイルへ上書きする
+    await ops.saveFile();
+    expect(provider.save).toHaveBeenCalledWith(saved, "body\n");
+  });
+
+  it("persistSaveTarget: false なら、前回の保存先の記憶を書き換えない", async () => {
+    const ops = createOps({ provider: createProvider(), persistSaveTarget: false });
+    await ops.saveFile();
+    await ops.newFile();
+    expect(localStorage.getItem(STORAGE_KEY_FILENAME)).toBe("notes.md");
+    expect(store.saveNativeHandle).not.toHaveBeenCalled();
+    expect(store.clearNativeHandle).not.toHaveBeenCalled();
   });
 });

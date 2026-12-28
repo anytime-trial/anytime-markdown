@@ -1,4 +1,5 @@
 import type { Editor } from "@anytime-markdown/markdown-core";
+import { mapOutsideFencedCode } from "@anytime-markdown/markdown-engine";
 
 import { commentDataPluginKey } from "../extensions/commentExtension";
 import { getMarkdownStorage } from "../types";
@@ -62,17 +63,11 @@ function embedGifSettings(editor: Editor, md: string): string {
   return result;
 }
 
-/** tiptap-markdown の storage から markdown を取得するヘルパー */
-export function getMarkdownFromEditor(editor: Editor): string {
-  let md = getMarkdownStorage(editor).getMarkdown();
-  // ZWSP マーカー段落を除去し、元の空行を復元する
-  // ※ コードフェンス修正より先に実行する（ZWSP が残っていると正規表現が一致しないため）
-  md = restoreBlankLines(md);
-  // 段落テキストとして保持した脚注定義行のエスケープ（\[^id\]:）を元の記法へ戻す
-  md = restoreFootnoteDefinitions(md);
+function normalizeSerializedMarkdown(md: string): string {
   // blockquote 内のハードブレイク（\↩）後に > が欠落する tiptap-markdown の不具合を補正
   // 例: "> line1\\\nline2" → "> line1\\\n> line2"
-  md = md.replaceAll(/^(> .+)\\\n(?!>)/gm, "$1\\\n> ");
+  // 変換対象が開きフェンスの直前で終わる場合は、次行に引用マーカーを挿入しない。
+  md = md.replaceAll(/^(> .+)\\\n(?=[^>])/gm, "$1\\\n> ");
   // blockquote 内のハードブレイクで bold 閉じ ** と次行の bold 開き ** が連結して
   // **** になる tiptap-markdown の不具合を補正
   // 例: "> ****text**" → "> **text**"
@@ -83,10 +78,6 @@ export function getMarkdownFromEditor(editor: Editor): string {
   // リスト内ハードブレイク後の継続行に tiptap-markdown が付与する
   // 2スペースインデントを除去する（元のインデントなしを保持）
   md = md.replaceAll(/\\\n {2}(?! )/gm, "\\\n");
-  // NOTE: ProseMirror はブロック間を \n\n に正規化するため、
-  // 元の \n が \n\n に変わる場合がある。これは ProseMirror の仕様として許容する。
-  // ```math フェンスが残っている場合に $$...$$ に変換する（フォールバック）
-  md = postprocessMathBlock(md);
   // NOTE: テーブルセル内のハードブレイクは CustomHardBreak の serialize で
   // <br> として出力されるため、後処理は不要
   // テーブル行内で prosemirror-markdown がエスケープした文字を復元する
@@ -101,14 +92,27 @@ export function getMarkdownFromEditor(editor: Editor): string {
       codeSpans.push(m.replaceAll(/(?<!\\)\|/g, String.raw`\|`));
       return `\uE001CS${codeSpans.length - 1}\uE001`;
     });
-    line = line.replaceAll("&gt;", ">").replaceAll("&lt;", "<");
+    // タグの始まりになり得る `&lt;`（後ろが英字・`/`・`!`・`?`）は戻さない。
+    // 戻すと、文字として書いたタグが次の読み込みで本物のタグとして取り除かれる。
+    line = line.replaceAll("&gt;", ">").replaceAll(/&lt;(?![A-Za-z/!?])/g, "<");
     line = line.replaceAll(/\uE001CS(\d+)\uE001/g, (_, i) => codeSpans[Number(i)]);
     // 空セルの余分なスペースを正規化: "|  |" → "| |"
     line = line.replaceAll(/\| {2,}(?=\|)/g, "| ");
     return normalizeCodeSpanDelimitersInLine(line);
   });
   // 画像 src のキャッシュバスター（?t=...）を除去
-  md = md.replaceAll(/(!\[[^\]]*\]\([^)?]+)\?t=\d+(\))/g, "$1$2");
+  return md.replaceAll(/(!\[[^\]]*\]\([^)?]+)\?t=\d+(\))/g, "$1$2");
+}
+
+/** tiptap-markdown の storage から markdown を取得するヘルパー */
+export function getMarkdownFromEditor(editor: Editor): string {
+  let md = getMarkdownStorage(editor).getMarkdown();
+  // ZWSP マーカーが残っていると、フェンスや行の補正パターンに一致しない。
+  md = restoreBlankLines(md);
+  md = restoreFootnoteDefinitions(md);
+  md = mapOutsideFencedCode(md, normalizeSerializedMarkdown);
+  // ```math フェンスが残っている場合に $$...$$ に変換する（フォールバック）
+  md = postprocessMathBlock(md);
   // 画像アノテーションを HTML コメントとして画像の直後に埋め込む
   md = embedImageAnnotations(editor, md);
   // GIF 設定を HTML コメントとして GIF 画像の直後に埋め込む

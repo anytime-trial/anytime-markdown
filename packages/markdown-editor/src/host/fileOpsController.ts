@@ -69,6 +69,14 @@ interface CreateFileOpsControllerOptions {
    * 過去のローカルファイル名より優先し、本コントローラを文書ファイル名の単一の真実源にする。
    */
   initialFileName?: string | null;
+  /**
+   * 保存先（ファイル名とネイティブハンドル）を次回の起動のために記憶し、起動時に復元するか（既定 true）。
+   *
+   * 記憶は同一オリジンで 1 件だけなので、前回と無関係な本文を開くホストは false にする。復元すると、
+   * 最初の上書き保存が前回のファイルを無関係な本文で置き換える。記憶もしないのは、次に前回の本文を
+   * 復元した画面が、この文書のファイルを保存先として掴むため。
+   */
+  persistSaveTarget?: boolean;
   /** 確認ダイアログ（未指定時は確認なしで続行）。 */
   confirm?: (message: string) => Promise<boolean>;
   /**
@@ -163,11 +171,11 @@ function loadStoredFileName(): FileHandle | null {
 export function createFileOpsController(
   options: CreateFileOpsControllerOptions,
 ): FileOpsController {
-  const { editor, t, provider, confirm } = options;
+  const { editor, t, provider, confirm, persistSaveTarget = true } = options;
   // 保存先。外部ソース由来の名前があればそれを採用する（復元した古いローカル名は捨てる）。
   let saveTarget: SaveTarget | null = options.initialFileName
     ? { kind: "external", name: options.initialFileName }
-    : toLocalTarget(loadStoredFileName());
+    : toLocalTarget(persistSaveTarget ? loadStoredFileName() : null);
   let dirty = false;
 
   /** 保存先がローカルなら FileHandle を返す。外部保存先では null。 */
@@ -178,6 +186,7 @@ export function createFileOpsController(
     options.onFileStateChange?.({ fileName: saveTargetName(saveTarget), isDirty: dirty });
 
   const persistTarget = (): void => {
+    if (!persistSaveTarget) return;
     const name = saveTargetName(saveTarget);
     try {
       if (name) {
@@ -285,7 +294,8 @@ export function createFileOpsController(
       // 409 競合・ネットワークエラー）なら dirty を保ち、ガードが本文を破棄しないようにする。
       const result = await options.onExternalSave(md);
       if (result === false) return;
-      setDirty(false);
+      // 応答を待つ間に本文が変わっていれば、保存したのは古い本文なので dirty を保つ
+      if (withTrailingNewline(getFullMarkdown()) === md) setDirty(false);
       options.notify?.("fileSaved");
       return;
     }

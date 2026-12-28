@@ -1,3 +1,4 @@
+import { BLANK_LINE_MARKER } from "@anytime-markdown/markdown-engine";
 import { Extension } from "@anytime-markdown/markdown-core";
 import { type EditorState, Plugin, PluginKey, Selection } from "@anytime-markdown/markdown-pm/state";
 import type { EditorView } from "@anytime-markdown/markdown-pm/view";
@@ -12,8 +13,8 @@ export interface SlashCommandState {
 
 const slashCommandPluginKey = new PluginKey("slashCommand");
 
-/** Strip zero-width spaces (U+200B) that Tiptap inserts as cursor placeholders */
-const stripZWS = (s: string) => s.replaceAll("\u200B", "");
+/** 空行保持のマーカーと、Tiptap がカーソル位置に入れる ZWSP（U+200B）を取り除く */
+const stripZWS = (s: string) => s.replaceAll(BLANK_LINE_MARKER, "").replaceAll("\u200B", "");
 
 export const SlashCommandExtension = Extension.create<{
   onStateChange: (state: SlashCommandState) => void;

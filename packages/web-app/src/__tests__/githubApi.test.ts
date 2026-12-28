@@ -16,15 +16,16 @@ beforeEach(() => {
 // ─── fetchFileContent ────────────────────────────────────────────────────────
 
 describe("fetchFileContent", () => {
-  it("ファイル内容を返す", async () => {
+  it("ファイル内容と sha を返す", async () => {
     mockFetch.mockResolvedValue({
       ok: true,
-      json: () => Promise.resolve({ content: "Hello" }),
+      json: () => Promise.resolve({ content: "Hello", sha: "opened-sha" }),
     });
     const result = await fetchFileContent("user/repo", "README.md", "main");
-    expect(result).toBe("Hello");
+    expect(result).toEqual({ content: "Hello", sha: "opened-sha" });
     expect(mockFetch).toHaveBeenCalledWith(
       expect.stringContaining("/api/github/content?"),
+      { cache: "no-store" },
     );
   });
 
@@ -41,9 +42,9 @@ describe("fetchFileContent", () => {
   it("content が undefined の場合は空文字を返す", async () => {
     mockFetch.mockResolvedValue({
       ok: true,
-      json: () => Promise.resolve({}),
+      json: () => Promise.resolve({ sha: "opened-sha" }),
     });
     const result = await fetchFileContent("user/repo", "empty.md", "main");
-    expect(result).toBe("");
+    expect(result).toEqual({ content: "", sha: "opened-sha" });
   });
 });

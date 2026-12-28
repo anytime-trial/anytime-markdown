@@ -189,3 +189,24 @@ describe('updateSection agent edit ledger', () => {
     } finally { error.mockRestore(); }
   });
 });
+
+describe('updateSectionInText: 末尾改行の無い content（全体レビュー 2026-12-28 指摘 5）', () => {
+  it('次の見出しを本文の最終行につなげない', () => {
+    const doc = '## A\ntext\n## B\nx\n';
+    expect(updateSectionInText(doc, '## A', '## A\ntext')).toBe(doc);
+  });
+
+  it('前に節がある場合も、次の見出しの前で改行する', () => {
+    const doc = '# T\n\n## A\nold\n\n## B\nx\n';
+    expect(updateSectionInText(doc, '## A', '## A\nnew')).toBe('# T\n\n## A\nnew\n## B\nx\n');
+  });
+
+  it('CRLF の文書では CRLF で改行を補う', () => {
+    const doc = '## A\r\ntext\r\n## B\r\nx\r\n';
+    expect(updateSectionInText(doc, '## A', '## A\ntext')).toBe(doc);
+  });
+
+  it('文書の最後の節では改行を足さない', () => {
+    expect(updateSectionInText('## A\nold', '## A', '## A\nnew')).toBe('## A\nnew');
+  });
+});

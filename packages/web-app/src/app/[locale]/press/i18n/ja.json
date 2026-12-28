@@ -103,8 +103,6 @@
     "markdownCaption": "記法の見本を開いた Markdown ビューア。紙面の上でそのまま読み進められる＝Anytime Markdown",
     "agentCaption": "稼働中の Claude Code セッションを並べた Agent マッピングパネル＝Anytime Agent",
     "shipped": "— shipped",
-    "partial": "— partial",
-    "planned": "— planned",
     "trailHeader": "Anytime",
     "trailHeaderEm": "Trail.",
     "markdownHeader": "Anytime",

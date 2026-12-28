@@ -27,10 +27,10 @@ describe("useEditorPage - additional coverage", () => {
   const defaultOptions = {
     isGitHubConnected: false,
     t: (key: string) => key,
-    fetchFileFn: jest.fn().mockResolvedValue("# Test content"),
+    fetchFileFn: jest.fn().mockResolvedValue({ content: "# Test content", sha: "opened-sha" }),
     fetchFn: jest.fn().mockResolvedValue({
       ok: true,
-      json: () => Promise.resolve({ commit: { sha: "abc", message: "test", author: "user", date: "2024-01-01" } }),
+      json: () => Promise.resolve({ sha: "saved-sha", commit: { sha: "abc", message: "test", author: "user", date: "2024-01-01" } }),
     }) as any,
   };
 
@@ -161,7 +161,8 @@ describe("useEditorPage - additional coverage", () => {
     renderHook(() =>
       useEditorPage({ ...defaultOptions, isGitHubConnected: true })
     );
-    expect(localStorage.getItem("anytime-markdown-content")).toBeNull();
+    // 下書きを消すと既定の案内文が出るため、空の下書きを書いて空のエディタから始める
+    expect(localStorage.getItem("anytime-markdown-content")).toBe("");
   });
 
   it("provides fileSystemProvider", () => {
@@ -184,19 +185,19 @@ describe("useEditorPage - additional coverage", () => {
   });
 
   it("skips ssoContentCleared when already cleared", () => {
-    sessionStorage.setItem("ssoContentCleared", "1");
+    localStorage.setItem("ssoContentCleared", "1");
     localStorage.setItem("anytime-markdown-content", "some content");
     renderHook(() =>
       useEditorPage({ ...defaultOptions, isGitHubConnected: true })
     );
     expect(localStorage.getItem("anytime-markdown-content")).toBe("some content");
-    sessionStorage.removeItem("ssoContentCleared");
+    localStorage.removeItem("ssoContentCleared");
   });
 
   it("handleExternalSave with successful response", async () => {
     const mockFetch = jest.fn().mockResolvedValue({
       ok: true,
-      json: () => Promise.resolve({ commit: { sha: "abc", message: "saved", author: "user", date: "2025-01-01" } }),
+      json: () => Promise.resolve({ sha: "saved-sha", commit: { sha: "abc", message: "saved", author: "user", date: "2025-01-01" } }),
     });
     const { result } = renderHook(() =>
       useEditorPage({ ...defaultOptions, fetchFn: mockFetch })

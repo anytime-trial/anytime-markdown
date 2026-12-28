@@ -1,6 +1,6 @@
 {
   "name": "@anytime-trial/spreadsheet-core",
-  "version": "0.8.5",
+  "version": "0.8.6",
   "description": "Spreadsheet data model and operations with no DOM dependency.",
   "license": "MIT",
   "private": true,

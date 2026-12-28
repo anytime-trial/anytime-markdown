@@ -733,20 +733,6 @@
     white-space: nowrap;
 }
 
-/*
- * ラベル文言に加えた視覚差（色のみに依存させない補助）。
- * ダークでは --ink と --ink-faded が同値のため、partial は色ではなく太さで planned と分ける。
- */
-.briefingVerdict[data-status='shipped'] {
-    color: var(--vermilion);
-    font-weight: 600;
-}
-
-.briefingVerdict[data-status='partial'] {
-    color: var(--ink);
-    font-weight: 600;
-}
-
 /* ── Briefing ────────────── */
 .briefingWithEmbed {
     padding: 36px var(--gutter);
@@ -926,35 +912,6 @@
     display: flex;
     gap: 12px;
     flex-wrap: wrap;
-}
-
-/* ── Briefing (Roadmap variant: 複数列・埋め込み無し) ──── */
-.briefingRoadmapSection {
-    padding: 36px var(--gutter);
-    border-bottom: var(--rule-bold) solid var(--ink);
-    display: flex;
-    flex-direction: column;
-    gap: 24px;
-    scroll-margin-top: 120px;
-}
-
-.briefingListGrid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-    gap: 0 48px;
-    list-style: none;
-    padding: 0;
-    margin: 0;
-    border-top: var(--rule-bold) solid var(--ink);
-}
-
-.briefingListGrid li {
-    display: grid;
-    grid-template-columns: 24px 1fr;
-    gap: 3px 8px;
-    padding: 14px 0;
-    border-bottom: var(--rule-thin) solid var(--ink-light);
-    align-items: start;
 }
 
 /* ── Process flow (開発プロセスの簡略フロー図) ────────── */

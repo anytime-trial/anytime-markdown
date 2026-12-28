@@ -1,5 +1,11 @@
 # Change Log
 
+## [0.5.4] - 2026-12-28
+
+### Fixed
+
+- When VS Code rejects a write, the extension now reports that the diagram was not saved. Previously it was shown as saved.
+
 ## [0.5.3] - 2026-12-21
 
 ### Fixed

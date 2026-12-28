@@ -203,9 +203,9 @@ describe("preserveBlankLines", () => {
   test("3つ以上の改行を ZWSP マーカー段落に変換する", () => {
     const input = "text1\n\n\n\ntext2";
     const result = preserveBlankLines(input);
-    expect(result).toContain("\u200B");
+    expect(result).toContain("\u200B\u2060");
     // 標準の段落区切り \n\n + ZWSP段落 2つ
-    expect(result).toBe("text1\n\n\u200B\n\n\u200B\n\ntext2");
+    expect(result).toBe("text1\n\n\u200B\u2060\n\n\u200B\u2060\n\ntext2");
   });
 
   test("2つの改行（通常の段落区切り）はそのまま", () => {
@@ -266,11 +266,11 @@ describe("preserveBlankLines", () => {
 
   test("リスト前後の tight transition に ZWNJ マーカーを付与する", () => {
     // 非リスト → リスト（空行なし）
-    expect(preserveBlankLines("テキスト\n- リスト")).toBe("テキスト\u200C\n- リスト");
+    expect(preserveBlankLines("テキスト\n- リスト")).toBe("テキスト\u200C\u2060\n- リスト");
     // 見出し → リスト（空行なし）
-    expect(preserveBlankLines("# 見出し\n- リスト")).toBe("# 見出し\u200C\n- リスト");
+    expect(preserveBlankLines("# 見出し\n- リスト")).toBe("# 見出し\u200C\u2060\n- リスト");
     // リスト → 非リスト（空行なし）
-    expect(preserveBlankLines("- リスト\nテキスト")).toBe("- リスト\u200C\nテキスト");
+    expect(preserveBlankLines("- リスト\nテキスト")).toBe("- リスト\u200C\u2060\nテキスト");
     // 空行ありの場合はマーカーなし
     expect(preserveBlankLines("テキスト\n\n- リスト")).toBe("テキスト\n\n- リスト");
   });
@@ -278,7 +278,7 @@ describe("preserveBlankLines", () => {
 
 describe("restoreBlankLines", () => {
   test("ZWSP マーカーを除去して空行を復元する", () => {
-    const input = "text1\n\n\u200B\n\n\u200B\n\ntext2";
+    const input = "text1\n\n\u200B\u2060\n\n\u200B\u2060\n\ntext2";
     expect(restoreBlankLines(input)).toBe("text1\n\n\n\ntext2");
   });
 

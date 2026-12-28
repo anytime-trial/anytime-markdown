@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.31.1] - 2026-12-28
+
+### Fixed
+
+- Writing to a linked file or from the note graph now keeps the character encoding and line endings of files that are not open. Previously they were always written as UTF-8, which garbled Shift_JIS files and changed CRLF to LF.
+- A linked file that cannot be read with the configured encoding without losing characters is no longer shown or edited. The reason is displayed instead.
+- A failure to save a linked file is no longer reported as a success.
+- In the bundled MCP server (mcp-markdown), `update_section` no longer joins the next heading to the new content when the content does not end with a line break.
+- In the bundled MCP server, `format_markdown` no longer removes hard line breaks in list items and block quotes.
+
+### Editor Core (markdown-editor / markdown-rich-editor)
+
+- Text such as `a<b` no longer causes the text after it to be dropped on load. Tags written as text, such as `&lt;b&gt;`, stay text.
+- Saving no longer rewrites the content of code blocks. Blocks fenced with `~~~`, blocks that contain shorter fences, and unclosed blocks are handled as code. A block whose content includes a fence line is saved with a longer fence.
+- Zero-width characters in the original text are no longer removed on save.
+- A `\` followed by `n` in a comment, as in `C:\new`, no longer turns into a line break when the file is reopened.
+
 ## [1.31.0] - 2026-12-27
 
 ### Added

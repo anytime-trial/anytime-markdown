@@ -1,6 +1,6 @@
 {
   "name": "@anytime-trial/spreadsheet-viewer",
-  "version": "0.8.5",
+  "version": "0.8.6",
   "description": "Framework-free spreadsheet viewer and editor UI with a web component.",
   "license": "MIT",
   "private": true,

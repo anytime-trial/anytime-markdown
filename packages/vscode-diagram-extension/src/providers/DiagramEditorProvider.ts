@@ -16,6 +16,11 @@ function currentLocale(): Locale {
 	return resolveLocale(undefined, vscode.env.language);
 }
 
+const SAVE_REJECTED = {
+	en: 'VS Code rejected the change, so the diagram was not saved. Check that the file is not read-only, then save again.',
+	ja: 'VS Code が変更を受け付けなかったため、図を保存できませんでした。読み取り専用でないことを確かめて、もう一度保存してください。',
+} as const;
+
 function fullDocumentRange(document: vscode.TextDocument): vscode.Range {
 	return new vscode.Range(0, 0, document.lineCount, 0);
 }
@@ -110,7 +115,10 @@ export class DiagramEditorProvider implements vscode.CustomTextEditorProvider {
 						edit.replace(document.uri, fullDocumentRange(document), json);
 						webviewEditDepth += 1;
 						try {
-							await vscode.workspace.applyEdit(edit);
+							// 拒否されても例外は投げられず false が返る
+							if (!(await vscode.workspace.applyEdit(edit))) {
+								throw new Error(SAVE_REJECTED[currentLocale()]);
+							}
 						} finally {
 							webviewEditDepth -= 1;
 						}

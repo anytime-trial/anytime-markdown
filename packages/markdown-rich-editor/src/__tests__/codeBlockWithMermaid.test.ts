@@ -87,6 +87,16 @@ describe("CodeBlockWithMermaid (codeBlockWithMermaid)", () => {
       expect(output).toContain("```\n");
     });
 
+    it("本文の六つのバッククォートより長い開始・終了フェンスを使う", () => {
+      const storage = getStorage(CodeBlockWithMermaid);
+      const state = createMockSerializerState();
+      const content = "before\n``````\nafter";
+
+      storage.markdown.serialize(state, { attrs: { language: "text" }, textContent: content });
+
+      expect(state.output).toBe(["```````text", content, "```````", "", ""].join("\n"));
+    });
+
     it("serializes code block with null language", () => {
       const storage = getStorage(CodeBlockWithMermaid);
       const state = createMockSerializerState();

@@ -1,6 +1,6 @@
 import type { SheetAdapter, SheetSnapshot } from '@anytime-trial/spreadsheet-viewer';
 import { parseCsv, serializeCsv } from '@anytime-trial/spreadsheet-viewer';
-import { getVscodeApi } from './vscodeApi';
+import { postEdit } from './vscodeApi';
 
 const EMPTY: SheetSnapshot = { cells: [['']], alignments: [[null]], range: { rows: 1, cols: 1 } };
 
@@ -16,12 +16,11 @@ export function createVSCodeSheetAdapter(
   const sendEdit = (next: SheetSnapshot): void => {
     snapshot = next;
     notify();
-    const api = getVscodeApi();
     if (format === 'sheet') {
-      api.postMessage({ type: 'edit', snapshot: next });
+      postEdit({ snapshot: next });
     } else {
       const delimiter = format === 'csv' ? ',' : '\t';
-      api.postMessage({ type: 'edit', text: serializeCsv(next, { delimiter }) });
+      postEdit({ text: serializeCsv(next, { delimiter }) });
     }
   };
 

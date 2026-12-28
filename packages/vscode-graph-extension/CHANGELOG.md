@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [1.3.8] - 2026-12-28
+
+### Fixed
+
+- When VS Code rejects a write to a co-occurrence network, the extension now reports that it was not saved. Previously nothing was shown.
+
 ## [1.3.7] - 2026-12-26
 
 ### Changed
