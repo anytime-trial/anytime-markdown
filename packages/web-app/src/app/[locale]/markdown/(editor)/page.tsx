@@ -65,6 +65,7 @@ export default function Page() {
 
 function EditorPage() {
   const t = useTranslations('Common');
+  const editorT = useTranslations('Editor');
   const searchParams = useSearchParams();
   const driveOpenState = searchParams.get('state');
   // チケット本文の GitHub .md リンク等が付与する直接オープンクエリ（`?gh=&branch=&path=&mode=`）
@@ -104,12 +105,12 @@ function EditorPage() {
   const {
     externalContent, externalFileName,
     externalCompareContent, editorKey,
-    saveSnackbar, ssoSnackbar, driveConflict, hasDriveFile, handleSaveTargetChange,
+    saveSnackbar, ssoSnackbar, driveConflict, githubConflict, hasDriveFile, handleSaveTargetChange,
     commitMessageDialog, externalSaveKind, githubDoc,
     handleGitHubOpenFile, handleExternalSave,
     handleCompareModeChange,
     handleContentChange, setSsoSnackbar, setSaveSnackbar, fileSystemProvider,
-    handleDriveOpen, handleDriveConflictOverwrite, handleDriveConflictCancel,
+    handleDriveOpen, handleSaveConflictOverwrite, handleSaveConflictCancel,
     driveSaveAsDialog, handleSaveToDriveClick, handleSaveToDriveConfirm, handleSaveToDriveCancel,
     handleCommitMessageConfirm, handleCommitMessageCancel,
   } = useEditorPage({ isGitHubConnected, t, driveOpenState, githubOpenRequest, confirmDiscardDraft });
@@ -253,9 +254,10 @@ function EditorPage() {
         onCancel={handleSaveToDriveCancel}
       />
       <DriveConflictDialog
-        open={!!driveConflict}
-        onOverwrite={handleDriveConflictOverwrite}
-        onCancel={handleDriveConflictCancel}
+        open={!!driveConflict || githubConflict}
+        title={githubConflict ? editorT('githubConflictTitle') : undefined}
+        onOverwrite={handleSaveConflictOverwrite}
+        onCancel={handleSaveConflictCancel}
       />
       <CommitMessageDialog
         open={!!commitMessageDialog}

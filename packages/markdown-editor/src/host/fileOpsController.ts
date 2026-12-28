@@ -294,7 +294,8 @@ export function createFileOpsController(
       // 409 競合・ネットワークエラー）なら dirty を保ち、ガードが本文を破棄しないようにする。
       const result = await options.onExternalSave(md);
       if (result === false) return;
-      setDirty(false);
+      // 応答を待つ間に本文が変わっていれば、保存したのは古い本文なので dirty を保つ
+      if (withTrailingNewline(getFullMarkdown()) === md) setDirty(false);
       options.notify?.("fileSaved");
       return;
     }

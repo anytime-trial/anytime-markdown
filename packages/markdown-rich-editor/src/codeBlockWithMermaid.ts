@@ -8,6 +8,7 @@ import {
   installEmbedFenceRenderer,
   type MarkdownItLike,
 } from "@anytime-markdown/markdown-editor";
+import { fenceFor } from "@anytime-markdown/markdown-engine";
 
 interface MarkdownSerializerState {
   write: (text: string) => void;
@@ -88,10 +89,11 @@ export const CodeBlockWithMermaid = CodeBlockLowlight.extend<CodeBlockWithMermai
             state.write("$$");
             state.closeBlock(node);
           } else {
-            state.write(`\`\`\`${node.attrs.language || ""}\n`);
+            const fence = fenceFor(node.textContent);
+            state.write(`${fence}${node.attrs.language || ""}\n`);
             state.text(node.textContent, false);
             state.ensureNewLine();
-            state.write("```");
+            state.write(fence);
             state.closeBlock(node);
           }
         },

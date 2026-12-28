@@ -161,6 +161,23 @@ describe("fileOpsController — 未保存ガード", () => {
     expect(ops.isDirty()).toBe(false);
   });
 
+  it("外部保存の応答を待つ間に本文が変わったら、dirty を保つ", async () => {
+    const serializer = jest.requireMock("../utils/markdownSerializer") as { getMarkdownFromEditorSafe: jest.Mock };
+    let respond: (ok: boolean) => void = () => undefined;
+    const onExternalSave = jest.fn(() => new Promise<boolean>((resolve) => { respond = resolve; }));
+    const ops = createOps({ onExternalSave });
+    ops.markDirty();
+
+    const saving = ops.saveFile();
+    await Promise.resolve();
+    serializer.getMarkdownFromEditorSafe.mockReturnValue("edited while saving");
+    respond(true);
+    await saving;
+    serializer.getMarkdownFromEditorSafe.mockReturnValue("body");
+
+    expect(ops.isDirty()).toBe(true);
+  });
+
   it("外部保存が true を解決したら続行する", async () => {
     const confirmSave = jest.fn(() => Promise.resolve("save" as const));
     const onExternalSave = jest.fn(() => Promise.resolve(true));

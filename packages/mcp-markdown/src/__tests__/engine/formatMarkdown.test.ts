@@ -171,3 +171,20 @@ describe('formatMarkdown (pure)', () => {
     });
   });
 });
+
+describe('formatMarkdown: リストと引用の中の強制改行（全体レビュー 2026-12-28 指摘 10）', () => {
+  it('リスト項目の行末の半角スペース 2 つを残す', () => {
+    const md = '- foo  \n  bar\n';
+    expect(formatMarkdown(md).result).toBe(md);
+  });
+
+  it('引用の行末の半角スペース 2 つを残す', () => {
+    const md = '> a  \n> b\n';
+    expect(formatMarkdown(md).result).toBe(md);
+  });
+
+  it('リストと引用でも、3 つ以上の行末スペースは 2 つにそろえ、1 つは取り除く', () => {
+    expect(formatMarkdown('- foo    \n  bar \n').result).toBe('- foo  \n  bar\n');
+    expect(formatMarkdown('> a \n> b\n').result).toBe('> a\n> b\n');
+  });
+});

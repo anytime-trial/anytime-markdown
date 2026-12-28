@@ -113,6 +113,18 @@ describe("GET /api/github/content", () => {
     expect(JSON.parse(res.body)).toEqual({ content: "Hello World" });
   });
 
+  it("単一ファイルの本文と同じ版の sha を返す", async () => {
+    mockGetGitHubToken.mockResolvedValue("test-token");
+    mockFetchWithRetry.mockResolvedValue({
+      ok: true,
+      json: async () => ({ content: Buffer.from("本文").toString("base64"), sha: "opened-sha" }),
+    });
+
+    const req = createRequest({ repo: "user/repo", path: "README.md", ref: "main" });
+    const res = (await callGET(req)) as unknown as MockRes;
+    expect(JSON.parse(res.body)).toEqual({ content: "本文", sha: "opened-sha" });
+  });
+
   it("content が null の場合は空文字を返す", async () => {
     mockGetGitHubToken.mockResolvedValue("test-token");
     mockFetchWithRetry.mockResolvedValue({
@@ -175,8 +187,6 @@ describe("GET /api/github/content", () => {
 describe("PUT /api/github/content", () => {
   it("ファイルを作成する", async () => {
     mockGetGitHubToken.mockResolvedValue("test-token");
-    // sha 自動取得: 404 = 新規ファイル
-    mockFetchWithRetry.mockResolvedValueOnce({ ok: false, status: 404 });
     mockFetchWithRetry.mockResolvedValueOnce({
       ok: true,
       json: () =>
@@ -198,15 +208,36 @@ describe("PUT /api/github/content", () => {
     expect(body.path).toBe("new.md");
     expect(body.sha).toBe("abc123");
     expect(body.commit.sha).toBe("c1");
+    expect(mockFetchWithRetry).toHaveBeenCalledTimes(1);
+    const { method, body: payload } = mockFetchWithRetry.mock.calls[0][1];
+    expect(method).toBe("PUT");
+    expect(JSON.parse(payload)).not.toHaveProperty("sha");
   });
 
-  it("既存ファイル更新時に sha を自動取得する", async () => {
+  it.each([409, 422])("sha 無しで既存ファイルへの PUT が %i のとき最新 sha を取得せず競合を返す", async (status) => {
     mockGetGitHubToken.mockResolvedValue("test-token");
-    // sha 自動取得: 200 = 既存ファイル
-    mockFetchWithRetry.mockResolvedValueOnce({
-      ok: true,
-      json: () => Promise.resolve({ sha: "existing-sha" }),
+    mockFetchWithRetry.mockImplementation(async (_url, init) =>
+      init.method === "PUT"
+        ? { ok: false, status, json: async () => ({ message: "sha required" }) }
+        : { ok: true, json: async () => ({ sha: "existing-sha" }) },
+    );
+
+    const req = createBodyRequest({
+      repo: "user/repo",
+      path: "existing.md",
+      content: "Updated",
+      branch: "main",
     });
+    const res = (await callPUT(req)) as unknown as MockRes;
+    expect(res.status).toBe(409);
+    expect(mockFetchWithRetry).toHaveBeenCalledTimes(1);
+    const { method, body } = mockFetchWithRetry.mock.calls[0][1];
+    expect(method).toBe("PUT");
+    expect(JSON.parse(body)).not.toHaveProperty("sha");
+  });
+
+  it("開いた時点の sha で更新し新しいファイルの sha を返す", async () => {
+    mockGetGitHubToken.mockResolvedValue("test-token");
     mockFetchWithRetry.mockResolvedValueOnce({
       ok: true,
       json: () =>
@@ -221,14 +252,16 @@ describe("PUT /api/github/content", () => {
       path: "existing.md",
       content: "Updated",
       branch: "main",
+      sha: "opened-sha",
     });
     const res = (await callPUT(req)) as unknown as MockRes;
     expect(res.status).toBe(200);
-
-    // PUT リクエストに sha が含まれることを確認
-    const putCall = mockFetchWithRetry.mock.calls[1];
+    expect(JSON.parse(res.body).sha).toBe("new-sha");
+    expect(mockFetchWithRetry).toHaveBeenCalledTimes(1);
+    const putCall = mockFetchWithRetry.mock.calls[0];
+    expect(putCall[1].method).toBe("PUT");
     const putBody = JSON.parse(putCall[1].body);
-    expect(putBody.sha).toBe("existing-sha");
+    expect(putBody.sha).toBe("opened-sha");
   });
 
   it("未認証の場合は 401 を返す", async () => {
@@ -247,7 +280,6 @@ describe("PUT /api/github/content", () => {
 
   it("GitHub API エラーの場合はエラーメッセージを返す", async () => {
     mockGetGitHubToken.mockResolvedValue("test-token");
-    mockFetchWithRetry.mockResolvedValueOnce({ ok: false, status: 404 }); // sha 取得
     mockFetchWithRetry.mockResolvedValueOnce({
       ok: false,
       status: 422,
@@ -259,6 +291,7 @@ describe("PUT /api/github/content", () => {
       path: "test.md",
       content: "x",
       branch: "main",
+      sha: "opened-sha",
     });
     const res = (await callPUT(req)) as unknown as MockRes;
     expect(res.status).toBe(422);
@@ -308,17 +341,21 @@ describe("/api/github/content: 別の GitHub API への誘導を防ぐ（レビ�
     expect(calledUrl.searchParams.get("per_page")).toBeNull();
   });
 
-  test("PUT の sha 取得で branch をクエリ値として符号化する", async () => {
+  test("PUT の 409 後に branch を符号化して最新 sha を取得し、再 PUT せず競合を返す", async () => {
     mockGetGitHubToken.mockResolvedValue("tok");
     mockFetchWithRetry
-      .mockResolvedValueOnce({ ok: false, json: async () => ({}) })
-      .mockResolvedValueOnce({ ok: true, json: async () => ({}) });
+      .mockResolvedValueOnce({ ok: false, status: 409, json: async () => ({ message: "sha mismatch" }) })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ sha: "latest-sha" }) });
     const { PUT } = await load();
-    await PUT(makeReq("http://localhost/api/github/content", {
+    const res = await PUT(makeReq("http://localhost/api/github/content", {
       method: "PUT",
-      body: JSON.stringify({ repo: "o/r", path: "a.md", content: "x", branch: "dev&x=1" }),
+      body: JSON.stringify({ repo: "o/r", path: "a.md", content: "x", branch: "dev&x=1", sha: "opened-sha" }),
     }));
-    const calledUrl = new URL(String(mockFetchWithRetry.mock.calls[0][0]));
+    expect(res.status).toBe(409);
+    expect(JSON.parse((res as unknown as MockRes).body)).toEqual({ error: "sha mismatch", sha: "latest-sha" });
+    expect(mockFetchWithRetry).toHaveBeenCalledTimes(2);
+    expect(mockFetchWithRetry.mock.calls.map(([, init]) => init?.method ?? "GET")).toEqual(["PUT", "GET"]);
+    const calledUrl = new URL(String(mockFetchWithRetry.mock.calls[1][0]));
     expect(calledUrl.searchParams.get("ref")).toBe("dev&x=1");
     expect(calledUrl.searchParams.get("x")).toBeNull();
   });

@@ -13,18 +13,16 @@ import {
 import { useTranslations } from "next-intl";
 import type { FC } from "react";
 
-/**
- * Google Drive 保存時に headRevisionId 不一致（他所での更新）を検知した場合の確認ダイアログ。
- * 「上書きして保存」を選ぶと最新の headRevisionId で再 PUT を行う（呼び出し側の責務）。
- */
 interface DriveConflictDialogProps {
   open: boolean;
+  title?: string;
   onOverwrite: () => void;
   onCancel: () => void;
 }
 
 export const DriveConflictDialog: FC<Readonly<DriveConflictDialogProps>> = ({
   open,
+  title,
   onOverwrite,
   onCancel,
 }) => {
@@ -35,7 +33,7 @@ export const DriveConflictDialog: FC<Readonly<DriveConflictDialogProps>> = ({
       <DialogTitle sx={{ fontSize: "0.95rem" }}>
         <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
           <CloudOffOutlinedIcon sx={{ fontSize: 20, color: "warning.main" }} />
-          {t("driveConflictTitle")}
+          {title ?? t("driveConflictTitle")}
         </Box>
       </DialogTitle>
       <DialogContent>

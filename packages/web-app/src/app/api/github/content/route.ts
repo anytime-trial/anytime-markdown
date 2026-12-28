@@ -64,15 +64,16 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     );
   }
   // Single file: decode base64 content
-  const raw = (data as { content?: string | null }).content;
+  const { content: raw, sha } = data as { content?: string | null; sha?: string };
   const content = raw ? Buffer.from(raw, "base64").toString("utf-8") : "";
+  // sha は保存時の版の照合に使う。キャッシュした古い版を返すと、自分の保存の後でも競合になる
   return NextResponse.json(
-    { content },
-    { headers: { "Cache-Control": "private, max-age=60" } },
+    { content, sha },
+    { headers: { "Cache-Control": "no-store" } },
   );
 }
 
-/** Create a new file via GitHub Contents API (PUT) */
+/** GitHub Contents API でファイルを作成、または指定された版を更新する。 */
 export async function PUT(request: NextRequest): Promise<NextResponse> {
   const token = await getGitHubToken();
   if (!token) {
@@ -95,49 +96,50 @@ export async function PUT(request: NextRequest): Promise<NextResponse> {
     return NextResponse.json({ error: "Invalid or missing params" }, { status: 400 });
   }
 
-  // 既存ファイル更新時: sha が未指定なら自動取得
-  let fileSha = sha;
-  if (!fileSha && content != null) {
-    const shaUrl = new URL(contentsUrl);
-    if (branch) shaUrl.searchParams.set("ref", branch);
-    const getRes = await fetchWithRetry(
-      shaUrl.toString(),
-      {
-        headers: {
-          Authorization: `Bearer ${token}`,
-          Accept: "application/vnd.github.v3+json",
-        },
-      },
-    );
-    if (getRes.ok) {
-      const fileData = (await getRes.json()) as { sha?: string };
-      fileSha = fileData.sha;
-    }
-  }
+  const headers = {
+    Authorization: `Bearer ${token}`,
+    Accept: "application/vnd.github.v3+json",
+  };
 
+  // sha を省略するのは新規作成時だけ。最新 sha を補うと編集中の他者の変更を上書きしてしまう。
   const res = await fetchWithRetry(
     contentsUrl.toString(),
     {
       method: "PUT",
       headers: {
-        Authorization: `Bearer ${token}`,
-        Accept: "application/vnd.github.v3+json",
+        ...headers,
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        message: message ?? (fileSha ? `Update ${path}` : `Create ${path}`),
+        message: message ?? (sha ? `Update ${path}` : `Create ${path}`),
         content: Buffer.from(content ?? "").toString("base64"),
-        ...(fileSha ? { sha: fileSha } : {}),
+        ...(sha ? { sha } : {}),
         ...(branch ? { branch } : {}),
       }),
     },
   );
   if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    return NextResponse.json(
-      { error: (err as { message?: string }).message ?? "GitHub API error" },
-      { status: res.status },
-    );
+    const err = await res.json().catch(() => null) as { message?: string } | null;
+    const error = err?.message ?? "GitHub API error";
+    if (!sha && (res.status === 409 || res.status === 422)) {
+      return NextResponse.json({ error }, { status: 409 });
+    }
+    if (res.status === 409) {
+      const shaUrl = new URL(contentsUrl);
+      if (branch) shaUrl.searchParams.set("ref", branch);
+      let latestSha: string | null = null;
+      try {
+        const latest = await fetchWithRetry(shaUrl.toString(), { headers });
+        if (latest.ok) {
+          const file = await latest.json() as { sha?: string };
+          latestSha = file.sha ?? null;
+        }
+      } catch (cause) {
+        console.warn("GitHub の競合後に最新 sha を取得できませんでした", cause);
+      }
+      return NextResponse.json({ error, sha: latestSha }, { status: 409 });
+    }
+    return NextResponse.json({ error }, { status: res.status });
   }
   const data = await res.json() as {
     content?: { path?: string; sha?: string };

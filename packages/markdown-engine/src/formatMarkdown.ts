@@ -125,6 +125,9 @@ function tokenize(body: string, lineOffset: number): Unit[] {
   return units;
 }
 
+/** 行末の半角スペース 2 つが強制改行になり得る行の種類 */
+const HARD_BREAK_GROUPS: ReadonlySet<GroupKind> = new Set<GroupKind>(["para", "cont", "list", "quote"]);
+
 /** テキスト行の自動修正（インデントのタブ→4スペース・行末空白・テーブルパイプ）。 */
 function transformTextLine(line: string, group: GroupKind, counts: Record<string, number>): string {
   let out = line;
@@ -136,10 +139,10 @@ function transformTextLine(line: string, group: GroupKind, counts: Record<string
     counts.listIndent++;
   }
 
-  // trailingWs: 行末空白を除去。ただしハードブレークを取り得る本文行（para/cont）でのみ
+  // trailingWs: 行末空白を除去。ただしハードブレークを取り得る行（段落・継続行・リスト項目・引用）でのみ
   // 2 スペース以上のハードブレークを 2 に正規化して保持する。見出し・テーブル等では完全除去。
   if (/[ \t]+$/.test(out)) {
-    const canHardBreak = group === "para" || group === "cont";
+    const canHardBreak = HARD_BREAK_GROUPS.has(group);
     const hardBreak = canHardBreak && / {2,}$/.test(out) && out.trim() !== "";
     const stripped = out.replace(/[ \t]+$/, "");
     const next = hardBreak ? stripped + "  " : stripped;

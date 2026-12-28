@@ -284,11 +284,11 @@ describe("脚注定義行（preserveBlankLines）", () => {
   test("連続する脚注定義行にハードブレイクを付けず、tight transition マーカー付きの空行で別段落に分ける", () => {
     const out = preserveBlankLines("\\[^1]: a\n\\[^2]: b\n\\[^3]: c");
     expect(out).not.toMatch(/\\\n/);
-    expect(out).toBe("\\[^1]: a‌\n\n\\[^2]: b‌\n\n\\[^3]: c");
+    expect(out).toBe("\\[^1]: a\u200C\u2060\n\n\\[^2]: b\u200C\u2060\n\n\\[^3]: c");
   });
 
   test("エスケープ前の [^id]: 形式でも同様に扱う", () => {
-    expect(preserveBlankLines("[^1]: a\n[^2]: b")).toBe("[^1]: a‌\n\n[^2]: b");
+    expect(preserveBlankLines("[^1]: a\n[^2]: b")).toBe("[^1]: a\u200C\u2060\n\n[^2]: b");
   });
 
   test("定義行の直後のインデント行は同一ブロックの継続として扱う", () => {
