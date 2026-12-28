@@ -69,7 +69,8 @@ export function parseCommentData(md: string): {
     const parsed = parseCommentLine(trimmed);
     if (!parsed) continue;
 
-    const unescaped = parsed.text.replaceAll(String.raw`\n`, "\n").replaceAll(String.raw`\\`, "\\");
+    // 1 回の走査で左から戻す。`\n` を先に全置換すると、`\\` の 2 文字目と後ろの n を改行と読み違える
+    const unescaped = parsed.text.replaceAll(/\\([\\n])/g, (_, c: string) => (c === "n" ? "\n" : "\\"));
     comments.set(parsed.id, { id: parsed.id, text: unescaped, resolved: parsed.resolved, createdAt: parsed.createdAt });
   }
 
