@@ -6,9 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.62.3] - 2026-12-28
+
 ### Removed
 
 - Removed the "将来対応" (roadmap) section of Anytime Trail from the landing page.
+
+### Fixed
+
+- Saving to GitHub no longer overwrites a commit that someone else made after you opened the file. A conflict dialog is shown, and the file is overwritten only if you choose to.
+- Text written while connected to GitHub without selecting a file is no longer lost on reload or when another tab is opened.
+- Edits made while a save to GitHub or Google Drive is in progress are kept as unsaved changes.
+- Reopening a file right after saving it to GitHub no longer returns the old content.
+- Text such as `a<b` no longer causes the text after it to be dropped on load. Tags written as text, such as `&lt;b&gt;`, stay text.
+- Saving no longer rewrites the content of code blocks. Blocks fenced with `~~~`, blocks that contain shorter fences, and unclosed blocks are handled as code. A block whose content includes a fence line is saved with a longer fence.
+- Zero-width characters in the original text are no longer removed on save.
+- A `\` followed by `n` in a comment, as in `C:\new`, no longer turns into a line break when the file is reopened.
 
 ## [0.62.2] - 2026-12-27
 

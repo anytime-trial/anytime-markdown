@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.3.8] - 2026-12-28
+
+### Changed
+
+- Version sync with the graph extension only. No functional changes.
+
 ## [1.3.3] - 2026-10-03
 
 ### Changed
