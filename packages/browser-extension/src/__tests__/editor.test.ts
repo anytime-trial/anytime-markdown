@@ -27,6 +27,7 @@ let quota: number;
 let failure: string | null;
 let held: string[];
 let onQuery: () => void;
+let exclusive: Map<string, Promise<unknown>>;
 /** 保存領域の全件を読んだ直後に、別のタブが動いたことにする。 */
 let onReadAll: () => void;
 const notice = () => document.querySelector('[role="alert"]')?.textContent ?? null;
@@ -81,11 +82,20 @@ beforeEach(() => {
   quota = Infinity;
   held = [];
   onQuery = () => undefined;
+  exclusive = new Map();
   onReadAll = () => undefined;
   failure = null;
   installChrome();
   Object.defineProperty(navigator, "locks", { configurable: true, value: {
-    request: async (name: string, options: { ifAvailable?: boolean }, run: (lock: unknown) => unknown) => {
+    request: async (name: string, ...rest: unknown[]) => {
+      const run = rest.at(-1) as (lock: unknown) => unknown;
+      const options = (rest.length > 1 ? rest[0] : {}) as { mode?: string; ifAvailable?: boolean };
+      // 下書きを開いている間の共有ロックと違い、排他ロックは前の処理が終わるまで待つ
+      if (!options.mode && !options.ifAvailable) {
+        const turn = (exclusive.get(name) ?? Promise.resolve()).then(() => run({}));
+        exclusive.set(name, turn.catch(() => undefined));
+        return turn;
+      }
       if (options.ifAvailable) return run(held.includes(name) ? null : {});
       held.push(name);
       return run({});
@@ -292,4 +302,27 @@ it("取り込みを保存できたら、溢れた古い下書きを消す。直�
   expect(draftKeys()).toHaveLength(21);
   expect(store).toHaveProperty(["anytime-markdown:draft:0"]);
   expect(store).not.toHaveProperty(["anytime-markdown:draft:1"]);
+});
+
+it("空きを調べた直後に別のタブが保存しようとしても、下書きだけが消えることはない", async () => {
+  arrangeClosedDrafts();
+  const other = "anytime-markdown:draft:other";
+  store[other] = { value: "", updatedAt: 9 };
+  held.push(other);
+  const el = await launch("");
+  const withoutClosed = Object.fromEntries(Object.entries(store).filter(([key]) => !CLOSED.includes(key)));
+  quota = JSON.stringify(store).length + 500;
+  // 閉じた下書きをすべて消すと、ちょうど 100 文字だけ余る原稿
+  const text = "y".repeat(quota - JSON.stringify({ ...withoutClosed, [LAST]: "" }).length - 100);
+  onReadAll = () => {
+    onReadAll = () => undefined;
+    // 別のタブの自動保存。先に書かれると、原稿の場所が足りなくなる
+    const write = async () => {
+      const next = { ...store, [other]: { value: "x".repeat(400), updatedAt: 10 } };
+      if (JSON.stringify(next).length <= quota) store = next;
+    };
+    void navigator.locks.request("anytime-markdown:save", write);
+  };
+  await edit(el, text);
+  expect(store[LAST]).toBe(text);
 });

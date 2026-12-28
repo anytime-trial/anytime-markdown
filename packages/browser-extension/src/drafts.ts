@@ -140,16 +140,31 @@ export async function pruneDrafts(storage: StorageArea): Promise<void> {
   }
 }
 
+/** 保存をタブの間で 1 件ずつにするロックの名前。 */
+const SAVE_LOCK = "anytime-markdown:save";
+
 /**
- * 保存する。容量超過のときだけ、開いていない下書きを古い順に 1 件ずつ消してやり直す。
- * 消せる下書きを先に確保し、すべて消しても入らないなら何も消さずに諦める。
+ * 保存する。空きを調べてから書くまでの間に別のタブが書き込むと、下書きを消しても入らなくなるので、
+ * 保存はタブの間で 1 件ずつ行う。
  */
 export async function saveMakingRoom(
   storage: StorageArea,
   items: Record<string, unknown>,
 ): Promise<boolean> {
+  if (!navigator.locks) return (await setItems(storage, items)) === "saved";
+  return navigator.locks.request(SAVE_LOCK, () => saveLocked(storage, items));
+}
+
+/**
+ * 保存する。容量超過のときだけ、開いていない下書きを古い順に 1 件ずつ消してやり直す。
+ * 消せる下書きを先に確保し、すべて消しても入らないなら何も消さずに諦める。
+ */
+async function saveLocked(
+  storage: StorageArea,
+  items: Record<string, unknown>,
+): Promise<boolean> {
   let result = await setItems(storage, items);
-  if (result !== "quota-exceeded" || !navigator.locks) return result === "saved";
+  if (result !== "quota-exceeded") return result === "saved";
 
   const stored = { ...(await getItems(storage, null)), ...items };
   const candidates = Object.keys(stored)
