@@ -27,6 +27,8 @@ let quota: number;
 let failure: string | null;
 let held: string[];
 let onQuery: () => void;
+/** 保存領域の全件を読んだ直後に、別のタブが動いたことにする。 */
+let onReadAll: () => void;
 const notice = () => document.querySelector('[role="alert"]')?.textContent ?? null;
 const draftKeys = () => Object.keys(store).filter((k) => k.includes(":draft:"));
 
@@ -38,7 +40,9 @@ function installChrome(): void {
       local: {
         get(keys: string | string[] | null, callback: (items: Record<string, unknown>) => void) {
           const wanted = keys === null ? Object.keys(store) : [keys].flat();
-          callback(Object.fromEntries(wanted.filter((k) => k in store).map((k) => [k, store[k]])));
+          const found = Object.fromEntries(wanted.filter((k) => k in store).map((k) => [k, store[k]]));
+          if (keys === null) onReadAll();
+          callback(found);
         },
         set(items: Record<string, unknown>, callback?: () => void) {
           const next = { ...store, ...items };
@@ -77,6 +81,7 @@ beforeEach(() => {
   quota = Infinity;
   held = [];
   onQuery = () => undefined;
+  onReadAll = () => undefined;
   failure = null;
   installChrome();
   Object.defineProperty(navigator, "locks", { configurable: true, value: {
@@ -257,11 +262,34 @@ it("下書きをすべて消しても入らない大きさなら、下書きを�
   expect(draftKeys()).toEqual(CLOSED);
 });
 
-it("使用状況を調べた後に別のタブが開いた下書きは消さない", async () => {
+it("消せない下書きがあって場所が足りないなら、ほかの下書きも消さない", async () => {
   arrangeClosedDrafts();
+  store[CLOSED[1]!] = { value: "x".repeat(6 * 1024 * 1024), updatedAt: 9 };
   const el = await launch("");
-  quota = JSON.stringify(store).length;
-  onQuery = () => { held.push(CLOSED[0]!); };
-  await edit(el, "書きかけの原稿の、長くなった続き");
-  expect(draftKeys()).toEqual([CLOSED[0]]);
+  quota = 10 * 1024 * 1024;
+  // 大きいほうを別のタブが開く。小さいほうを消しても、入る場所は空かない
+  onReadAll = () => { held.push(CLOSED[1]!); };
+  await edit(el, "x".repeat(5 * 1024 * 1024));
+  expect(draftKeys()).toEqual(CLOSED);
+  expect(notice()).toContain("自動保存できませんでした");
+});
+
+it("大きすぎて保存できない文書を取り込んでも、前の下書きを消さない", async () => {
+  arrangeClosedDrafts();
+  quota = 10 * 1024 * 1024;
+  store.pendingImport = { markdown: "x".repeat(quota), title: "t", sourceUrl: "https://example.com" };
+  // 取り込み元のデータ自体は保存済みなので、下書きの分だけ容量を超える
+  await launch("?import=1");
+  expect(draftKeys()).toEqual(CLOSED);
+  expect(notice()).toContain("自動保存できませんでした");
+});
+
+it("取り込みを保存できたら、溢れた古い下書きを消す。直前に別のタブが開いたものは残す", async () => {
+  for (let n = 0; n < 21; n++) store[`anytime-markdown:draft:${n}`] = { value: "", updatedAt: n };
+  onQuery = () => { held.push("anytime-markdown:draft:0"); };
+  await importPage();
+  // 21 件に取り込みの 1 件が加わり、上限 20 件から 2 件溢れる。0 番は開かれたので残る
+  expect(draftKeys()).toHaveLength(21);
+  expect(store).toHaveProperty(["anytime-markdown:draft:0"]);
+  expect(store).not.toHaveProperty(["anytime-markdown:draft:1"]);
 });

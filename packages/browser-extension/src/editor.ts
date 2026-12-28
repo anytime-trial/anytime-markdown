@@ -22,7 +22,7 @@ import {
   draftKey,
   draftSearch,
   holdDraft,
-  makeRoomFor,
+  pruneDrafts,
   readDraft,
   saveMakingRoom,
   type DriveTarget,
@@ -330,9 +330,13 @@ async function openAsDraft(storage: StorageArea, content: string, drive?: DriveT
   const id = globalThis.crypto.randomUUID();
   const draft = createDraft(content, drive);
   await holdDraft(id);
-  await makeRoomFor(storage, draft);
   // 保存できなければ URL は変えない。変えると、再読み込みで別の原稿が開く
-  await saveNow({ [draftKey(id)]: draft }, () => showDraftUrl(id));
+  let saved = false;
+  await saveNow({ [draftKey(id)]: draft }, () => {
+    saved = true;
+    showDraftUrl(id);
+  });
+  if (saved) await pruneDrafts(storage);
   const items = await getItems(storage, THEME_KEY);
   createEditor(content, normalizeTheme(items[THEME_KEY]), { id, drive });
 }
