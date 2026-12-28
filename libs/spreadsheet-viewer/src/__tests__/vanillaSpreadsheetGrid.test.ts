@@ -472,8 +472,8 @@ describe("mountSpreadsheetGrid", () => {
 describe("セルの入力中に adapter が変わったとき", () => {
   const sheet = (a: string, b: string): SheetSnapshot => ({ cells: [[a, b]], alignments: [[null, null]], range: { rows: 1, cols: 2 } });
 
-  function startTyping() {
-    let snapshot = sheet("x", "y");
+  function startTyping(initial = sheet("x", "y")) {
+    let snapshot = initial;
     let notify: () => void = () => undefined;
     const replaceAll = jest.fn();
     const adapter = {
@@ -523,6 +523,19 @@ describe("セルの入力中に adapter が変わったとき", () => {
     enter(input);
     expect(replaceAll).toHaveBeenCalledTimes(1);
     handle.destroy();
+  });
+
+  it("画面の表に入りきらない大きさでも、同じ内容の通知では入力を続けられる", () => {
+    const huge: SheetSnapshot = {
+      cells: [["x", "y"], ...Array.from({ length: 5000 }, () => ["z"])],
+      alignments: [],
+      range: { rows: 1_000_000, cols: 1_000_000 },
+    };
+    const { handle, input, replaceAll, change } = startTyping(huge);
+    change({ ...huge });
+    expect(document.activeElement).toBe(input);
+    handle.destroy();
+    expect(replaceAll).not.toHaveBeenCalled();
   });
 
   it("表を破棄するときに、入力中の値を書き込まない", () => {
