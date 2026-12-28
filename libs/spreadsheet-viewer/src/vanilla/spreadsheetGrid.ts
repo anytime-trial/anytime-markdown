@@ -2346,7 +2346,13 @@ export function mountSpreadsheetGrid(
   const showsAdapterContent = (): boolean => {
     const { cells, range } = adapter.getSnapshot();
     if (range.rows !== state.dataRange.rows || range.cols !== state.dataRange.cols) return false;
-    return cells.every((row, r) => row.every((value, c) => value === (state.grid[r]?.[c] ?? "")));
+    // 行末のセルや末尾の行は省かれることがあるので、範囲の全体を空文字で補って比べる
+    for (let r = 0; r < Math.max(range.rows, cells.length); r++) {
+      for (let c = 0; c < Math.max(range.cols, cells[r]?.length ?? 0); c++) {
+        if ((cells[r]?.[c] ?? "") !== (state.grid[r]?.[c] ?? "")) return false;
+      }
+    }
+    return true;
   };
 
   const syncFromAdapter = (): void => {

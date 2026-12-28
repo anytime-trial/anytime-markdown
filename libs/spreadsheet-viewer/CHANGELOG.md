@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.8.6] - 2026-12-28
+
+### Fixed
+
+- When the sheet changed outside the editor while a cell was being edited, confirming the input could overwrite the change. The unconfirmed input is now cancelled.
+
 ## [0.8.4] - 2026-09-28
 
 ### Changed
