@@ -251,6 +251,18 @@ export async function sync(host: GitOperationsHost, gitRoot?: string): Promise<v
 	}
 }
 
+/**
+ * 今のインデックスにあるパスか。一覧の表示後にステージされたファイルを、未追跡として削除しないために確かめる。
+ * git の失敗は投げる。失敗を「未追跡」と見なすと、追跡済みのファイルを削除してしまう。
+ */
+async function isTracked(item: ChangesFileItem): Promise<boolean> {
+	const { stdout } = await gitExec(
+		['--literal-pathspecs', 'ls-files', '-z', '--', item.filePath],
+		{ cwd: item.gitRoot },
+	);
+	return stdout !== '';
+}
+
 export async function discardChanges(host: GitOperationsHost, item: ChangesFileItem): Promise<void> {
 	const fileName = path.basename(item.filePath);
 	const answer = await vscode.window.showWarningMessage(
@@ -262,15 +274,7 @@ export async function discardChanges(host: GitOperationsHost, item: ChangesFileI
 	);
 	if (answer !== 'Discard') { return; }
 	try {
-		// untracked ファイルは git 管理外なので直接削除
-		let isUntracked = false;
-		if (item.group === 'changes' && fs.existsSync(item.absPath)) {
-			try {
-				await gitExec(['ls-files', '--error-unmatch', '--', item.filePath], { cwd: item.gitRoot });
-			} catch {
-				isUntracked = true;
-			}
-		}
+		const isUntracked = item.untracked && !(await isTracked(item));
 		if (isUntracked) {
 			fs.unlinkSync(item.absPath);
 			// untracked は物理削除されるためタブも閉じる

@@ -107,6 +107,8 @@ export class ChangesFileItem extends vscode.TreeItem {
 	public readonly group: 'staged' | 'changes';
 	public readonly gitRoot: string;
 	public readonly unmerged: boolean;
+	/** git status が未追跡と報告したファイルか */
+	public readonly untracked: boolean;
 	/** ステージ済みリネームの元のパス。リネーム以外では undefined */
 	public readonly renamedFrom: string | undefined;
 
@@ -122,6 +124,7 @@ export class ChangesFileItem extends vscode.TreeItem {
 		this.group = change.group;
 		this.gitRoot = gitRoot;
 		this.unmerged = change.unmerged === true;
+		this.untracked = change.group === 'changes' && change.status === GitStatus.UNTRACKED;
 		this.renamedFrom = renamedFrom(change);
 
 		const dir = path.dirname(change.filePath);
