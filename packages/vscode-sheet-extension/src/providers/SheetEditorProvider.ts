@@ -123,20 +123,26 @@ export class SheetEditorProvider implements vscode.CustomTextEditorProvider {
 
 		/** 今の本文を画面へ渡せたか。渡せていない画面からの編集は、読めなかった内容を消すので受けない。 */
 		let editable = false;
+		/** 画面へ渡した本文の世代。古い本文から作られた編集が遅れて届いても、受けないために使う。 */
+		let revision = 0;
 
 		const sendSnapshot = async () => {
 			// 今の画面は古いので、渡し終えるまで編集を受けない
 			editable = false;
+			revision += 1;
+			const current = revision;
 			const charts = await readCharts();
+			// 待つ間に次の読み直しが始まっていれば、そちらに任せる
+			if (current !== revision) return;
 			if (format !== 'sheet') {
 				editable = true;
-				webviewPanel.webview.postMessage({ type: 'init', format, text: document.getText(), charts });
+				webviewPanel.webview.postMessage({ type: 'init', revision, format, text: document.getText(), charts });
 				return;
 			}
 			const result = parseSheetDocument(document.getText());
 			editable = result.ok;
 			if (result.ok) {
-				webviewPanel.webview.postMessage({ type: 'init', format, workbook: result.workbook, charts });
+				webviewPanel.webview.postMessage({ type: 'init', revision, format, workbook: result.workbook, charts });
 			} else {
 				webviewPanel.webview.postMessage({ type: 'invalid', message: invalidMessage(result) });
 			}
@@ -177,6 +183,10 @@ export class SheetEditorProvider implements vscode.CustomTextEditorProvider {
 					sendTheme();
 					break;
 				case 'edit': {
+					if (message.revision !== revision) {
+						vscode.window.showWarningMessage(MESSAGES[currentLocale()].reloaded);
+						break;
+					}
 					if (!editable) break;
 					const text = format === 'sheet'
 						? serializeWorkbook(message.workbook as WorkbookSnapshot)

@@ -12,6 +12,7 @@ const VALID = JSON.stringify({
 async function open(initial: string, path = '/ws/a.sheet') {
 	const posted: Record<string, unknown>[] = [];
 	const state = { text: initial };
+	let revision: unknown;
 	let receive: (message: unknown) => Promise<void> = async () => undefined;
 	const document_ = {
 		uri: vscode.Uri.file(path),
@@ -21,7 +22,11 @@ async function open(initial: string, path = '/ws/a.sheet') {
 	const panel = {
 		webview: {
 			options: {}, html: '', asWebviewUri: (value: unknown) => value,
-			postMessage: (message: Record<string, unknown>) => { posted.push(message); },
+			postMessage: (message: Record<string, unknown>) => {
+				posted.push(message);
+				// webview と同じく、受け取った本文の世代を編集に添える
+				if (message.type === 'init') revision = message.revision;
+			},
 			onDidReceiveMessage: (handler: typeof receive) => { receive = handler; },
 		},
 		onDidDispose: () => undefined,
@@ -36,7 +41,7 @@ async function open(initial: string, path = '/ws/a.sheet') {
 		changed({ document: document_, contentChanges: [{}] });
 	};
 	await receive({ type: 'ready' });
-	return { posted, state, change, send: (message: unknown) => receive(message) };
+	return { posted, state, change, send: (message: Record<string, unknown>) => receive({ revision, ...message }) };
 }
 
 const flush = () => new Promise((resolve) => setImmediate(resolve));
@@ -166,4 +171,18 @@ it('CRLF の文書でも、自分の編集を外部変更と取り違えない',
 	await opened.send({ type: 'edit', workbook: workbook('1') });
 	await flush();
 	expect(opened.posted).toEqual([]);
+});
+
+it('読み直した後に、古い画面の編集が遅れて届いても受けない', async () => {
+	const opened = await open(VALID);
+	const stale = opened.posted.find((m) => m.type === 'init')!.revision;
+	const external = VALID.replace('"x"', '"外部"');
+	opened.change(external);
+	await flush();
+	await opened.send({ type: 'edit', revision: stale, workbook: workbook('古い') });
+	expect(applyEdit).not.toHaveBeenCalled();
+	expect(vscode.window.showWarningMessage).toHaveBeenCalledTimes(1);
+
+	await opened.send({ type: 'edit', workbook: workbook('新しい') });
+	expect(applyEdit).toHaveBeenCalledTimes(1);
 });

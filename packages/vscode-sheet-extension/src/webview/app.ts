@@ -7,7 +7,7 @@ import {
 } from '@anytime-trial/spreadsheet-viewer';
 import { createVSCodeSheetAdapter } from './adapters/VSCodeSheetAdapter';
 import { createVSCodeWorkbookAdapter } from './adapters/VSCodeWorkbookAdapter';
-import { getVscodeApi } from './adapters/vscodeApi';
+import { getVscodeApi, setDocumentRevision } from './adapters/vscodeApi';
 
 /**
  * sheet webview の vanilla bootstrap（旧 React App.tsx + index.tsx の置換）。
@@ -93,6 +93,7 @@ export function startApp(container: HTMLElement): void {
         }
         break;
       case 'init': {
+        if (typeof msg.revision === 'number') setDocumentRevision(msg.revision);
         const fmt = (msg.format as SheetFormat) ?? 'sheet';
         const formatChanged = fmt !== format;
         format = fmt;

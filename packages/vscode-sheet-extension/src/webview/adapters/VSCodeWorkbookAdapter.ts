@@ -1,6 +1,6 @@
 import type { CellAlign, SheetSnapshot, WorkbookAdapter, WorkbookSnapshot } from '@anytime-trial/spreadsheet-viewer';
 import { createEmptyWorkbook } from '../../sheetDocument';
-import { getVscodeApi } from './vscodeApi';
+import { postEdit } from './vscodeApi';
 
 const EMPTY_SHEET_CELLS: string[][] = [[""]];
 const EMPTY_SHEET_ALIGNMENTS: CellAlign[][] = [[null]];
@@ -15,7 +15,7 @@ export function createVSCodeWorkbookAdapter(): WorkbookAdapter & {
   const update = (next: WorkbookSnapshot): void => {
     snapshot = next;
     notify();
-    getVscodeApi().postMessage({ type: 'edit', workbook: next });
+    postEdit({ workbook: next });
   };
 
   return {

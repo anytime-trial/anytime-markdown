@@ -23,10 +23,17 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+/** JSON の数値を丸めずに読めたと言える範囲か。倍精度で確実に保てるのは 15 桁まで。 */
+function isExact(value: number): boolean {
+	if (Number.isInteger(value)) return Number.isSafeInteger(value);
+	return Number.isFinite(value) && String(value).replace(/e.*$/, '').replace(/\D/g, '').replace(/^0+/, '').length <= 15;
+}
+
 /** 外部のツールが書いた数値・真偽値・null は、表で編集できる文字列にする。それ以外は null を返す。 */
 function readCell(value: unknown): string | null {
 	if (typeof value === 'string') return value;
-	if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+	if (typeof value === 'number') return isExact(value) ? String(value) : null;
+	if (typeof value === 'boolean') return String(value);
 	return value === null ? '' : null;
 }
 

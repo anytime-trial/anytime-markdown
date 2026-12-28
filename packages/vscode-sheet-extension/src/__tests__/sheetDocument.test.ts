@@ -33,6 +33,15 @@ describe('parseSheetDocument', () => {
 		expect(result).toMatchObject({ ok: true, workbook: { sheets: [{ cells: [['売上', '100', 'true', '']] }] } });
 	});
 
+	it.each(['9007199254740993', '1e999', '0.12345678901234567'])('丸められる数値 %s は、値を変えないよう編集させない', (source) => {
+		expect(parseSheetDocument(`{"version":2,"sheets":[{"name":"A","cells":[[${source}]]}]}`))
+			.toEqual({ ok: false, reason: 'unsupported-structure' });
+	});
+
+	it.each([['0.1', '0.1'], ['-12.5', '-12.5'], ['0', '0']])('正確に読める数値 %s は開く', (source, cell) => {
+		expect(parseSheetDocument(`{"cells":[[${source}]]}`)).toMatchObject({ ok: true, workbook: { sheets: [{ cells: [[cell]] }] } });
+	});
+
 	it.each([
 		{ alignments: [null], range: { rows: -1, cols: 1.5 } },
 		{ alignments: [['middle']], range: { rows: 1, cols: 0 } },
