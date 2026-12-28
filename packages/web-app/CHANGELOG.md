@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Removed
+
+- Removed the "将来対応" (roadmap) section of Anytime Trail from the landing page.
+
 ## [0.62.2] - 2026-12-27
 
 ### Changed
