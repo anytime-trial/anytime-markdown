@@ -88,3 +88,56 @@ export function splitByCodeBlocks(md: string): string[] {
   if (textStart < md.length) parts.push(md.slice(textStart));
   return parts;
 }
+
+/** 保存時の字下げや引用を含むフェンスを保護し、その外側の行だけをまとめて変換する。 */
+export function mapOutsideFencedCode(md: string, transform: (text: string) => string): string {
+  const parts: string[] = [];
+  let partStart = 0;
+  let lineStart = 0;
+  let open: (FenceOpener & { prefix: string }) | null = null;
+
+  // 改行コードを正規化すると、変換対象外の部分まで変わってしまう。
+  for (const ending of md.matchAll(/\r\n?|\n|$/g)) {
+    if (lineStart === md.length) break;
+    const line = md.slice(lineStart, ending.index);
+    const nextLineStart = ending.index + ending[0].length;
+    let prefixEnd = 0;
+    while (line[prefixEnd] === " " || line[prefixEnd] === "\t" || line[prefixEnd] === ">") {
+      prefixEnd++;
+    }
+    const prefix = line.slice(0, prefixEnd);
+    const fence = line.slice(prefixEnd);
+
+    if (open) {
+      const matchesPrefix = open.prefix === "" ? /^ {0,3}$/.test(prefix) : prefix === open.prefix;
+      if (matchesPrefix && isFenceCloser(fence, open)) {
+        parts.push(md.slice(partStart, nextLineStart));
+        partStart = nextLineStart;
+        open = null;
+      }
+    } else {
+      const opener = parseFenceOpener(fence);
+      if (opener) {
+        if (lineStart > partStart) parts.push(transform(md.slice(partStart, lineStart)));
+        partStart = lineStart;
+        open = { ...opener, prefix };
+      }
+    }
+    lineStart = nextLineStart;
+  }
+
+  if (partStart < md.length) {
+    const tail = md.slice(partStart);
+    parts.push(open ? tail : transform(tail));
+  }
+  return parts.join("");
+}
+
+/** 本文中のバッククォート列で閉じられない長さのフェンスを返す。 */
+export function fenceFor(content: string): string {
+  let length = 3;
+  for (const run of content.matchAll(/`+/g)) {
+    length = Math.max(length, run[0].length + 1);
+  }
+  return "`".repeat(length);
+}

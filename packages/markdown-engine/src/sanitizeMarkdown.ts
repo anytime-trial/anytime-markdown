@@ -7,7 +7,7 @@ import { protectLiteralText, restoreLiteralText } from "./htmlTextGuard";
 import { normalizeLineEndings } from "./lineEndings";
 import { preprocessMathBlock } from "./mathHelpers";
 
-export { isFencedCodePart, splitByCodeBlocks } from "./codeFences";
+export { fenceFor, isFencedCodePart, mapOutsideFencedCode, splitByCodeBlocks } from "./codeFences";
 
 const ALLOWED_TAGS = ["br", "hr", "sub", "sup", "mark", "kbd", "u"];
 const ALLOWED_ATTR: string[] = [];
