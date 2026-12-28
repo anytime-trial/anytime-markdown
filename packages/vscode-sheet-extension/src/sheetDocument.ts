@@ -23,26 +23,43 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** JSON の数値を丸めずに読めたと言える範囲か。倍精度で確実に保てるのは 15 桁まで。 */
-function isExact(value: number): boolean {
-	if (Number.isInteger(value)) return Number.isSafeInteger(value);
-	return Number.isFinite(value) && String(value).replace(/e.*$/, '').replace(/\D/g, '').replace(/^0+/, '').length <= 15;
+/** 配列の要素になっている数値の、JSON に書かれたままの表記。 */
+type NumberSources = WeakMap<object, Map<number, string>>;
+
+/** `JSON.parse` の reviver が受け取る 3 番目の引数（TypeScript の lib に型が無い）。 */
+type SourceReviver = (this: unknown, key: string, value: unknown, context?: { source?: string }) => unknown;
+
+/** JSON を読み、数値の元の表記も集める。数値へ変換した後では、丸められたかどうかを見分けられない。 */
+function parseKeepingNumbers(text: string): { value: unknown; sources: NumberSources } {
+	const sources: NumberSources = new WeakMap();
+	const collect: SourceReviver = function (key, value, context) {
+		if (typeof value === 'number' && Array.isArray(this) && context?.source !== undefined) {
+			const row = sources.get(this) ?? new Map<number, string>();
+			sources.set(this, row.set(Number(key), context.source));
+		}
+		return value;
+	};
+	return { value: JSON.parse(text, collect), sources };
 }
 
-/** 外部のツールが書いた数値・真偽値・null は、表で編集できる文字列にする。それ以外は null を返す。 */
-function readCell(value: unknown): string | null {
+/**
+ * 外部のツールが書いた数値・真偽値・null は、表で編集できる文字列にする。それ以外は null を返す。
+ * 数値は元の表記を使う。表記が分からない実行環境では、丸めた値で上書きしないよう読めない扱いにする。
+ */
+function readCell(value: unknown, numberSource: string | undefined): string | null {
 	if (typeof value === 'string') return value;
-	if (typeof value === 'number') return isExact(value) ? String(value) : null;
+	if (typeof value === 'number') return numberSource ?? null;
 	if (typeof value === 'boolean') return String(value);
 	return value === null ? '' : null;
 }
 
-function readCells(raw: unknown): string[][] | null {
+function readCells(raw: unknown, sources: NumberSources): string[][] | null {
 	if (!Array.isArray(raw)) return null;
 	const rows: string[][] = [];
 	for (const rawRow of raw) {
 		if (!Array.isArray(rawRow)) return null;
-		const row = rawRow.map(readCell);
+		const rowSources = sources.get(rawRow);
+		const row = rawRow.map((value, c) => readCell(value, rowSources?.get(c)));
 		if (!row.every((cell) => cell !== null)) return null;
 		rows.push(row);
 	}
@@ -61,9 +78,9 @@ function isCount(value: unknown): value is number {
  * 1 シート分を読む。欠けた・不正な配置と範囲はセルから作り直す。
  * セルが読めないシートは null を返す（空で代用すると編集時に内容が消える）。
  */
-function readSheet(raw: unknown, fallbackName: string): SheetData | null {
+function readSheet(raw: unknown, fallbackName: string, sources: NumberSources): SheetData | null {
 	if (!isRecord(raw)) return null;
-	const cells = readCells(raw.cells);
+	const cells = readCells(raw.cells, sources);
 	if (!cells) return null;
 	const rawAlignments: unknown[] = Array.isArray(raw.alignments) ? raw.alignments : [];
 	const alignments = cells.map((row, r) => {
@@ -86,8 +103,9 @@ export function parseSheetDocument(text: string): SheetParseResult {
 	if (text.trim() === '') return { ok: true, workbook: createEmptyWorkbook() };
 
 	let parsed: unknown;
+	let sources: NumberSources;
 	try {
-		parsed = JSON.parse(text);
+		({ value: parsed, sources } = parseKeepingNumbers(text));
 	} catch {
 		// 構文エラーは戻り値で伝え、呼び出し側が画面に理由を出す
 		return { ok: false, reason: 'invalid-json' };
@@ -97,7 +115,7 @@ export function parseSheetDocument(text: string): SheetParseResult {
 
 	if (parsed.version === undefined && parsed.sheets === undefined) {
 		// 旧形式: シート 1 枚分の { cells, alignments, range } をそのまま置いたもの
-		const sheet = readSheet(parsed, DEFAULT_SHEET_NAME);
+		const sheet = readSheet(parsed, DEFAULT_SHEET_NAME, sources);
 		return sheet
 			? { ok: true, workbook: { sheets: [sheet], activeSheet: 0 } }
 			: { ok: false, reason: 'unsupported-structure' };
@@ -108,7 +126,7 @@ export function parseSheetDocument(text: string): SheetParseResult {
 	}
 	const sheets: SheetData[] = [];
 	for (const [index, raw] of parsed.sheets.entries()) {
-		const sheet = readSheet(raw, `Sheet${index + 1}`);
+		const sheet = readSheet(raw, `Sheet${index + 1}`, sources);
 		if (!sheet) return { ok: false, reason: 'unsupported-structure' };
 		sheets.push(sheet);
 	}
