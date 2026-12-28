@@ -7,6 +7,8 @@
   "type": "module",
   "scripts": {
     "build": "node esbuild.mjs",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "jest",
     "build:icons": "node scripts/generate-icons.mjs",
     "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\""
   },

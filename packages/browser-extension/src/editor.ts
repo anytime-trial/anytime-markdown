@@ -15,6 +15,15 @@ import "@anytime-markdown/markdown-rich-editor/element";
 import { WebFileSystemProvider } from "@anytime-markdown/markdown-editor/fs/web-file-system-provider";
 import { DriveFileSystemProvider } from "@anytime-markdown/markdown-editor/fs/drive-file-system-provider";
 import type { CapturedPage } from "@anytime-markdown/markdown-editor/web-import/capture-page";
+import {
+  createDraft,
+  draftIdFromSearch,
+  draftKey,
+  draftSearch,
+  readDraftValue,
+  staleDraftKeys,
+  type StorageArea,
+} from "./drafts";
 
 /**
  * 本拡張で WC に渡す最小オプション型（このファイルは esbuild トランスパイルのみで
@@ -25,6 +34,8 @@ interface RichEditorElement extends HTMLElement {
     sideToolbar?: boolean;
     hide?: { explorer?: boolean };
     fileSystemProvider?: WebFileSystemProvider | DriveFileSystemProvider;
+    /** false なら、前回の保存先を復元せず、この文書の保存先も記憶しない。 */
+    persistSaveTarget?: boolean;
     /**
      * light/dark テーマ切替コールバック。これを渡すとサイドツールバーに
      * 太陽/月のテーマ切替アイコンが表示される（web-app と同じ仕組み）。
@@ -32,16 +43,6 @@ interface RichEditorElement extends HTMLElement {
     onThemeModeChange?: (mode: "light" | "dark") => void;
   };
   value: string;
-}
-
-/** 使用する chrome.storage.local の口だけを構造的に表す（@types/chrome 非依存）。 */
-interface StorageArea {
-  get(
-    keys: string | string[],
-    callback: (items: Record<string, unknown>) => void,
-  ): void;
-  set(items: Record<string, unknown>, callback?: () => void): void;
-  remove(keys: string | string[], callback?: () => void): void;
 }
 
 const STORAGE_KEY = "anytime-markdown:last-document";
@@ -125,12 +126,12 @@ let saveTimer: ReturnType<typeof setTimeout> | undefined;
  * 編集内容を debounce して chrome.storage.local に保存する。
  * storage.set のコールバックで lastError を観測し、silent failure を避ける。
  */
-function scheduleSave(value: string): void {
+function scheduleSave(items: Record<string, unknown>): void {
   const storage = getStorage();
   if (!storage) return;
   if (saveTimer !== undefined) clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
-    storage.set({ [STORAGE_KEY]: value }, () => {
+    storage.set(items, () => {
       const err = getRuntimeError();
       if (err) {
         // ブラウザ拡張ページのため console は DevTools で可視（VS Code 拡張ではない）。
@@ -161,15 +162,21 @@ function saveTheme(mode: "light" | "dark"): void {
  * rich エディタ要素を生成して #editor-root にマウントする。
  * 編集内容・選択テーマは chrome.storage.local に自動保存し、再起動後に復元する。
  *
- * @param fileSystemProvider 省略時は File System Access API ベースの
- *   {@link WebFileSystemProvider}（ローカル open/save/saveAs）。Drive ファイルの
- *   書き戻し起動時は {@link DriveFileSystemProvider} を渡し、Ctrl+S が Drive への
- *   PATCH になるようにする。
+ * - `draftId`: 取り込んだ文書の下書き ID。指定時は自動保存を下書きへ書き、前回の保存先
+ *   （ファイル名とハンドル）を引き継がない。省略時はツールバー起動の共有の自動保存を使う。
+ * - `fileSystemProvider`: 省略時は File System Access API ベースの
+ *   {@link WebFileSystemProvider}（ローカル open/save/saveAs）。
  */
 function createEditor(
   initialContent: string,
   initialTheme: "light" | "dark",
-  fileSystemProvider: WebFileSystemProvider | DriveFileSystemProvider = new WebFileSystemProvider(),
+  {
+    draftId,
+    fileSystemProvider = new WebFileSystemProvider(),
+  }: {
+    draftId?: string;
+    fileSystemProvider?: WebFileSystemProvider | DriveFileSystemProvider;
+  } = {},
 ): void {
   const root = document.getElementById("editor-root");
   if (!root) return;
@@ -192,6 +199,7 @@ function createEditor(
     sideToolbar: true,
     hide: { explorer: true },
     fileSystemProvider,
+    persistSaveTarget: draftId === undefined,
     onThemeModeChange: (mode) => {
       el.setAttribute("theme", mode);
       saveTheme(mode);
@@ -202,7 +210,11 @@ function createEditor(
   el.addEventListener("change", (event) => {
     const detail = (event as CustomEvent<{ value: string }>).detail;
     if (detail?.value === undefined) return;
-    scheduleSave(detail.value);
+    scheduleSave(
+      draftId === undefined
+        ? { [STORAGE_KEY]: detail.value }
+        : { [draftKey(draftId)]: createDraft(detail.value) },
+    );
   });
 
   // options / value を connect 前に確定させてから append（単一 mount）。
@@ -256,6 +268,45 @@ function restoreAutoSaved(storage: StorageArea): void {
 }
 
 /**
+ * 取り込んだ文書を下書きとして保存し、エディタで開く。
+ * URL を下書きのものへ差し替え、再読み込みやタブの復元で同じ文書へ戻れるようにする。
+ */
+function openAsDraft(
+  storage: StorageArea,
+  content: string,
+  fileSystemProvider?: DriveFileSystemProvider,
+): void {
+  const draftId = globalThis.crypto.randomUUID();
+  const key = draftKey(draftId);
+  storage.set({ [key]: createDraft(content) }, () => {
+    const err = getRuntimeError();
+    if (err) {
+      console.warn(`[anytime-markdown] 下書きの保存に失敗しました: ${err.message ?? "unknown error"}`);
+    }
+  });
+  globalThis.history.replaceState(null, "", draftSearch(draftId));
+  storage.get(null, (items) => {
+    const stale = staleDraftKeys(items ?? {}, key);
+    if (stale.length > 0) storage.remove(stale);
+    createEditor(content, normalizeTheme(items?.[THEME_KEY]), { draftId, fileSystemProvider });
+  });
+}
+
+/** URL が指す下書きを開く。下書きが残っていなければ通常の自動保存復元へフォールバックする。 */
+function restoreDraft(storage: StorageArea, draftId: string): void {
+  const key = draftKey(draftId);
+  storage.get([key, THEME_KEY], (items) => {
+    const value = readDraftValue(items?.[key]);
+    if (value === null) {
+      console.warn(`[anytime-markdown] 下書き(${draftId}) が見つかりません`);
+      restoreAutoSaved(storage);
+      return;
+    }
+    createEditor(value, normalizeTheme(items?.[THEME_KEY]), { draftId });
+  });
+}
+
+/**
  * pendingImport（右クリック「anytime-markdown で編集」の取り込み結果）を読み取り、
  * 取り込み後は即座に削除する。値が無い/不正な場合は通常の自動保存復元へフォールバックする。
  */
@@ -275,9 +326,7 @@ function consumePendingImport(storage: StorageArea): void {
       restoreAutoSaved(storage);
       return;
     }
-    storage.get([THEME_KEY], (themeItems) => {
-      createEditor(raw.markdown, normalizeTheme(themeItems?.[THEME_KEY]));
-    });
+    openAsDraft(storage, raw.markdown);
   });
 }
 
@@ -323,9 +372,7 @@ function consumePendingDriveFile(storage: StorageArea): void {
     provider
       .openById(raw.fileId)
       .then((result) => {
-        storage.get([THEME_KEY], (themeItems) => {
-          createEditor(result.content, normalizeTheme(themeItems?.[THEME_KEY]), provider);
-        });
+        openAsDraft(storage, result.content, provider);
       })
       .catch((error: unknown) => {
         console.error(
@@ -341,6 +388,11 @@ function init(): void {
   const storage = getStorage();
   if (!storage) {
     createEditor("", "light");
+    return;
+  }
+  const draftId = draftIdFromSearch(globalThis.location.search);
+  if (draftId) {
+    restoreDraft(storage, draftId);
     return;
   }
   if (hasPendingDriveImportParam()) {
