@@ -15,15 +15,19 @@ import "@anytime-markdown/markdown-rich-editor/element";
 import { WebFileSystemProvider } from "@anytime-markdown/markdown-editor/fs/web-file-system-provider";
 import { DriveFileSystemProvider } from "@anytime-markdown/markdown-editor/fs/drive-file-system-provider";
 import type { CapturedPage } from "@anytime-markdown/markdown-editor/web-import/capture-page";
+import { createDriveSession, toDriveTarget } from "./driveSave";
 import {
   createDraft,
   draftIdFromSearch,
   draftKey,
   draftSearch,
-  readDraftValue,
-  staleDraftKeys,
-  type StorageArea,
+  holdDraft,
+  makeRoomFor,
+  readDraft,
+  saveMakingRoom,
+  type DriveTarget,
 } from "./drafts";
+import { getItems, getRuntimeError, type StorageArea } from "./storage";
 
 /**
  * 本拡張で WC に渡す最小オプション型（このファイルは esbuild トランスパイルのみで
@@ -33,7 +37,11 @@ interface RichEditorElement extends HTMLElement {
   options: {
     sideToolbar?: boolean;
     hide?: { explorer?: boolean };
-    fileSystemProvider?: WebFileSystemProvider | DriveFileSystemProvider;
+    fileSystemProvider?: WebFileSystemProvider;
+    /** 外部（Drive）から開いた文書の名前。onExternalSave と組で渡す。 */
+    fileName?: string;
+    onExternalSave?: (content: string) => Promise<boolean>;
+    onSaveTargetChange?: (target: { kind: "local" | "external" } | null) => void;
     /** false なら、前回の保存先を復元せず、この文書の保存先も記憶しない。 */
     persistSaveTarget?: boolean;
     /**
@@ -82,12 +90,6 @@ function getIdentity(): IdentityArea | undefined {
   return (globalThis as { chrome?: { identity?: IdentityArea } }).chrome?.identity;
 }
 
-/** chrome.runtime.lastError（保存失敗の検出用。拡張コンテキスト外では undefined）。 */
-function getRuntimeError(): { message?: string } | undefined {
-  return (globalThis as { chrome?: { runtime?: { lastError?: { message?: string } } } })
-    .chrome?.runtime?.lastError;
-}
-
 /**
  * chrome.identity.getAuthToken を Promise 化する（interactive: true で同意 UI 表示）。
  * identity 権限が無い / トークン取得失敗の場合はコンテキストを含む Error を投げる
@@ -120,24 +122,44 @@ function getDriveAuthToken(): Promise<string> {
   });
 }
 
-let saveTimer: ReturnType<typeof setTimeout> | undefined;
+/** 自動保存できないことを画面に出す。console だけでは、閉じるまで利用者が気付けない。 */
+function showNotice(message: string | null): void {
+  const id = "am-notice";
+  document.getElementById(id)?.remove();
+  if (message === null) return;
+  const notice = document.createElement("div");
+  notice.id = id;
+  notice.setAttribute("role", "alert");
+  notice.style.cssText =
+    "position:fixed;left:50%;bottom:40px;transform:translateX(-50%);z-index:2147483647;" +
+    "max-width:80vw;padding:8px 16px;border-radius:4px;background:#b3261e;color:#fff;font:14px sans-serif;";
+  notice.textContent = message;
+  document.body.appendChild(notice);
+}
 
-/**
- * 編集内容を debounce して chrome.storage.local に保存する。
- * storage.set のコールバックで lastError を観測し、silent failure を避ける。
- */
-function scheduleSave(items: Record<string, unknown>): void {
-  const storage = getStorage();
-  if (!storage) return;
+let saveTimer: ReturnType<typeof setTimeout> | undefined;
+/** 書き込みを順に行うための列。やり直しを挟んでも、古い本文が後から書かれないようにする。 */
+let saving: Promise<unknown> = Promise.resolve();
+
+/** 自動保存を書き込む。失敗したら画面に知らせ、次に書き込めたら消す。 */
+function saveNow(items: Record<string, unknown>, onSaved?: () => void): Promise<void> {
+  if (saveTimer !== undefined) clearTimeout(saveTimer);
+  const next = saving.then(async () => {
+    const storage = getStorage();
+    if (!storage) return;
+    const saved = await saveMakingRoom(storage, items);
+    showNotice(saved ? null : "自動保存できませんでした。閉じる前に、ファイルへ保存してください。");
+    if (saved) onSaved?.();
+  });
+  saving = next.catch((error: unknown) => console.warn("[anytime-markdown] 自動保存に失敗しました", error));
+  return next;
+}
+
+/** 編集内容を debounce して保存する。 */
+function scheduleSave(produce: () => Promise<void>): void {
   if (saveTimer !== undefined) clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
-    storage.set(items, () => {
-      const err = getRuntimeError();
-      if (err) {
-        // ブラウザ拡張ページのため console は DevTools で可視（VS Code 拡張ではない）。
-        console.warn(`[anytime-markdown] 自動保存に失敗しました: ${err.message ?? "unknown error"}`);
-      }
-    });
+    produce().catch((error: unknown) => console.warn("[anytime-markdown] 自動保存に失敗しました", error));
   }, SAVE_DEBOUNCE_MS);
 }
 
@@ -162,24 +184,35 @@ function saveTheme(mode: "light" | "dark"): void {
  * rich エディタ要素を生成して #editor-root にマウントする。
  * 編集内容・選択テーマは chrome.storage.local に自動保存し、再起動後に復元する。
  *
- * - `draftId`: 取り込んだ文書の下書き ID。指定時は自動保存を下書きへ書き、前回の保存先
- *   （ファイル名とハンドル）を引き継がない。省略時はツールバー起動の共有の自動保存を使う。
- * - `fileSystemProvider`: 省略時は File System Access API ベースの
- *   {@link WebFileSystemProvider}（ローカル open/save/saveAs）。
+ * @param draft 取り込んだ文書の下書き。指定時は自動保存を下書きへ書き、前回の保存先
+ *   （ファイル名とハンドル）を引き継がない。`drive` があれば上書き保存を Drive へ書き戻す。
+ *   省略時はツールバー起動の共有の自動保存を使う。
  */
 function createEditor(
   initialContent: string,
   initialTheme: "light" | "dark",
-  {
-    draftId,
-    fileSystemProvider = new WebFileSystemProvider(),
-  }: {
-    draftId?: string;
-    fileSystemProvider?: WebFileSystemProvider | DriveFileSystemProvider;
-  } = {},
+  draft?: { id: string; drive?: DriveTarget },
 ): void {
   const root = document.getElementById("editor-root");
   if (!root) return;
+
+  const localProvider = new WebFileSystemProvider();
+  const session = draft?.drive
+    ? createDriveSession(draft.drive, {
+      provider: createDriveProvider(),
+      saveElsewhere: async (content) => (await localProvider.saveAs(content)) !== null,
+      // 版が進んだので、下書きの版も合わせる。古い版のままだと再読み込み後に偽の競合が出る
+      onSaved: (content) => { void persist(content); },
+      onError: (error) => {
+        console.error(`[${new Date().toISOString()}] [ERROR] Drive への保存に失敗しました: `, error);
+        showNotice("Drive に保存できませんでした。もう一度保存するか、名前を付けてローカルに保存してください。");
+      },
+    })
+    : undefined;
+  const persist = (value: string): Promise<void> =>
+    draft
+      ? saveNow({ [draftKey(draft.id)]: createDraft(value, session?.target()) }, () => showDraftUrl(draft.id))
+      : saveNow({ [STORAGE_KEY]: value });
 
   const el = document.createElement("anytime-markdown-rich-editor") as RichEditorElement;
   el.setAttribute("theme", initialTheme);
@@ -198,8 +231,15 @@ function createEditor(
   el.options = {
     sideToolbar: true,
     hide: { explorer: true },
-    fileSystemProvider,
-    persistSaveTarget: draftId === undefined,
+    fileSystemProvider: localProvider,
+    persistSaveTarget: draft === undefined,
+    ...(session && draft?.drive
+      ? {
+        fileName: draft.drive.name,
+        onExternalSave: session.save,
+        onSaveTargetChange: session.onSaveTargetChange,
+      }
+      : {}),
     onThemeModeChange: (mode) => {
       el.setAttribute("theme", mode);
       saveTheme(mode);
@@ -210,11 +250,7 @@ function createEditor(
   el.addEventListener("change", (event) => {
     const detail = (event as CustomEvent<{ value: string }>).detail;
     if (detail?.value === undefined) return;
-    scheduleSave(
-      draftId === undefined
-        ? { [STORAGE_KEY]: detail.value }
-        : { [draftKey(draftId)]: createDraft(detail.value) },
-    );
+    scheduleSave(() => persist(detail.value));
   });
 
   // options / value を connect 前に確定させてから append（単一 mount）。
@@ -267,43 +303,41 @@ function restoreAutoSaved(storage: StorageArea): void {
   });
 }
 
-/**
- * 取り込んだ文書を下書きとして保存し、エディタで開く。
- * URL を下書きのものへ差し替え、再読み込みやタブの復元で同じ文書へ戻れるようにする。
- */
-function openAsDraft(
-  storage: StorageArea,
-  content: string,
-  fileSystemProvider?: DriveFileSystemProvider,
-): void {
-  const draftId = globalThis.crypto.randomUUID();
-  const key = draftKey(draftId);
-  storage.set({ [key]: createDraft(content) }, () => {
-    const err = getRuntimeError();
-    if (err) {
-      console.warn(`[anytime-markdown] 下書きの保存に失敗しました: ${err.message ?? "unknown error"}`);
-    }
-  });
-  globalThis.history.replaceState(null, "", draftSearch(draftId));
-  storage.get(null, (items) => {
-    const stale = staleDraftKeys(items ?? {}, key);
-    if (stale.length > 0) storage.remove(stale);
-    createEditor(content, normalizeTheme(items?.[THEME_KEY]), { draftId, fileSystemProvider });
-  });
+/** URL を下書きのものへ差し替える。再読み込みやタブの復元で同じ文書へ戻れるようにする。 */
+function showDraftUrl(draftId: string): void {
+  const search = draftSearch(draftId);
+  if (globalThis.location.search !== search) globalThis.history.replaceState(null, "", search);
+}
+
+/** 取り込んだ文書を下書きとして保存し、エディタで開く。 */
+async function openAsDraft(storage: StorageArea, content: string, drive?: DriveTarget): Promise<void> {
+  const id = globalThis.crypto.randomUUID();
+  const draft = createDraft(content, drive);
+  holdDraft(id);
+  await makeRoomFor(storage, draft);
+  // 保存できなければ URL は変えない。変えると、再読み込みで別の原稿が開く
+  await saveNow({ [draftKey(id)]: draft }, () => showDraftUrl(id));
+  const items = await getItems(storage, THEME_KEY);
+  createEditor(content, normalizeTheme(items[THEME_KEY]), { id, drive });
 }
 
 /** URL が指す下書きを開く。下書きが残っていなければ通常の自動保存復元へフォールバックする。 */
-function restoreDraft(storage: StorageArea, draftId: string): void {
-  const key = draftKey(draftId);
-  storage.get([key, THEME_KEY], (items) => {
-    const value = readDraftValue(items?.[key]);
-    if (value === null) {
-      console.warn(`[anytime-markdown] 下書き(${draftId}) が見つかりません`);
-      restoreAutoSaved(storage);
-      return;
-    }
-    createEditor(value, normalizeTheme(items?.[THEME_KEY]), { draftId });
-  });
+async function restoreDraft(storage: StorageArea, id: string): Promise<void> {
+  holdDraft(id);
+  const key = draftKey(id);
+  const items = await getItems(storage, [key, THEME_KEY]);
+  const draft = readDraft(items[key]);
+  if (!draft) {
+    console.warn(`[anytime-markdown] 下書き(${id}) が見つかりません`);
+    restoreAutoSaved(storage);
+    return;
+  }
+  createEditor(draft.value, normalizeTheme(items[THEME_KEY]), { id, drive: draft.drive });
+}
+
+function reportLaunchFailure(error: unknown): void {
+  console.error("[anytime-markdown] 文書を開けませんでした", error);
+  showNotice("文書を開けませんでした。タブを閉じて、もう一度取り込んでください。");
 }
 
 /**
@@ -326,7 +360,7 @@ function consumePendingImport(storage: StorageArea): void {
       restoreAutoSaved(storage);
       return;
     }
-    openAsDraft(storage, raw.markdown);
+    openAsDraft(storage, raw.markdown).catch(reportLaunchFailure);
   });
 }
 
@@ -338,6 +372,14 @@ function buildDriveConflictMessage(latestHeadRevisionId: string): string {
     "Drive 上でこのファイルは別の場所から更新されています" +
     `（最新リビジョン: ${latestHeadRevisionId}）。上書き保存しますか？`
   );
+}
+
+function createDriveProvider(): DriveFileSystemProvider {
+  return new DriveFileSystemProvider({
+    getToken: getDriveAuthToken,
+    confirmOverwrite: (latestHeadRevisionId) =>
+      globalThis.confirm(buildDriveConflictMessage(latestHeadRevisionId)),
+  });
 }
 
 /**
@@ -363,17 +405,9 @@ function consumePendingDriveFile(storage: StorageArea): void {
       return;
     }
 
-    const provider = new DriveFileSystemProvider({
-      getToken: getDriveAuthToken,
-      confirmOverwrite: (latestHeadRevisionId) =>
-        globalThis.confirm(buildDriveConflictMessage(latestHeadRevisionId)),
-    });
-
-    provider
+    createDriveProvider()
       .openById(raw.fileId)
-      .then((result) => {
-        openAsDraft(storage, result.content, provider);
-      })
+      .then((result) => openAsDraft(storage, result.content, toDriveTarget(result.handle)))
       .catch((error: unknown) => {
         console.error(
           `[${new Date().toISOString()}] [ERROR] Drive ファイル(${raw.fileId}) の読み込みに失敗しました: ` +
@@ -392,7 +426,7 @@ function init(): void {
   }
   const draftId = draftIdFromSearch(globalThis.location.search);
   if (draftId) {
-    restoreDraft(storage, draftId);
+    restoreDraft(storage, draftId).catch(reportLaunchFailure);
     return;
   }
   if (hasPendingDriveImportParam()) {
