@@ -185,13 +185,13 @@ describe("useEditorPage - additional coverage", () => {
   });
 
   it("skips ssoContentCleared when already cleared", () => {
-    sessionStorage.setItem("ssoContentCleared", "1");
+    localStorage.setItem("ssoContentCleared", "1");
     localStorage.setItem("anytime-markdown-content", "some content");
     renderHook(() =>
       useEditorPage({ ...defaultOptions, isGitHubConnected: true })
     );
     expect(localStorage.getItem("anytime-markdown-content")).toBe("some content");
-    sessionStorage.removeItem("ssoContentCleared");
+    localStorage.removeItem("ssoContentCleared");
   });
 
   it("handleExternalSave with successful response", async () => {

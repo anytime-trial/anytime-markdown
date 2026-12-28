@@ -66,9 +66,10 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
   // Single file: decode base64 content
   const { content: raw, sha } = data as { content?: string | null; sha?: string };
   const content = raw ? Buffer.from(raw, "base64").toString("utf-8") : "";
+  // sha は保存時の版の照合に使う。キャッシュした古い版を返すと、自分の保存の後でも競合になる
   return NextResponse.json(
     { content, sha },
-    { headers: { "Cache-Control": "private, max-age=60" } },
+    { headers: { "Cache-Control": "no-store" } },
   );
 }
 

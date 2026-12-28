@@ -43,6 +43,32 @@ export interface DriveConflict {
 }
 
 /** unknown を Record<string, unknown> として安全に読むためのヘルパ（any 禁止のため）。 */
+/**
+ * 接続前の下書きを空にしたことを覚える印。
+ * sessionStorage に置くと、タブごとに印が無い状態から始まり、別のタブを開くたびに
+ * 全タブ共有の下書き（localStorage）を空にしてしまう。下書きと同じ localStorage に置く。
+ */
+const DRAFT_CLEARED_ON_CONNECT_KEY = 'ssoContentCleared';
+
+function hasClearedDraftOnConnect(): boolean {
+  try {
+    return localStorage.getItem(DRAFT_CLEARED_ON_CONNECT_KEY) === '1';
+  } catch (error) {
+    console.warn('[useEditorPage] 下書き消去の印を読めませんでした', error);
+    // 読めないときは消去済みとして扱い、下書きを残す側へ倒す
+    return true;
+  }
+}
+
+function setClearedDraftOnConnect(cleared: boolean): void {
+  try {
+    if (cleared) localStorage.setItem(DRAFT_CLEARED_ON_CONNECT_KEY, '1');
+    else localStorage.removeItem(DRAFT_CLEARED_ON_CONNECT_KEY);
+  } catch (error) {
+    console.warn('[useEditorPage] 下書き消去の印を書けませんでした', error);
+  }
+}
+
 function asRecord(value: unknown): Record<string, unknown> | null {
   if (typeof value !== 'object' || value === null) return null;
   return value as Record<string, unknown>;
@@ -201,6 +227,8 @@ export function useEditorPage({
   const [saveSnackbar, setSaveSnackbar] = useState<{ message: string; severity: 'success' | 'error' } | null>(null);
   const [driveConflict, setDriveConflict] = useState<DriveConflict | null>(null);
   const [githubConflict, setGitHubConflict] = useState<GitHubConflict | null>(null);
+  /** 競合を取り消した後、同じファイルの選び直しで最新版を取得するための印。 */
+  const githubReloadNeededRef = useRef(false);
   const [hasDriveFile, setHasDriveFile] = useState(false);
   /**
    * Drive ファイル参照の唯一の更新経路。`hasDriveFile` は `driveFileRef.current != null` の
@@ -240,15 +268,20 @@ export function useEditorPage({
     return () => { document.body.classList.remove('editor-page'); };
   }, []);
 
-  // GitHub 接続済みで初回アクセス時に、接続前の下書きを空にする。
+  // GitHub へ接続した後の最初の表示で、接続前の下書きを空にする。切断中の表示で印を消す。
   // externalContent を "" にして空を見せる形にはしない。page.tsx は externalContent が
   // undefined のときだけ下書きを保存するため、ファイルを選ばずに書いた文章が再読み込みで消える。
   useEffect(() => {
-    if (!isGitHubConnected) return;
+    // 接続の状態が決まる前（undefined）は何も判断しない
+    if (isGitHubConnected === undefined) return;
+    if (!isGitHubConnected) {
+      setClearedDraftOnConnect(false);
+      return;
+    }
     // Drive から開いた本文を、後から解決した GitHub セッションが空へ戻さないようにする。
     if (driveBootstrapRef.current) return;
-    if (sessionStorage.getItem('ssoContentCleared') === '1') return;
-    sessionStorage.setItem('ssoContentCleared', '1');
+    if (hasClearedDraftOnConnect()) return;
+    setClearedDraftOnConnect(true);
     if (selectedFileRef.current) {
       clearDraft(); // 失敗時のログは draftStorage 側で出る
       return;
@@ -304,7 +337,9 @@ export function useEditorPage({
   const handleGitHubOpenFile = useCallback(async (repo: string, filePath: string, branch: string) => {
     const prev = selectedFileRef.current;
     const isSameFile = prev?.repo === repo && prev?.filePath === filePath && prev?.branch === branch;
-    if (!isSameFile) {
+    // 競合を取り消した後は、同じファイルでも最新版を取り直す。取り直さないと、古い sha のまま
+    // 保存のたびに競合になる。
+    if (!isSameFile || githubReloadNeededRef.current) {
       // 先に fetch を成功させてから選択状態を切り替える。先に切り替えると、fetch 失敗時に
       // 保存先だけ新パスを指し、開いたままの旧本文が新パスへコミットされ得る。
       let file: Awaited<ReturnType<typeof fetchFileContent>>;
@@ -316,6 +351,7 @@ export function useEditorPage({
         return;
       }
       const { content, sha } = file;
+      githubReloadNeededRef.current = false;
       selectedFileRef.current = { repo, filePath, branch, sha };
       setGithubDoc({ repo, branch, path: filePath });
       setDriveFile(null);
@@ -365,6 +401,8 @@ export function useEditorPage({
   const performDriveSave = useCallback(async (content: string, headRevisionId: string): Promise<boolean> => {
     const drive = driveFileRef.current;
     if (!drive) return false;
+    // 応答を待つ間の編集を見分けるため、送信時点の本文を控える
+    const contentWhenSent = currentContentRef.current;
     const res = await fetchFn('/api/drive/content', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
@@ -381,7 +419,7 @@ export function useEditorPage({
       const nextHeadRevisionId = parseDriveHeadRevisionId(data) ?? drive.headRevisionId;
       setDriveFile({ ...drive, headRevisionId: nextHeadRevisionId });
       originalContentRef.current = content;
-      setIsDirty(false);
+      setIsDirty(currentContentRef.current !== contentWhenSent);
       setSaveSnackbar({ message: t('fileSaved'), severity: 'success' });
       return true;
     }
@@ -398,6 +436,8 @@ export function useEditorPage({
       settlePendingCommit(false);
       return;
     }
+    // 応答を待つ間の編集を見分けるため、送信時点の本文を控える
+    const contentWhenSent = currentContentRef.current;
     try {
       const res = await fetchFn('/api/github/content', {
         method: 'PUT',
@@ -421,7 +461,7 @@ export function useEditorPage({
         if (res.ok) {
           file.sha = nextSha;
           originalContentRef.current = content;
-          setIsDirty(false);
+          setIsDirty(currentContentRef.current !== contentWhenSent);
           setSaveSnackbar({ message: t('fileSaved'), severity: 'success' });
           settlePendingCommit(true);
           return;
@@ -449,6 +489,7 @@ export function useEditorPage({
 
   const handleSaveConflictCancel = useCallback(() => {
     if (githubConflict) {
+      githubReloadNeededRef.current = true;
       setGitHubConflict(null);
       settlePendingCommit(false);
     } else {

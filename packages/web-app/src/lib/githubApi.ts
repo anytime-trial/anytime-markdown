@@ -21,6 +21,8 @@ export async function fetchFileContent(
 ): Promise<{ content: string; sha: string }> {
   const res = await fetch(
     `/api/github/content?repo=${encodeURIComponent(repo)}&path=${encodeURIComponent(filePath)}&ref=${encodeURIComponent(ref)}`,
+    // 本文と sha は保存時の版の照合に使うので、キャッシュした古い版を使わない
+    { cache: "no-store" },
   );
   if (!res.ok) {
     throw new Error(`GitHub content fetch failed: ${res.status} (${repo}/${filePath}@${ref})`);

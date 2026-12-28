@@ -25,6 +25,7 @@ describe("fetchFileContent", () => {
     expect(result).toEqual({ content: "Hello", sha: "opened-sha" });
     expect(mockFetch).toHaveBeenCalledWith(
       expect.stringContaining("/api/github/content?"),
+      { cache: "no-store" },
     );
   });
 
