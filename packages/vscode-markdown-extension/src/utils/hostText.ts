@@ -63,6 +63,10 @@ export const HOST_TEXT = {
     ja: '比較の右側には保存先がないため、保存されません',
     en: 'The right side of the comparison has no destination and will not be saved',
   },
+  linkedMdUndecodable: {
+    ja: '{0} として読むと文字が失われるため、ここでは編集できません。VS Code の files.encoding に正しい文字コードを設定してください。',
+    en: 'Cannot be edited here because reading it as {0} loses characters. Set files.encoding in VS Code to the correct encoding.',
+  },
   compareSaveFailed: {
     ja: '比較ファイルの保存エラー: {0}',
     en: 'Error saving compare file: {0}',

@@ -2342,6 +2342,15 @@ export function mountSpreadsheetGrid(
   /*  adapter 同期（mount 時 + subscribe）                              */
   /* ---------------------------------------------------------------- */
 
+  /** 画面の表が adapter の内容と同じか。 */
+  const showsAdapterContent = (): boolean => {
+    const { cells, range } = adapter.getSnapshot();
+    if (range.rows !== state.dataRange.rows || range.cols !== state.dataRange.cols) return false;
+    // 行末のセルや末尾の行は省かれることがあるので、空文字で補って比べる。
+    // 画面の表に入りきらない部分は編集できないので、比べない
+    return state.grid.every((row, r) => row.every((value, c) => value === (cells[r]?.[c] ?? "")));
+  };
+
   const syncFromAdapter = (): void => {
     const snap = adapter.getSnapshot();
     state.initGrid(snap.cells.map((r) => [...r]));
@@ -2362,6 +2371,12 @@ export function mountSpreadsheetGrid(
     if (skipSyncCount > 0) {
       skipSyncCount--;
       return;
+    }
+    // 入力中に中身が変わったら、入力を取り消す。確定させると、古い表を見て打った値が外部の変更を上書きする。
+    // 同じ内容の通知（自分の編集の折り返し）では取り消さない。
+    if (editing && !showsAdapterContent()) {
+      cancelEditing();
+      canvas.focus();
     }
     // 外部更新による再同期は「未適用の変更」ではないため dirty 追跡を一時停止する。
     initialized = false;
@@ -2389,6 +2404,8 @@ export function mountSpreadsheetGrid(
     },
     destroy() {
       destroyed = true;
+      // 入力欄を外すと blur が起きる。ここで確定させると、差し替え後の内容へ古い表を書き込む
+      editing = null;
       cancelAnimationFrame(rafId);
       unsubscribe();
       closeContextMenu();

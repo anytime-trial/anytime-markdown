@@ -10,7 +10,27 @@ export interface MockUri {
 
 export const Uri = {
 	file: (path: string): MockUri => ({ scheme: 'file', fsPath: path, path, toString: () => path }),
+	joinPath: (base: MockUri, ...parts: string[]): MockUri => Uri.file([base.fsPath, ...parts].join('/')),
 };
+
+export class Range {
+	public constructor(
+		public readonly startLine: number,
+		public readonly startCharacter: number,
+		public readonly endLine: number,
+		public readonly endCharacter: number,
+	) {}
+}
+
+export class WorkspaceEdit {
+	public readonly edits: { uri: MockUri; range: Range; text: string }[] = [];
+
+	public replace(target: MockUri, range: Range, text: string): void {
+		this.edits.push({ uri: target, range, text });
+	}
+}
+
+export enum ColorThemeKind { Light = 1, Dark = 2, HighContrast = 3, HighContrastLight = 4 }
 
 export enum TreeItemCollapsibleState {
 	None = 0,
@@ -55,6 +75,8 @@ export class EventEmitter<T> {
 
 export const workspace = {
 	isTrusted: true,
+	applyEdit: jest.fn(async () => true),
+	onDidChangeTextDocument: jest.fn(() => ({ dispose: () => undefined })),
 	workspaceFolders: undefined as unknown[] | undefined,
 	findFiles: jest.fn(),
 	asRelativePath: jest.fn(),
@@ -74,6 +96,8 @@ export class McpStdioServerDefinition {
 }
 
 export const window = {
+	activeColorTheme: { kind: ColorThemeKind.Light },
+	onDidChangeActiveColorTheme: jest.fn(() => ({ dispose: () => undefined })),
 	createOutputChannel: jest.fn(() => ({ appendLine: jest.fn(), dispose: jest.fn() })),
 	createTreeView: jest.fn(),
 	registerCustomEditorProvider: jest.fn(),

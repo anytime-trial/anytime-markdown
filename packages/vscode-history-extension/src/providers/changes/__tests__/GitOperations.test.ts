@@ -95,6 +95,43 @@ describe('GitOperations', () => {
 			expect(fs.existsSync(path.join(repo, 'untracked.md'))).toBe(false);
 		});
 
+		it('pathspec の記号で始まる追跡済みファイルを削除せず、元の内容へ戻す', async () => {
+			write(repo, ':note.md', 'base\n');
+			git(repo, '--literal-pathspecs', 'add', '--', ':note.md');
+			git(repo, 'commit', '-q', '-m', 'add note');
+			write(repo, ':note.md', 'edited\n');
+			showWarningMessage.mockResolvedValue('Discard');
+
+			await discardChanges(makeHost(repo, false), await unstagedItem(repo, ':note.md'));
+
+			expect(showErrorMessage).not.toHaveBeenCalled();
+			expect(read(repo, ':note.md')).toBe('base\n');
+		});
+
+		it('一覧の表示後にステージされたファイルは、削除せずステージの内容へ戻す', async () => {
+			write(repo, 'late.md', 'staged\n');
+			const item = await unstagedItem(repo, 'late.md');
+			git(repo, 'add', 'late.md');
+			write(repo, 'late.md', 'edited\n');
+			showWarningMessage.mockResolvedValue('Discard');
+
+			await discardChanges(makeHost(repo, false), item);
+
+			expect(read(repo, 'late.md')).toBe('staged\n');
+		});
+
+		it.each(['a.md', 'untracked.md'])('git が失敗したら %s を削除せずエラーを出す', async (rel) => {
+			write(repo, rel, 'edited\n');
+			const item = await unstagedItem(repo, rel);
+			fs.writeFileSync(path.join(repo, '.git', 'index'), 'broken');
+			showWarningMessage.mockResolvedValue('Discard');
+
+			await discardChanges(makeHost(repo, false), item);
+
+			expect(read(repo, rel)).toBe('edited\n');
+			expect(showErrorMessage).toHaveBeenCalled();
+		});
+
 		it('確認を取り消したら何も変えない', async () => {
 			write(repo, 'a.md', 'edited\n');
 			showWarningMessage.mockResolvedValue(undefined);

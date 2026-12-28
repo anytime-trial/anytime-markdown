@@ -217,6 +217,11 @@ export interface MountVanillaMarkdownEditorOptions {
    * ホストはこれを受けて外部保存の参照（Drive のファイル ID 等）を破棄する。
    */
   onSaveTargetChange?: (target: SaveTargetInfo | null) => void;
+  /**
+   * 保存先（ファイル名とハンドル）を記憶し、次回の起動時に復元するか（既定 true）。
+   * 前回と無関係な本文を開くホストは false にする（前回のファイルへの上書きを防ぐ）。
+   */
+  persistSaveTarget?: boolean;
   /** ツールバーの表示制御。 */
   hide?: ToolbarVisibility;
   /** ツールバー全体を描画しない（VS Code の hideToolbar 相当）。 */
@@ -900,6 +905,7 @@ export function mountVanillaMarkdownEditor(
         // 外部ソース（Drive 等）由来のファイル名。localStorage から復元する古いローカル名より優先し、
         // fileOps を文書ファイル名の単一の真実源にする。
         initialFileName: current.fileName,
+        persistSaveTarget: current.persistSaveTarget,
         onExternalSave: current.onExternalSave
           ? // 保存完了可否（Promise<boolean>）を握り潰さずガードへ透過する。
             (content) => current.onExternalSave?.(content)

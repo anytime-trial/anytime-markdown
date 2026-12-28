@@ -317,6 +317,16 @@ jobs:
           path: packages/vscode-history-extension/*.vsix
           retention-days: 30
 
+      - name: Run sheet extension tests
+        if: github.event_name == 'pull_request' && github.base_ref == 'master'
+        run: npx jest --maxWorkers=1
+        working-directory: packages/vscode-sheet-extension
+
+      - name: Run browser extension tests
+        if: github.event_name == 'pull_request' && github.base_ref == 'master'
+        run: npx jest --maxWorkers=1
+        working-directory: packages/browser-extension
+
       - name: Build sheet extension
         if: (github.event_name == 'pull_request' && github.base_ref == 'master') || github.ref == 'refs/heads/master'
         run: npm run package

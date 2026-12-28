@@ -26,7 +26,9 @@ import { MarkdownLogger } from '../utils/MarkdownLogger';
 import { hostLocale } from '../utils/hostLocale';
 import { hostText, type HostTextKey } from '../utils/hostText';
 import { CompareTargets, withLineEnding } from './compareTarget';
+import { applyText, saveDocument, writeThroughDocument, type DocumentPorts } from './documentWriter';
 import { EditorSyncState } from './editorSyncState';
+import { readIntactText, UndecodableTextError, type TextCodec } from './intactText';
 import { FormattingBaseline, withTrailingNewline } from './formattingBaseline';
 import { PanelStateRegistry, type PanelSettings } from './panelStateRegistry';
 import { DiffDetectionSkips, isDiffEditorSide, scrollSyncTargets, type TabInfo } from './diffEditorDetection';
@@ -43,6 +45,31 @@ const CLAUDE_UNLOCK_DELAY_MS = 3000;
  * 通知されない。打ち切らないと、以後の外部変更を保存時の整形として扱い続ける。
  */
 const SAVE_END_TIMEOUT_MS = 30_000;
+const textCodec: TextCodec = {
+  readFile: (filePath) => vscode.workspace.fs.readFile(vscode.Uri.file(filePath)),
+  decode: (bytes, encoding) => vscode.workspace.decode(bytes, { encoding }),
+  encode: (content, encoding) => vscode.workspace.encode(content, { encoding }),
+};
+
+/**
+ * ファイルを編集するための文書を返す。開いていなければ画面に出さずに開く。
+ * 文書を通して書くのは、元の文字コードと改行コードを VS Code に保たせるため。
+ */
+async function openFileDocument(filePath: string): Promise<vscode.TextDocument> {
+  return findOpenFileDocument(vscode.workspace.textDocuments, filePath)
+    ?? await vscode.workspace.openTextDocument(vscode.Uri.file(filePath));
+}
+
+const documentPorts: DocumentPorts<vscode.TextDocument> = {
+  open: openFileDocument,
+  replaceAll: (document, content) => {
+    const edit = new vscode.WorkspaceEdit();
+    const range = new vscode.Range(document.positionAt(0), document.positionAt(document.getText().length));
+    edit.replace(document.uri, range, content);
+    return vscode.workspace.applyEdit(edit);
+  },
+};
+
 export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, vscode.Disposable {
   public static readonly viewType = 'anytimeMarkdown';
 
@@ -1074,7 +1101,7 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
         }
 
         const [content, stats] = await Promise.all([
-          fs.promises.readFile(selected, 'utf8'),
+          openFileDocument(selected).then((doc) => readIntactText(selected, doc.encoding, textCodec)),
           fs.promises.stat(selected),
         ]);
         ctx.webviewPanel.webview.postMessage({
@@ -1085,46 +1112,23 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
           token: tokenFromStats(stats),
         });
       } catch (err) {
+        if (err instanceof UndecodableTextError) {
+          MarkdownLogger.warn(`[linkedMd] ${err.message}`);
+          respondError(text('linkedMdUndecodable', err.encoding));
+          return;
+        }
         const error = err instanceof Error ? err.message : String(err);
         respondError(`fetch-failed: ${error}`);
-      }
-    };
-
-    /** 開いている文書の全文を置き換える（保存はしない）。 */
-    const applyToOpenDocument = async (opened: vscode.TextDocument, content: string): Promise<void> => {
-      const edit = new vscode.WorkspaceEdit();
-      const currentText = opened.getText();
-      edit.replace(
-        opened.uri,
-        new vscode.Range(opened.positionAt(0), opened.positionAt(currentText.length)),
-        content,
-      );
-      const success = await vscode.workspace.applyEdit(edit);
-      if (!success) {
-        throw new Error('apply-edit-failed');
       }
     };
 
     /** 開いている文書を保存する。この文書の保存なら、失敗しても保存中の扱いを終える。 */
     const saveOpenDocument = async (opened: vscode.TextDocument): Promise<void> => {
       try {
-        await opened.save();
+        await saveDocument(opened);
       } finally {
         if (isThisDocument(opened)) { finishSave(); }
       }
-    };
-
-    const replaceOpenTextDocument = async (
-      targetPath: string,
-      content: string,
-    ): Promise<void> => {
-      const opened = findOpenFileDocument(vscode.workspace.textDocuments, targetPath);
-      if (!opened) {
-        await fs.promises.writeFile(targetPath, content, 'utf8');
-        return;
-      }
-      await applyToOpenDocument(opened, content);
-      await saveOpenDocument(opened);
     };
 
     const handleSaveLinkedMd = async (message: Record<string, unknown>) => {
@@ -1175,7 +1179,11 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
           }
         }
 
-        await replaceOpenTextDocument(target, content);
+        if (existing) {
+          await writeThroughDocument(existing, content, documentPorts, saveOpenDocument);
+        } else {
+          await fs.promises.writeFile(target, content, 'utf8');
+        }
         const nextToken = tokenFromStats(await fs.promises.stat(target));
         respond({ token: nextToken, conflict: false });
       } catch (err) {
@@ -1288,7 +1296,7 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
      */
     const writeRelationToOpenDocument = async (opened: vscode.TextDocument, next: string): Promise<void> => {
       const wasDirty = opened.isDirty;
-      await applyToOpenDocument(opened, next);
+      await applyText(opened, next, documentPorts);
       if (!wasDirty) { await saveOpenDocument(opened); }
     };
 
@@ -1311,8 +1319,8 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
       try {
         // 開いている文書はディスクではなく文書を読み書きする。ディスクへ直接書くと、未保存の内容を
         // 無視して古い内容へ関係を足し、文書と食い違う
-        const opened = findOpenFileDocument(vscode.workspace.textDocuments, fromPath);
-        const ownDocument = opened !== undefined && isThisDocument(opened);
+        const opened = await openFileDocument(fromPath);
+        const ownDocument = isThisDocument(opened);
         if (ownDocument) {
           await flushPendingEdit();
           if (sync.hasPending() || conflictPromptVisible) {
@@ -1321,14 +1329,11 @@ export class MarkdownEditorProvider implements vscode.CustomTextEditorProvider, 
             return;
           }
         }
-        const content = opened ? opened.getText() : await fs.promises.readFile(fromPath, 'utf8');
+        await readIntactText(fromPath, opened.encoding, textCodec);
+        const content = opened.getText();
         const next = addRelatedEntry(content, to, (message) => ngLog('WARN', `[noteGraph] ${message}`), relationType);
         if (next !== content) {
-          if (opened) {
-            await writeRelationToOpenDocument(opened, next);
-          } else {
-            await fs.promises.writeFile(fromPath, next, 'utf8');
-          }
+          await writeRelationToOpenDocument(opened, next);
         }
         await sendNoteGraphDocs();
       } catch (err) {
