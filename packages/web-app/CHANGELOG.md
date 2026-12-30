@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+## [0.62.4] - 2026-12-30
+
 ### Changed
 
 - Updated `next` to 16.5.3 to pick up the Next.js December 2026 security release.
