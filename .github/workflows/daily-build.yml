@@ -227,6 +227,13 @@ jobs:
         run: npx jest --maxWorkers=1 --coverage --coverageReporters=lcov
         working-directory: libs/graph-core
 
+      # vscode-markdown-extension / vscode-graph-extension のテストは vscode-common の out/ を読む。
+      # ci.yml の master 向け PR では先行ステップがビルド済みだが、このジョブには無かったため、
+      # 下の coverage-remaining が "Cannot find module '@anytime-trial/vscode-common'" で落ちていた。
+      - name: Build vscode-common
+        run: npm run build
+        working-directory: libs/vscode-common
+
       # 残りの計測対象パッケージはループで lcov を生成する（canonical な
       # パッケージリストと --experimental-vm-modules フラグは coverage-remaining
       # action に集約。markdown-editor / markdown-rich-editor / web-app / graph-core は

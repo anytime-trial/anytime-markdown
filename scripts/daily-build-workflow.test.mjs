@@ -36,3 +36,16 @@ test("build ジョブの timeout-minutes は実測合計の 1.4 倍以上", () =
     `timeout-minutes=${timeoutMinutes} は実測 ${MEASURED_MINUTES} 分に対して余裕が無い`,
   );
 });
+
+// What: sonarcloud ジョブは、coverage-remaining より前に vscode-common をビルドする。
+//
+// coverage-remaining が走らせる vscode-markdown-extension / vscode-graph-extension のテストは
+// libs/vscode-common の out/（Git の管理外）を読む。ci.yml には先行のビルドがあるが、このジョブには
+// 無かったため、2026-12-26 から "Cannot find module '@anytime-trial/vscode-common'" で落ち続けた。
+test("sonarcloud ジョブは coverage-remaining の前に vscode-common をビルドする", () => {
+  const sonarcloud = parseWorkflowJobs(fs.readFileSync(workflowPath, "utf8")).get("sonarcloud") ?? [];
+  const buildAt = sonarcloud.findIndex((l) => /^ {8}working-directory: libs\/vscode-common$/.test(l));
+  const coverageAt = sonarcloud.findIndex((l) => /^ {8}uses: \.\/\.github\/actions\/coverage-remaining$/.test(l));
+  assert.ok(coverageAt >= 0, "coverage-remaining が sonarcloud ジョブに無い");
+  assert.ok(buildAt >= 0 && buildAt < coverageAt, "vscode-common のビルドが coverage-remaining より前に無い");
+});
